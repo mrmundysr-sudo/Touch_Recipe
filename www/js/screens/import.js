@@ -40,8 +40,12 @@ export function importScreen(params, ctx, nav) {
       setUi({ s: 'done', draft });
     } catch (e) {
       if (job.cancelled) return;
+      console.error('Import failed', e);
       if (e instanceof ImportFailure) setUi({ s: 'failed', message: e.userMessage, retryable: e.retryable, offline: e.offline, blocked: e.blocked });
-      else { console.error(e); setUi({ s: 'failed', message: 'Something went wrong while importing. Nothing was saved.', retryable: true, offline: false, blocked: false }); }
+      else {
+        const msg = (e && e.message) ? `Something went wrong: ${e.message}` : 'Something went wrong while importing. Nothing was saved.';
+        setUi({ s: 'failed', message: msg, retryable: true, offline: false, blocked: false });
+      }
     }
   }
   const cancel = () => { if (vm.job) vm.job.cancelled = true; vm.ui = { s: 'idle' }; vm.resultOpen = false; drawResult(); };
