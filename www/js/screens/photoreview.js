@@ -1,6 +1,6 @@
-// Photo review & masking for Touch Recipe import (one-finger, Toolbox-style).
-// Opens after Take/Choose photo(s). User can mask and box Title/Ingredients/Steps.
-// On final Keep, returns clean images + JSON markup to the importer.
+// Photo review & masking for Touch Recipe import.
+// One-finger Toolbox-style controls. Boxes stored in normalized image coordinates (0-1).
+// Live black overlay for Outside Mask. On Keep, hands clean images + JSON to importer.
 
 import { h } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
@@ -13,10 +13,15 @@ const MODES = {
   TITLE: 'title', INGREDIENTS: 'ingredients', STEPS: 'steps',
 };
 
-const SECTION_COLORS = {
-  title: '#e11d48', ingredients: '#2563eb', steps: '#16a34a',
-  outside: '#ffffff', inside: '#aaaaaa',
+const COLORS = {
+  title: '#e11d48',
+  ingredients: '#2563eb',
+  steps: '#16a34a',
+  outside: '#f8fafc',
+  inside: '#94a3b8',
 };
+
+const HANDLE = 14; // screen px
 
 export function photoReviewScreen(params, ctx, nav) {
   const files = params.files || [];
@@ -29,7 +34,7 @@ export function photoReviewScreen(params, ctx, nav) {
       url: URL.createObjectURL(f),
       history: [[]],
       histIdx: 0,
-      boxes: [],
+      boxes: [], // {id, type, nx, ny, nw, nh} normalized 0-1 relative to image
       nextId: 1,
     })),
     mode: MODES.NONE,
@@ -39,20 +44,23 @@ export function photoReviewScreen(params, ctx, nav) {
     panY: 0,
     activeBoxId: null,
     creating: null,
+    resizing: null,
+    imgRect: null, // {x, y, w, h} in canvas pixels for current image
   };
 
-  const root = h('div', { style: 'position:absolute;inset:0;background:#111;overflow:hidden;touch-action:none;user-select:none' });
+  const root = h('div', { style: 'position:absolute;inset:0;background:#0f1419;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none' });
   const canvas = h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%' });
-  const progress = h('div', { style: 'position:absolute;top:12px;left:50%;transform:translateX(-50%);color:#fff;font-size:15px;background:rgba(0,0,0,.55);padding:4px 12px;border-radius:12px;z-index:5;pointer-events:none' });
-  const thinRow = h('div', { style: 'position:absolute;bottom:0;left:0;right:0;height:52px;background:#1a1a1a;display:flex;align-items:center;justify-content:space-around;z-index:10;border-top:1px solid #333' });
-  const panel = h('div', { style: 'position:absolute;left:0;right:0;background:#222;color:#fff;padding:12px 12px 8px;z-index:9;transition:transform .22s ease;max-height:42vh;overflow:auto;border-top:1px solid #333' });
-  const panelHandle = h('div', { style: 'position:absolute;top:-18px;left:50%;transform:translateX(-50%);width:48px;height:6px;background:#666;border-radius:3px;z-index:11' });
+  const progress = h('div', { style: 'position:absolute;top:max(12px, env(safe-area-inset-top));left:50%;transform:translateX(-50%);color:#fff;font-size:15px;font-weight:600;background:rgba(0,0,0,.6);padding:6px 14px;border-radius:20px;z-index:5;pointer-events:none' });
+  const thinRow = h('div', { style: 'position:absolute;bottom:0;left:0;right:0;height:56px;background:#1a1f24;display:flex;align-items:center;justify-content:space-around;z-index:12;border-top:1px solid #2d333b;padding-bottom:env(safe-area-inset-bottom)' });
+  const panel = h('div', { style: 'position:absolute;left:0;right:0;background:#1f2429;color:#e6edf3;z-index:11;transition:transform .22s ease;max-height:46vh;overflow:auto;border-top:1px solid #2d333b' });
+  const panelHandle = h('div', { style: 'position:absolute;top:-22px;left:50%;transform:translateX(-50%);width:56px;height:8px;background:#6e7681;border-radius:4px;z-index:13;cursor:pointer' });
 
   root.append(canvas, progress, panel, thinRow);
   panel.append(panelHandle);
 
   const ctx2d = canvas.getContext('2d');
   let img = new Image();
+  img.crossOrigin = 'anonymous';
 
   function current() { return state.photos[state.index]; }
 
@@ -83,24 +91,57 @@ export function photoReviewScreen(params, ctx, nav) {
 
   function setPanel(open) {
     state.panelOpen = open;
-    panel.style.transform = open ? 'translateY(0)' : 'translateY(calc(100% - 18px))';
-    panel.style.bottom = '52px';
+    panel.style.bottom = '56px';
+    panel.style.transform = open ? 'translateY(0)' : 'translateY(calc(100% - 22px))';
   }
   setPanel(true);
 
   function proposeBoxes() {
     const p = current();
     if (p.boxes.length) return;
-    // Conservative auto-proposals: title near top, ingredients middle, steps lower.
-    // Coordinates are in canvas world space (centered on image).
+    // Conservative fractions of the image
     const proposals = [
-      { type: 'title', x: -140, y: -180, w: 280, h: 60, color: SECTION_COLORS.title },
-      { type: 'ingredients', x: -160, y: -40, w: 320, h: 140, color: SECTION_COLORS.ingredients },
-      { type: 'steps', x: -160, y: 120, w: 320, h: 160, color: SECTION_COLORS.steps },
+      { type: 'title', nx: 0.12, ny: 0.06, nw: 0.76, nh: 0.12 },
+      { type: 'ingredients', nx: 0.08, ny: 0.22, nw: 0.84, nh: 0.28 },
+      { type: 'steps', nx: 0.08, ny: 0.54, nw: 0.84, nh: 0.38 },
     ];
-    p.boxes = proposals.map((b) => ({ ...b, id: p.nextId++ }));
+    p.boxes = proposals.map((b) => ({ ...b, id: p.nextId++, color: COLORS[b.type] }));
     pushHistory();
     draw();
+  }
+
+  function computeImgRect() {
+    if (!img.complete || !img.naturalWidth) return null;
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const scale = Math.min(cw / img.naturalWidth, ch / img.naturalHeight) * 0.88 * state.zoom;
+    const w = img.naturalWidth * scale;
+    const h = img.naturalHeight * scale;
+    const x = cw / 2 + state.panX - w / 2;
+    const y = ch / 2 + state.panY - h / 2;
+    return { x, y, w, h, scale };
+  }
+
+  function normToScreen(b) {
+    const r = state.imgRect;
+    if (!r) return null;
+    return {
+      x: r.x + b.nx * r.w,
+      y: r.y + b.ny * r.h,
+      w: b.nw * r.w,
+      h: b.nh * r.h,
+    };
+  }
+
+  function screenToNorm(sx, sy, sw, sh) {
+    const r = state.imgRect;
+    if (!r) return null;
+    return {
+      nx: (sx - r.x) / r.w,
+      ny: (sy - r.y) / r.h,
+      nw: sw / r.w,
+      nh: sh / r.h,
+    };
   }
 
   function draw() {
@@ -109,117 +150,174 @@ export function photoReviewScreen(params, ctx, nav) {
     const w = canvas.width = canvas.clientWidth || window.innerWidth;
     const h = canvas.height = canvas.clientHeight || window.innerHeight;
     ctx2d.clearRect(0, 0, w, h);
-    ctx2d.save();
-    ctx2d.translate(w / 2 + state.panX, h / 2 + state.panY);
-    ctx2d.scale(state.zoom, state.zoom);
+    ctx2d.fillStyle = '#0f1419';
+    ctx2d.fillRect(0, 0, w, h);
 
-    if (img.complete && img.naturalWidth) {
-      const scale = Math.min(w / img.naturalWidth, h / img.naturalHeight) * 0.85;
-      const iw = img.naturalWidth * scale;
-      const ih = img.naturalHeight * scale;
-      ctx2d.drawImage(img, -iw / 2, -ih / 2, iw, ih);
+    state.imgRect = computeImgRect();
+    const r = state.imgRect;
+    if (r && img.complete) {
+      ctx2d.drawImage(img, r.x, r.y, r.w, r.h);
 
-      // Live black overlay for Outside Mask: black everything not inside a keep box
-      const keep = p.boxes.filter((b) => b.type === 'title' || b.type === 'ingredients' || b.type === 'steps' || b.type === 'outside');
-      if (keep.length && p.boxes.some((b) => b.type === 'outside' || state.mode === MODES.OUTSIDE)) {
-        ctx2d.fillStyle = 'rgba(0,0,0,0.72)';
-        ctx2d.fillRect(-iw / 2 - 200, -ih / 2 - 200, iw + 400, ih + 400);
-        ctx2d.globalCompositeOperation = 'destination-out';
-        keep.forEach((b) => ctx2d.fillRect(b.x, b.y, b.w, b.h));
-        ctx2d.globalCompositeOperation = 'source-over';
+      // Accurate live Outside Mask: black everything outside keep regions
+      const keepTypes = ['title', 'ingredients', 'steps', 'outside'];
+      const keeps = p.boxes.filter((b) => keepTypes.includes(b.type));
+      const hasOutside = p.boxes.some((b) => b.type === 'outside') || state.mode === MODES.OUTSIDE;
+      if (hasOutside && keeps.length) {
+        ctx2d.save();
+        ctx2d.beginPath();
+        ctx2d.rect(r.x - 40, r.y - 40, r.w + 80, r.h + 80);
+        keeps.forEach((b) => {
+          const s = normToScreen(b);
+          if (s) ctx2d.rect(s.x, s.y, s.w, s.h);
+        });
+        ctx2d.fillStyle = 'rgba(0,0,0,0.78)';
+        ctx2d.fill('evenodd');
+        ctx2d.restore();
       }
 
-      // Draw boxes
-      p.boxes.forEach((b) => {
-        const active = b.id === state.activeBoxId;
-        ctx2d.strokeStyle = b.color || '#fff';
-        ctx2d.lineWidth = (active ? 4 : 2.5) / state.zoom;
-        ctx2d.strokeRect(b.x, b.y, b.w, b.h);
-        if (b.type === 'inside') {
-          ctx2d.fillStyle = 'rgba(0,0,0,0.65)';
-          ctx2d.fillRect(b.x, b.y, b.w, b.h);
+      // Inside masks
+      p.boxes.filter((b) => b.type === 'inside').forEach((b) => {
+        const s = normToScreen(b);
+        if (s) {
+          ctx2d.fillStyle = 'rgba(0,0,0,0.78)';
+          ctx2d.fillRect(s.x, s.y, s.w, s.h);
         }
-        // label
-        ctx2d.fillStyle = b.color || '#fff';
-        ctx2d.font = `${12 / state.zoom}px system-ui`;
-        ctx2d.fillText(b.type, b.x + 4, b.y - 4);
       });
 
-      // creating preview
+      // Boxes + handles
+      p.boxes.forEach((b) => {
+        const s = normToScreen(b);
+        if (!s) return;
+        const active = b.id === state.activeBoxId;
+        ctx2d.strokeStyle = b.color || COLORS[b.type] || '#fff';
+        ctx2d.lineWidth = active ? 3.5 : 2;
+        ctx2d.strokeRect(s.x, s.y, s.w, s.h);
+        ctx2d.fillStyle = b.color || COLORS[b.type] || '#fff';
+        ctx2d.font = '12px system-ui, -apple-system, sans-serif';
+        ctx2d.fillText(b.type, s.x + 6, s.y - 6);
+
+        if (active) {
+          // 8 handles
+          const hs = HANDLE;
+          const pts = [
+            [s.x, s.y], [s.x + s.w / 2, s.y], [s.x + s.w, s.y],
+            [s.x, s.y + s.h / 2], [s.x + s.w, s.y + s.h / 2],
+            [s.x, s.y + s.h], [s.x + s.w / 2, s.y + s.h], [s.x + s.w, s.y + s.h],
+          ];
+          ctx2d.fillStyle = '#fff';
+          ctx2d.strokeStyle = '#111';
+          pts.forEach(([px, py]) => {
+            ctx2d.beginPath();
+            ctx2d.arc(px, py, hs / 2, 0, Math.PI * 2);
+            ctx2d.fill();
+            ctx2d.stroke();
+          });
+        }
+      });
+
       if (state.creating) {
         const c = state.creating;
-        ctx2d.strokeStyle = SECTION_COLORS[c.type] || '#fff';
-        ctx2d.setLineDash([6 / state.zoom, 4 / state.zoom]);
-        ctx2d.strokeRect(c.x, c.y, c.w, c.h);
+        ctx2d.strokeStyle = COLORS[c.type] || '#fff';
+        ctx2d.setLineDash([6, 4]);
+        ctx2d.strokeRect(c.sx, c.sy, c.sw, c.sh);
         ctx2d.setLineDash([]);
       }
     }
-    ctx2d.restore();
   }
 
   function loadPhoto() {
     const p = current();
     img.onload = () => { proposeBoxes(); draw(); };
     img.src = p.url;
-    if (img.complete) proposeBoxes();
-    draw();
+    if (img.complete) { proposeBoxes(); draw(); }
   }
 
-  // Thin row
+  function highlightTool(label) {
+    [...thinRow.children].forEach((btn) => {
+      btn.style.background = btn.textContent === label ? '#2d333b' : 'transparent';
+      btn.style.color = btn.textContent === label ? '#fff' : '#c9d1d9';
+    });
+  }
+
   const tools = [
-    ['Undo', undo], ['Redo', redo],
-    ['Magnify', () => { state.mode = MODES.MAGNIFY; say('Magnify: drag up/down'); }],
-    ['Pan', () => { state.mode = MODES.PAN; say('Pan: drag to move view'); }],
-    ['Select', () => { state.mode = MODES.SELECT; say('Select: tap a box'); }],
-    ['Move', () => { state.mode = MODES.MOVE; say('Move: drag a box'); }],
+    ['Undo', undo],
+    ['Redo', redo],
+    ['Magnify', () => { state.mode = MODES.MAGNIFY; highlightTool('Magnify'); say('Drag up to zoom in, down to zoom out'); }],
+    ['Pan', () => { state.mode = MODES.PAN; highlightTool('Pan'); say('Drag to move the view'); }],
+    ['Select', () => { state.mode = MODES.SELECT; highlightTool('Select'); say('Tap a box to select it'); }],
+    ['Move', () => { state.mode = MODES.MOVE; highlightTool('Move'); say('Drag a selected box to move it'); }],
   ];
   tools.forEach(([label, fn]) => {
     thinRow.append(h('button', {
       type: 'button',
-      style: 'background:none;border:none;color:#fff;font-size:13px;padding:8px 4px;min-width:52px',
+      style: 'background:transparent;border:none;color:#c9d1d9;font-size:13px;font-weight:600;padding:8px 6px;min-width:54px;border-radius:8px',
       onclick: fn,
     }, label));
   });
 
   function buildPanel() {
-    const btns = ['Outside Mask', 'Inside Mask', 'Title', 'Ingredients', 'Steps', 'Keep'];
+    const btns = [
+      ['Outside Mask', MODES.OUTSIDE],
+      ['Inside Mask', MODES.INSIDE],
+      ['Title', MODES.TITLE],
+      ['Ingredients', MODES.INGREDIENTS],
+      ['Steps', MODES.STEPS],
+      ['Delete', 'delete'],
+      ['Reset', 'reset'],
+      ['Keep', 'keep'],
+    ];
     panel.replaceChildren(
       panelHandle,
-      h('div', { style: 'font-size:13px;margin:4px 0 10px;opacity:.85' }, 'Black areas will be ignored when Touch Recipe reads the recipe.'),
+      h('div', { style: 'font-size:13px;margin:6px 0 12px;opacity:.9;line-height:1.35' }, 'Black areas will be ignored when Touch Recipe reads the recipe. Tap a box to select it. Drag handles to resize.'),
       h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' },
-        ...btns.map((label) => h('button', {
+        ...btns.map(([label, key]) => h('button', {
           type: 'button',
-          style: 'background:#3a3a3a;color:#fff;border:none;padding:10px 12px;border-radius:8px;font-size:14px',
-          onclick: () => handlePanel(label),
+          style: `background:${state.mode === key ? '#c63d22' : '#2d333b'};color:#fff;border:none;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:600;min-height:44px`,
+          onclick: () => handlePanel(label, key),
         }, label))
       )
     );
   }
 
-  function handlePanel(label) {
-    if (label === 'Keep') return doKeep();
-    const map = {
-      'Outside Mask': MODES.OUTSIDE,
-      'Inside Mask': MODES.INSIDE,
-      Title: MODES.TITLE,
-      Ingredients: MODES.INGREDIENTS,
-      Steps: MODES.STEPS,
-    };
-    state.mode = map[label] || MODES.NONE;
-    say(label + ' — drag on the photo to draw a box');
+  function handlePanel(label, key) {
+    if (key === 'keep') return doKeep();
+    if (key === 'delete') {
+      const p = current();
+      if (state.activeBoxId) {
+        p.boxes = p.boxes.filter((b) => b.id !== state.activeBoxId);
+        state.activeBoxId = null;
+        pushHistory();
+        draw();
+        say('Box deleted');
+      }
+      return;
+    }
+    if (key === 'reset') {
+      const p = current();
+      p.boxes = [];
+      p.histIdx = 0;
+      p.history = [[]];
+      proposeBoxes();
+      say('Proposals restored');
+      return;
+    }
+    state.mode = key;
+    highlightTool('');
+    say(`${label} — drag on the photo to draw`);
     setPanel(false);
+    buildPanel();
   }
   buildPanel();
 
-  // Panel slide: swipe on handle or tap handle
   let panelStartY = 0;
   panelHandle.addEventListener('pointerdown', (e) => {
     panelStartY = e.clientY;
     e.stopPropagation();
+    e.preventDefault();
   });
   panelHandle.addEventListener('pointerup', (e) => {
     const dy = e.clientY - panelStartY;
-    if (Math.abs(dy) > 20) setPanel(dy < 0);
+    if (Math.abs(dy) > 24) setPanel(dy < 0);
     else setPanel(!state.panelOpen);
   });
 
@@ -235,90 +333,159 @@ export function photoReviewScreen(params, ctx, nav) {
   }
 
   async function finishImport() {
-    const markup = state.photos.map((p) => ({ boxes: p.boxes }));
+    const markup = state.photos.map((p) => ({
+      boxes: p.boxes.map((b) => ({ type: b.type, nx: b.nx, ny: b.ny, nw: b.nw, nh: b.nh })),
+    }));
     const input = { type: 'images-markup', files: state.photos.map((p) => p.file), markup };
     nav.go(Routes.IMPORT, { startImport: input });
   }
 
-  // Coordinate helpers
-  function toWorld(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const x = (clientX - rect.left - canvas.width / 2 - state.panX) / state.zoom;
-    const y = (clientY - rect.top - canvas.height / 2 - state.panY) / state.zoom;
-    return { x, y };
-  }
-
-  function hitBox(wx, wy) {
-    const p = current();
-    for (let i = p.boxes.length - 1; i >= 0; i--) {
-      const b = p.boxes[i];
-      if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) return b;
+  function hitHandle(sx, sy, boxScreen) {
+    const hs = HANDLE + 6;
+    const pts = [
+      { id: 'nw', x: boxScreen.x, y: boxScreen.y },
+      { id: 'n', x: boxScreen.x + boxScreen.w / 2, y: boxScreen.y },
+      { id: 'ne', x: boxScreen.x + boxScreen.w, y: boxScreen.y },
+      { id: 'w', x: boxScreen.x, y: boxScreen.y + boxScreen.h / 2 },
+      { id: 'e', x: boxScreen.x + boxScreen.w, y: boxScreen.y + boxScreen.h / 2 },
+      { id: 'sw', x: boxScreen.x, y: boxScreen.y + boxScreen.h },
+      { id: 's', x: boxScreen.x + boxScreen.w / 2, y: boxScreen.y + boxScreen.h },
+      { id: 'se', x: boxScreen.x + boxScreen.w, y: boxScreen.y + boxScreen.h },
+    ];
+    for (const pt of pts) {
+      if (Math.hypot(sx - pt.x, sy - pt.y) <= hs) return pt.id;
     }
     return null;
   }
 
-  // Touch / pointer
+  function hitBox(sx, sy) {
+    const p = current();
+    for (let i = p.boxes.length - 1; i >= 0; i--) {
+      const b = p.boxes[i];
+      const s = normToScreen(b);
+      if (!s) continue;
+      if (sx >= s.x && sx <= s.x + s.w && sy >= s.y && sy <= s.y + s.h) return b;
+    }
+    return null;
+  }
+
   let ptr = null;
   canvas.addEventListener('pointerdown', (e) => {
-    const wpt = toWorld(e.clientX, e.clientY);
-    ptr = { x: e.clientX, y: e.clientY, wx: wpt.x, wy: wpt.y, mode: state.mode, moved: false };
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    ptr = { sx, sy, moved: false };
 
-    if (state.mode === MODES.SELECT || state.mode === MODES.MOVE || state.mode === MODES.NONE) {
-      const hit = hitBox(wpt.x, wpt.y);
-      if (hit) {
-        state.activeBoxId = hit.id;
-        state.mode = MODES.MOVE;
-        ptr.box = hit;
-        draw();
+    if (state.activeBoxId && (state.mode === MODES.MOVE || state.mode === MODES.SELECT || state.mode === MODES.NONE || state.mode === MODES.SHAPE)) {
+      const b = current().boxes.find((x) => x.id === state.activeBoxId);
+      const s = b && normToScreen(b);
+      if (s) {
+        const handle = hitHandle(sx, sy, s);
+        if (handle) {
+          state.resizing = { id: b.id, handle, start: { ...b }, startScreen: s };
+          state.mode = MODES.SHAPE;
+          return;
+        }
       }
-    } else if ([MODES.OUTSIDE, MODES.INSIDE, MODES.TITLE, MODES.INGREDIENTS, MODES.STEPS].includes(state.mode)) {
-      state.creating = { type: state.mode, x: wpt.x, y: wpt.y, w: 0, h: 0, color: SECTION_COLORS[state.mode] };
+    }
+
+    const hit = hitBox(sx, sy);
+    if (hit && (state.mode === MODES.SELECT || state.mode === MODES.MOVE || state.mode === MODES.NONE)) {
+      state.activeBoxId = hit.id;
+      state.mode = MODES.MOVE;
+      ptr.box = hit;
+      ptr.startNorm = { nx: hit.nx, ny: hit.ny };
+      draw();
+      return;
+    }
+
+    if ([MODES.OUTSIDE, MODES.INSIDE, MODES.TITLE, MODES.INGREDIENTS, MODES.STEPS].includes(state.mode)) {
+      state.creating = { type: state.mode, sx, sy, sw: 0, sh: 0 };
     }
   });
 
   canvas.addEventListener('pointermove', (e) => {
     if (!ptr) return;
-    const dx = e.clientX - ptr.x;
-    const dy = e.clientY - ptr.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) ptr.moved = true;
-    const wpt = toWorld(e.clientX, e.clientY);
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const dx = sx - ptr.sx;
+    const dy = sy - ptr.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) ptr.moved = true;
 
     if (state.mode === MODES.PAN) {
-      state.panX += dx; state.panY += dy;
-      ptr.x = e.clientX; ptr.y = e.clientY;
+      state.panX += dx;
+      state.panY += dy;
+      ptr.sx = sx; ptr.sy = sy;
       draw();
     } else if (state.mode === MODES.MAGNIFY) {
-      state.zoom = Math.max(0.4, Math.min(5, state.zoom + (-dy) * 0.008));
-      ptr.y = e.clientY;
+      state.zoom = Math.max(0.35, Math.min(6, state.zoom + (-dy) * 0.01));
+      ptr.sy = sy;
       draw();
     } else if (state.creating) {
-      state.creating.w = wpt.x - state.creating.x;
-      state.creating.h = wpt.y - state.creating.y;
+      state.creating.sw = sx - state.creating.sx;
+      state.creating.sh = sy - state.creating.sy;
+      draw();
+    } else if (state.resizing) {
+      const r = state.imgRect;
+      if (!r) return;
+      const b = current().boxes.find((x) => x.id === state.resizing.id);
+      if (!b) return;
+      const start = state.resizing.start;
+      const dsx = sx - ptr.sx;
+      const dsy = sy - ptr.sy;
+      const dnx = dsx / r.w;
+      const dny = dsy / r.h;
+      let nx = start.nx, ny = start.ny, nw = start.nw, nh = start.nh;
+      const hdl = state.resizing.handle;
+      if (hdl.includes('w')) { nx += dnx; nw -= dnx; }
+      if (hdl.includes('e')) { nw += dnx; }
+      if (hdl.includes('n')) { ny += dny; nh -= dny; }
+      if (hdl.includes('s')) { nh += dny; }
+      if (nw < 0.02) { nw = 0.02; }
+      if (nh < 0.02) { nh = 0.02; }
+      b.nx = Math.max(0, Math.min(1 - nw, nx));
+      b.ny = Math.max(0, Math.min(1 - nh, ny));
+      b.nw = Math.min(1 - b.nx, nw);
+      b.nh = Math.min(1 - b.ny, nh);
       draw();
     } else if (ptr.box && state.mode === MODES.MOVE) {
-      ptr.box.x += (wpt.x - ptr.wx);
-      ptr.box.y += (wpt.y - ptr.wy);
-      ptr.wx = wpt.x; ptr.wy = wpt.y;
+      const r = state.imgRect;
+      if (!r) return;
+      const dnx = dx / r.w;
+      const dny = dy / r.h;
+      ptr.box.nx = Math.max(0, Math.min(1 - ptr.box.nw, ptr.startNorm.nx + dnx));
+      ptr.box.ny = Math.max(0, Math.min(1 - ptr.box.nh, ptr.startNorm.ny + dny));
       draw();
     }
   });
 
   canvas.addEventListener('pointerup', () => {
-    if (state.creating && (Math.abs(state.creating.w) > 20 || Math.abs(state.creating.h) > 20)) {
-      const c = state.creating;
-      if (c.w < 0) { c.x += c.w; c.w = -c.w; }
-      if (c.h < 0) { c.y += c.h; c.h = -c.h; }
-      const p = current();
-      p.boxes.push({ ...c, id: p.nextId++ });
+    if (state.creating && (Math.abs(state.creating.sw) > 24 || Math.abs(state.creating.sh) > 24)) {
+      let { sx, sy, sw, sh, type } = state.creating;
+      if (sw < 0) { sx += sw; sw = -sw; }
+      if (sh < 0) { sy += sh; sh = -sh; }
+      const n = screenToNorm(sx, sy, sw, sh);
+      if (n) {
+        n.nx = Math.max(0, Math.min(1, n.nx));
+        n.ny = Math.max(0, Math.min(1, n.ny));
+        n.nw = Math.max(0.02, Math.min(1 - n.nx, n.nw));
+        n.nh = Math.max(0.02, Math.min(1 - n.ny, n.nh));
+        const p = current();
+        const box = { id: p.nextId++, type, ...n, color: COLORS[type] };
+        p.boxes.push(box);
+        state.activeBoxId = box.id;
+        pushHistory();
+      }
+    } else if (ptr && ptr.moved && (state.mode === MODES.MOVE || state.resizing)) {
       pushHistory();
-      state.activeBoxId = p.boxes[p.boxes.length - 1].id;
     }
     state.creating = null;
+    state.resizing = null;
     ptr = null;
     draw();
   });
 
-  // Resize on window change
   const ro = new ResizeObserver(() => draw());
   ro.observe(root);
 
