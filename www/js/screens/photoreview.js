@@ -1,6 +1,7 @@
 // Photo review & masking for Touch Recipe import.
 // One-finger Toolbox-style controls. Boxes stored in normalized image coordinates (0-1).
 // Live black overlay for Outside Mask. On Keep, hands clean images + JSON to importer.
+// Thin always-visible row switches between two sets of tools.
 
 import { h } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
@@ -23,7 +24,6 @@ const COLORS = {
 
 const HANDLE = 14;
 const THIN_H = 56;
-const PANEL_H = 220;
 
 export function photoReviewScreen(params, ctx, nav) {
   const files = params.files || [];
@@ -40,7 +40,7 @@ export function photoReviewScreen(params, ctx, nav) {
       nextId: 1,
     })),
     mode: MODES.NONE,
-    panelOpen: true,
+    toolRow: 0, // 0 = primary, 1 = secondary
     zoom: 1,
     panX: 0,
     panY: 0,
@@ -54,13 +54,9 @@ export function photoReviewScreen(params, ctx, nav) {
   const canvas = h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%' });
   const progress = h('div', { style: 'position:absolute;top:max(12px, env(safe-area-inset-top));left:50%;transform:translateX(-50%);color:#fff;font-size:15px;font-weight:600;background:rgba(0,0,0,.6);padding:6px 14px;border-radius:20px;z-index:5;pointer-events:none' });
 
-  const thinRow = h('div', { style: `position:absolute;bottom:0;left:0;right:0;height:${THIN_H}px;background:#1a1f24;display:flex;align-items:center;justify-content:space-around;z-index:30;border-top:1px solid #2d333b;padding-bottom:env(safe-area-inset-bottom)` });
+  const thinRow = h('div', { style: `position:absolute;bottom:0;left:0;right:0;height:${THIN_H}px;background:#1a1f24;display:flex;align-items:center;justify-content:space-between;z-index:30;border-top:1px solid #2d333b;padding:0 6px env(safe-area-inset-bottom) 6px` });
 
-  const panel = h('div', {
-    style: `position:absolute;left:0;right:0;bottom:${THIN_H}px;height:${PANEL_H}px;background:#1f2429;color:#e6edf3;z-index:20;transition:transform .22s ease;overflow:auto;border-top:1px solid #2d333b;box-shadow:0 -4px 16px rgba(0,0,0,.4)`,
-  });
-
-  root.append(canvas, progress, panel, thinRow);
+  root.append(canvas, progress, thinRow);
 
   const ctx2d = canvas.getContext('2d');
   let img = new Image();
@@ -92,15 +88,6 @@ export function photoReviewScreen(params, ctx, nav) {
       draw();
     }
   }
-
-  function setPanel(open) {
-    state.panelOpen = open;
-    panel.style.transform = open ? 'translateY(0)' : `translateY(${PANEL_H}px)`;
-    // Update Tools button label if it exists
-    const toolsBtn = thinRow.querySelector('[data-tools]');
-    if (toolsBtn) toolsBtn.textContent = open ? 'Hide' : 'Tools';
-  }
-  setPanel(true);
 
   function proposeBoxes() {
     const p = current();
@@ -235,14 +222,14 @@ export function photoReviewScreen(params, ctx, nav) {
 
   function highlightTool(label) {
     [...thinRow.children].forEach((btn) => {
-      if (btn.dataset.tools) return;
-      btn.style.background = btn.textContent === label ? '#2d333b' : 'transparent';
-      btn.style.color = btn.textContent === label ? '#fff' : '#c9d1d9';
+      if (btn.dataset.switch) return;
+      const isActive = btn.textContent === label;
+      btn.style.background = isActive ? '#2d333b' : 'transparent';
+      btn.style.color = isActive ? '#fff' : '#c9d1d9';
     });
   }
 
-  // Thin row: Undo Redo Magnify Pan Select Move + Tools toggle
-  const tools = [
+  const primary = [
     ['Undo', undo],
     ['Redo', redo],
     ['Magnify', () => { state.mode = MODES.MAGNIFY; highlightTool('Magnify'); say('Drag up to zoom in, down to zoom out'); }],
@@ -250,47 +237,14 @@ export function photoReviewScreen(params, ctx, nav) {
     ['Select', () => { state.mode = MODES.SELECT; highlightTool('Select'); say('Tap a box to select it'); }],
     ['Move', () => { state.mode = MODES.MOVE; highlightTool('Move'); say('Drag a selected box to move it'); }],
   ];
-  tools.forEach(([label, fn]) => {
-    thinRow.append(h('button', {
-      type: 'button',
-      style: 'background:transparent;border:none;color:#c9d1d9;font-size:12px;font-weight:600;padding:6px 4px;min-width:48px;border-radius:8px',
-      onclick: fn,
-    }, label));
-  });
-  const toolsToggle = h('button', {
-    type: 'button',
-    'data-tools': '1',
-    style: 'background:#c63d22;border:none;color:#fff;font-size:12px;font-weight:700;padding:6px 10px;min-width:52px;border-radius:8px',
-    onclick: () => setPanel(!state.panelOpen),
-  }, 'Hide');
-  thinRow.append(toolsToggle);
 
-  function buildPanel() {
-    const btns = [
-      ['Outside Mask', MODES.OUTSIDE],
-      ['Inside Mask', MODES.INSIDE],
-      ['Title', MODES.TITLE],
-      ['Ingredients', MODES.INGREDIENTS],
-      ['Steps', MODES.STEPS],
-      ['Delete', 'delete'],
-      ['Reset', 'reset'],
-      ['Keep', 'keep'],
-    ];
-    panel.replaceChildren(
-      h('div', { style: 'padding:12px 14px 8px;font-size:13px;opacity:.9;line-height:1.35' }, 'Black areas will be ignored when Touch Recipe reads the recipe. Tap a box to select. Drag handles to resize.'),
-      h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 14px' },
-        ...btns.map(([label, key]) => h('button', {
-          type: 'button',
-          style: `background:${state.mode === key ? '#c63d22' : '#2d333b'};color:#fff;border:none;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:600;min-height:44px`,
-          onclick: () => handlePanel(label, key),
-        }, label))
-      )
-    );
-  }
-
-  function handlePanel(label, key) {
-    if (key === 'keep') return doKeep();
-    if (key === 'delete') {
+  const secondary = [
+    ['Outside', () => { state.mode = MODES.OUTSIDE; highlightTool('Outside'); say('Outside Mask — drag to draw a keep region'); }],
+    ['Inside', () => { state.mode = MODES.INSIDE; highlightTool('Inside'); say('Inside Mask — drag to black out a region'); }],
+    ['Title', () => { state.mode = MODES.TITLE; highlightTool('Title'); say('Title — drag to draw'); }],
+    ['Ingredients', () => { state.mode = MODES.INGREDIENTS; highlightTool('Ingredients'); say('Ingredients — drag to draw'); }],
+    ['Steps', () => { state.mode = MODES.STEPS; highlightTool('Steps'); say('Steps — drag to draw'); }],
+    ['Delete', () => {
       const p = current();
       if (state.activeBoxId) {
         p.boxes = p.boxes.filter((b) => b.id !== state.activeBoxId);
@@ -299,30 +253,47 @@ export function photoReviewScreen(params, ctx, nav) {
         draw();
         say('Box deleted');
       }
-      return;
-    }
-    if (key === 'reset') {
+    }],
+    ['Reset', () => {
       const p = current();
       p.boxes = [];
       p.histIdx = 0;
       p.history = [[]];
       proposeBoxes();
       say('Proposals restored');
-      return;
-    }
-    state.mode = key;
-    highlightTool('');
-    say(`${label} — drag on the photo to draw`);
-    setPanel(false);
+    }],
+    ['Keep', () => doKeep()],
+  ];
+
+  function renderTools() {
+    thinRow.replaceChildren();
+    const set = state.toolRow === 0 ? primary : secondary;
+    set.forEach(([label, fn]) => {
+      thinRow.append(h('button', {
+        type: 'button',
+        style: 'background:transparent;border:none;color:#c9d1d9;font-size:12px;font-weight:600;padding:6px 4px;min-width:44px;border-radius:8px;flex:1',
+        onclick: fn,
+      }, label));
+    });
+    const switchBtn = h('button', {
+      type: 'button',
+      'data-switch': '1',
+      style: 'background:#c63d22;border:none;color:#fff;font-size:12px;font-weight:700;padding:6px 10px;min-width:52px;border-radius:8px;flex:none;margin-left:4px',
+      onclick: () => {
+        state.toolRow = state.toolRow === 0 ? 1 : 0;
+        renderTools();
+        say(state.toolRow === 0 ? 'Primary tools' : 'Mask & section tools');
+      },
+    }, state.toolRow === 0 ? '»' : '«');
+    thinRow.append(switchBtn);
   }
-  buildPanel();
+  renderTools();
 
   function doKeep() {
     if (state.index < state.photos.length - 1) {
       state.index++;
       state.zoom = 1; state.panX = 0; state.panY = 0; state.activeBoxId = null;
       loadPhoto();
-      setPanel(true);
       return;
     }
     finishImport();
