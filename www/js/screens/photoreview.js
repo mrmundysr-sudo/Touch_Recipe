@@ -23,6 +23,7 @@ const COLORS = {
 
 const HANDLE = 14;
 const THIN_H = 56;
+const PANEL_H = 220;
 
 export function photoReviewScreen(params, ctx, nav) {
   const files = params.files || [];
@@ -53,19 +54,13 @@ export function photoReviewScreen(params, ctx, nav) {
   const canvas = h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%' });
   const progress = h('div', { style: 'position:absolute;top:max(12px, env(safe-area-inset-top));left:50%;transform:translateX(-50%);color:#fff;font-size:15px;font-weight:600;background:rgba(0,0,0,.6);padding:6px 14px;border-radius:20px;z-index:5;pointer-events:none' });
 
-  const thinRow = h('div', { style: `position:absolute;bottom:0;left:0;right:0;height:${THIN_H}px;background:#1a1f24;display:flex;align-items:center;justify-content:space-around;z-index:20;border-top:1px solid #2d333b;padding-bottom:env(safe-area-inset-bottom)` });
+  const thinRow = h('div', { style: `position:absolute;bottom:0;left:0;right:0;height:${THIN_H}px;background:#1a1f24;display:flex;align-items:center;justify-content:space-around;z-index:30;border-top:1px solid #2d333b;padding-bottom:env(safe-area-inset-bottom)` });
 
   const panel = h('div', {
-    style: `position:absolute;left:0;right:0;bottom:${THIN_H}px;background:#1f2429;color:#e6edf3;z-index:15;transition:transform .25s ease;max-height:42vh;overflow:auto;border-top:1px solid #2d333b;box-shadow:0 -4px 16px rgba(0,0,0,.4)`,
+    style: `position:absolute;left:0;right:0;bottom:${THIN_H}px;height:${PANEL_H}px;background:#1f2429;color:#e6edf3;z-index:20;transition:transform .22s ease;overflow:auto;border-top:1px solid #2d333b;box-shadow:0 -4px 16px rgba(0,0,0,.4)`,
   });
-  const panelHandle = h('div', {
-    style: 'position:absolute;top:-32px;left:50%;transform:translateX(-50%);width:80px;height:32px;background:#2d333b;border-radius:12px 12px 0 0;z-index:16;display:flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid #444;border-bottom:none',
-  });
-  const handleChevron = h('span', { style: 'color:#c9d1d9;font-size:20px;font-weight:700;line-height:1' }, '▼');
-  panelHandle.append(handleChevron);
 
   root.append(canvas, progress, panel, thinRow);
-  panel.append(panelHandle);
 
   const ctx2d = canvas.getContext('2d');
   let img = new Image();
@@ -100,10 +95,10 @@ export function photoReviewScreen(params, ctx, nav) {
 
   function setPanel(open) {
     state.panelOpen = open;
-    // Measure content height so we can slide it fully down
-    const contentH = panel.scrollHeight || 180;
-    panel.style.transform = open ? 'translateY(0)' : `translateY(${contentH - 32}px)`;
-    handleChevron.textContent = open ? '▼' : '▲';
+    panel.style.transform = open ? 'translateY(0)' : `translateY(${PANEL_H}px)`;
+    // Update Tools button label if it exists
+    const toolsBtn = thinRow.querySelector('[data-tools]');
+    if (toolsBtn) toolsBtn.textContent = open ? 'Hide' : 'Tools';
   }
   setPanel(true);
 
@@ -240,11 +235,13 @@ export function photoReviewScreen(params, ctx, nav) {
 
   function highlightTool(label) {
     [...thinRow.children].forEach((btn) => {
+      if (btn.dataset.tools) return;
       btn.style.background = btn.textContent === label ? '#2d333b' : 'transparent';
       btn.style.color = btn.textContent === label ? '#fff' : '#c9d1d9';
     });
   }
 
+  // Thin row: Undo Redo Magnify Pan Select Move + Tools toggle
   const tools = [
     ['Undo', undo],
     ['Redo', redo],
@@ -256,10 +253,17 @@ export function photoReviewScreen(params, ctx, nav) {
   tools.forEach(([label, fn]) => {
     thinRow.append(h('button', {
       type: 'button',
-      style: 'background:transparent;border:none;color:#c9d1d9;font-size:13px;font-weight:600;padding:8px 6px;min-width:54px;border-radius:8px',
+      style: 'background:transparent;border:none;color:#c9d1d9;font-size:12px;font-weight:600;padding:6px 4px;min-width:48px;border-radius:8px',
       onclick: fn,
     }, label));
   });
+  const toolsToggle = h('button', {
+    type: 'button',
+    'data-tools': '1',
+    style: 'background:#c63d22;border:none;color:#fff;font-size:12px;font-weight:700;padding:6px 10px;min-width:52px;border-radius:8px',
+    onclick: () => setPanel(!state.panelOpen),
+  }, 'Hide');
+  thinRow.append(toolsToggle);
 
   function buildPanel() {
     const btns = [
@@ -273,15 +277,7 @@ export function photoReviewScreen(params, ctx, nav) {
       ['Keep', 'keep'],
     ];
     panel.replaceChildren(
-      panelHandle,
-      h('div', { style: 'display:flex;align-items:center;justify-content:space-between;padding:10px 14px 6px' },
-        h('div', { style: 'font-size:13px;opacity:.9;line-height:1.35;flex:1;padding-right:10px' }, 'Black areas will be ignored when Touch Recipe reads the recipe.'),
-        h('button', {
-          type: 'button',
-          style: 'background:#3a424b;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-size:14px;font-weight:700;min-height:40px;flex:none',
-          onclick: () => setPanel(false),
-        }, 'Hide')
-      ),
+      h('div', { style: 'padding:12px 14px 8px;font-size:13px;opacity:.9;line-height:1.35' }, 'Black areas will be ignored when Touch Recipe reads the recipe. Tap a box to select. Drag handles to resize.'),
       h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 14px' },
         ...btns.map(([label, key]) => h('button', {
           type: 'button',
@@ -290,8 +286,6 @@ export function photoReviewScreen(params, ctx, nav) {
         }, label))
       )
     );
-    // Re-apply open/closed after content change
-    requestAnimationFrame(() => setPanel(state.panelOpen));
   }
 
   function handlePanel(label, key) {
@@ -320,18 +314,8 @@ export function photoReviewScreen(params, ctx, nav) {
     highlightTool('');
     say(`${label} — drag on the photo to draw`);
     setPanel(false);
-    buildPanel();
   }
   buildPanel();
-
-  panelHandle.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-  });
-  panelHandle.addEventListener('pointerup', (e) => {
-    e.stopPropagation();
-    setPanel(!state.panelOpen);
-  });
 
   function doKeep() {
     if (state.index < state.photos.length - 1) {
