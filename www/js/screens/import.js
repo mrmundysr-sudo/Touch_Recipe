@@ -13,6 +13,12 @@ export function importScreen(params, ctx, nav) {
   vm.resultOpen = vm.ui.s !== 'idle';
   const setUi = (u) => { vm.ui = u; if (u.s !== 'idle') vm.resultOpen = true; drawResult(); };
 
+  // If coming back from photo review with markup, start the import
+  if (params.startImport) {
+    setTimeout(() => start(params.startImport), 0);
+    params.startImport = null;
+  }
+
   async function start(input) {
     vm.last = input; if (vm.job) vm.job.cancelled = true; ctx.importSession.clear();
     const job = (vm.job = { cancelled: false });
@@ -79,8 +85,9 @@ export function importScreen(params, ctx, nav) {
   function scanSheet() {
     sheet({ label: 'Scan a recipe', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Scan a recipe'),
       h('p', null, "Take a clear, well-lit photo of a cookbook page or recipe card. Touch Recipe reads the text on this device. The photo isn't uploaded anywhere. Handwriting and busy layouts may need corrections."),
-      bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) start({ type: 'image', file: f }); }),
-      bigButton('Choose a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) start({ type: 'image', file: f }); }, { primary: false }),
+      bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) nav.go(Routes.PHOTO_REVIEW, { files: [f] }); }),
+      bigButton('Choose a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) nav.go(Routes.PHOTO_REVIEW, { files: [f] }); }, { primary: false }),
+      bigButton('Choose several pictures', async () => { close(false); const fs = await pickFile({ accept: 'image/*', multiple: true }); if (fs && fs.length) nav.go(Routes.PHOTO_REVIEW, { files: fs }); }, { primary: false }),
       textButton('Type or paste instead', () => { close(false); textSheet(); })) });
   }
   function shareHelp() {
