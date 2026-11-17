@@ -83,6 +83,48 @@ export async function prepareImage(blob, maxEdge = 2200) {
   return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
 }
 
+/** Apply normalized boxes (0-1) as black masks. Outside keeps the union of title/ingredients/steps/outside; inside blacks its own region. */
+export async function applyMasks(blob, boxes) {
+  if (!boxes || !boxes.length) return blob;
+  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  const c = document.createElement('canvas');
+  c.width = bmp.width;
+  c.height = bmp.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(bmp, 0, 0);
+
+  const keepTypes = ['title', 'ingredients', 'steps', 'outside'];
+  const keeps = boxes.filter((b) => keepTypes.includes(b.type));
+  const hasOutsideIntent = boxes.some((b) => b.type === 'outside');
+
+  if (hasOutsideIntent && keeps.length) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, c.width, c.height);
+    keeps.forEach((b) => {
+      const x = b.nx * c.width;
+      const y = b.ny * c.height;
+      const w = b.nw * c.width;
+      const h = b.nh * c.height;
+      ctx.rect(x, y, w, h);
+    });
+    ctx.fillStyle = '#000';
+    ctx.fill('evenodd');
+    ctx.restore();
+  }
+
+  boxes.filter((b) => b.type === 'inside').forEach((b) => {
+    const x = b.nx * c.width;
+    const y = b.ny * c.height;
+    const w = b.nw * c.width;
+    const h = b.nh * c.height;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x, y, w, h);
+  });
+
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+}
+
 const urlRegex = /https?:\/\/[^\s<>"']+/i;
 const socialHosts = ['tiktok.com', 'instagram.com', 'facebook.com', 'fb.watch', 'fb.com'];
 
@@ -164,7 +206,10 @@ export class ImportService {
     for (let i = 0; i < files.length; i++) {
       onStatus(`Reading text from the photo${files.length > 1 ? ` ${i + 1} of ${files.length}` : ''}…`);
       let img; try { img = await prepareImage(files[i]); } catch { throw new ImportFailure('That image could not be opened.'); }
-      // TODO: apply black masks from markup[i].boxes before OCR when present
+      const boxes = markup && markup[i] && markup[i].boxes;
+      if (boxes && boxes.length) {
+        try { img = await applyMasks(img, boxes); } catch { /* fall back to unmasked */ }
+      }
       try { parts.push(await this.ocr.recognizeImage(img)); } catch (e) { if (e instanceof OcrUnavailable) throw new ImportFailure((e.message || 'Text recognition failed.') + ' You can still use Paste or Type Recipe.', { retryable: true }); throw e; }
       if (this.originals) {
         try {
@@ -188,7 +233,6 @@ export class ImportService {
     try { onStatus('Reading the PDF…'); r = await this.ocr.recognizePdf(file); r = await this.preferCleanText(file, r, onStatus); } catch (e) { throw new ImportFailure((e.message || 'That PDF could not be opened.') + ' You can still use Paste or Type Recipe.', { retryable: true }); }
     const d0 = this.ocrDraft(r.text);
     let name = null; if (this.originals) { try { name = await this.originals.saveFile(file, 'pdf'); } catch { /* ignore */ } }
-    // the first page as a picture: kept, cleaned, and searched for the printed dish photo
     let cleaned = [], dishFile = null, dishBlob = null;
     if (this.originals) {
       try {
@@ -204,7 +248,6 @@ export class ImportService {
     if (dishBlob) d.dishPhotoBlob = dishBlob;
     return r.pages >= 6 ? { ...d, warnings: [...d.warnings, warn('recipe', 'Only the first 6 pages were read.', Severity.INFO)] } : d;
   }
-  /** A PDF made by a browser can carry a damaged text layer ("Southern \"ied Chicken", "Di!iculty"): if so, read the pages by OCR and use that when it is as complete. */
   async preferCleanText(file, r, onStatus) {
     if (!Text.looksGarbled(r.text)) return r;
     try {
