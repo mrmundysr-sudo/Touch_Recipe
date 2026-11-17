@@ -40,7 +40,7 @@ export function photoReviewScreen(params, ctx, nav) {
       nextId: 1,
     })),
     mode: MODES.NONE,
-    toolRow: 0, // 0 = primary, 1 = secondary
+    toolRow: 0,
     zoom: 1,
     panX: 0,
     panY: 0,
@@ -299,11 +299,26 @@ export function photoReviewScreen(params, ctx, nav) {
     finishImport();
   }
 
-  async function finishImport() {
-    const markup = state.photos.map((p) => ({
-      boxes: p.boxes.map((b) => ({ type: b.type, nx: b.nx, ny: b.ny, nw: b.nw, nh: b.nh })),
+  function finishImport() {
+    const valid = state.photos.filter((p) => p.file instanceof Blob);
+    if (!valid.length) {
+      say('No valid photos to import');
+      return;
+    }
+    const markup = valid.map((p) => ({
+      boxes: (p.boxes || []).map((b) => ({
+        type: b.type,
+        nx: Number(b.nx) || 0,
+        ny: Number(b.ny) || 0,
+        nw: Number(b.nw) || 0,
+        nh: Number(b.nh) || 0,
+      })),
     }));
-    const input = { type: 'images-markup', files: state.photos.map((p) => p.file), markup };
+    const input = {
+      type: 'images-markup',
+      files: valid.map((p) => p.file),
+      markup,
+    };
     nav.go(Routes.IMPORT, { startImport: input });
   }
 
