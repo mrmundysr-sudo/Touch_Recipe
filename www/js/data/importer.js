@@ -148,15 +148,26 @@ export class ImportService {
     return { type: 'text', text: t };
   }
   async import(input, onStatus = () => {}) {
-    if (!input || !input.type) throw new ImportFailure('That kind of import is not supported.');
-    switch (input.type) {
+    if (!input) throw new ImportFailure('That kind of import is not supported.');
+    const t = String(input.type || '').toLowerCase();
+    console.log('[importer] received type:', t, 'keys:', Object.keys(input || {}));
+    switch (t) {
       case 'url': return this.fromUrl(input.url, onStatus);
       case 'text': return this.withSource(Text.parse(input.text), { kind: 'TEXT', text: input.text.slice(0, 2_000_000) });
       case 'image': return this.fromImages([input.file], onStatus);
-      case 'images-markup': return this.fromImages(input.files || [], onStatus, input.markup || null);
+      case 'images-markup':
+      case 'imagesmarkup':
+        return this.fromImages(input.files || [], onStatus, input.markup || null);
       case 'pdf': return this.fromPdf(input.file, onStatus);
       case 'file': return this.fromFile(input, onStatus);
-      default: throw new ImportFailure('That kind of import is not supported.');
+      default:
+        // Fallback: if files are present treat as plain images
+        if (Array.isArray(input.files) && input.files.length) {
+          console.warn('[importer] unknown type, falling back to images', t);
+          return this.fromImages(input.files, onStatus, input.markup || null);
+        }
+        if (input.file) return this.fromImages([input.file], onStatus);
+        throw new ImportFailure('That kind of import is not supported.');
     }
   }
   normalizeUrl(raw) {
