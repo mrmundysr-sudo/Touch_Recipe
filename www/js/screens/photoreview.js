@@ -21,7 +21,7 @@ const COLORS = {
   inside: '#94a3b8',
 };
 
-const HANDLE = 14; // screen px
+const HANDLE = 14;
 
 export function photoReviewScreen(params, ctx, nav) {
   const files = params.files || [];
@@ -34,7 +34,7 @@ export function photoReviewScreen(params, ctx, nav) {
       url: URL.createObjectURL(f),
       history: [[]],
       histIdx: 0,
-      boxes: [], // {id, type, nx, ny, nw, nh} normalized 0-1 relative to image
+      boxes: [],
       nextId: 1,
     })),
     mode: MODES.NONE,
@@ -45,7 +45,7 @@ export function photoReviewScreen(params, ctx, nav) {
     activeBoxId: null,
     creating: null,
     resizing: null,
-    imgRect: null, // {x, y, w, h} in canvas pixels for current image
+    imgRect: null,
   };
 
   const root = h('div', { style: 'position:absolute;inset:0;background:#0f1419;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none' });
@@ -53,7 +53,9 @@ export function photoReviewScreen(params, ctx, nav) {
   const progress = h('div', { style: 'position:absolute;top:max(12px, env(safe-area-inset-top));left:50%;transform:translateX(-50%);color:#fff;font-size:15px;font-weight:600;background:rgba(0,0,0,.6);padding:6px 14px;border-radius:20px;z-index:5;pointer-events:none' });
   const thinRow = h('div', { style: 'position:absolute;bottom:0;left:0;right:0;height:56px;background:#1a1f24;display:flex;align-items:center;justify-content:space-around;z-index:12;border-top:1px solid #2d333b;padding-bottom:env(safe-area-inset-bottom)' });
   const panel = h('div', { style: 'position:absolute;left:0;right:0;background:#1f2429;color:#e6edf3;z-index:11;transition:transform .22s ease;max-height:46vh;overflow:auto;border-top:1px solid #2d333b' });
-  const panelHandle = h('div', { style: 'position:absolute;top:-22px;left:50%;transform:translateX(-50%);width:56px;height:8px;background:#6e7681;border-radius:4px;z-index:13;cursor:pointer' });
+  const panelHandle = h('div', { style: 'position:absolute;top:-28px;left:50%;transform:translateX(-50%);width:72px;height:28px;background:#2d333b;border-radius:10px 10px 0 0;z-index:13;display:flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid #444;border-bottom:none' });
+  const handleChevron = h('span', { style: 'color:#c9d1d9;font-size:18px;font-weight:700;line-height:1' }, '▼');
+  panelHandle.append(handleChevron);
 
   root.append(canvas, progress, panel, thinRow);
   panel.append(panelHandle);
@@ -92,14 +94,14 @@ export function photoReviewScreen(params, ctx, nav) {
   function setPanel(open) {
     state.panelOpen = open;
     panel.style.bottom = '56px';
-    panel.style.transform = open ? 'translateY(0)' : 'translateY(calc(100% - 22px))';
+    panel.style.transform = open ? 'translateY(0)' : 'translateY(calc(100% - 28px))';
+    handleChevron.textContent = open ? '▼' : '▲';
   }
   setPanel(true);
 
   function proposeBoxes() {
     const p = current();
     if (p.boxes.length) return;
-    // Conservative fractions of the image
     const proposals = [
       { type: 'title', nx: 0.12, ny: 0.06, nw: 0.76, nh: 0.12 },
       { type: 'ingredients', nx: 0.08, ny: 0.22, nw: 0.84, nh: 0.28 },
@@ -158,7 +160,6 @@ export function photoReviewScreen(params, ctx, nav) {
     if (r && img.complete) {
       ctx2d.drawImage(img, r.x, r.y, r.w, r.h);
 
-      // Accurate live Outside Mask: black everything outside keep regions
       const keepTypes = ['title', 'ingredients', 'steps', 'outside'];
       const keeps = p.boxes.filter((b) => keepTypes.includes(b.type));
       const hasOutside = p.boxes.some((b) => b.type === 'outside') || state.mode === MODES.OUTSIDE;
@@ -175,7 +176,6 @@ export function photoReviewScreen(params, ctx, nav) {
         ctx2d.restore();
       }
 
-      // Inside masks
       p.boxes.filter((b) => b.type === 'inside').forEach((b) => {
         const s = normToScreen(b);
         if (s) {
@@ -184,7 +184,6 @@ export function photoReviewScreen(params, ctx, nav) {
         }
       });
 
-      // Boxes + handles
       p.boxes.forEach((b) => {
         const s = normToScreen(b);
         if (!s) return;
@@ -197,7 +196,6 @@ export function photoReviewScreen(params, ctx, nav) {
         ctx2d.fillText(b.type, s.x + 6, s.y - 6);
 
         if (active) {
-          // 8 handles
           const hs = HANDLE;
           const pts = [
             [s.x, s.y], [s.x + s.w / 2, s.y], [s.x + s.w, s.y],
@@ -268,7 +266,14 @@ export function photoReviewScreen(params, ctx, nav) {
     ];
     panel.replaceChildren(
       panelHandle,
-      h('div', { style: 'font-size:13px;margin:6px 0 12px;opacity:.9;line-height:1.35' }, 'Black areas will be ignored when Touch Recipe reads the recipe. Tap a box to select it. Drag handles to resize.'),
+      h('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px' },
+        h('div', { style: 'font-size:13px;opacity:.9;line-height:1.35;flex:1;padding-right:8px' }, 'Black areas will be ignored when Touch Recipe reads the recipe.'),
+        h('button', {
+          type: 'button',
+          style: 'background:#2d333b;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-size:14px;font-weight:700;min-height:40px;flex:none',
+          onclick: () => setPanel(false),
+        }, 'Collapse')
+      ),
       h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' },
         ...btns.map(([label, key]) => h('button', {
           type: 'button',
@@ -317,7 +322,7 @@ export function photoReviewScreen(params, ctx, nav) {
   });
   panelHandle.addEventListener('pointerup', (e) => {
     const dy = e.clientY - panelStartY;
-    if (Math.abs(dy) > 24) setPanel(dy < 0);
+    if (Math.abs(dy) > 20) setPanel(dy < 0);
     else setPanel(!state.panelOpen);
   });
 
