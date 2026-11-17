@@ -103,6 +103,7 @@ export class ImportService {
       case 'url': return this.fromUrl(input.url, onStatus);
       case 'text': return this.withSource(Text.parse(input.text), { kind: 'TEXT', text: input.text.slice(0, 2_000_000) });
       case 'image': return this.fromImages([input.file], onStatus);
+      case 'images-markup': return this.fromImages(input.files, onStatus, input.markup);
       case 'pdf': return this.fromPdf(input.file, onStatus);
       case 'file': return this.fromFile(input, onStatus);
       default: throw new ImportFailure('That kind of import is not supported.');
@@ -158,11 +159,12 @@ export class ImportService {
     if (!text.trim()) throw new ImportFailure('No text could be found. Try a sharper, well-lit photo, or use Paste or Type Recipe.', { retryable: true });
     return Text.parse(text, ImportMethod.OCR);
   }
-  async fromImages(files, onStatus) {
+  async fromImages(files, onStatus, markup = null) {
     const parts = [], kept = [], cleaned = []; let dish = null;
     for (let i = 0; i < files.length; i++) {
       onStatus(`Reading text from the photo${files.length > 1 ? ` ${i + 1} of ${files.length}` : ''}…`);
       let img; try { img = await prepareImage(files[i]); } catch { throw new ImportFailure('That image could not be opened.'); }
+      // TODO: apply black masks from markup[i].boxes before OCR when present
       try { parts.push(await this.ocr.recognizeImage(img)); } catch (e) { if (e instanceof OcrUnavailable) throw new ImportFailure((e.message || 'Text recognition failed.') + ' You can still use Paste or Type Recipe.', { retryable: true }); throw e; }
       if (this.originals) {
         try {
@@ -175,7 +177,8 @@ export class ImportService {
     }
     const d = this.ocrDraft(parts.join('\n\n'));
     let dishFile = null; if (dish && this.originals) { try { dishFile = await this.originals.saveFile(dish.blob, 'jpg'); } catch { /* ignore */ } }
-    const out = this.withSource(d, { kind: 'IMAGE', files: kept, cleaned, text: parts.join('\n\n'), dishPhoto: dishFile });
+    const sourceExtra = markup ? { markup } : {};
+    const out = this.withSource(d, { kind: 'IMAGE', files: kept, cleaned, text: parts.join('\n\n'), dishPhoto: dishFile, ...sourceExtra });
     if (dish) out.dishPhotoBlob = dish.blob;
     return out;
   }
