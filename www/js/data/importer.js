@@ -86,43 +86,50 @@ export async function prepareImage(blob, maxEdge = 2200) {
 /** Apply normalized boxes (0-1) as black masks. Outside keeps the union of title/ingredients/steps/outside; inside blacks its own region. */
 export async function applyMasks(blob, boxes) {
   if (!boxes || !boxes.length) return blob;
-  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-  const c = document.createElement('canvas');
-  c.width = bmp.width;
-  c.height = bmp.height;
-  const ctx = c.getContext('2d');
-  ctx.drawImage(bmp, 0, 0);
+  try {
+    const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    const c = document.createElement('canvas');
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
 
-  const keepTypes = ['title', 'ingredients', 'steps', 'outside'];
-  const keeps = boxes.filter((b) => keepTypes.includes(b.type));
-  const hasOutsideIntent = boxes.some((b) => b.type === 'outside');
+    const keepTypes = ['title', 'ingredients', 'steps', 'outside'];
+    const keeps = boxes.filter((b) => b && keepTypes.includes(b.type) && typeof b.nx === 'number');
+    const hasOutsideIntent = boxes.some((b) => b && b.type === 'outside');
 
-  if (hasOutsideIntent && keeps.length) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, c.width, c.height);
-    keeps.forEach((b) => {
-      const x = b.nx * c.width;
-      const y = b.ny * c.height;
-      const w = b.nw * c.width;
-      const h = b.nh * c.height;
-      ctx.rect(x, y, w, h);
+    if (hasOutsideIntent && keeps.length) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, c.width, c.height);
+      keeps.forEach((b) => {
+        const x = Math.max(0, b.nx) * c.width;
+        const y = Math.max(0, b.ny) * c.height;
+        const w = Math.max(0, b.nw) * c.width;
+        const h = Math.max(0, b.nh) * c.height;
+        if (w > 2 && h > 2) ctx.rect(x, y, w, h);
+      });
+      ctx.fillStyle = '#000';
+      ctx.fill('evenodd');
+      ctx.restore();
+    }
+
+    boxes.filter((b) => b && b.type === 'inside').forEach((b) => {
+      const x = Math.max(0, b.nx) * c.width;
+      const y = Math.max(0, b.ny) * c.height;
+      const w = Math.max(0, b.nw) * c.width;
+      const h = Math.max(0, b.nh) * c.height;
+      if (w > 2 && h > 2) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(x, y, w, h);
+      }
     });
-    ctx.fillStyle = '#000';
-    ctx.fill('evenodd');
-    ctx.restore();
+
+    return await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9));
+  } catch (e) {
+    console.warn('applyMasks failed, using original', e);
+    return blob;
   }
-
-  boxes.filter((b) => b.type === 'inside').forEach((b) => {
-    const x = b.nx * c.width;
-    const y = b.ny * c.height;
-    const w = b.nw * c.width;
-    const h = b.nh * c.height;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(x, y, w, h);
-  });
-
-  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
 }
 
 const urlRegex = /https?:\/\/[^\s<>"']+/i;
@@ -141,11 +148,12 @@ export class ImportService {
     return { type: 'text', text: t };
   }
   async import(input, onStatus = () => {}) {
+    if (!input || !input.type) throw new ImportFailure('That kind of import is not supported.');
     switch (input.type) {
       case 'url': return this.fromUrl(input.url, onStatus);
       case 'text': return this.withSource(Text.parse(input.text), { kind: 'TEXT', text: input.text.slice(0, 2_000_000) });
       case 'image': return this.fromImages([input.file], onStatus);
-      case 'images-markup': return this.fromImages(input.files, onStatus, input.markup);
+      case 'images-markup': return this.fromImages(input.files || [], onStatus, input.markup || null);
       case 'pdf': return this.fromPdf(input.file, onStatus);
       case 'file': return this.fromFile(input, onStatus);
       default: throw new ImportFailure('That kind of import is not supported.');
@@ -202,24 +210,41 @@ export class ImportService {
     return Text.parse(text, ImportMethod.OCR);
   }
   async fromImages(files, onStatus, markup = null) {
+    if (!files || !files.length) throw new ImportFailure('No photos to read.');
     const parts = [], kept = [], cleaned = []; let dish = null;
     for (let i = 0; i < files.length; i++) {
-      onStatus(`Reading text from the photo${files.length > 1 ? ` ${i + 1} of ${files.length}` : ''}…`);
-      let img; try { img = await prepareImage(files[i]); } catch { throw new ImportFailure('That image could not be opened.'); }
-      const boxes = markup && markup[i] && markup[i].boxes;
-      if (boxes && boxes.length) {
-        try { img = await applyMasks(img, boxes); } catch { /* fall back to unmasked */ }
+      const file = files[i];
+      if (!file || !(file instanceof Blob)) {
+        console.warn('Skipping invalid file at index', i, file);
+        continue;
       }
-      try { parts.push(await this.ocr.recognizeImage(img)); } catch (e) { if (e instanceof OcrUnavailable) throw new ImportFailure((e.message || 'Text recognition failed.') + ' You can still use Paste or Type Recipe.', { retryable: true }); throw e; }
+      onStatus(`Reading text from the photo${files.length > 1 ? ` ${i + 1} of ${files.length}` : ''}…`);
+      let img;
+      try { img = await prepareImage(file); } catch (e) {
+        console.error('prepareImage failed', e);
+        throw new ImportFailure('That image could not be opened.');
+      }
+      const boxes = markup && markup[i] && Array.isArray(markup[i].boxes) ? markup[i].boxes : null;
+      if (boxes && boxes.length) {
+        try { img = await applyMasks(img, boxes); } catch (e) { console.warn('mask apply failed, continuing', e); }
+      }
+      try {
+        parts.push(await this.ocr.recognizeImage(img));
+      } catch (e) {
+        if (e instanceof OcrUnavailable) throw new ImportFailure((e.message || 'Text recognition failed.') + ' You can still use Paste or Type Recipe.', { retryable: true });
+        console.error('OCR failed', e);
+        throw new ImportFailure('Text recognition failed. You can still use Paste or Type Recipe.', { retryable: true });
+      }
       if (this.originals) {
         try {
-          kept.push(await this.originals.saveFile(files[i], 'jpg'));
+          kept.push(await this.originals.saveFile(file, 'jpg'));
           onStatus('Straightening the page…');
-          const c = await Img.cleanedPage(files[i]); cleaned.push(await this.originals.saveFile(c.blob, 'jpg'));
-          if (!dish) { onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(files[i]); }
+          const c = await Img.cleanedPage(file); cleaned.push(await this.originals.saveFile(c.blob, 'jpg'));
+          if (!dish) { onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(file); }
         } catch { /* keeping the original is best effort */ }
       }
     }
+    if (!parts.length) throw new ImportFailure('No photos could be read.');
     const d = this.ocrDraft(parts.join('\n\n'));
     let dishFile = null; if (dish && this.originals) { try { dishFile = await this.originals.saveFile(dish.blob, 'jpg'); } catch { /* ignore */ } }
     const sourceExtra = markup ? { markup } : {};
