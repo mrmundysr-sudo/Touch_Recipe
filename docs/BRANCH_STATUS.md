@@ -8,6 +8,7 @@
 - Android source before the update: `claude/gallant-knuth-8dfywe` @ `20a819b` (rollback point; last pre-update test build `devtest-recipe-42186752200-20a819b`).
 - iOS source before the update: `claude/ios-testflight` @ `8018f84` (rollback point). The iOS app (`www/`) does not yet contain the importer repairs.
 - Older lines, fully contained in the above: `claude/blissful-rubin-d0ni9m`, `claude/relaxed-faraday-ijecx2`, `planning/touch-recipe-product-discovery`.
+- **iOS screen-recording import (2026-11-27):** branch `claude/ios-screen-recording-import` (from the iOS line). Swift compile verified on CI; not tested on a device. See its work report.
 - Open PRs: none at 2026-11-11. Check live GitHub.
 - Current task: complete functional update (authorized 2026-11-12). Done on this branch: importer repair, recipe photographs and cropping, Recipe Rescue, unfinished recipes, kept originals, scrolling Recipe Detail / Cook Mode / Import Review / Grocery List. Not done: final artwork (template in `docs/art-template/2026-11/`), iOS parity.
 - Rollback points on this branch: `69bcbdb` (importer repair only, CI run 43158027710 green, test build `devtest-recipe-43108667815-1f8c0c1`).

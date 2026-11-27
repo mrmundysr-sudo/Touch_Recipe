@@ -88,7 +88,7 @@ export function voteOnLine(la, lb) {
  */
 export function buildDocument(frames) {
   const fs = frames.map((f, fi) => ({
-    id: f.id || `f${fi}`, t: f.t ?? 0, uri: f.uri ?? null, width: f.width, height: f.height, gapBefore: !!f.gapBefore,
+    ...f, id: f.id || `f${fi}`, t: f.t ?? 0, uri: f.uri ?? null, width: f.width, height: f.height, gapBefore: !!f.gapBefore,
     lines: f.lines.map((l, li) => ({ ...l, words: l.words.map((w) => ({ text: w.text, box: { ...w.box } })), id: `${f.id || `f${fi}`}.${li}` })),
   }));
   const seams = [];

@@ -11,7 +11,7 @@ import { pickFile } from '../ui/shared.js';
 import { cropSheet } from './crop.js';
 
 /** Starts a rescue draft from an import draft (or edits an existing one), stored privately so it survives leaving the app. */
-export const draftFromImport = (d) => R.newDraft({ recipe: d.recipe, source: d.source || R.emptySource(), imageCandidates: d.imageCandidates || [], findings: validate(d).warnings || [] });
+export const draftFromImport = (d) => R.newDraft({ recipe: d.recipe, source: d.source || R.emptySource(), imageCandidates: d.imageCandidates || [], findings: validate(d).warnings || [], helpNotes: d.helpNotes || [] });
 
 export function askText({ title, hint = '', initial = '', multiline = false, ok = 'Save', note = null, onOk }) {
   sheet({ label: title, tall: multiline, content: (close) => {

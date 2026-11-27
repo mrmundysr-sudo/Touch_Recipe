@@ -6,6 +6,7 @@ import { bigButton, sheet, say, textButton } from '../ui/widgets.js';
 import { Severity, Confidence } from '../engine/models.js';
 import { ImportFailure } from '../data/importer.js';
 import { pickFile } from '../ui/shared.js';
+import { recordingEntrySheet } from './recording.js';
 
 export function importScreen(params, ctx, nav) {
   const vm = (params.__vm ||= { ui: ctx.importSession.draft ? { s: 'done', draft: ctx.importSession.draft } : { s: 'idle' }, last: null, job: null, resultOpen: false });
@@ -92,6 +93,7 @@ export function importScreen(params, ctx, nav) {
       bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) nav.go(Routes.PHOTO_REVIEW, { files: [f] }); }),
       bigButton('Choose a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) nav.go(Routes.PHOTO_REVIEW, { files: [f] }); }, { primary: false }),
       bigButton('Choose several pictures', async () => { close(false); const fs = await pickFile({ accept: 'image/*', multiple: true }); if (fs && fs.length) nav.go(Routes.PHOTO_REVIEW, { files: fs }); }, { primary: false }),
+      bigButton('Import a screen recording', () => { close(false); recordingEntrySheet(ctx, nav); }, { primary: false, testid: 'scan-recording' }),
       textButton('Type or paste instead', () => { close(false); textSheet(); })) });
   }
   function shareHelp() {

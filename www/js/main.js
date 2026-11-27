@@ -18,14 +18,15 @@ export const routes = {
   [Routes.COLLECTION]: collectionScreen, [Routes.DETAIL]: detailScreen,
 };
 export async function registerLateRoutes() {
-  const mods = await Promise.allSettled([import('./screens/cook.js'), import('./screens/import.js'), import('./screens/review.js'), import('./screens/planner.js'), import('./screens/grocery.js'), import('./screens/utility.js'), import('./screens/rescue.js'), import('./screens/unfinished.js'), import('./screens/photoreview.js')]);
-  const [cook, imp, review, planner, grocery, util, rescue, unf, photo] = mods.map((m) => (m.status === 'fulfilled' ? m.value : {}));
+  const mods = await Promise.allSettled([import('./screens/cook.js'), import('./screens/import.js'), import('./screens/review.js'), import('./screens/planner.js'), import('./screens/grocery.js'), import('./screens/utility.js'), import('./screens/rescue.js'), import('./screens/unfinished.js'), import('./screens/photoreview.js'), import('./screens/recording.js')]);
+  const [cook, imp, review, planner, grocery, util, rescue, unf, photo, rec] = mods.map((m) => (m.status === 'fulfilled' ? m.value : {}));
   Object.assign(routes, {
     ...(rescue.rescueScreen ? { [Routes.RESCUE]: rescue.rescueScreen } : {}), ...(unf.unfinishedScreen ? { [Routes.UNFINISHED]: unf.unfinishedScreen, [Routes.ORIGINAL]: unf.originalScreen } : {}),
     ...(cook.cookScreen ? { [Routes.COOK]: cook.cookScreen } : {}), ...(imp.importScreen ? { [Routes.IMPORT]: imp.importScreen } : {}), ...(review.reviewScreen ? { [Routes.REVIEW]: review.reviewScreen } : {}),
     ...(planner.plannerScreen ? { [Routes.PLANNER]: planner.plannerScreen } : {}), ...(grocery.groceryScreen ? { [Routes.GROCERY]: grocery.groceryScreen } : {}),
     ...(util.settingsScreen ? { [Routes.SETTINGS]: util.settingsScreen, [Routes.CATEGORIES]: util.categoriesScreen, [Routes.BACKUP]: util.backupScreen, [Routes.THEMES]: util.themesScreen, [Routes.HELP]: util.helpScreen, [Routes.TOOLS]: util.toolsScreen, [Routes.PRINT]: util.printScreen } : {}),
     ...(photo.photoReviewScreen ? { [Routes.PHOTO_REVIEW]: photo.photoReviewScreen } : {}),
+    ...(rec.recordingScreen ? { [Routes.RECORDING]: rec.recordingScreen } : {}),
   });
 }
 

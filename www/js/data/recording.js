@@ -1,0 +1,77 @@
+// Screen-recording import, app side: talks to the native bridge (tools/patch_ios.py), chooses the frames, reads each one twice
+// (as it is, and contrast-enhanced), merges the reads, joins the frames and makes the first guess at where the recipe is.
+// Everything stays on the device. The native bridge is injectable so the whole flow runs in tests.
+import { plugin, cap } from './native.js';
+import { mergeReads } from '../engine/readmerge.js';
+import { selectFrames } from '../engine/frameselect.js';
+import { buildDocument } from '../engine/framejoin.js';
+import { guessRecipe } from '../engine/recipeguess.js';
+
+export class RecordingCancelled extends Error { constructor() { super('cancelled'); this.name = 'RecordingCancelled'; } }
+export class RecordingFailure extends Error { constructor(message) { super(message); this.name = 'RecordingFailure'; this.userMessage = message; } }
+
+/** The native side of the import. `video` is the injected plugin in tests, the Capacitor plugin in the app. */
+export class RecordingNative {
+  constructor(video = null) { this._video = video; }
+  get video() { return this._video || plugin('TouchRecipeVideo'); }
+  get available() { return !!this.video; }
+  async pickVideo() { const r = await this.video.pickVideo(); return r && !r.cancelled && r.path ? r.path : null; }
+  async extract(path, opts = {}) { return this.video.extractCandidates({ path, ...opts }); }
+  async recognize(path, variant, opts = {}) { return this.video.recognizeFile({ path, variant, ...opts }); }
+  async cleanup(paths) { const p = (paths || []).filter(Boolean); if (!p.length) return 0; try { return (await this.video.deleteFiles({ paths: p })).deleted || 0; } catch { return 0; } }
+  /** A URL the web view can show for a temporary file. */
+  fileUrl(path) { try { const c = cap(); return c && c.convertFileSrc ? c.convertFileSrc('file://' + path) : path; } catch { return path; } }
+}
+
+const box = (o) => ({ x: o.x, y: o.y, w: o.w, h: o.h });
+/** The bridge answers with flat x/y/w/h; the engine wants { box }. */
+export function normalizeRead(r) {
+  return { width: r.width, height: r.height, lines: (r.lines || []).map((l) => ({ text: l.text, conf: l.conf, box: box(l), words: (l.words || []).map((w) => ({ text: w.text, box: box(w) })) })) };
+}
+
+/**
+ * @returns {{ doc, frames, stats, temp }} doc is ready for the review screen; temp lists every temporary file to delete afterwards
+ */
+export async function processRecording(native, videoPath, { onStatus = () => {}, isCancelled = () => false, maxFrames = 60 } = {}) {
+  const check = () => { if (isCancelled()) throw new RecordingCancelled(); };
+  onStatus('Finding the pages in your recording…');
+  let ex;
+  try { ex = await native.extract(videoPath); } catch (e) { throw new RecordingFailure("That recording couldn't be read. Try recording again, or import screenshots instead."); }
+  check();
+  const cands = (ex.frames || []).map((f) => ({ ...f }));
+  if (!cands.length) throw new RecordingFailure('No pictures could be taken from that recording.');
+  const chosen = selectFrames(cands, { maxFrames });
+  const keep = new Set(chosen.map((c) => c.file));
+  const temp = { video: videoPath, dir: ex.dir || null, files: cands.map((c) => c.file) };
+  await native.cleanup(cands.filter((c) => !keep.has(c.file)).map((c) => c.file));
+  const frames = [], readLog = [];
+  let doc, guess;
+  try {
+    for (let i = 0; i < chosen.length; i++) {
+      check();
+      const c = chosen[i];
+      onStatus(`Reading page ${i + 1} of ${chosen.length}…`);
+      let rawRead, claheRead;
+      try { [rawRead, claheRead] = await Promise.all([native.recognize(c.file, 'raw'), native.recognize(c.file, 'clahe')]); } catch (e) { throw new RecordingFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
+      readLog.push({ frame: c.id, raw: true, clahe: true });
+      const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
+      const merged = mergeReads(raw, clahe);
+      frames.push({ id: `f${i}`, t: c.t, file: c.file, uri: native.fileUrl(c.file), width: c.w || raw.width, height: c.h || raw.height, gapBefore: !!c.gapBefore, lines: merged.lines, mergeStats: merged.stats, reads: { raw, clahe } });
+    }
+    check();
+    onStatus('Joining the pages and comparing the two reads…');
+    doc = buildDocument(frames);
+    guess = guessRecipe(doc);
+  } catch (e) {
+    // a failed or cancelled import leaves nothing behind
+    await native.cleanup([...temp.files, temp.video]);
+    throw e;
+  }
+  const stats = { candidates: cands.length, chosen: chosen.length, bothReadsEveryFrame: readLog.length === chosen.length && readLog.every((r) => r.raw && r.clahe), guess, seams: doc.seams.map((s) => s.method), mergeTotals: frames.reduce((a, f) => { for (const k of Object.keys(f.mergeStats)) a[k] = (a[k] || 0) + f.mergeStats[k]; return a; }, {}) };
+  return { doc, frames, stats, temp };
+}
+
+/** Everything the evaluation needs, as plain JSON: both reads of every frame. Exported only when the person asks. */
+export function evaluationBundle(frames, truthText = null) {
+  return { version: 1, truth: truthText, frames: frames.map((f) => ({ id: f.id, t: f.t, width: f.width, height: f.height, raw: f.reads.raw, clahe: f.reads.clahe, merged: f.lines.map((l) => ({ text: l.text, source: l.source, flag: l.flag ? l.flag.type : null })) })) };
+}
