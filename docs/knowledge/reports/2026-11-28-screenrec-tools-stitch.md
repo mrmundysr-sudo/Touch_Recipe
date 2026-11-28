@@ -1,7 +1,7 @@
 # Work Report — 2026-11-28 — Screen-recording review: box, eraser, page delete, stitch
 
 **Status:** Awaiting review (not tried on a real iPhone)
-**Repository / branch / commit:** mrmundysr-sudo/Touch_Recipe / `ccr-screenrec-tools-stitch` / see the push below, from `ccr-screenrec-swipe-markup` @ `01e2c67` (verified as the live head before starting)
+**Repository / branch / commit:** mrmundysr-sudo/Touch_Recipe / `ccr-screenrec-tools-stitch` / `fed06ff`, from `ccr-screenrec-swipe-markup` @ `01e2c67` (verified as the live head before starting)
 **Scope authorized by owner:** 2026-11-28, "Go" after the plan and the three open questions were answered in chat (box tool locks scrolling and turns itself off; non-target pages dimmed; stitch rules).
 **Related issue / PR:** none yet
 
@@ -30,7 +30,8 @@ CLAUDE.md, BRANCH_STATUS, `docs/knowledge/reports/2026-11-28-screenrec-swipe-mar
 | `node --test tests/recording.test.mjs tests/recpipeline.test.mjs` | local node | 45 pass / 0 fail | new: new-info pages, mid-line continues, repeat of part of a line, repeated whole line, repeated sentence, fuzzy repeat and exact amounts, seam flips both ways, no stitch with an empty page, box (live words, page only, empty cases), eraser (one page, join word survives), page delete (neighbours joined, undo), finalize stability, undo/redo of all action kinds |
 | `npm test` (whole suite) | local node | 94 pass / 6 fail | the 6 are the pre-existing `linkedom` failures (no network) |
 | Browser e2e `tools/e2e-recording.py` | headless Chrome 390x844, mocked native bridge, synthetic pages | 0 failed checks, 0 console errors | header icons; target + dimming; join chip flip/undo; eraser one page + undo; page delete + undo/redo; box tool lock, live words, one box, tool off, scrolling back; swipe on boxed words; undo through swipe and box; ✓ and Rescue; no pictures kept. Screenshots in `/tmp/e2e-recording2` (not stored) |
-| iOS build check / Android CI | see below | see below | |
+| iOS build check | GitHub macOS runner, run 46186756389 on `fed06ff` | success | JS tests 171 pass / 0 fail (with `linkedom` installed); project generated, patched, built, launched |
+| Android CI | run 46186756328 on `fed06ff` | success | Kotlin app untouched by this change; confirms nothing else broke |
 
 ## Owner punch list
 | ID | Reproduction | Expected | Actual | Priority | Fix | Retest |
