@@ -274,6 +274,7 @@ public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCo
         CAPPluginMethod(name: "pickVideo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "extractCandidates", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "recognizeFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "saveImage", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteFiles", returnType: CAPPluginReturnPromise)
     ]
     private var pendingPick: CAPPluginCall?
@@ -396,6 +397,17 @@ public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCo
             }
             call.resolve(["lines": lines, "width": image.width, "height": image.height, "variant": variant])
         }
+    }
+
+    /// Writes a picture the app already has (a photo, a rendered PDF page) into the temporary folder so it can be read like a still.
+    /// Deleted again with deleteFiles when the review is over.
+    @objc func saveImage(_ call: CAPPluginCall) {
+        guard let b64 = call.getString("image"), let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), UIImage(data: data) != nil else {
+            call.reject("The picture could not be read."); return
+        }
+        let ext = (call.getString("ext") ?? "jpg").lowercased() == "png" ? "png" : "jpg"
+        let url = trWorkDir().appendingPathComponent("import-\(UUID().uuidString).\(ext)")
+        do { try data.write(to: url); call.resolve(["path": url.path]) } catch { call.reject("The picture could not be saved.") }
     }
 
     /// Deletes temporary files this plugin made (stills, the copied recording). Anything outside the temporary folder is left alone.

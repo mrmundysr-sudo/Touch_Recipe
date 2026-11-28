@@ -7,6 +7,9 @@
 //   box ......... a rectangle drawn with the box tool: every word inside it, on the page it started on, turns blue
 //   eraseFrame .. every blue word on one page turns plain
 //   deleteFrame . a page is removed; the pages either side of it are joined to each other
+//   movePage .... a page moves one place up or down (dir -1 / +1); the joins are worked out again for the new neighbours
+//   typed ....... text the person typed onto a page (a handwritten page, or a line the readers missed); it replaces any lines named
+//                 in `replace` and starts out blue
 //   seam ........ the person flipped what the app decided at a page join (see stitch below)
 // A mark or box is turned into the ids of the words it touches when it is made (finalize), so a later page delete cannot move it.
 //
@@ -32,21 +35,33 @@ function applyChoice(line, choice) {
   return { ...line, text, words: splitWords({ text, box: line.box }), flag: line.flag ? { ...line.flag, resolved: true } : null };
 }
 
-function structuralOf(actions) {
-  const choices = new Map(), deleted = new Set(), seamModes = new Map();
+function structuralOf(actions, n = 0) {
+  const choices = new Map(), deleted = new Set(), seamModes = new Map(), typed = new Map(), replaced = new Set();
+  const order = Array.from({ length: n }, (_, i) => i);
   for (const a of actions) {
+    if (a.type === 'movePage') {
+      const live = order.filter((fi) => !deleted.has(fi)); const at = live.indexOf(a.fi), to = at + (a.dir < 0 ? -1 : 1);
+      if (at >= 0 && to >= 0 && to < live.length) { const i = order.indexOf(live[at]), j = order.indexOf(live[to]); [order[i], order[j]] = [order[j], order[i]]; }
+      continue;
+    }
+    if (a.type === 'typed') {
+      if (!typed.has(a.fi)) typed.set(a.fi, []);
+      typed.get(a.fi).push(a); for (const id of a.replace || []) replaced.add(id);
+      continue;
+    }
     if (a.type === 'flag' && (a.choice === 'alt' || (a.choice && a.choice.custom != null))) choices.set(a.lineId, a.choice);
     else if (a.type === 'flag' && a.choice === 'primary') choices.delete(a.lineId);
     else if (a.type === 'deleteFrame') deleted.add(a.fi);
     else if (a.type === 'seam') { if (a.mode === 'auto') seamModes.delete(a.key); else seamModes.set(a.key, a.mode); }
   }
-  return { choices, deleted, seamModes };
+  return { choices, deleted, seamModes, order, typed, replaced };
 }
 
 /** How page `a` joins page `b` (original frame numbers). Next-door pages use the seam found when the recording was read; pages that
  *  became neighbours because one between them was deleted are matched on the spot. */
 const pairCache = new WeakMap();
 function seamBetween(doc, a, b) {
+  if (doc.noOverlap) return { from: a, to: b, method: 'none', overlap: null, gap: true }; // separate photos, pdf pages and text pages never overlap
   if (b === a + 1) return doc.seams[a];
   let m = pairCache.get(doc); if (!m) pairCache.set(doc, m = new Map());
   const key = `${a}-${b}`; if (m.has(key)) return m.get(key);
@@ -56,15 +71,32 @@ function seamBetween(doc, a, b) {
 }
 
 const viewCache = new WeakMap();
+/** The lines a `typed` action adds to a page: one per row of text, stacked from `y`, each word given a box along the row. */
+export function typedLines(t, frame) {
+  const rows = String(t.text || '').split(/\n+/).map((r) => r.trim()).filter(Boolean);
+  const dy = 0.034, hh = 0.026; const y0 = Math.max(0.01, Math.min(0.97 - rows.length * dy, t.y ?? 0.05));
+  return rows.map((text, k) => {
+    const box = { x: 0.06, y: y0 + k * dy, w: 0.88, h: hh };
+    return { id: `${frame.id}.${t.id}.${k}`, text, conf: 1, box, words: splitWords({ text, box }), source: 'typed', agreed: true, alt: null, flag: null, bubbled: true };
+  });
+}
 export function buildView(doc, structural) {
-  const key = JSON.stringify([[...structural.choices.entries()], [...structural.deleted]]);
+  const key = JSON.stringify([[...structural.choices.entries()], [...structural.deleted], structural.order, [...structural.typed.entries()], [...structural.replaced]]);
   const hit = viewCache.get(doc); if (hit && hit.key === key) return hit.view;
 
   const words = new Map(), lines = new Map();
-  const frames = doc.frames.map((f, fi) => ({ f, fi })).filter(({ fi }) => !structural.deleted.has(fi)).map(({ f, fi }) => {
-    const ls = f.lines.map((l, li) => {
+  const order = structural.order && structural.order.length ? structural.order : doc.frames.map((_, i) => i);
+  const frames = order.map((fi) => ({ f: doc.frames[fi], fi })).filter(({ fi }) => !structural.deleted.has(fi)).map(({ f, fi }) => {
+    const base = f.lines.map((l) => ({ l, typed: false }));
+    for (const t of structural.typed.get(fi) || []) {
+      typedLines(t, f).forEach((tl) => {
+        let at = base.length; for (let i = 0; i < base.length; i++) if (base[i].l.box.y > tl.box.y) { at = i; break; }
+        base.splice(at, 0, { l: tl, typed: true });
+      });
+    }
+    const ls = base.map(({ l, typed }, li) => {
       const cl = applyChoice(l, structural.choices.get(l.id));
-      const line = { id: l.id, fi, li, text: cl.text, box: cl.box, conf: cl.conf, source: cl.source, agreed: cl.agreed, alt: cl.alt, flag: cl.flag ? { ...cl.flag } : null, resolvedBy: l.resolvedBy || null, bubbled: !!l.bubbled, hidden: false, words: [] };
+      const line = { id: l.id, fi, li, text: cl.text, box: cl.box, conf: cl.conf, source: cl.source, agreed: cl.agreed, alt: cl.alt, flag: cl.flag ? { ...cl.flag } : null, resolvedBy: l.resolvedBy || null, bubbled: !!l.bubbled, hidden: structural.replaced.has(l.id), typed, words: [] };
       line.words = cl.words.map((w, wi) => ({ id: `${l.id}.${wi}`, text: w.text, box: w.box, lineId: l.id, fi, li, wi, dim: false, anchor: false, link: null }));
       for (const w of line.words) words.set(w.id, w);
       lines.set(line.id, line);
@@ -205,7 +237,7 @@ export function finalize(a, res) {
  * @param width    page width in pixels the layout is computed for
  */
 export function resolve(doc, actions, width) {
-  const structural = structuralOf(actions);
+  const structural = structuralOf(actions, doc.frames.length);
   const view = buildView(doc, structural);
   const lay = layoutView(view, width);
   const state = new Map(); // wordId -> { color: 'blue' }

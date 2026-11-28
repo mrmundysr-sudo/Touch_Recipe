@@ -1,0 +1,44 @@
+// What each import hands to the blue-word review (screens/recording.js): how its pages are made and how the blue words become a draft.
+// Photos, PDFs, links, pasted text and handwriting all end the same way: the parser places the blue text, originals are kept for pictures
+// and PDFs, and a link keeps its address and the page's own details.
+import { RecordingNative } from '../data/recording.js';
+import { buildPhotoDoc, buildPdfDoc, buildTextDoc, rowsForPage, rowsForText, canvasMeasure, PagesFailure } from '../data/pages.js';
+import { ImportFailure } from '../data/importer.js';
+import { Routes } from '../ui/nav.js';
+
+export const markupAvailable = (native = new RecordingNative()) => native.available;
+
+const common = (ctx, native) => ({ native });
+
+export function photoSource(ctx, files, { native = new RecordingNative() } = {}) {
+  return { ...common(ctx, native), startMessage: 'Reading your photo…',
+    build: (o) => buildPhotoDoc(native, files, o),
+    finishDraft: (text, { model, markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'IMAGE', originals: model.originals, markup }, onStatus) };
+}
+export function pdfSource(ctx, file, { native = new RecordingNative() } = {}) {
+  return { ...common(ctx, native), startMessage: 'Opening the PDF…',
+    build: async (o) => { const out = await buildPdfDoc(native, file, o); return out; },
+    finishDraft: (text, { model, markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'PDF', pdf: file, pageBlobs: model.pageBlobs, markup }, onStatus) };
+}
+/** A link, or a saved web page: the page's recipe is blue and the rest of the page's text is there to add from. */
+export function webSource(ctx, getDraft, { native = new RecordingNative(), measure = null } = {}) {
+  let base = null;
+  return { ...common(ctx, native), startMessage: 'Getting the page…',
+    build: async (o) => {
+      base = await getDraft(o.onStatus);
+      o.onStatus('Laying out the page…');
+      const { rows, structured } = rowsForPage(base.recipe, base.source && base.source.text);
+      const out = buildTextDoc(rows, { guess: !structured, measure: measure || canvasMeasure() });
+      return out;
+    },
+    finishDraft: (text, { markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'WEB', url: (base.source && base.source.url) || base.recipe.sourceUrl || null, pageText: base.source && base.source.text, base, markup }, onStatus) };
+}
+export const urlSource = (ctx, url, opts) => webSource(ctx, (onStatus) => ctx.importer.fromUrl(url, onStatus), opts);
+export function textSource(ctx, text, { native = new RecordingNative(), measure = null } = {}) {
+  return { ...common(ctx, native), startMessage: 'Laying out your text…',
+    build: async () => buildTextDoc(rowsForText(text), { guess: true, measure: measure || canvasMeasure() }),
+    finishDraft: (t, { markup, onStatus }) => ctx.importer.fromMarkup(t, { kind: 'TEXT', markup }, onStatus) };
+}
+/** Opens the review for a source. */
+export const openMarkup = (nav, source) => nav.go(Routes.RECORDING, { ...source });
+export { ImportFailure, PagesFailure };

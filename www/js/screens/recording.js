@@ -5,6 +5,8 @@
 // touches the line it started on. The box tool turns every word inside one rectangle blue (and switches itself off again). The eraser
 // and the page delete act on the page that is most in view; the other pages are dimmed. Only blue text becomes the recipe. Where two
 // pages meet, repeated words are kept once and a line the person marked only the end of carries on from the page above.
+// The same screen serves every import (photos, PDFs, links, pasted text, handwriting): params.build makes the pages, params.finishDraft
+// turns the blue words into a draft. A page can be moved up or down, and text can be typed onto a page (for handwriting).
 // Nothing leaves the device.
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
@@ -57,6 +59,7 @@ export function recordingScreen(params, ctx, nav) {
   const lineEls = new Map();                      // lineId -> { line, fr, lf, lr, runs, sig }
   const frameEls = [];                            // [{ fi, el }] in page order
   let lastCls = new Map();
+  let reveal = null;                              // a page that just moved or got typed text: scroll it into view after the redraw
 
   // ---- frame
   const backBtn = backChip(() => leave());
@@ -67,6 +70,10 @@ export function recordingScreen(params, ctx, nav) {
   undoBtn.dataset.testid = 'rec-undo'; redoBtn.dataset.testid = 'rec-redo';
   const moreBtn = iconBtn('More', '⋯', () => moreSheet()); moreBtn.dataset.testid = 'rec-more';
   const head = h('div', { class: 'rec-head' }, backBtn, boxBtn, eraseBtn, pageBtn, h('span', { class: 'rec-spacer' }), undoBtn, redoBtn, moreBtn);
+  const pageUp = h('button', { type: 'button', 'aria-label': 'Move this page up', 'data-testid': 'rec-page-up', onclick: () => movePage(-1) }, '▲');
+  const pageDn = h('button', { type: 'button', 'aria-label': 'Move this page down', 'data-testid': 'rec-page-down', onclick: () => movePage(1) }, '▼');
+  const pageNo = h('span', { 'data-testid': 'rec-page-no', 'aria-live': 'polite' }, '');
+  const pager = h('div', { class: 'rec-pager', 'data-testid': 'rec-pager' }, pageUp, pageNo, pageDn); pager.style.display = 'none';
   const docEl = h('div', { class: 'rec-doc', 'data-testid': 'rec-doc' });
   const trail = h('canvas', { class: 'rec-trail' });
   const scrollEl = h('div', { class: 'rec-scroll', 'data-testid': 'rec-scroll' }, docEl);
@@ -76,7 +83,7 @@ export function recordingScreen(params, ctx, nav) {
   const bar = h('div', { class: 'rec-bar', 'data-testid': 'rec-bar' }, check, h('span', { class: 'rec-cap' }, 'Accept and make my recipe'));
   bar.style.display = 'none';
   const busy = h('div', { class: 'rec-busy', 'data-testid': 'rec-busy' });
-  const el = h('div', { class: 'rec', role: 'main', 'aria-label': 'Screen recording', 'data-testid': 'rec' }, head, scrollEl, trail, scrub, bar, busy);
+  const el = h('div', { class: 'rec', role: 'main', 'aria-label': params.build ? 'Review your import' : 'Screen recording', 'data-testid': 'rec' }, head, scrollEl, trail, scrub, pager, bar, busy);
 
   // ---- computing and drawing
   const compute = (extra = null) => resolve(model.doc, extra ? [...actions, extra] : actions, W);
@@ -87,7 +94,7 @@ export function recordingScreen(params, ctx, nav) {
     mount(docEl); docEl.style.width = `${W}px`; docEl.style.height = `${lay.height}px`;
     res.view.frames.forEach((F, idx) => {
       const lf = lay.frames[idx];
-      const fr = h('div', { class: 'rec-frame', style: { top: `${lf.top}px`, height: `${lf.height}px`, width: `${W}px` }, 'data-testid': `rec-frame-${idx}`, 'data-fi': String(F.fi), role: 'img', 'aria-label': `Page ${idx + 1} of the recording` });
+      const fr = h('div', { class: 'rec-frame', style: { top: `${lf.top}px`, height: `${lf.height}px`, width: `${W}px` }, 'data-testid': `rec-frame-${idx}`, 'data-fi': String(F.fi), role: 'img', 'aria-label': params.build ? `Page ${idx + 1}` : `Page ${idx + 1} of the recording` });
       fr.append(h('img', { src: F.uri, alt: '', draggable: 'false', style: { top: `${-lf.cropTop}px`, width: `${W}px`, height: `${lf.fullHeight}px` } }));
       frameEls.push({ fi: F.fi, el: fr });
       for (const l of F.lines) {
@@ -101,6 +108,7 @@ export function recordingScreen(params, ctx, nav) {
           fr.append(we); wordEls.set(w.id, { el: we, span, word: w, line: l, wr });
         }
       }
+      if (!F.lines.some((l) => !l.hidden && l.words.length)) fr.append(h('button', { type: 'button', class: 'rec-empty', 'data-testid': `rec-type-${idx}`, onclick: () => typeSheet(F.fi, 'replace') }, 'No text found. Tap to type this page'));
       docEl.append(fr);
       if (idx < res.view.frames.length - 1) docEl.append(seamChip(res.view.seams[idx], idx, lf.top + lf.height));
     });
@@ -167,6 +175,9 @@ export function recordingScreen(params, ctx, nav) {
       const isT = !!t && f.fi === t.fi;
       f.el.classList.toggle('dim', many && !isT); f.el.dataset.target = isT ? 'true' : 'false';
     }
+    const n = frameEls.findIndex((f) => t && f.fi === t.fi);
+    pager.style.display = many && n >= 0 ? '' : 'none';
+    if (n >= 0) { pageNo.textContent = `Page ${n + 1} of ${frameEls.length}`; pageUp.disabled = n === 0; pageDn.disabled = n === frameEls.length - 1; }
   }
   function lastStillShown() {
     if (!res || !res.layout.frames.length) return false;
@@ -184,7 +195,10 @@ export function recordingScreen(params, ctx, nav) {
     thumb.style.display = ''; const hgt = Math.max(36, (ch / sh) * ch); thumb.style.height = `${hgt}px`; thumb.style.top = `${(scrollEl.scrollTop / (sh - ch)) * (ch - hgt)}px`;
   }
   const onScroll = () => { setThumb(); applyTarget(); if (shown) updateBar(shown); };
-  const rerender = () => { res = compute(); renderDoc(); setThumb(); };
+  const rerender = () => {
+    res = compute(); renderDoc(); setThumb();
+    if (reveal != null) { const lf = res.layout.frames.find((x) => x.fi === reveal); reveal = null; if (lf) { scrollEl.scrollTop = Math.max(0, docEl.offsetTop + lf.top - 4); applyTarget(); } }
+  };
 
   // ---- actions: every one is a single undo step
   function push(a) { actions.push(a); redo = []; rerender(); }
@@ -206,6 +220,31 @@ export function recordingScreen(params, ctx, nav) {
     if (boxMode) setBox(false);
     if (!any) { say('Nothing is blue on this page.'); return; }
     push({ type: 'eraseFrame', fi: lf.fi });
+  }
+  function movePage(dir) {
+    const lf = targetFrame(); if (!lf) return;
+    const at = res.view.frames.findIndex((F) => F.fi === lf.fi), to = at + dir;
+    if (at < 0 || to < 0 || to >= res.view.frames.length) return;
+    if (boxMode) setBox(false);
+    reveal = lf.fi; push({ type: 'movePage', fi: lf.fi, dir });
+  }
+  /** Type text onto a page. mode 'add' puts it below what is there; 'replace' swaps the page's own text for what is typed (handwriting). */
+  function typeSheet(fi, mode = 'add') {
+    const F = res.view.frames.find((x) => x.fi === fi); if (!F) return;
+    const vis = F.lines.filter((l) => !l.hidden && l.words.length);
+    const initial = mode === 'replace' ? vis.map((l) => l.text).join('\n') : '';
+    sheet({ label: mode === 'replace' ? 'Type this page' : 'Type text onto this page', tall: true, content: (close) => {
+      const f = h('textarea', { class: 'field', 'data-testid': 'rec-type-field', 'aria-label': 'Text for this page', placeholder: 'One line per row', style: 'min-height:200px;max-height:320px' }); f.value = initial;
+      const go = () => {
+        const text = f.value.trim(); close(false); if (!text) return;
+        const last = vis[vis.length - 1], first = vis[0];
+        const y = mode === 'replace' ? (first ? first.box.y : 0.05) : (last ? last.box.y + last.box.h + 0.012 : 0.05);
+        reveal = fi; push({ type: 'typed', id: `t${newId()}`, fi, y, text, replace: mode === 'replace' ? vis.map((l) => l.id) : [] });
+      };
+      return h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, mode === 'replace' ? 'Type this page' : 'Type text onto this page'),
+        h('p', { class: 'sheet-note' }, mode === 'replace' ? "Type what this page says. It replaces the text the app found on this page, and it starts out blue." : 'Typed text goes below the words on this page and starts out blue.'), f,
+        h('div', { class: 'sheet-row' }, bigButton('Cancel', () => close(), { primary: false }), bigButton('Done', go, { testid: 'rec-type-done' })));
+    } });
   }
   function deleteTarget() {
     const lf = targetFrame(); if (!lf) return;
@@ -308,7 +347,9 @@ export function recordingScreen(params, ctx, nav) {
   function moreSheet() {
     sheet({ label: 'More', content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'More'),
       h('p', { class: 'sheet-note' }, 'Drag to the right along words to make them blue. Drag to the left to take the blue off. Scroll up and down as usual. The box tool blue-marks everything inside one box. The eraser clears the blue from the page most in view, and the page icon deletes it. Only blue words become the recipe.'),
-      model ? bigButton('Share how it read my recording (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reads', JSON.stringify(evaluationBundle(model.frames, null))); if (!ok) say('Sharing is not available here.'); }, { primary: false }) : null,
+      model ? bigButton('Type text onto this page', () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'add'); }, { primary: false, testid: 'rec-more-type' }) : null,
+      model ? bigButton("Retype this page's text", () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'replace'); }, { primary: false, testid: 'rec-more-retype' }) : null,
+      model && model.frames[0] && model.frames[0].reads ? bigButton('Share how it read my recording (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reads', JSON.stringify(evaluationBundle(model.frames, null))); if (!ok) say('Sharing is not available here.'); }, { primary: false }) : null,
       textButton('Close', () => close())) });
   }
   const cleanup = async () => { if (!model || !model.temp) return; const t = model.temp; model.temp = null; await native.cleanup([...(t.files || []), t.video, t.dir].filter(Boolean)); };
@@ -320,21 +361,29 @@ export function recordingScreen(params, ctx, nav) {
     if (finished) return; finished = true;
     const text = assemble(res);
     if (!text.trim()) { finished = false; say('Nothing is blue yet.'); return; }
-    busyShow('Making your recipe…');
+    busyShow('Making your recipe…', { cancel: false });
     try {
-      let draft = ctx.importer.ocrDraft(text);
-      // the pictures from the recording are not kept: the recipe is the text the person approved
       const sig = signals(res);
-      draft = ctx.importer.withSource(draft, { kind: 'IMAGE', files: [], cleaned: [], text, dishPhoto: null, recording: { strokes: strokeJson(res), signals: sig, pages: res.view.frames.length, deletedPages: res.deleted, stats: model.stats || null } });
+      const markup = { strokes: strokeJson(res), signals: sig, pages: res.view.frames.length, deletedPages: res.deleted, stats: model.stats || null };
+      let draft;
+      if (params.finishDraft) draft = await params.finishDraft(text, { res, model, markup, onStatus: busyMsg });
+      else {
+        draft = ctx.importer.ocrDraft(text);
+        // the pictures from the recording are not kept: the recipe is the text the person approved
+        draft = ctx.importer.withSource(draft, { kind: 'IMAGE', files: [], cleaned: [], text, dishPhoto: null, recording: markup });
+      }
       const notes = [];
       const frames = res.view.frames; const byFi = new Map(frames.map((F) => [F.fi, F]));
       res.view.seams.forEach((s, i) => {
-        if (s.method !== 'none') return;
+        if (s.method !== 'none' || model.doc.noOverlap) return; // separate photos and pages are not expected to overlap
         if (res.stitches.get(s.key) && res.stitches.get(s.key).kind === 'repeat') return; // the person's repeated words show where the pages meet
         const side = (F) => F.lines.some((l) => l.words.some((w) => !w.dim && res.kept(w)));
         if (side(byFi.get(s.from)) && side(byFi.get(s.to))) notes.push({ id: newId(), target: 'f:notes', text: `Some text may be missing between page ${i + 1} and page ${i + 2} of the recording.`, resolved: false, page: i + 1, x: null, y: null });
       });
-      ctx.importSession.clear(); ctx.importSession.draft = { ...draft, helpNotes: notes };
+      ctx.importSession.clear();
+      if (draft.dishPhotoBlob) { const n = await ctx.photos.saveBlob(draft.dishPhotoBlob); if (n) ctx.importSession.photoFile = n; }
+      if (!ctx.importSession.photoFile && draft.imageCandidates && draft.imageCandidates.length) { busyMsg('Fetching the photo…'); ctx.importSession.photoFile = await ctx.importer.fetchPhoto(draft.imageCandidates); }
+      ctx.importSession.draft = { ...draft, helpNotes: notes };
       await cleanup();
       nav.go(Routes.RESCUE, {}, { replace: true });
     } catch (e) {
@@ -344,7 +393,7 @@ export function recordingScreen(params, ctx, nav) {
 
   // ---- busy / failure card
   function busyShow(msg, { cancel = true } = {}) {
-    mount(busy, h('div', { class: 'rec-busy-card', 'aria-live': 'polite' }, h('h2', { class: 'sheet-title' }, 'Working on your recording'),
+    mount(busy, h('div', { class: 'rec-busy-card', 'aria-live': 'polite' }, h('h2', { class: 'sheet-title' }, params.build ? 'Opening your import' : 'Working on your recording'),
       h('div', { style: 'height:6px;border-radius:3px;background:var(--surface-var);overflow:hidden' }, h('div', { class: 'indeterminate' })),
       h('p', { 'data-testid': 'rec-status' }, msg), cancel ? bigButton('Cancel', () => leave(), { primary: false }) : null));
     busy.style.display = '';
@@ -352,24 +401,25 @@ export function recordingScreen(params, ctx, nav) {
   const busyHide = () => { busy.style.display = 'none'; };
   const busyMsg = (m) => { const p = busy.querySelector('[data-testid=rec-status]'); if (p) p.textContent = m; };
   function failed(msg) {
-    mount(busy, h('div', { class: 'rec-busy-card', 'aria-live': 'polite' }, h('h2', { class: 'sheet-title' }, "We couldn't use that recording"), h('p', { 'data-testid': 'rec-error' }, msg),
-      h('p', { class: 'sheet-note' }, 'Nothing was saved. Screenshots or Paste or Type Recipe also work.'), bigButton('Back to Import', () => { nav.backOr(Routes.IMPORT); })));
+    mount(busy, h('div', { class: 'rec-busy-card', 'aria-live': 'polite' }, h('h2', { class: 'sheet-title' }, params.build ? "We couldn't open that" : "We couldn't use that recording"), h('p', { 'data-testid': 'rec-error' }, msg),
+      h('p', { class: 'sheet-note' }, params.build ? 'Nothing was saved. Paste or Type Recipe also works.' : 'Nothing was saved. Screenshots or Paste or Type Recipe also work.'), bigButton('Back to Import', () => { nav.backOr(Routes.IMPORT); })));
     busy.style.display = '';
   }
 
   // ---- start
   function measure() { W = Math.max(260, Math.floor(scrollEl.clientWidth - 40)); }
   async function start() {
-    busyShow('Starting…');
+    busyShow(params.startMessage || 'Starting…');
     try {
-      const out = await processRecording(native, params.videoPath, { onStatus: (m) => { if (alive) busyMsg(m); }, isCancelled: () => cancelled || !alive });
+      const o = { onStatus: (m) => { if (alive) busyMsg(m); }, isCancelled: () => cancelled || !alive };
+      const out = params.build ? await params.build(o) : await processRecording(native, params.videoPath, o);
       if (!alive) { await native.cleanup([...(out.temp.files || []), out.temp.video]); return; }
       model = out; model.stats = out.stats; measure(); rerender(); busyHide();
       say('Blue words become your recipe. Drag right to add words, left to remove them.', { ms: 6500 });
     } catch (e) {
-      if (!alive || e instanceof RecordingCancelled) return;
-      await native.cleanup([params.videoPath]);
-      failed(e instanceof RecordingFailure ? e.userMessage : "That recording couldn't be read. Try recording again, or import screenshots instead.");
+      if (!alive || e instanceof RecordingCancelled || (e && e.name === 'PagesCancelled')) return;
+      if (params.videoPath) await native.cleanup([params.videoPath]);
+      failed((e && e.userMessage) || (params.build ? "That couldn't be opened. Try again, or use Paste or Type Recipe." : "That recording couldn't be read. Try recording again, or import screenshots instead."));
     }
   }
   const screen = { el, destroy() { alive = false; cancelled = true; cancelAnimationFrame(raf); if (!finished) cleanup(); } };

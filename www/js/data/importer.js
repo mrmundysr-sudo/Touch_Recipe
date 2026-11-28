@@ -220,6 +220,44 @@ export class ImportService {
     if (!text.trim()) throw new ImportFailure('No text could be found. Try a sharper, well-lit photo, or use Paste or Type Recipe.', { retryable: true });
     return Text.parse(text, ImportMethod.OCR);
   }
+  /**
+   * The recipe from the words the person left blue in the review (photos, PDFs, links, pasted text, handwriting). The parser places the
+   * text; originals are kept for pictures and PDFs; a link keeps its address and the page's own details (photo candidates, times).
+   * @param m { kind: 'IMAGE'|'PDF'|'WEB'|'TEXT', originals?: Blob[], pdf?: Blob, pageBlobs?: Blob[], url?, pageText?, base?: draft, markup? }
+   */
+  async fromMarkup(text, m, onStatus = () => {}) {
+    if (!String(text || '').trim()) throw new ImportFailure('Nothing is blue yet.');
+    const web = m.kind === 'WEB';
+    let d = Text.parse(text, web ? ImportMethod.HTML : m.kind === 'TEXT' ? ImportMethod.TEXT : ImportMethod.OCR, web ? (m.url || null) : null);
+    if (web && m.base) {
+      const b = m.base, empty = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+      const recipe = { ...d.recipe };
+      for (const k of Object.keys(b.recipe)) if (!['title', 'ingredients', 'directions', 'notes', 'id'].includes(k) && empty(recipe[k]) && !empty(b.recipe[k])) recipe[k] = b.recipe[k];
+      d = { ...d, recipe: { ...recipe, sourceUrl: b.recipe.sourceUrl ?? m.url ?? recipe.sourceUrl }, imageCandidates: b.imageCandidates || [] };
+    }
+    if (m.kind === 'TEXT' || web) return this.withSource(d, { kind: web ? 'WEB' : 'TEXT', ...(web ? { url: m.url || null } : {}), text: (web ? m.pageText : text) || text, ...(m.markup ? { markup: m.markup } : {}) });
+    const kept = [], cleaned = []; let dish = null, pdfName = null;
+    if (this.originals) {
+      try {
+        if (m.kind === 'PDF') {
+          onStatus('Keeping the PDF…'); pdfName = await this.originals.saveFile(m.pdf, 'pdf').catch(() => null);
+          const first = (m.pageBlobs || [])[0];
+          if (first) { cleaned.push(await this.originals.saveFile(first, 'jpg')); onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(first); }
+        } else {
+          for (let i = 0; i < (m.originals || []).length; i++) {
+            const o = m.originals[i]; onStatus(`Keeping photo ${i + 1}…`);
+            kept.push(await this.originals.saveFile(o, 'jpg'));
+            const c = await Img.cleanedPage(o); cleaned.push(await this.originals.saveFile(c.blob, 'jpg'));
+            if (!dish) { onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(o); }
+          }
+        }
+      } catch { /* keeping the originals is best effort */ }
+    }
+    let dishFile = null; if (dish && this.originals) { try { dishFile = await this.originals.saveFile(dish.blob, 'jpg'); } catch { /* ignore */ } }
+    const out = this.withSource(d, { kind: m.kind, files: m.kind === 'PDF' ? (pdfName ? [pdfName] : []) : kept, cleaned, text, dishPhoto: dishFile, ...(m.markup ? { markup: m.markup } : {}) });
+    if (dish) out.dishPhotoBlob = dish.blob;
+    return out;
+  }
   async fromImages(files, onStatus, markup = null) {
     if (!files || !files.length) throw new ImportFailure('No photos to read.');
     const parts = [], kept = [], cleaned = []; let dish = null;

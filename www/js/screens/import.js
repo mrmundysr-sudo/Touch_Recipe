@@ -7,6 +7,7 @@ import { Severity, Confidence } from '../engine/models.js';
 import { ImportFailure } from '../data/importer.js';
 import { pickFile } from '../ui/shared.js';
 import { recordingEntrySheet } from './recording.js';
+import { markupAvailable, photoSource, pdfSource, urlSource, textSource, webSource, openMarkup } from './markupsources.js';
 
 export function importScreen(params, ctx, nav) {
   const vm = (params.__vm ||= { ui: ctx.importSession.draft ? { s: 'done', draft: ctx.importSession.draft } : { s: 'idle' }, last: null, job: null, resultOpen: false });
@@ -20,6 +21,26 @@ export function importScreen(params, ctx, nav) {
     params.startImport = null;
   }
 
+  // With the iPhone's reading bridge every kind of import goes through the same blue-word review; without it (a browser, Android for now)
+  // the earlier flows below still work.
+  const markup = () => markupAvailable();
+  const reviewPhotos = (files) => (markup() ? openMarkup(nav, photoSource(ctx, files)) : nav.go(Routes.PHOTO_REVIEW, { files }));
+  function begin(input) {
+    if (!markup()) return start(input);
+    switch (input.type) {
+      case 'url': return openMarkup(nav, urlSource(ctx, input.url));
+      case 'text': return openMarkup(nav, textSource(ctx, input.text));
+      case 'pdf': return openMarkup(nav, pdfSource(ctx, input.file));
+      case 'image': return openMarkup(nav, photoSource(ctx, [input.file]));
+      case 'file': {
+        const name = (input.file.name || '').toLowerCase();
+        if (/\.html?$/.test(name) || (input.mime || '').includes('html')) return openMarkup(nav, webSource(ctx, () => ctx.importer.fromFile(input, () => {})));
+        if (/\.(txt|md)$/.test(name) || (input.mime || '').startsWith('text/')) return input.file.text().then((t) => openMarkup(nav, textSource(ctx, t)));
+        return start(input);
+      }
+      default: return start(input);
+    }
+  }
   async function start(input) {
     vm.last = input; if (vm.job) vm.job.cancelled = true; ctx.importSession.clear();
     const job = (vm.job = { cancelled: false });
@@ -59,7 +80,7 @@ export function importScreen(params, ctx, nav) {
       case 'url': urlSheet(); break;
       case 'text': textSheet(); break;
       case 'scan': scanSheet(); break;
-      case 'file': { const f = await pickFile({ accept: 'application/pdf,image/*,text/plain,text/html,.txt,.html,.htm,.md' }); if (f) start(f.type === 'application/pdf' || /\.pdf$/i.test(f.name) ? { type: 'pdf', file: f } : f.type.startsWith('image/') ? { type: 'image', file: f } : { type: 'file', file: f, mime: f.type }); break; }
+      case 'file': { const f = await pickFile({ accept: 'application/pdf,image/*,text/plain,text/html,.txt,.html,.htm,.md' }); if (f) begin(f.type === 'application/pdf' || /\.pdf$/i.test(f.name) ? { type: 'pdf', file: f } : f.type.startsWith('image/') ? { type: 'image', file: f } : { type: 'file', file: f, mime: f.type }); break; }
       case 'share': shareHelp(); break;
       case 'continue': if (ctx.importSession.draft) nav.go(Routes.REVIEW, {}); else say('Add a recipe first: paste a link, type or paste text, scan, or choose a file.'); break;
     }
@@ -72,7 +93,7 @@ export function importScreen(params, ctx, nav) {
       const err = h('div', { style: 'color:var(--error);font-size:14px;min-height:1.2em' });
       const url = h('input', { class: 'field', type: 'url', inputmode: 'url', autocapitalize: 'none', autocorrect: 'off', 'data-testid': 'url-field', 'aria-label': 'Recipe web address', placeholder: 'Recipe web address', enterkeyhint: 'go',
         oninput: () => { err.textContent = ''; }, onkeydown: (e) => { if (e.key === 'Enter') go(); } });
-      const go = () => { const n = ctx.importer.normalizeUrl(url.value); if (n) { close(false); start({ type: 'url', url: n }); } else err.textContent = "That doesn't look like a web address."; };
+      const go = () => { const n = ctx.importer.normalizeUrl(url.value); if (n) { close(false); begin({ type: 'url', url: n }); } else err.textContent = "That doesn't look like a web address."; };
       return h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Paste Recipe URL'),
         h('p', { class: 'sheet-note' }, 'Touch Recipe will fetch this one page from the internet and look for the recipe. Nothing else is sent.'), url, err,
         h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { url.value = (await clip()).trim(); err.textContent = ''; }, { primary: false }), bigButton('Import', go, { testid: 'url-import' })));
@@ -81,7 +102,7 @@ export function importScreen(params, ctx, nav) {
   function textSheet() {
     sheet({ label: 'Paste or type a recipe', tall: true, content: (close) => {
       const text = h('textarea', { class: 'field', 'data-testid': 'text-field', 'aria-label': 'Recipe text', placeholder: 'Recipe text', style: 'min-height:200px;max-height:320px', oninput: () => { go.disabled = !text.value.trim(); } });
-      const go = bigButton('Continue', () => { close(false); const i = ctx.importer.classify(text.value); start(i.type === 'url' ? { type: 'text', text: text.value } : i); }, { disabled: true, testid: 'text-import' });
+      const go = bigButton('Continue', () => { close(false); const i = ctx.importer.classify(text.value); begin(i.type === 'url' ? { type: 'text', text: text.value } : i); }, { disabled: true, testid: 'text-import' });
       return h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Paste or type a recipe'),
         h('p', { class: 'sheet-note' }, 'Paste a recipe from anywhere, or type one in. Headings such as Ingredients and Directions help; you can fix everything on the next screen.'), text,
         h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { text.value = await clip(); go.disabled = !text.value.trim(); }, { primary: false }), go));
@@ -90,9 +111,9 @@ export function importScreen(params, ctx, nav) {
   function scanSheet() {
     sheet({ label: 'Scan a recipe', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Scan a recipe'),
       h('p', null, "Take a clear, well-lit photo of a cookbook page or recipe card. Touch Recipe reads the text on this device. The photo isn't uploaded anywhere. Handwriting and busy layouts may need corrections."),
-      bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) nav.go(Routes.PHOTO_REVIEW, { files: [f] }); }),
-      bigButton('Choose a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) nav.go(Routes.PHOTO_REVIEW, { files: [f] }); }, { primary: false }),
-      bigButton('Choose several pictures', async () => { close(false); const fs = await pickFile({ accept: 'image/*', multiple: true }); if (fs && fs.length) nav.go(Routes.PHOTO_REVIEW, { files: fs }); }, { primary: false }),
+      bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) reviewPhotos([f]); }),
+      bigButton('Choose a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) reviewPhotos([f]); }, { primary: false }),
+      bigButton('Choose several pictures', async () => { close(false); const fs = await pickFile({ accept: 'image/*', multiple: true }); if (fs && fs.length) reviewPhotos(fs); }, { primary: false }),
       bigButton('Import a screen recording', () => { close(false); recordingEntrySheet(ctx, nav); }, { primary: false, testid: 'scan-recording' }),
       textButton('Type or paste instead', () => { close(false); textSheet(); })) });
   }

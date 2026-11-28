@@ -18,6 +18,8 @@ export class RecordingNative {
   async pickVideo() { const r = await this.video.pickVideo(); return r && !r.cancelled && r.path ? r.path : null; }
   async extract(path, opts = {}) { return this.video.extractCandidates({ path, ...opts }); }
   async recognize(path, variant, opts = {}) { return this.video.recognizeFile({ path, variant, ...opts }); }
+  /** Writes a picture the app already has (base64) to a temporary file; returns its path. */
+  async saveImage(b64, ext = 'jpg') { const r = await this.video.saveImage({ image: b64, ext }); return r && r.path ? r.path : null; }
   async cleanup(paths) { const p = (paths || []).filter(Boolean); if (!p.length) return 0; try { return (await this.video.deleteFiles({ paths: p })).deleted || 0; } catch { return 0; } }
   /** A URL the web view can show for a temporary file. */
   fileUrl(path) { try { const c = cap(); return c && c.convertFileSrc ? c.convertFileSrc('file://' + path) : path; } catch { return path; } }

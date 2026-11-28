@@ -29,3 +29,6 @@ Record development branch/HEAD SHA, base branch/SHA, PR, workflow/run result, ar
 
 ## 2026-11-13 iOS update
 `ccr-c5e79198-7pqe4i` now carries the iOS functional update on top of the Android 1.2.0 work. `claude/ios-testflight` is untouched. See `docs/knowledge/reports/2026-11-13-ios-functional-update.md`.
+
+## 2026-11-28 import markup for all imports
+`ccr-import-markup-all` (off `ccr-screenrec-tools-stitch` @ c6dead4) brings the blue-word review to photos, PDFs, links, pasted text and handwriting. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-import-markup-all.md`.
