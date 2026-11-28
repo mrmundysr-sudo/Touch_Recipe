@@ -25,3 +25,6 @@ See the CI section below. Local: `node --test tests/*.test.mjs` = 114 pass, 6 fa
 - Link pages show up to about 160 extra lines of page text as plain text; very long pages are cut.
 - Android and browsers keep the earlier import flows for now.
 - Photo Review remains in the code for those cases.
+
+## CI evidence (commit ee6f4ca)
+iOS build check (run 46192374433) and Android CI (run 46192374441) both ended `failure` with 0 steps executed and no runner assigned. The job annotation reads: "The job was not started because recent account payments have failed or your spending limit needs to be increased." So no CI result exists for this commit: the Swift `saveImage` addition is NOT compile-checked, and no APK/iOS artifact was produced. Re-run both workflows once GitHub billing is fixed and record the result here before relying on this branch.
