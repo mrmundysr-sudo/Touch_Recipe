@@ -178,6 +178,11 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .sp-line { display: flex; align-items: flex-start; gap: 8px; min-height: 48px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--outline, #cfc4ae); background: rgba(255,255,255,.55); font-size: calc(17px * var(--ts)); line-height: 1.35; }
 .sp-line.selected { border-color: var(--tomato); background: rgba(207,74,39,.12); }
 .sp-line.header { font-weight: 700; color: var(--forest); }
+.sp-linenum { white-space: pre; }
+.sp-line .sp-edit { display: block; flex: 1; min-width: 0; width: auto; box-shadow: none; border-radius: 0; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; resize: none; overflow: hidden; font: inherit; line-height: inherit; color: inherit; caret-color: var(--tomato); -webkit-user-select: text; user-select: text; }
+.sp-line .sp-edit:focus-visible { outline: 0; box-shadow: none; }  /* the row itself shows the focus ring */
+.sp-line > .sp-text.editing { display: flex; gap: 0; }
+.sp-line:focus-within { border-color: var(--tomato); box-shadow: 0 0 0 2px rgba(207,74,39,.25); }
 .sp-line > .sp-text { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: pointer; padding: 6px 0; }
 .sp-mini { min-width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: transparent; font-size: 18px; color: var(--forest); cursor: pointer; }
 .sp-mini:disabled { opacity: .3; }

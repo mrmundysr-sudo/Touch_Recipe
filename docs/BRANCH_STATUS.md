@@ -32,3 +32,6 @@ Record development branch/HEAD SHA, base branch/SHA, PR, workflow/run result, ar
 
 ## 2026-11-28 import markup for all imports
 `ccr-import-markup-all` (off `ccr-screenrec-tools-stitch` @ c6dead4) brings the blue-word review to photos, PDFs, links, pasted text and handwriting. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-import-markup-all.md`.
+
+## 2026-11-28 Rescue inline editing
+`ccr-rescue-inline-edit` (off `ccr-import-markup-all` @ 156769b) adds tap-to-place-cursor editing and Enter-to-split in Recipe Rescue. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-rescue-inline-edit.md`. Note: CI for `ccr-import-markup-all` @ 156769b later passed on both iOS build check and Android CI (the earlier failure at ee6f4ca was the GitHub billing block).
