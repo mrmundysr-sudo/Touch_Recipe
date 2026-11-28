@@ -1,16 +1,25 @@
 // Screen-recording import: the review model. The document (frames, lines, words, seams) never changes; everything the person does is
-// a list of actions (a drag to the right, a drag to the left, a join word picked by hand). resolve() replays the list into what is
-// shown and what is kept, so undo and redo are just a shorter or longer list. Pure logic: no DOM.
+// a list of actions. resolve() replays the list into what is shown and what is kept, so undo and redo are just a shorter or longer
+// list. Pure logic: no DOM.
 //
-// Two states only:
-//   blue (kept) ...... the words that become the recipe. The app's guess starts out blue; a drag to the right turns the words it
-//                      touches blue; a drag to the left turns the words it touches plain.
-//   plain ............ the original picture, not part of the recipe.
-// A drag only ever touches the line it started on. The join word where two pages meet is found by the app and is kept or dropped
-// like any other word; it is underlined (never a different colour) so the stitch can be seen.
-import { splitWords } from './readmerge.js';
+// Actions (each one is one undo step):
+//   mark ........ a drag to the right (turns the words it touches blue) or to the left (turns them plain), on the line it started on
+//   box ......... a rectangle drawn with the box tool: every word inside it, on the page it started on, turns blue
+//   eraseFrame .. every blue word on one page turns plain
+//   deleteFrame . a page is removed; the pages either side of it are joined to each other
+//   seam ........ the person flipped what the app decided at a page join (see stitch below)
+// A mark or box is turned into the ids of the words it touches when it is made (finalize), so a later page delete cannot move it.
+//
+// Two states only: blue (kept: the recipe) and plain (the original picture). The app's guess starts out blue.
+//
+// The stitch: the recipe is the blue words of each page in page order. Where the end of one page's blue words repeats at the start of
+// the next page's (a word, a phrase, a sentence) the repeat is kept once. Where the next page's first blue word sits in the middle of
+// its line (the person marked only the new part of a line), the text continues the line above instead of starting a new one.
+import { splitWords, levenshtein } from './readmerge.js';
+import { findOverlap } from './framejoin.js';
 
 const SEAM_GAP = 26;
+const MAX_REPEAT_WORDS = 30;
 
 // ---------------------------------------------------------------------------------------------------- the view
 function applyChoice(line, choice) {
@@ -24,22 +33,35 @@ function applyChoice(line, choice) {
 }
 
 function structuralOf(actions) {
-  const choices = new Map(), anchors = new Map();
+  const choices = new Map(), deleted = new Set(), seamModes = new Map();
   for (const a of actions) {
     if (a.type === 'flag' && (a.choice === 'alt' || (a.choice && a.choice.custom != null))) choices.set(a.lineId, a.choice);
     else if (a.type === 'flag' && a.choice === 'primary') choices.delete(a.lineId);
-    else if (a.type === 'anchor') { if (a.lineIdx == null) anchors.delete(a.seam); else anchors.set(a.seam, { lineIdx: a.lineIdx, wordIdx: a.wordIdx }); }
+    else if (a.type === 'deleteFrame') deleted.add(a.fi);
+    else if (a.type === 'seam') { if (a.mode === 'auto') seamModes.delete(a.key); else seamModes.set(a.key, a.mode); }
   }
-  return { choices, anchors };
+  return { choices, deleted, seamModes };
+}
+
+/** How page `a` joins page `b` (original frame numbers). Next-door pages use the seam found when the recording was read; pages that
+ *  became neighbours because one between them was deleted are matched on the spot. */
+const pairCache = new WeakMap();
+function seamBetween(doc, a, b) {
+  if (b === a + 1) return doc.seams[a];
+  let m = pairCache.get(doc); if (!m) pairCache.set(doc, m = new Map());
+  const key = `${a}-${b}`; if (m.has(key)) return m.get(key);
+  const ov = findOverlap(doc.frames[a].lines, doc.frames[b].lines);
+  const s = ov ? { from: a, to: b, method: 'auto', overlap: { m: ov.m, s: ov.s, trimA: ov.trimA }, gap: false } : { from: a, to: b, method: 'none', overlap: null, gap: true };
+  m.set(key, s); return s;
 }
 
 const viewCache = new WeakMap();
 export function buildView(doc, structural) {
-  const key = JSON.stringify([[...structural.choices.entries()], [...structural.anchors.entries()]]);
+  const key = JSON.stringify([[...structural.choices.entries()], [...structural.deleted]]);
   const hit = viewCache.get(doc); if (hit && hit.key === key) return hit.view;
 
   const words = new Map(), lines = new Map();
-  const frames = doc.frames.map((f, fi) => {
+  const frames = doc.frames.map((f, fi) => ({ f, fi })).filter(({ fi }) => !structural.deleted.has(fi)).map(({ f, fi }) => {
     const ls = f.lines.map((l, li) => {
       const cl = applyChoice(l, structural.choices.get(l.id));
       const line = { id: l.id, fi, li, text: cl.text, box: cl.box, conf: cl.conf, source: cl.source, agreed: cl.agreed, alt: cl.alt, flag: cl.flag ? { ...cl.flag } : null, resolvedBy: l.resolvedBy || null, bubbled: !!l.bubbled, hidden: false, words: [] };
@@ -51,17 +73,12 @@ export function buildView(doc, structural) {
     return { fi, id: f.id, uri: f.uri, t: f.t, width: f.width, height: f.height, lines: ls, cropTop: 0, cropBottom: 1 };
   });
 
-  const seams = doc.seams.map((s, si) => {
-    const A = frames[s.from], B = frames[s.to];
-    const out = { index: si, from: s.from, to: s.to, method: s.method, gap: !!s.gap, anchorA: null, anchorB: null, manual: false };
-    const manual = structural.anchors.get(si);
-    const lastVisible = (F) => { for (let i = F.lines.length - 1; i >= 0; i--) if (!F.lines[i].hidden && F.lines[i].words.length) return F.lines[i]; return null; };
-    if (manual && B.lines[manual.lineIdx] && B.lines[manual.lineIdx].words[manual.wordIdx]) {
-      for (let i = 0; i < manual.lineIdx; i++) B.lines[i].hidden = true;
-      const ln = B.lines[manual.lineIdx]; ln.words.forEach((w, wi) => { if (wi < manual.wordIdx) w.dim = true; });
-      out.anchorB = ln.words[manual.wordIdx]; out.manual = true; out.gap = false;
-      const la = lastVisible(A); if (la) out.anchorA = la.words[la.words.length - 1];
-    } else if (s.method === 'auto' && s.overlap) {
+  const seams = [];
+  for (let k = 0; k + 1 < frames.length; k++) {
+    const A = frames[k], B = frames[k + 1];
+    const s = seamBetween(doc, A.fi, B.fi);
+    const out = { index: k, key: `${A.fi}-${B.fi}`, from: A.fi, to: B.fi, method: s.method, gap: !!s.gap, anchorA: null, anchorB: null };
+    if (s.method === 'auto' && s.overlap) {
       const ov = s.overlap; const aEnd = A.lines.length - ov.trimA;
       for (let i = aEnd; i < A.lines.length; i++) A.lines[i].hidden = true;
       const lineB = B.lines[ov.s + ov.m - 1];
@@ -72,12 +89,13 @@ export function buildView(doc, structural) {
         lineB.words.forEach((w) => { if (w !== out.anchorB) w.dim = true; });
       }
     } else {
-      const la = lastVisible(A); if (la) out.anchorA = la.words[la.words.length - 1];
+      const la = (() => { for (let i = A.lines.length - 1; i >= 0; i--) if (!A.lines[i].hidden && A.lines[i].words.length) return A.lines[i]; return null; })();
+      if (la) out.anchorA = la.words[la.words.length - 1];
     }
     if (out.anchorA && out.anchorB) { out.anchorA.link = out.anchorB.id; out.anchorB.link = out.anchorA.id; }
-    if (out.anchorA) out.anchorA.anchor = true; if (out.anchorB) out.anchorB.anchor = true;
-    return out;
-  });
+    if (out.anchorA && out.anchorB) { out.anchorA.anchor = true; out.anchorB.anchor = true; }
+    seams.push(out);
+  }
 
   for (const F of frames) {
     const vis = F.lines.filter((l) => !l.hidden && l.words.length);
@@ -151,15 +169,44 @@ export function hitWords(path, view, lay) {
   return ids;
 }
 
+/** The words inside a box drawn with the box tool: those whose centre is inside it, on the page where the drag started. */
+export function boxWords(a, view, lay) {
+  const r = a && a.rect; if (!r || !(r.w > 0) || !(r.h > 0)) return [];
+  const y0 = a.y0 ?? r.y;
+  const fr = lay.frames.find((f) => y0 >= f.top && y0 <= f.top + f.height); if (!fr) return [];
+  const ids = [];
+  for (const F of view.frames) {
+    if (F.fi !== fr.fi) continue;
+    for (const l of F.lines) {
+      if (l.hidden) continue;
+      for (const w of l.words) {
+        if (w.dim) continue;
+        const p = lay.wordPx.get(w.id); if (!p) continue;
+        const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+        if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) ids.push(w.id);
+      }
+    }
+  }
+  return ids;
+}
+
+/** Turns a mark or box into the ids of the words it touches (against what is on screen now) so it keeps meaning the same words. */
+export function finalize(a, res) {
+  if (a.ids) return a;
+  if (a.type === 'mark') return { ...a, ids: hitWords(a.path, res.view, res.layout) };
+  if (a.type === 'box') return { ...a, ids: boxWords(a, res.view, res.layout) };
+  return a;
+}
+
 // ---------------------------------------------------------------------------------------------------- resolve
 /**
  * @param doc      the document from buildDocument + guessRecipe
- * @param actions  [{type:'mark', mode:'add'|'remove', path, t0, t1} | {type:'anchor', seam, lineIdx, wordIdx}
- *                  | {type:'flag', ...} (only the structural choice of a line's reading; the review screen does not use it)]
+ * @param actions  see the top of the file; a mark or box may carry `ids` (finalize) or else is worked out from its path/rect
  * @param width    page width in pixels the layout is computed for
  */
 export function resolve(doc, actions, width) {
-  const view = buildView(doc, structuralOf(actions));
+  const structural = structuralOf(actions);
+  const view = buildView(doc, structural);
   const lay = layoutView(view, width);
   const state = new Map(); // wordId -> { color: 'blue' }
   const marks = [];
@@ -169,17 +216,23 @@ export function resolve(doc, actions, width) {
   // the app's guess is where the person starts: it is already kept
   for (const l of view.lines.values()) if (l.bubbled && !l.hidden) for (const w of l.words) if (!w.dim) keep(w.id);
   for (const a of actions) {
-    if (a.type !== 'mark') continue;
-    const mode = a.mode === 'remove' ? 'remove' : 'add';
-    const ids = hitWords(a.path, view, lay);
-    if (!ids.length) continue;
-    for (const id of ids) (mode === 'add' ? keep : drop)(id);
-    marks.push({ ids, mode, t0: a.t0 ?? 0, t1: a.t1 ?? 0, path: a.path });
+    if (a.type === 'mark' || a.type === 'box') {
+      const mode = a.type === 'box' || a.mode !== 'remove' ? 'add' : 'remove';
+      const ids = (a.ids || (a.type === 'box' ? boxWords(a, view, lay) : hitWords(a.path, view, lay))).filter((id) => view.words.has(id));
+      if (!ids.length) continue;
+      for (const id of ids) (mode === 'add' ? keep : drop)(id);
+      const path = a.type === 'box' ? [{ x: a.rect.x, y: a.rect.y }, { x: a.rect.x + a.rect.w, y: a.rect.y + a.rect.h }] : a.path;
+      marks.push({ ids, mode, kind: a.type === 'box' ? 'box' : 'swipe', t0: a.t0 ?? 0, t1: a.t1 ?? 0, path });
+    } else if (a.type === 'eraseFrame') {
+      // this page only: a join word shown on the neighbouring page stays blue there
+      for (const w of view.words.values()) if (w.fi === a.fi) state.delete(w.id);
+    }
   }
   const keptOf = (w) => state.has(w.id);
-  const gaps = view.seams.filter((s) => s.method === 'none' && !s.manual && s.gap !== false);
   let keptWords = 0; for (const w of view.words.values()) if (!w.dim && keptOf(w)) keptWords++;
-  return { view, layout: lay, state, marks, gaps, keptWords, kept: keptOf, structural: structuralOf(actions) };
+  const res = { view, layout: lay, state, marks, keptWords, kept: keptOf, seamModes: structural.seamModes, deleted: structural.deleted.size, stitches: new Map() };
+  res.stitches = stitchAll(res).stitches;
+  return res;
 }
 
 /** What to draw for one word: 'kept' (blue) or 'plain' (leave the original picture), and whether it is a join word. */
@@ -187,30 +240,92 @@ export function wordLook(res, word) {
   return { kind: !word.dim && res.state.has(word.id) ? 'kept' : 'plain', anchor: !!word.anchor };
 }
 
-// ---------------------------------------------------------------------------------------------------- results
-/** The kept text, one line per page line, in reading order. A word that two frames both show (a join word) is written once. */
-export function assemble(res) {
-  const out = []; let skipped = false; const seen = new Set();
-  for (const F of res.view.frames) for (const l of F.lines) {
-    if (l.hidden) continue;
-    const keep = [];
-    for (const w of l.words) {
-      if (w.dim || !res.kept(w)) continue;
-      if (seen.has(w.id) || (w.link && seen.has(w.link))) continue;
-      seen.add(w.id); keep.push(w.text);
-    }
-    if (keep.length) { if (skipped && out.length) out.push(''); skipped = false; out.push(keep.join(' ')); } else if (l.words.some((w) => !w.dim)) skipped = true;
+// ---------------------------------------------------------------------------------------------------- the stitch
+const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** The same word read twice: equal ignoring case and punctuation; one misread letter is allowed in a word of four or more letters
+ *  with no digit in it (an amount must match exactly). */
+function sameWord(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (/\d/.test(a) || /\d/.test(b) || Math.min(a.length, b.length) < 4) return false;
+  return levenshtein(a, b) <= 1;
+}
+
+/**
+ * How one page's blue words join the ones before them. `acc` is everything so far, `T` this page's tokens. Returns how many
+ * leading tokens of T are repeats to drop, whether the rest continues the last line, and what to tell the person.
+ */
+function decideStitch(acc, T, mode) {
+  let k = 0;
+  for (let n = Math.min(MAX_REPEAT_WORDS, acc.length, T.length); n >= 1; n--) {
+    let ok = true;
+    for (let i = 0; i < n; i++) if (!sameWord(acc[acc.length - n + i].norm, T[i].norm)) { ok = false; break; }
+    if (ok) { k = n; break; }
   }
+  const drop = k > 0 && mode !== 'norepeat' ? k : 0;
+  // the rest of the line the repeat started on carries on from the line above; a repeat that was a whole line is followed by a new one
+  let cont = drop ? drop < T.length && T[drop].ln === T[drop - 1].ln : !!T[0].mid;
+  if (mode === 'newline') cont = false; else if (mode === 'continue') cont = true;
+  const kind = drop ? 'repeat' : cont ? 'continue' : 'new';
+  const next = mode ? 'auto' : kind === 'repeat' ? 'norepeat' : kind === 'continue' ? 'newline' : 'continue';
+  return { drop, cont, info: { kind, next, mode: mode || null, words: T.slice(0, drop).map((t) => t.text).slice(0, 6) } };
+}
+
+/** The kept words of every page, stitched. Returns the text and, for each join between two pages that both have blue words, what was decided. */
+function stitchAll(res) {
+  const seen = new Set(); const stitches = new Map();
+  let acc = [], skipped = false, prev = null, prevCount = 0;
+  for (const F of res.view.frames) {
+    let T = [];
+    for (const l of F.lines) {
+      if (l.hidden) continue;
+      let first = true, sawKept = false;
+      l.words.forEach((w, wi) => {
+        if (w.dim || !res.kept(w)) return;
+        sawKept = true;
+        if (seen.has(w.id) || (w.link && seen.has(w.link))) return; // a join word is written once
+        seen.add(w.id);
+        const t = { text: w.text, norm: norm(w.text), id: w.id, ln: l.id, mid: first && l.words.slice(0, wi).some((x) => !x.dim), gap: false, cont: false };
+        if (first) { t.gap = skipped && acc.length + T.length > 0; skipped = false; first = false; }
+        T.push(t);
+      });
+      if (first && !sawKept && l.words.some((w) => !w.dim)) skipped = true; // a line with words, none of them blue
+    }
+    const had = T.length; // blue words this page had before its repeats were dropped
+    if (prev && prevCount && T.length) {
+      const key = `${prev.fi}-${F.fi}`;
+      const d = decideStitch(acc, T, res.seamModes.get(key));
+      stitches.set(key, d.info);
+      T = T.slice(d.drop);
+      if (T.length) { T[0].cont = d.cont; if (d.cont) T[0].gap = false; }
+    }
+    acc = acc.concat(T); prev = F; prevCount = had;
+  }
+  return { acc, stitches };
+}
+
+// ---------------------------------------------------------------------------------------------------- results
+/** The kept text, one line per page line, in reading order, with the stitches applied. */
+export function assemble(res) {
+  const { acc } = stitchAll(res);
+  const out = []; let cur = null, lastLn = null;
+  const flush = () => { if (cur) out.push(cur.join(' ')); cur = null; };
+  for (const t of acc) {
+    if (cur && (t.ln === lastLn || t.cont)) cur.push(t.text);
+    else { flush(); if (t.gap && out.length) out.push(''); cur = [t.text]; }
+    lastLn = t.ln;
+  }
+  flush();
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** The person's drags as JSON (path, bounding box, time, direction), for reuse and for learning where the app's guess differs from theirs. */
+/** The person's drags and boxes as JSON (path, bounding box, time, direction), for reuse and for learning where the app's guess differs from theirs. */
 export function strokeJson(res) {
   const W = res.layout.width || 1;
   return res.marks.map((s) => {
     const xs = s.path.map((p) => p.x / W), ys = s.path.map((p) => p.y / W);
     const x = Math.min(...xs), y = Math.min(...ys);
-    return { path: s.path.map((p) => ({ x: +(p.x / W).toFixed(4), y: +(p.y / W).toFixed(4), t: p.t ?? 0 })), bbox: { x: +x.toFixed(4), y: +y.toFixed(4), w: +(Math.max(...xs) - x).toFixed(4), h: +(Math.max(...ys) - y).toFixed(4) }, t0: s.t0, t1: s.t1, mode: s.mode, words: s.ids.length };
+    return { kind: s.kind, path: s.path.map((p) => ({ x: +(p.x / W).toFixed(4), y: +(p.y / W).toFixed(4), t: p.t ?? 0 })), bbox: { x: +x.toFixed(4), y: +y.toFixed(4), w: +(Math.max(...xs) - x).toFixed(4), h: +(Math.max(...ys) - y).toFixed(4) }, t0: s.t0, t1: s.t1, mode: s.mode, words: s.ids.length };
   });
 }
 

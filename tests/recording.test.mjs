@@ -6,7 +6,7 @@ import { mergeReads, quantitySignature, normalizeText } from '../www/js/engine/r
 import { selectFrames, estimateShift, movedFraction, FP_COLS, FP_ROWS } from '../www/js/engine/frameselect.js';
 import { findOverlap, buildDocument, voteOnLine, similarity } from '../www/js/engine/framejoin.js';
 import { guessRecipe, lineKind } from '../www/js/engine/recipeguess.js';
-import { resolve, hitWords, assemble, wordLook, strokeJson, signals, swipeMode } from '../www/js/engine/recstate.js';
+import { resolve, hitWords, boxWords, finalize, assemble, wordLook, strokeJson, signals, swipeMode } from '../www/js/engine/recstate.js';
 
 // ---- helpers -----------------------------------------------------------------------------------------------------------------
 const H = 0.02;
@@ -220,15 +220,125 @@ test('doubted amounts are not circled at this stage: the reading with the higher
   assert.equal(res.blocking, undefined); assert.equal(res.flags, undefined);
   assert.ok(doc.frames[0].lines[0].flag, 'the doubt is still recorded on the line for the audio stage to settle');
 });
-test('with no overlap the person can pick the join word by hand', () => {
-  const doc = buildDocument([frame('f0', ['alpha beta gamma delta epsilon', 'one two three four five six']), frame('f1', ['junk before the join', 'six seven eight nine ten eleven', 'next line of the recipe goes here'])]);
-  assert.equal(resolve(doc, [], W).gaps.length, 1);
-  const res = resolve(doc, [{ type: 'anchor', seam: 0, lineIdx: 1, wordIdx: 0 }], W);
-  assert.equal(res.gaps.length, 0); assert.equal(res.view.lines.get('f1.0').hidden, true); assert.equal(res.view.seams[0].anchorB.text, 'six');
-  assert.equal(res.view.seams[0].anchorA.text, 'six');
-});
 test('drag JSON carries path, bounding box, time and direction', () => {
   const doc = twoFrameDoc(); const base = resolve(doc, [], W);
   const res = resolve(doc, [{ type: 'mark', mode: 'add', path: along(base, lineId(doc, 1, 3), 0, 2), t0: 5, t1: 905 }], W);
   const j = strokeJson(res)[0]; assert.ok(j.path.length === 2 && j.bbox.w > 0 && j.t1 === 905 && j.mode === 'add' && j.words === 3);
+});
+
+// ---- the stitch, the box, the eraser and the page delete ------------------------------------------------------------------------
+/** ids of words i..j (inclusive) of line li of frame fi; no i/j = the whole line */
+const ids = (doc, fi, li, i = 0, j = null) => { const l = doc.frames[fi].lines[li]; const last = j ?? l.words.length - 1; const out = []; for (let k = i; k <= last; k++) out.push(`${l.id}.${k}`); return out; };
+const blue = (...lists) => ({ type: 'mark', mode: 'add', ids: lists.flat() });
+const plain = (...lists) => ({ type: 'mark', mode: 'remove', ids: lists.flat() });
+const textOf = (doc, acts) => assemble(resolve(doc, acts, W));
+const stitchOf = (doc, acts, key = '0-1') => resolve(doc, acts, W).stitches.get(key);
+
+test('pages continue one after the other when the person marks only new lines', () => {
+  const doc = buildDocument([frame('f0', ['Ingredients', '1 cup flour']), frame('f1', ['2 eggs', 'Mix well'])]);
+  const acts = [blue(ids(doc, 0, 0), ids(doc, 0, 1), ids(doc, 1, 0), ids(doc, 1, 1))];
+  assert.equal(textOf(doc, acts), 'Ingredients\n1 cup flour\n2 eggs\nMix well');
+  assert.equal(stitchOf(doc, acts).kind, 'new');
+});
+test('a line marked from its middle on the next page continues the line above', () => {
+  const doc = buildDocument([frame('f0', ['1 cup']), frame('f1', ['1 cup of cheddar cheese', 'Salt'])]);
+  const acts = [blue(ids(doc, 0, 0), ids(doc, 1, 0, 2, 4), ids(doc, 1, 1))];
+  assert.equal(textOf(doc, acts), '1 cup of cheddar cheese\nSalt'); assert.equal(stitchOf(doc, acts).kind, 'continue');
+});
+test('a repeat of part of a line is kept once and the rest of that line continues', () => {
+  const doc = buildDocument([frame('f0', ['1 cup']), frame('f1', ['1 cup of cheddar cheese', 'Salt'])]);
+  const acts = [blue(ids(doc, 0, 0), ids(doc, 1, 0), ids(doc, 1, 1))];
+  assert.equal(textOf(doc, acts), '1 cup of cheddar cheese\nSalt');
+  const st = stitchOf(doc, acts); assert.equal(st.kind, 'repeat'); assert.deepEqual(st.words, ['1', 'cup']);
+});
+test('a repeated whole line is kept once and what follows is a new line', () => {
+  const doc = buildDocument([frame('f0', ['Heat the oil', 'Add the pasta']), frame('f1', ['Add the pasta', 'Serve warm'])]);
+  const acts = [blue(ids(doc, 0, 0), ids(doc, 0, 1), ids(doc, 1, 0), ids(doc, 1, 1))];
+  assert.equal(textOf(doc, acts), 'Heat the oil\nAdd the pasta\nServe warm');
+});
+test('a repeated sentence over several lines is kept once', () => {
+  const doc = buildDocument([frame('f0', ['Boil the pasta until tender.', 'Drain well.']), frame('f1', ['Boil the pasta until tender.', 'Drain well.', 'Toss with sauce.'])]);
+  const acts = [blue([0, 1].flatMap((li) => ids(doc, 0, li)), [0, 1, 2].flatMap((li) => ids(doc, 1, li)))];
+  assert.equal(textOf(doc, acts), 'Boil the pasta until tender.\nDrain well.\nToss with sauce.');
+});
+test('repeats match ignoring case and punctuation and one misread letter, but never a different amount', () => {
+  const doc = buildDocument([frame('f0', ['2 cups grated cheese,', 'Bake 10']), frame('f1', ['Cheese and bacon', '11 minutes'])]);
+  const a = [blue(ids(doc, 0, 0), ids(doc, 1, 0))]; assert.equal(textOf(doc, a), '2 cups grated cheese, and bacon');
+  const doc2 = buildDocument([frame('f0', ['Bake 10']), frame('f1', ['11 minutes'])]);
+  const b = [blue(ids(doc2, 0, 0), ids(doc2, 1, 0))]; assert.equal(textOf(doc2, b), 'Bake 10\n11 minutes');
+  const doc3 = buildDocument([frame('f0', ['Stir in the chocolate']), frame('f1', ['chocolat chips and nuts'])]);
+  assert.equal(textOf(doc3, [blue(ids(doc3, 0, 0), ids(doc3, 1, 0))]), 'Stir in the chocolate chips and nuts');
+});
+test('the person can flip what the app decided at a join, and flip it back', () => {
+  const doc = buildDocument([frame('f0', ['1 cup']), frame('f1', ['of cheddar cheese'])]);
+  const mark = blue(ids(doc, 0, 0), ids(doc, 1, 0, 1, 2));          // "cheddar cheese" starts mid-line on page 2
+  assert.equal(stitchOf(doc, [mark]).kind, 'continue'); assert.equal(stitchOf(doc, [mark]).next, 'newline');
+  const nl = { type: 'seam', key: '0-1', mode: 'newline' };
+  assert.equal(textOf(doc, [mark, nl]), '1 cup\ncheddar cheese'); assert.equal(stitchOf(doc, [mark, nl]).next, 'auto');
+  assert.equal(textOf(doc, [mark, nl, { type: 'seam', key: '0-1', mode: 'auto' }]), '1 cup cheddar cheese');
+  const rep = buildDocument([frame('f0', ['1 cup']), frame('f1', ['1 cup of cheddar cheese'])]);
+  const all = blue(ids(rep, 0, 0), ids(rep, 1, 0)); assert.equal(textOf(rep, [all]), '1 cup of cheddar cheese');
+  assert.equal(textOf(rep, [all, { type: 'seam', key: '0-1', mode: 'norepeat' }]), '1 cup\n1 cup of cheddar cheese', 'keep both');
+  const nw = buildDocument([frame('f0', ['Heat the oil']), frame('f1', ['Add the pasta'])]);
+  const two = blue(ids(nw, 0, 0), ids(nw, 1, 0)); assert.equal(stitchOf(nw, [two]).next, 'continue');
+  assert.equal(textOf(nw, [two, { type: 'seam', key: '0-1', mode: 'continue' }]), 'Heat the oil Add the pasta');
+});
+test('there is no join to decide when one of the two pages has nothing blue', () => {
+  const doc = buildDocument([frame('f0', ['Heat the oil']), frame('f1', ['Add the pasta'])]);
+  assert.equal(resolve(doc, [blue(ids(doc, 1, 0))], W).stitches.size, 0);
+});
+test('a box turns every word inside it blue, on the page it started on only', () => {
+  const doc = twoFrameDoc(); const base = resolve(doc, [], W); const px = (id) => base.layout.wordPx.get(id);
+  const a = px(`${lineId(doc, 1, 2)}.0`), b = px(`${lineId(doc, 1, 3)}.1`);   // two lines of page 2
+  const rect = { x: a.x - 2, y: a.y - 2, w: b.x + b.w - a.x + 4, h: b.y + b.h - a.y + 4 };
+  const got = boxWords({ rect, y0: a.y + 1 }, base.view, base.layout);
+  assert.ok(got.includes(`${lineId(doc, 1, 2)}.0`) && got.includes(`${lineId(doc, 1, 3)}.1`) && !got.includes(`${lineId(doc, 1, 3)}.2`));
+  assert.ok(got.every((id) => id.startsWith('f1.')), 'only page 2');
+  const res = resolve(doc, [{ type: 'box', rect, y0: a.y + 1 }], W);
+  assert.equal(wordLook(res, res.view.words.get(`${lineId(doc, 1, 3)}.0`)).kind, 'kept'); assert.equal(strokeJson(res)[0].kind, 'box');
+  assert.deepEqual(boxWords({ rect, y0: -500 }, base.view, base.layout), [], 'a box that starts outside every page is empty');
+  assert.deepEqual(boxWords({ rect: { x: 0, y: 0, w: 0, h: 5 }, y0: 1 }, base.view, base.layout), []);
+});
+test('the eraser clears the blue from one page only, and a join word stays blue on the page next door', () => {
+  const doc = twoFrameDoc(); const res0 = resolve(doc, [], W); const sa = res0.view.seams[0];
+  const e1 = resolve(doc, [{ type: 'eraseFrame', fi: 1 }], W);
+  assert.ok(e1.keptWords > 0); assert.equal([...e1.view.words.values()].some((w) => w.fi === 1 && e1.kept(w)), false);
+  assert.equal(e1.kept(sa.anchorA), true); assert.ok(assemble(e1).includes('tender.'));
+  const e0 = resolve(doc, [{ type: 'eraseFrame', fi: 0 }], W);
+  assert.equal([...e0.view.words.values()].some((w) => w.fi === 0 && e0.kept(w)), false); assert.equal(e0.kept(sa.anchorB), true);
+  assert.ok(e0.keptWords > 0 && assemble(e0).includes('tender.'));
+  assert.equal(resolve(doc, [{ type: 'eraseFrame', fi: 0 }, { type: 'eraseFrame', fi: 1 }], W).keptWords, 0);
+  assert.ok(resolve(doc, [{ type: 'eraseFrame', fi: 1 }, blue(ids(doc, 1, 3))], W).keptWords > e1.keptWords, 'marking after erasing blue-marks again');
+});
+const threePages = () => buildDocument([
+  frame('f0', ['Title here', 'shared overlap line number one']),
+  frame('f1', ['unrelated middle page words', 'nothing to do with it']),
+  frame('f2', ['shared overlap line number one', 'after the overlap line goes here'])]);
+test('a deleted page is gone, and the pages either side of it are joined to each other', () => {
+  const doc = threePages(); const all = [0, 1].flatMap((li) => [0, 1, 2].flatMap((fi) => ids(doc, fi, li)));
+  const full = resolve(doc, [blue(all)], W); assert.equal(full.view.frames.length, 3); assert.ok(assemble(full).includes('unrelated middle'));
+  const del = [blue(all), { type: 'deleteFrame', fi: 1 }]; const res = resolve(doc, del, W);
+  assert.equal(res.view.frames.length, 2); assert.deepEqual(res.view.frames.map((F) => F.fi), [0, 2]);
+  assert.ok(!assemble(res).includes('unrelated')); assert.equal(res.view.seams[0].key, '0-2'); assert.equal(res.view.seams[0].method, 'auto', 'the new neighbours were matched on the spot');
+  assert.equal(resolve(doc, [blue(all)], W).view.frames.length, 3, 'undo (one action fewer) brings the page back');
+  assert.equal(res.layout.frames.length, 2); assert.ok(res.layout.height < full.layout.height);
+});
+test('a mark made before a page delete still means the same words afterwards', () => {
+  const doc = threePages(); const base = resolve(doc, [], W);
+  const raw = { type: 'mark', mode: 'add', path: along(base, lineId(doc, 2, 1), 0, 2) };
+  const fin = finalize(raw, base); assert.deepEqual(fin.ids, ['f2.1.0', 'f2.1.1', 'f2.1.2']);
+  const res = resolve(doc, [fin, { type: 'deleteFrame', fi: 1 }], W);
+  assert.deepEqual(['f2.1.0', 'f2.1.1', 'f2.1.2'].map((id) => res.kept(res.view.words.get(id))), [true, true, true]);
+  assert.equal(finalize(fin, base), fin, 'finalizing twice changes nothing');
+});
+test('undo and redo step through every kind of action', () => {
+  const doc = threePages(); const base = resolve(doc, [], W);
+  const acts = [blue(ids(doc, 0, 0), ids(doc, 0, 1)), blue(ids(doc, 2, 0), ids(doc, 2, 1)), { type: 'eraseFrame', fi: 0 }, { type: 'deleteFrame', fi: 1 }, { type: 'seam', key: '0-2', mode: 'newline' }];
+  const snap = (n) => { const r = resolve(doc, acts.slice(0, n), W); return `${r.view.frames.length}|${r.keptWords}|${assemble(r)}|${r.view.seams.map((x) => r.seamModes.get(x.key) || '').join()}`; };
+  const forward = [0, 1, 2, 3, 4, 5].map(snap);
+  const backward = [5, 4, 3, 2, 1, 0].map(snap).reverse();
+  assert.deepEqual(backward, forward, 'stepping back and forth lands on the same state every time');
+  assert.equal(new Set(forward).size, 6, 'every action is a step of its own');
+  assert.ok(forward[3].startsWith('3|') && forward[4].startsWith('2|'));
+  assert.equal(base.view.frames.length, 3);
 });

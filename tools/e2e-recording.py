@@ -3,8 +3,9 @@
 Needs python3 + playwright + Pillow and a Chrome/Chromium binary (set CHROME=/path if it is not /usr/bin/google-chrome).
 It draws a few scrolled "screenshots" of a recipe post, pretends to be the native bridge (video picker, stills, two reads per still),
 then drives the real screen with a mouse: the app's guess is already blue, a vertical drag scrolls, a drag to the right turns words
-blue, a drag to the left takes the blue off (only on the line it started on), undo/redo, the check on the last page, and the handoff
-to Recipe Rescue (no pictures kept). Screenshots go to $OUT (default /tmp/e2e-recording). Exit code 1 on any failed check or console error."""
+blue, a drag to the left takes the blue off (only on the line it started on), undo/redo, the box tool (locks scrolling, one box, then
+back to normal), the eraser and the page delete acting on the page most in view with the other pages dimmed, the join chips, the check
+on the last page, and the handoff to Recipe Rescue (no pictures kept). Screenshots go to $OUT (default /tmp/e2e-recording). Exit code 1 on any failed check or console error."""
 import base64, io, json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -99,6 +100,10 @@ try:
         ok(pg.locator(".rec-w.k-cut, .rec-w.k-guess, .rec-w.k-agreed, .rec-w.k-added, .rec-w.flagged").count() == 0, "two looks only: no struck-through words, no circles")
         ok(pg.locator('[data-testid="rec-bar"]').is_hidden(), "the check is not shown until the last page")
         ok(pg.locator('[data-testid="rec-undo"]').is_disabled(), "nothing to undo yet")
+        ok(pg.locator(".rec-title").count() == 0, "no title in the header")
+        ok(all(pg.locator(f'[data-testid="{t}"]').count() == 1 for t in ("rec-box", "rec-erase", "rec-delpage", "rec-undo", "rec-redo", "rec-more")), "header has the box, eraser, page delete, undo, redo and more")
+        tg = pg.evaluate("[...document.querySelectorAll('.rec-frame')].map(f => [f.dataset.target, f.classList.contains('dim')])")
+        ok(sum(1 for t, _ in tg if t == "true") == 1 and sum(1 for _, d in tg if d) == 2, f"one target page and the other two dimmed ({tg})")
         ok(len(pg.evaluate("window.__deleted")) >= len(cands) - 3, "unused stills are deleted straight away")
 
         def rect(wid): return pg.locator(f'[data-w="{wid}"]').bounding_box()
@@ -142,6 +147,70 @@ try:
         ok(all(kept(f"f0.5.{i}") for i in range(4)), "undo brings the line back")
         pg.locator('[data-testid="rec-redo"]').click(); pg.wait_for_timeout(150)
         ok(not kept("f0.5.0"), "redo takes it off again")
+
+        # the join chips say how two pages were stitched, and a tap flips it
+        seam0 = pg.locator('[data-testid="rec-seam-0"]')
+        ok(seam0.get_attribute("data-kind") in ("new", "continue", "repeat"), "the join chip says how the pages were stitched")
+        k0 = seam0.get_attribute("data-kind"); u0 = pg.locator(".rec-w.k-kept").count()
+        seam0.click(); pg.wait_for_timeout(200)
+        k1 = pg.locator('[data-testid="rec-seam-0"]').get_attribute("data-kind")
+        ok(k1 != k0, f"a tap on the chip flips the decision ({k0} -> {k1})")
+        pg.locator('[data-testid="rec-undo"]').click(); pg.wait_for_timeout(200)
+        ok(pg.locator('[data-testid="rec-seam-0"]').get_attribute("data-kind") == k0, "undo puts it back")
+
+        def center_frame(fi):
+            pg.evaluate("(fi) => { const s = document.querySelector('.rec-scroll'); const d = document.querySelector('.rec-doc'); const f = document.querySelector(`.rec-frame[data-fi='${fi}']`); s.scrollTop = d.offsetTop + f.offsetTop + f.offsetHeight / 2 - s.clientHeight / 2; }", fi)
+            pg.wait_for_timeout(300)
+        target_fi = lambda: pg.evaluate("document.querySelector(\".rec-frame[data-target='true']\").dataset.fi")
+        kept_in = lambda fi: pg.locator(f'.rec-frame[data-fi="{fi}"] .rec-w.k-kept').count()
+        fis = pg.evaluate("[...document.querySelectorAll('.rec-frame')].map(f => f.dataset.fi)")
+
+        # the eraser clears the page most in view, and only that page
+        center_frame(fis[1])
+        exp = pg.evaluate("""(() => { const s = document.querySelector('.rec-scroll').getBoundingClientRect(); let best = null, bv = -1;
+          for (const f of document.querySelectorAll('.rec-frame')) { const r = f.getBoundingClientRect(); const v = Math.max(0, Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top)); if (v > bv + 0.5) { bv = v; best = f.dataset.fi; } } return best; })()""")
+        mid = target_fi()
+        ok(mid == exp, f"the page with the most on screen is the target ({mid})"); shot("07-target")
+        before = {fi: kept_in(fi) for fi in fis}; ok(before[mid] > 0, "the target page has blue words")
+        pg.locator('[data-testid="rec-erase"]').click(); pg.wait_for_timeout(250)
+        ok(kept_in(mid) == 0 and all(kept_in(fi) == before[fi] for fi in fis if fi != mid), "the eraser cleared that page only")
+        pg.locator('[data-testid="rec-undo"]').click(); pg.wait_for_timeout(250)
+        ok(kept_in(mid) == before[mid], "undo brings the blue back")
+
+        # the page delete removes the page most in view; the pages either side are joined
+        pg.locator('[data-testid="rec-delpage"]').click(); pg.wait_for_timeout(300)
+        ok(pg.locator(".rec-frame").count() == 2 and pg.locator(".rec-seam").count() == 1, "the page is deleted")
+        ok(mid not in pg.evaluate("[...document.querySelectorAll('.rec-frame')].map(f => f.dataset.fi)"), "the right page went")
+        pg.locator('[data-testid="rec-undo"]').click(); pg.wait_for_timeout(300)
+        ok(pg.locator(".rec-frame").count() == 3 and kept_in(mid) == before[mid], "undo brings the page back with its blue words")
+        pg.locator('[data-testid="rec-redo"]').click(); pg.wait_for_timeout(300)
+        ok(pg.locator(".rec-frame").count() == 2, "redo deletes it again")
+        pg.locator('[data-testid="rec-undo"]').click(); pg.wait_for_timeout(300)
+
+        # the box tool: scrolling is locked, one box turns the words inside it blue, then the tool switches itself off
+        pg.evaluate("document.querySelector('.rec-scroll').scrollTop = document.querySelector('.rec-scroll').scrollHeight"); pg.wait_for_timeout(300)
+        lid = pg.locator(".rec-w", has_text="Follow").last.get_attribute("data-w").rsplit(".", 1)[0]
+        wid = lambda i: f"{lid}.{i}"
+        ok(not kept(wid(0)), "the sign-off line is not blue")
+        pg.locator('[data-testid="rec-box"]').click(); pg.wait_for_timeout(150)
+        ok(pg.locator('[data-testid="rec-box"]').get_attribute("aria-pressed") == "true" and "boxing" in pg.locator('[data-testid="rec"]').get_attribute("class"), "the box tool is on")
+        st = scroll_top(); pg.mouse.move(200, 400); pg.mouse.wheel(0, -300); pg.wait_for_timeout(250)
+        ok(scroll_top() == st, "scrolling is locked while the box tool is on")
+        r0, r2 = rect(wid(0)), rect(wid(2))
+        pg.mouse.move(r0["x"] - 4, r0["y"] - 4); pg.mouse.down(); pg.mouse.move(r2["x"] + r2["width"] + 4, r2["y"] + r2["height"] + 4, steps=12); shot("08-box-drawing")
+        ok(all(kept(wid(i)) for i in range(3)), "the words inside the box turn blue while it is being drawn")
+        pg.mouse.up(); pg.wait_for_timeout(250)
+        ok(all(kept(wid(i)) for i in range(3)) and not kept(wid(4)), "the box keeps the words inside it blue and nothing else")
+        ok(pg.locator('[data-testid="rec-box"]').get_attribute("aria-pressed") == "false" and "boxing" not in pg.locator('[data-testid="rec"]').get_attribute("class"), "the tool is off again after one box")
+        pg.mouse.move(200, 400); pg.mouse.wheel(0, -200); pg.wait_for_timeout(250)
+        ok(scroll_top() < st, "scrolling works again")
+        pg.evaluate("document.querySelector('.rec-scroll').scrollTop = document.querySelector('.rec-scroll').scrollHeight"); pg.wait_for_timeout(300)
+        swipe(wid(2), wid(0)); ok(not any(kept(wid(i)) for i in range(3)), "a drag to the left works on the boxed words like any others")
+        pg.locator('[data-testid="rec-undo"]').click(); pg.wait_for_timeout(200)
+        ok(all(kept(wid(i)) for i in range(3)), "undo steps back through the swipe")
+        pg.locator('[data-testid="rec-undo"]').click(); pg.wait_for_timeout(250)
+        ok(not any(kept(wid(i)) for i in range(3)), "and through the box")
+        pg.evaluate("document.querySelector('.rec-scroll').scrollTop = document.querySelector('.rec-scroll').scrollHeight"); pg.wait_for_timeout(300)
 
         # the last page: the check shows, and accepts everything that is blue
         pg.evaluate("document.querySelector('.rec-scroll').scrollTop = document.querySelector('.rec-scroll').scrollHeight")

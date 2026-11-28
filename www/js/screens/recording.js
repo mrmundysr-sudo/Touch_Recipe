@@ -2,19 +2,28 @@
 // The recording becomes one continuous scroll of the stills with a clear cut between pages. The app's first pass turns the lines it
 // thinks are the recipe blue (blue text in a black bubble); the finger fine-tunes it (see engine/recstate.js for the rules).
 // Up and down scrolls the page. A drag to the right turns the words it touches blue; a drag to the left turns them plain. A drag only
-// touches the line it started on. Only blue text becomes the recipe. Nothing leaves the device.
+// touches the line it started on. The box tool turns every word inside one rectangle blue (and switches itself off again). The eraser
+// and the page delete act on the page that is most in view; the other pages are dimmed. Only blue text becomes the recipe. Where two
+// pages meet, repeated words are kept once and a line the person marked only the end of carries on from the page above.
+// Nothing leaves the device.
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { bigButton, textButton, sheet, confirmDialog, say, iconBtn, backChip } from '../ui/widgets.js';
 import { RecordingNative, processRecording, RecordingCancelled, RecordingFailure, evaluationBundle } from '../data/recording.js';
-import { resolve, wordLook, assemble, strokeJson, signals, swipeMode } from '../engine/recstate.js';
+import { resolve, finalize, wordLook, assemble, strokeJson, signals, swipeMode } from '../engine/recstate.js';
 import { newId } from '../engine/models.js';
 import { shareText } from '../ui/shared.js';
 
 const TAP_PX = 8;          // less than this and it was a tap
 const AXIS_PX = 10;        // how far the finger goes before it is called horizontal or vertical
 const AXIS_RATIO = 1;      // horizontal wins when |dx| >= AXIS_RATIO * |dy|; raise it to make marking stricter
-const MIN_MARK_PX = 14;    // a drag shorter than this across is ignored
+const MIN_MARK_PX = 14;    // a swipe shorter than this across is ignored
+const MIN_BOX_PX = 12;     // a box smaller than this (either way) is a tap, not a box
+
+const icon = (paths) => h('span', { class: 'rec-ic', 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>` });
+const ICON_BOX = '<rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3.2 3"/><path d="M4 9V7a2 2 0 0 1 2-2h2"/>';
+const ICON_ERASE = '<path d="M5.5 15.5l9-9a2 2 0 0 1 2.8 0l1.2 1.2a2 2 0 0 1 0 2.8L12 18.5H8z"/><path d="M12 18.5h8"/><path d="M9.5 12.5l4 4"/>';
+const ICON_PAGE = '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/><path d="M9.8 12.2l5 5M14.8 12.2l-5 5"/>';
 
 // ------------------------------------------------------------------------------------------------------------ entry
 /** Called from Import: how to record, then the system video picker. */
@@ -43,17 +52,21 @@ export function recordingScreen(params, ctx, nav) {
   let alive = true, cancelled = false, finished = false;
   let model = params.preloaded || null;          // { doc, frames, temp }
   let actions = [], redo = [], W = 320, res = null, shown = null;
-  let anchorMode = null;                          // seam index while the person picks a join word
+  let boxMode = false;                            // the box tool is on: no scrolling, one drag draws one box
   const wordEls = new Map();                      // wordId -> { el, span, word, line, wr }
   const lineEls = new Map();                      // lineId -> { line, fr, lf, lr, runs, sig }
+  const frameEls = [];                            // [{ fi, el }] in page order
   let lastCls = new Map();
 
   // ---- frame
-  const title = h('h1', { class: 'rec-title', role: 'heading', 'aria-level': '1' }, 'Screen recording');
+  const backBtn = backChip(() => leave());
+  const boxBtn = iconBtn('Box tool', icon(ICON_BOX), () => setBox(!boxMode), 'rec-tool'); boxBtn.dataset.testid = 'rec-box'; boxBtn.setAttribute('aria-pressed', 'false');
+  const eraseBtn = iconBtn('Erase everything blue on this page', icon(ICON_ERASE), () => eraseTarget(), 'rec-tool'); eraseBtn.dataset.testid = 'rec-erase';
+  const pageBtn = iconBtn('Delete this page', icon(ICON_PAGE), () => deleteTarget(), 'rec-tool'); pageBtn.dataset.testid = 'rec-delpage';
   const undoBtn = iconBtn('Undo', '↶', () => undo()); const redoBtn = iconBtn('Redo', '↷', () => redoIt());
   undoBtn.dataset.testid = 'rec-undo'; redoBtn.dataset.testid = 'rec-redo';
   const moreBtn = iconBtn('More', '⋯', () => moreSheet()); moreBtn.dataset.testid = 'rec-more';
-  const head = h('div', { class: 'rec-head' }, backChip(() => leave()), title, undoBtn, redoBtn, moreBtn);
+  const head = h('div', { class: 'rec-head' }, backBtn, boxBtn, eraseBtn, pageBtn, h('span', { class: 'rec-spacer' }), undoBtn, redoBtn, moreBtn);
   const docEl = h('div', { class: 'rec-doc', 'data-testid': 'rec-doc' });
   const trail = h('canvas', { class: 'rec-trail' });
   const scrollEl = h('div', { class: 'rec-scroll', 'data-testid': 'rec-scroll' }, docEl);
@@ -69,13 +82,14 @@ export function recordingScreen(params, ctx, nav) {
   const compute = (extra = null) => resolve(model.doc, extra ? [...actions, extra] : actions, W);
 
   function renderDoc() {
-    wordEls.clear(); lineEls.clear(); lastCls = new Map();
+    wordEls.clear(); lineEls.clear(); frameEls.length = 0; lastCls = new Map();
     const lay = res.layout;
     mount(docEl); docEl.style.width = `${W}px`; docEl.style.height = `${lay.height}px`;
     res.view.frames.forEach((F, idx) => {
       const lf = lay.frames[idx];
-      const fr = h('div', { class: 'rec-frame', style: { top: `${lf.top}px`, height: `${lf.height}px`, width: `${W}px` }, 'data-testid': `rec-frame-${idx}`, role: 'img', 'aria-label': `Page ${idx + 1} of the recording` });
+      const fr = h('div', { class: 'rec-frame', style: { top: `${lf.top}px`, height: `${lf.height}px`, width: `${W}px` }, 'data-testid': `rec-frame-${idx}`, 'data-fi': String(F.fi), role: 'img', 'aria-label': `Page ${idx + 1} of the recording` });
       fr.append(h('img', { src: F.uri, alt: '', draggable: 'false', style: { top: `${-lf.cropTop}px`, width: `${W}px`, height: `${lf.fullHeight}px` } }));
+      frameEls.push({ fi: F.fi, el: fr });
       for (const l of F.lines) {
         if (l.hidden) continue;
         const lr = lay.linePx.get(l.id); if (!lr) continue;
@@ -88,17 +102,24 @@ export function recordingScreen(params, ctx, nav) {
         }
       }
       docEl.append(fr);
-      if (idx < res.view.frames.length - 1) {
-        const s = res.view.seams[idx]; const top = lf.top + lf.height;
-        const label = s.gap && s.method === 'none' && !s.manual ? 'Possible missing text. Tap to choose the join word' : `Page ${idx + 2}`;
-        const btn = h('button', { type: 'button', class: s.gap && s.method === 'none' && !s.manual ? 'gap' : '', 'data-testid': `rec-seam-${idx}`, 'aria-label': `${label}. Choose the join word`, onclick: () => pickJoin(idx) }, label);
-        docEl.append(h('div', { class: 'rec-seam', style: { top: `${top}px` } }, btn));
-      }
+      if (idx < res.view.frames.length - 1) docEl.append(seamChip(res.view.seams[idx], idx, lf.top + lf.height));
     });
     // fit each word's text to its box (the readers measured the box; the font is ours)
     const natural = [...wordEls.values()].map((o) => o.span.offsetWidth);
     [...wordEls.values()].forEach((o, i) => { const n = natural[i] || 1; o.span.style.transform = `scaleX(${Math.max(0.45, Math.min(1.8, o.wr.w / n)).toFixed(3)})`; });
-    paint(res);
+    paint(res); applyTarget();
+  }
+  /** The cut between two pages. When both pages have blue words it says how they were joined, and a tap flips that. */
+  function seamChip(s, idx, top) {
+    const info = res.stitches.get(s.key);
+    const say_ = info ? (info.kind === 'repeat' ? 'repeated text kept once' : info.kind === 'continue' ? 'line continues' : 'new line') : null;
+    const label = say_ ? `Page ${idx + 2} · ${say_}` : `Page ${idx + 2}`;
+    let chip;
+    if (info) {
+      const hint = info.mode ? 'Tap to go back to automatic' : info.kind === 'repeat' ? 'Tap to keep the repeated text' : info.kind === 'continue' ? 'Tap to start a new line' : 'Tap to continue the line';
+      chip = h('button', { type: 'button', class: info.mode ? 'chosen' : '', 'data-testid': `rec-seam-${idx}`, 'data-kind': info.kind, 'aria-label': `${label}. ${hint}`, onclick: () => push({ type: 'seam', key: s.key, mode: info.next }) }, label);
+    } else chip = h('span', { class: 'chip', 'data-testid': `rec-seam-${idx}` }, label);
+    return h('div', { class: 'rec-seam', style: { top: `${top}px` } }, chip);
   }
   /** One black bubble behind each unbroken run of blue words on a line, so the kept part of a line reads as one piece. */
   function paintRuns(r) {
@@ -127,6 +148,26 @@ export function recordingScreen(params, ctx, nav) {
     paintRuns(r);
     updateBar(r);
   }
+  /** The page most in view: the one with the most of its height inside the visible area (the nearer to the middle wins a tie). */
+  function targetFrame() {
+    if (!res || !res.layout.frames.length) return null;
+    const top = scrollEl.scrollTop, bot = top + scrollEl.clientHeight, mid = (top + bot) / 2, base = docEl.offsetTop;
+    let best = null, bestVis = -1, bestDist = Infinity;
+    for (const lf of res.layout.frames) {
+      const a = base + lf.top, b = a + lf.height;
+      const vis = Math.max(0, Math.min(b, bot) - Math.max(a, top)), dist = Math.abs((a + b) / 2 - mid);
+      if (vis > bestVis + 0.5 || (Math.abs(vis - bestVis) <= 0.5 && dist < bestDist)) { best = lf; bestVis = vis; bestDist = dist; }
+    }
+    return best;
+  }
+  /** Every page but the target is slightly dimmed, so it is clear which page the eraser and the page delete will act on. */
+  function applyTarget() {
+    const t = targetFrame(); const many = frameEls.length > 1;
+    for (const f of frameEls) {
+      const isT = !!t && f.fi === t.fi;
+      f.el.classList.toggle('dim', many && !isT); f.el.dataset.target = isT ? 'true' : 'false';
+    }
+  }
   function lastStillShown() {
     if (!res || !res.layout.frames.length) return false;
     const lf = res.layout.frames[res.layout.frames.length - 1];
@@ -142,43 +183,50 @@ export function recordingScreen(params, ctx, nav) {
     const sh = scrollEl.scrollHeight, ch = scrollEl.clientHeight; if (sh <= ch) { thumb.style.display = 'none'; return; }
     thumb.style.display = ''; const hgt = Math.max(36, (ch / sh) * ch); thumb.style.height = `${hgt}px`; thumb.style.top = `${(scrollEl.scrollTop / (sh - ch)) * (ch - hgt)}px`;
   }
-  const onScroll = () => { setThumb(); if (shown) updateBar(shown); };
+  const onScroll = () => { setThumb(); applyTarget(); if (shown) updateBar(shown); };
   const rerender = () => { res = compute(); renderDoc(); setThumb(); };
 
-  // ---- actions
+  // ---- actions: every one is a single undo step
   function push(a) { actions.push(a); redo = []; rerender(); }
-  function undo() { if (!actions.length) return; redo.push(actions.pop()); anchorMode = null; rerender(); }
+  function undo() { if (!actions.length) return; redo.push(actions.pop()); rerender(); }
   function redoIt() { if (!redo.length) return; actions.push(redo.pop()); rerender(); }
   function onDone() {
     if (!res || res.keptWords === 0) { say('Nothing is blue yet. Drag to the right along the recipe words.'); return; }
     finish();
   }
-  function pickJoin(seamIdx) {
-    anchorMode = seamIdx; say('Tap the word on the next page where the last page ended.', { ms: 6000 });
+  function setBox(on) {
+    boxMode = !!on && !!model;
+    if (drag) abortDrag();
+    el.classList.toggle('boxing', boxMode); boxBtn.classList.toggle('on', boxMode); boxBtn.setAttribute('aria-pressed', String(boxMode));
+    if (boxMode) say('Draw a box around the words you want.', { ms: 3500 });
+  }
+  function eraseTarget() {
+    const lf = targetFrame(); if (!lf) return;
+    const any = [...res.view.words.values()].some((w) => w.fi === lf.fi && !w.dim && res.state.has(w.id));
+    if (boxMode) setBox(false);
+    if (!any) { say('Nothing is blue on this page.'); return; }
+    push({ type: 'eraseFrame', fi: lf.fi });
+  }
+  function deleteTarget() {
+    const lf = targetFrame(); if (!lf) return;
+    if (boxMode) setBox(false);
+    if (res.view.frames.length <= 1) { say("That's the only page."); return; }
+    const n = res.view.frames.findIndex((F) => F.fi === lf.fi) + 1;
+    push({ type: 'deleteFrame', fi: lf.fi }); say(`Page ${n} deleted. Undo brings it back.`, { ms: 4000 });
   }
 
   // ---- touch
   // Up and down is the page scrolling (the browser does it: touch-action is pan-y, so a vertical drag never reaches us). A mostly
-  // horizontal drag is a mark: to the right turns the words it touches blue, to the left turns them plain.
+  // horizontal drag is a mark: to the right turns the words it touches blue, to the left turns them plain. With the box tool on the
+  // page does not scroll at all and one drag draws one box.
   let drag = null, raf = 0;
   const toDoc = (cx, cy) => { const r = docEl.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; };
-
-  function nearestWord(p, pred) {
-    let best = null, bd = Infinity;
-    for (const o of wordEls.values()) { if (pred && !pred(o)) continue; const r = o.wr; const dx = p.x < r.x ? r.x - p.x : p.x > r.x + r.w ? p.x - r.x - r.w : 0; const dy = p.y < r.y ? r.y - p.y : p.y > r.y + r.h ? p.y - r.y - r.h : 0; const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = o; } }
-    return bd <= 12 ? best : null;
-  }
-  function tapAt(pt) {
-    if (anchorMode == null) return;
-    const seam = res.view.seams[anchorMode];
-    const o = nearestWord(pt, (x) => x.line.fi === seam.to && !x.word.dim);
-    if (!o) { say('Tap a word on the next page.'); return; }
-    const idx = anchorMode; anchorMode = null; push({ type: 'anchor', seam: idx, lineIdx: o.word.li, wordIdx: o.word.wi });
-  }
-  const markOf = (d) => ({ type: 'mark', mode: swipeMode(d.path), path: d.path });
+  const boxRect = (d) => { const a = d.path[0], b = d.path[d.path.length - 1]; return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) }; };
+  const markOf = (d) => (d.kind === 'box' ? { type: 'box', rect: boxRect(d), y0: d.path[0].y } : { type: 'mark', mode: swipeMode(d.path), path: d.path });
   function schedule() { if (!raf) raf = requestAnimationFrame(frame); }
   function frame() {
-    raf = 0; if (!alive || !drag || drag.axis !== 'h') return;
+    raf = 0; if (!alive || !drag) return;
+    if (drag.kind !== 'box' && drag.axis !== 'h') return;
     paint(compute(markOf(drag))); drawTrail();
   }
   function drawTrail() {
@@ -186,21 +234,36 @@ export function recordingScreen(params, ctx, nav) {
     if (trail.width !== Math.round(hr.width * dpr)) { trail.width = Math.round(hr.width * dpr); trail.height = Math.round(hr.height * dpr); }
     const g = trail.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, hr.width, hr.height);
     if (!drag) return;
-    const d = docEl.getBoundingClientRect(); const removing = swipeMode(drag.path) === 'remove';
+    const d = docEl.getBoundingClientRect(); const ox = d.left - hr.left, oy = d.top - hr.top;
+    if (drag.kind === 'box') {
+      const r = boxRect(drag);
+      g.fillStyle = 'rgba(124, 196, 255, .16)'; g.strokeStyle = 'rgba(124, 196, 255, .95)'; g.lineWidth = 2.5; g.setLineDash([8, 6]);
+      g.fillRect(r.x + ox, r.y + oy, r.w, r.h); g.strokeRect(r.x + ox, r.y + oy, r.w, r.h); return;
+    }
+    const removing = swipeMode(drag.path) === 'remove';
     g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 12;
     g.strokeStyle = removing ? 'rgba(255, 255, 255, .85)' : 'rgba(124, 196, 255, .55)'; g.setLineDash(removing ? [2, 14] : []);
-    g.beginPath(); drag.path.forEach((p, i) => { const x = p.x + d.left - hr.left, y = p.y + d.top - hr.top; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
+    g.beginPath(); drag.path.forEach((p, i) => { const x = p.x + ox, y = p.y + oy; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
   }
   function clearTrail() { const g = trail.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, trail.width, trail.height); }
   function abortDrag() { drag = null; clearTrail(); if (shown !== res && res) paint(res); }
   function endDrag() {
     const d = drag; drag = null; clearTrail(); if (!d) return;
-    if (d.moved < TAP_PX) { tapAt(d.path[0]); if (res) paint(res); return; }
+    if (d.kind === 'box') {
+      const r = boxRect(d);
+      if (r.w < MIN_BOX_PX || r.h < MIN_BOX_PX) { paint(res); return; }   // a tap: the tool stays on
+      const a = finalize({ ...markOf(d), t0: d.t0, t1: Date.now() }, res);
+      const probe = resolve(model.doc, [...actions, a], W);
+      setBox(false);                                                       // one box, then back to normal
+      if (probe.state.size === res.state.size) { paint(res); return; }     // it held nothing new
+      push(a); return;
+    }
+    if (d.moved < TAP_PX) { paint(res); return; }
     const first = d.path[0], last = d.path[d.path.length - 1];
     if (d.axis !== 'h' || Math.abs(last.x - first.x) < MIN_MARK_PX) { paint(res); return; }
-    const a = { ...markOf(d), t0: d.t0, t1: Date.now() };
+    const a = finalize({ ...markOf(d), t0: d.t0, t1: Date.now() }, res);
     const probe = resolve(model.doc, [...actions, a], W);
-    if (probe.marks.length === res.marks.length || probe.state.size === res.state.size) { paint(res); return; } // it touched nothing, or nothing changed
+    if (!a.ids.length || probe.state.size === res.state.size) { paint(res); return; } // it touched nothing, or nothing changed
     push(a);
   }
 
@@ -209,12 +272,16 @@ export function recordingScreen(params, ctx, nav) {
     if (drag) { abortDrag(); return; } // a second finger is not a mark
     if (e.pointerType === 'mouse') { try { scrollEl.setPointerCapture(e.pointerId); } catch { /* not capturable */ } }
     const p = toDoc(e.clientX, e.clientY);
-    drag = { id: e.pointerId, type: e.pointerType, path: [{ ...p, t: 0 }], startAt: performance.now(), t0: Date.now(), x0: e.clientX, y0: e.clientY, lastY: e.clientY, moved: 0, axis: null };
+    drag = { id: e.pointerId, type: e.pointerType, kind: boxMode ? 'box' : 'swipe', path: [{ ...p, t: 0 }], startAt: performance.now(), t0: Date.now(), x0: e.clientX, y0: e.clientY, lastY: e.clientY, moved: 0, axis: boxMode ? 'box' : null };
   });
   scrollEl.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
     drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
+    if (drag.kind === 'box') {
+      const p = toDoc(e.clientX, e.clientY);
+      drag.path = [drag.path[0], { ...p, t: Math.round(performance.now() - drag.startAt) }]; schedule(); return;
+    }
     if (!drag.axis && drag.moved >= AXIS_PX) drag.axis = Math.abs(dx) >= AXIS_RATIO * Math.abs(dy) ? 'h' : 'v';
     if (drag.axis === 'v') {
       // a finger never gets here (the browser has already taken a vertical drag as scrolling); a mouse or pen scrolls by hand
@@ -231,16 +298,16 @@ export function recordingScreen(params, ctx, nav) {
   scrollEl.addEventListener('pointerup', up);
   scrollEl.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) abortDrag(); }); // the browser took it as a scroll
   scrollEl.addEventListener('scroll', onScroll, { passive: true });
-  // the strip on the right edge scrolls with one finger (it sits in the margin, clear of the words)
+  // the strip on the right edge scrolls with one finger (it sits in the margin, clear of the words); it is off while the box tool is on
   scrub.addEventListener('pointerdown', (e) => { scrub.setPointerCapture(e.pointerId); scrub._on = true; scrubTo(e); });
   scrub.addEventListener('pointermove', (e) => { if (scrub._on) scrubTo(e); });
   scrub.addEventListener('pointerup', () => { scrub._on = false; }); scrub.addEventListener('pointercancel', () => { scrub._on = false; });
-  function scrubTo(e) { const r = scrub.getBoundingClientRect(); const f = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)); scrollEl.scrollTop = f * (scrollEl.scrollHeight - scrollEl.clientHeight); }
+  function scrubTo(e) { if (boxMode) return; const r = scrub.getBoundingClientRect(); const f = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)); scrollEl.scrollTop = f * (scrollEl.scrollHeight - scrollEl.clientHeight); }
 
   // ---- menus, leaving, finishing
   function moreSheet() {
     sheet({ label: 'More', content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'More'),
-      h('p', { class: 'sheet-note' }, 'Drag to the right along words to make them blue. Drag to the left to take the blue off. Scroll up and down as usual. Only blue words become the recipe.'),
+      h('p', { class: 'sheet-note' }, 'Drag to the right along words to make them blue. Drag to the left to take the blue off. Scroll up and down as usual. The box tool blue-marks everything inside one box. The eraser clears the blue from the page most in view, and the page icon deletes it. Only blue words become the recipe.'),
       model ? bigButton('Share how it read my recording (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reads', JSON.stringify(evaluationBundle(model.frames, null))); if (!ok) say('Sharing is not available here.'); }, { primary: false }) : null,
       textButton('Close', () => close())) });
   }
@@ -258,12 +325,14 @@ export function recordingScreen(params, ctx, nav) {
       let draft = ctx.importer.ocrDraft(text);
       // the pictures from the recording are not kept: the recipe is the text the person approved
       const sig = signals(res);
-      draft = ctx.importer.withSource(draft, { kind: 'IMAGE', files: [], cleaned: [], text, dishPhoto: null, recording: { strokes: strokeJson(res), signals: sig, pages: model.frames.length, stats: model.stats || null } });
+      draft = ctx.importer.withSource(draft, { kind: 'IMAGE', files: [], cleaned: [], text, dishPhoto: null, recording: { strokes: strokeJson(res), signals: sig, pages: res.view.frames.length, deletedPages: res.deleted, stats: model.stats || null } });
       const notes = [];
-      res.view.seams.forEach((s) => {
-        if (s.method !== 'none' || s.manual) return;
-        const side = (fi) => res.view.frames[fi].lines.some((l) => l.words.some((w) => !w.dim && res.kept(w)));
-        if (side(s.from) && side(s.to)) notes.push({ id: newId(), target: 'f:notes', text: `Some text may be missing between page ${s.from + 1} and page ${s.to + 1} of the recording.`, resolved: false, page: s.to, x: null, y: null });
+      const frames = res.view.frames; const byFi = new Map(frames.map((F) => [F.fi, F]));
+      res.view.seams.forEach((s, i) => {
+        if (s.method !== 'none') return;
+        if (res.stitches.get(s.key) && res.stitches.get(s.key).kind === 'repeat') return; // the person's repeated words show where the pages meet
+        const side = (F) => F.lines.some((l) => l.words.some((w) => !w.dim && res.kept(w)));
+        if (side(byFi.get(s.from)) && side(byFi.get(s.to))) notes.push({ id: newId(), target: 'f:notes', text: `Some text may be missing between page ${i + 1} and page ${i + 2} of the recording.`, resolved: false, page: i + 1, x: null, y: null });
       });
       ctx.importSession.clear(); ctx.importSession.draft = { ...draft, helpNotes: notes };
       await cleanup();
@@ -296,7 +365,6 @@ export function recordingScreen(params, ctx, nav) {
       const out = await processRecording(native, params.videoPath, { onStatus: (m) => { if (alive) busyMsg(m); }, isCancelled: () => cancelled || !alive });
       if (!alive) { await native.cleanup([...(out.temp.files || []), out.temp.video]); return; }
       model = out; model.stats = out.stats; measure(); rerender(); busyHide();
-      title.textContent = `Screen recording · ${model.frames.length} page${model.frames.length === 1 ? '' : 's'}`;
       say('Blue words become your recipe. Drag right to add words, left to remove them.', { ms: 6500 });
     } catch (e) {
       if (!alive || e instanceof RecordingCancelled) return;
