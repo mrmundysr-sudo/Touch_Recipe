@@ -7,6 +7,11 @@ on:
   push:
     branches: ['claude/ios-**', 'ccr-**']
   workflow_dispatch:
+    inputs:
+      upload_artifacts:
+        description: "Store the simulator screenshots as an artifact (they are always printed into the log). Off = nothing stored."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -83,8 +88,9 @@ jobs:
             echo "SHOT-END $f"
           done
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: inputs.upload_artifacts
         with:
           name: ios-simulator-screenshots
+          retention-days: 3
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
