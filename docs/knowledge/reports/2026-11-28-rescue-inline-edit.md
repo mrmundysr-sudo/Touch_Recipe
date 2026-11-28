@@ -19,7 +19,7 @@ Touch-Modules registry (empty at 3f4e5ed) has nothing. Built on the existing `en
 - `tools/e2e-rescue-edit.cjs` (Chromium, phone size): cursor lands where tapped, editor has focus, type/delete at cursor, leaving saves in place, undo, Enter splits and moves the cursor, typing continues, undo twice rejoins, empty new line removed, ⋯ menu opens. `tools/e2e-rescue.cjs` (existing, updated to use ⋯ for Delete line) passes.
 - `node --test tests/*.test.mjs`: 120 pass, 6 fail (same six pre-existing `linkedom` files).
 - The e2e caught a syntax slip that stopped the Rescue module loading; fixed before commit.
-- CI for this branch: see below if recorded.
+- CI on ab0f9ee: iOS build check success. Android CI first failed while downloading a Robolectric jar from Maven Central (`Could not download nativeruntime-dist-compat-1.0.16.jar`, no test ran); the re-run of the failed job succeeded.
 
 ## Limitations
 - Not tried on a real iPhone: the system cursor drag (loupe) and keyboard behaviour are the platform's own and unverified here.
