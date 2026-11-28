@@ -40,7 +40,7 @@ function fakeNative(log) {
   });
 }
 
-test('every chosen frame is read twice, frames are joined, and a wrong amount is settled by the neighbouring frame or circled', async () => {
+test('every chosen frame is read twice, frames are joined, and a wrong amount is settled by the neighbouring frame, and one only a single frame shows is kept as read', async () => {
   const log = {}; const native = fakeNative(log); const statuses = [];
   const out = await processRecording(native, '/tmp/w/recording.mov', { onStatus: (m) => statuses.push(m) });
   assert.ok(out.stats.chosen >= 3, `chose ${out.stats.chosen} frames`);
@@ -49,14 +49,13 @@ test('every chosen frame is read twice, frames are joined, and a wrong amount is
   assert.ok(out.stats.seams.every((m) => m === 'auto'), `seams ${out.stats.seams}`);
   assert.equal(log.deleted.length, out.stats.candidates - out.stats.chosen, 'unchosen stills are deleted straight away');
   assert.ok(statuses.some((s) => /Reading page 1 of/.test(s)));
-  const res = resolve(out.doc, [{ type: 'acceptAll' }], 1000);
+  const res = resolve(out.doc, [], 1000);     // the app's guess is already blue
   const txt = assemble(res);
   assert.ok(txt.includes('1 cup chopped parsley') && !txt.includes('l cup'), 'a line two frames show: the neighbouring frame settled it');
   for (const line of PAGE.slice(1)) assert.equal(txt.split('\n').filter((l) => l === line || (line === '1 1/2 cups water' && l === '11/2 cups water')).length, 1, `"${line}" appears exactly once`);
-  assert.equal(res.blocking.length, 1, 'the line only one frame shows is circled until the person answers');
-  assert.equal(res.blocking[0].line.text, '11/2 cups water');
-  const fixed = resolve(out.doc, [{ type: 'acceptAll' }, { type: 'flag', lineId: res.blocking[0].lineId, choice: 'alt' }], 1000);
-  assert.ok(assemble(fixed).includes('1 1/2 cups water')); assert.equal(fixed.blocking.length, 0);
+  assert.ok(txt.includes('11/2 cups water'), 'the line only one frame shows is kept as read; there are no circles at this stage');
+  assert.equal(res.blocking, undefined);
+  assert.ok(out.doc.frames.some((f) => f.lines.some((l) => l.flag && l.text === '11/2 cups water')), 'the doubt stays on the line for the audio stage');
   const bundle = evaluationBundle(out.frames, PAGE.join('\n')); assert.equal(bundle.frames.length, out.stats.chosen); assert.ok(bundle.frames[0].raw.lines.length > 3);
 });
 test('a cancelled import stops quietly', async () => {

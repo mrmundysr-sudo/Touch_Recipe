@@ -6,7 +6,7 @@ import { mergeReads, quantitySignature, normalizeText } from '../www/js/engine/r
 import { selectFrames, estimateShift, movedFraction, FP_COLS, FP_ROWS } from '../www/js/engine/frameselect.js';
 import { findOverlap, buildDocument, voteOnLine, similarity } from '../www/js/engine/framejoin.js';
 import { guessRecipe, lineKind } from '../www/js/engine/recipeguess.js';
-import { resolve, hitWords, assemble, wordLook, strokeJson, signals } from '../www/js/engine/recstate.js';
+import { resolve, hitWords, assemble, wordLook, strokeJson, signals, swipeMode } from '../www/js/engine/recstate.js';
 
 // ---- helpers -----------------------------------------------------------------------------------------------------------------
 const H = 0.02;
@@ -142,80 +142,83 @@ function twoFrameDoc() {
   const B = ['1. Boil the pasta in salted water until tender.', '2. Stir in the garlic and olive oil gently.', 'Serve warm with cheese on top.', 'Thanks for watching, see you next time'];
   const doc = buildDocument([frame('f0', A), frame('f1', B)]); guessRecipe(doc); return doc;
 }
-test('the seam is found, its join word is green on both sides, and the shared line is written once', () => {
+const drag = (base, id, i, j) => along(base, id, i, j);              // left to right when i < j, right to left when i > j
+const add = (path) => ({ type: 'mark', mode: swipeMode(path), path });
+const wordsOf = (res, id) => res.view.lines.get(id).words;
+const kind = (res, id, i) => wordLook(res, wordsOf(res, id)[i]).kind;
+
+test('the seam is found, its join word is marked on both sides, and the shared line is written once', () => {
   const doc = twoFrameDoc(); assert.equal(doc.seams[0].method, 'auto');
   const res = resolve(doc, [], W);
   const sa = res.view.seams[0]; assert.ok(sa.anchorA && sa.anchorB); assert.equal(sa.anchorA.text, 'tender.'); assert.equal(sa.anchorA.link, sa.anchorB.id);
-  assert.equal(wordLook(res, sa.anchorA, res.view.lines.get(sa.anchorA.lineId)).color, 'green');
-  const all = resolve(doc, [{ type: 'acceptAll' }], W); const txt = assemble(all);
+  assert.equal(wordLook(res, sa.anchorA).anchor, true); assert.equal(wordLook(res, sa.anchorA).kind, 'kept'); assert.equal(wordLook(res, sa.anchorB).kind, 'kept');
+  const txt = assemble(res);
   assert.equal(txt.split('\n').filter((l) => l.includes('Boil the pasta')).length, 1);
   assert.ok(!txt.includes('Thanks'), 'the sign-off was not part of the guess');
 });
-test('a swipe turns the words it crosses blue and the rest of the guess is cut', () => {
-  const doc = twoFrameDoc(); const base = resolve(doc, [], W);
-  const id = lineId(doc, 0, 2);
-  const res = resolve(doc, [{ type: 'stroke', path: along(base, id, 0, 2), held: false }], W);
-  const look = (i) => wordLook(res, res.view.lines.get(id).words[i], res.view.lines.get(id));
-  assert.equal(look(0).kind, 'agreed'); assert.equal(look(0).color, 'blue'); assert.equal(res.reviewing, true);
-  assert.equal(wordLook(res, res.view.lines.get(lineId(doc, 0, 3)).words[0], res.view.lines.get(lineId(doc, 0, 3))).kind, 'cut');
-  assert.equal(assemble(res), '2 cups pasta');
+test('the app\'s guess starts out blue: nothing has to be done to keep it', () => {
+  const doc = twoFrameDoc(); const res = resolve(doc, [], W);
+  assert.ok(res.keptWords > 20); assert.equal(signals(res).cut, 0); assert.equal(signals(res).added, 0);
+  assert.equal(kind(res, lineId(doc, 0, 2), 0), 'kept'); assert.equal(kind(res, lineId(doc, 1, 3), 0), 'plain', 'the sign-off below the recipe is not part of the guess');
+  assert.deepEqual(new Set(res.view.words.size ? [...res.view.words.values()].map((w) => wordLook(res, w).kind) : []), new Set(['kept', 'plain']), 'two looks only');
 });
-test('swiping past the guess adds the words in a blue bubble of their own', () => {
+test('a drag to the right turns the words it touches blue, outside the guess too', () => {
   const doc = twoFrameDoc(); const base = resolve(doc, [], W); const id = lineId(doc, 1, 3); // the sign-off is outside the guess
   assert.equal(doc.frames[1].lines[3].bubbled, false);
-  const res = resolve(doc, [{ type: 'stroke', path: along(base, id, 0, 3), held: false }], W);
-  assert.equal(wordLook(res, res.view.lines.get(id).words[1], res.view.lines.get(id)).kind, 'added');
-  assert.equal(signals(res).added, 1);
+  const res = resolve(doc, [add(drag(base, id, 0, 3))], W);
+  assert.equal(kind(res, id, 0), 'kept'); assert.equal(kind(res, id, 3), 'kept'); assert.equal(kind(res, id, 4), 'plain');
+  assert.equal(signals(res).added, 1); assert.ok(assemble(res).includes('Thanks for watching, see'));
 });
-test('lifting and starting again on the last word makes it green and the rest yellow', () => {
-  const doc = twoFrameDoc(); const base = resolve(doc, [], W); const id = lineId(doc, 0, 5);
-  const n = doc.frames[0].lines[5].words.length;
-  const first = { type: 'stroke', path: along(base, id, 0, 3), held: false };
-  const second = { type: 'stroke', path: along(base, id, 3, n - 2), held: false };
-  const res = resolve(doc, [first, second], W); const ws = res.view.lines.get(id).words;
-  const c = (i) => wordLook(res, ws[i], res.view.lines.get(id)).color;
-  assert.deepEqual([c(0), c(2), c(3), c(4), c(n - 2)], ['blue', 'blue', 'green', 'yellow', 'yellow']);
-  assert.equal(res.strokes[1].restart, true);
-  assert.equal(assemble(res).split('\n')[0].split(' ').length, n - 1);
+test('a drag to the left takes the blue off, and nothing is struck through: only blue is the recipe', () => {
+  const doc = twoFrameDoc(); const base = resolve(doc, [], W); const id = lineId(doc, 0, 2); // "2 cups pasta", part of the guess
+  const res = resolve(doc, [add(drag(base, id, 2, 0))], W);
+  assert.equal(res.marks[0].mode, 'remove');
+  for (let i = 0; i < 3; i++) assert.equal(kind(res, id, i), 'plain');
+  assert.ok(!assemble(res).includes('2 cups pasta')); assert.ok(assemble(res).includes('1 tbsp olive oil'));
+  assert.equal(signals(res).cut, 1);
 });
-test('a stroke that starts elsewhere is a new blue run, not a restart', () => {
+test('a drag to the left takes the blue off a word the person added themselves', () => {
+  const doc = twoFrameDoc(); const base = resolve(doc, [], W); const id = lineId(doc, 1, 3);
+  const res = resolve(doc, [add(drag(base, id, 0, 3)), add(drag(base, id, 3, 1))], W);
+  assert.deepEqual([0, 1, 2, 3].map((i) => kind(res, id, i)), ['kept', 'plain', 'plain', 'plain']);
+});
+test('a quick drag does not skip the words between its ends', () => {
+  const doc = twoFrameDoc(); const base = resolve(doc, [], W); const id = lineId(doc, 0, 5); const n = wordsOf(base, id).length;
+  const res = resolve(doc, [add(drag(base, id, 7, 2))], W);
+  assert.deepEqual(wordsOf(res, id).map((_, i) => kind(res, id, i)), wordsOf(res, id).map((_, i) => (i >= 2 && i <= 7 ? 'plain' : 'kept')));
+  assert.ok(n > 8);
+});
+test('a drag only touches the line it started on, however far the finger drifts', () => {
   const doc = twoFrameDoc(); const base = resolve(doc, [], W);
-  const res = resolve(doc, [{ type: 'stroke', path: along(base, lineId(doc, 0, 2), 0, 2) }, { type: 'stroke', path: along(base, lineId(doc, 0, 3), 0, 3) }], W);
-  assert.equal(res.strokes[1].restart, false);
+  const a = base.layout.wordPx.get(wordsOf(base, lineId(doc, 0, 2))[2].id), b = base.layout.wordPx.get(wordsOf(base, lineId(doc, 0, 3))[0].id);
+  const path = [{ x: a.x + a.w / 2, y: a.y + a.h / 2 }, { x: b.x + b.w / 2, y: b.y + b.h / 2 }]; // starts on "2 cups pasta", ends on the next line
+  const res = resolve(doc, [{ type: 'mark', mode: 'remove', path }], W);
+  assert.ok(!assemble(res).includes('2 cups pasta')); assert.ok(assemble(res).includes('1 tbsp olive oil'), 'the line the finger drifted onto is untouched');
 });
-test('a swipe down a column keeps whole lines', () => {
+test('a drag that starts between lines, or far from any word, touches nothing', () => {
   const doc = twoFrameDoc(); const base = resolve(doc, [], W);
-  const a = base.layout.wordPx.get(base.view.lines.get(lineId(doc, 0, 2)).words[0].id), b = base.layout.wordPx.get(base.view.lines.get(lineId(doc, 0, 3)).words[0].id);
-  const path = [{ x: a.x + 4, y: a.y + a.h / 2 }, { x: a.x + 6, y: b.y + b.h / 2 }];
-  assert.equal(assemble(resolve(doc, [{ type: 'stroke', path }], W)), '2 cups pasta\n1 tbsp olive oil');
+  const l2 = base.layout.linePx.get(lineId(doc, 0, 2)), l3 = base.layout.linePx.get(lineId(doc, 0, 3));
+  const midGap = l2.y + l2.h + (l3.y - l2.y - l2.h) / 2;   // halfway between two lines, outside the start band of both
+  assert.equal(hitWords([{ x: 400, y: midGap }, { x: 600, y: midGap }], base.view, base.layout).length, 0);
+  assert.equal(resolve(doc, [{ type: 'mark', mode: 'remove', path: [{ x: 600, y: midGap }, { x: 400, y: midGap }] }], W).marks.length, 0);
+  assert.equal(hitWords([{ x: 400, y: l2.y + l2.h / 2 }, { x: 600, y: l2.y + l2.h / 2 }], base.view, base.layout).length > 0, true, 'on the line it does touch');
 });
-test('holding before the swipe widens the band to the full text height', () => {
-  const doc = twoFrameDoc(); const base = resolve(doc, [], W); const id = lineId(doc, 0, 2);
-  const w0 = base.layout.wordPx.get(base.view.lines.get(id).words[0].id); const off = w0.h * 0.5;
-  const path = [{ x: w0.x + 3, y: w0.y + w0.h / 2 + off }, { x: w0.x + 8, y: w0.y + w0.h / 2 + off }];
-  assert.equal(hitWords(path, base.view, base.layout, { held: false }).length, 0); assert.ok(hitWords(path, base.view, base.layout, { held: true }).length >= 1);
+test('the direction of a drag decides add or remove', () => {
+  assert.equal(swipeMode([{ x: 10, y: 0 }, { x: 90, y: 4 }]), 'add'); assert.equal(swipeMode([{ x: 90, y: 0 }, { x: 10, y: 4 }]), 'remove');
 });
-test('accept-all keeps every bubbled word; undo is a shorter list', () => {
-  const doc = twoFrameDoc(); const all = resolve(doc, [{ type: 'acceptAll' }], W);
-  assert.ok(all.keptWords > 20); assert.equal(signals(all).cut, 0);
-  assert.equal(resolve(doc, [], W).keptWords, 0);
+test('dropping a join word drops it on both pages, and undo is a shorter list', () => {
+  const doc = twoFrameDoc(); const base = resolve(doc, [], W); const sa = base.view.seams[0];
+  const id = sa.anchorA.lineId; const idx = wordsOf(base, id).findIndex((w) => w.id === sa.anchorA.id);
+  const gone = resolve(doc, [{ type: 'mark', mode: 'remove', path: drag(base, id, idx, idx) }], W);
+  assert.equal(gone.kept(sa.anchorA), false); assert.equal(gone.kept(sa.anchorB), false);
+  assert.equal(resolve(doc, [], W).kept(sa.anchorA), true);
 });
-test('tapping a line keeps it, and cutting takes it back out', () => {
-  const doc = twoFrameDoc(); const id = lineId(doc, 0, 2);
-  assert.equal(assemble(resolve(doc, [{ type: 'keepLine', lineId: id }], W)), '2 cups pasta');
-  assert.equal(assemble(resolve(doc, [{ type: 'keepLine', lineId: id }, { type: 'cutLine', lineId: id }], W)), '');
-});
-test('a circle stays until the person answers it, and only matters for kept lines', () => {
+test('doubted amounts are not circled at this stage: the reading with the higher confidence is used', () => {
   const fl = mergeReads(read(mkLine('1 and 5 cups flour', 0.1, 0.9), mkLine('Mix well', 0.15)), read(mkLine('1 and ½ cups flour', 0.1, 0.8), mkLine('Mix well', 0.15)));
   const doc = buildDocument([{ id: 'f0', width: 1000, height: 2000, lines: fl.lines }]); guessRecipe(doc);
-  const id = doc.frames[0].lines[0].id; const base = resolve(doc, [], W);
-  const kept = resolve(doc, [{ type: 'keepLine', lineId: id }], W); assert.equal(kept.blocking.length, 1);
-  assert.equal(resolve(doc, [{ type: 'keepLine', lineId: id }, { type: 'flag', lineId: id, choice: 'confirm' }], W).blocking.length, 0);
-  const other = resolve(doc, [{ type: 'keepLine', lineId: doc.frames[0].lines[1].id }], W); assert.equal(other.blocking.length, 0);
-  const alt = resolve(doc, [{ type: 'keepLine', lineId: id }, { type: 'flag', lineId: id, choice: 'alt' }], W);
-  assert.equal(assemble(alt), '1 and ½ cups flour'); assert.equal(alt.blocking.length, 0);
-  const typed = resolve(doc, [{ type: 'keepLine', lineId: id }, { type: 'flag', lineId: id, choice: { custom: '1 1/2 cups flour' } }], W);
-  assert.equal(assemble(typed), '1 1/2 cups flour'); assert.ok(base.openFlags.length >= 1);
+  const res = resolve(doc, [], W);
+  assert.equal(res.blocking, undefined); assert.equal(res.flags, undefined);
+  assert.ok(doc.frames[0].lines[0].flag, 'the doubt is still recorded on the line for the audio stage to settle');
 });
 test('with no overlap the person can pick the join word by hand', () => {
   const doc = buildDocument([frame('f0', ['alpha beta gamma delta epsilon', 'one two three four five six']), frame('f1', ['junk before the join', 'six seven eight nine ten eleven', 'next line of the recipe goes here'])]);
@@ -224,8 +227,8 @@ test('with no overlap the person can pick the join word by hand', () => {
   assert.equal(res.gaps.length, 0); assert.equal(res.view.lines.get('f1.0').hidden, true); assert.equal(res.view.seams[0].anchorB.text, 'six');
   assert.equal(res.view.seams[0].anchorA.text, 'six');
 });
-test('stroke JSON carries path, bounding box and time', () => {
+test('drag JSON carries path, bounding box, time and direction', () => {
   const doc = twoFrameDoc(); const base = resolve(doc, [], W);
-  const res = resolve(doc, [{ type: 'stroke', path: along(base, lineId(doc, 0, 2), 0, 2), t0: 5, t1: 905 }], W);
-  const j = strokeJson(res)[0]; assert.ok(j.path.length === 2 && j.bbox.w > 0 && j.t1 === 905 && j.restart === false);
+  const res = resolve(doc, [{ type: 'mark', mode: 'add', path: along(base, lineId(doc, 1, 3), 0, 2), t0: 5, t1: 905 }], W);
+  const j = strokeJson(res)[0]; assert.ok(j.path.length === 2 && j.bbox.w > 0 && j.t1 === 905 && j.mode === 'add' && j.words === 3);
 });

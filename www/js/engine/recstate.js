@@ -1,14 +1,13 @@
 // Screen-recording import: the review model. The document (frames, lines, words, seams) never changes; everything the person does is
-// a list of actions (strokes, accept-all, tap a line, answer a circle, pick a join word). resolve() replays the list into what is
+// a list of actions (a drag to the right, a drag to the left, a join word picked by hand). resolve() replays the list into what is
 // shown and what is kept, so undo and redo are just a shorter or longer list. Pure logic: no DOM.
 //
-// Colours (the status language):
-//   black bubble + white text ........ the app's guess, nothing reviewed yet
-//   black bubble + blue text ......... app and person agree (the first run of a swipe)
-//   blue bubble + white text ......... the person added what the app missed
-//   yellow ........................... the continuation after a pause, green ... the word the person restarted on (the stitch word)
-//   struck-through white on black .... guessed by the app, left out by the person: cut
-// A word that is in a swipe is kept; a word that is not is not. Seam join words are always green.
+// Two states only:
+//   blue (kept) ...... the words that become the recipe. The app's guess starts out blue; a drag to the right turns the words it
+//                      touches blue; a drag to the left turns the words it touches plain.
+//   plain ............ the original picture, not part of the recipe.
+// A drag only ever touches the line it started on. The join word where two pages meet is found by the app and is kept or dropped
+// like any other word; it is underlined (never a different colour) so the stitch can be seen.
 import { splitWords } from './readmerge.js';
 
 const SEAM_GAP = 26;
@@ -107,116 +106,85 @@ export function layoutView(view, W) {
   return { width: W, frames, wordPx, linePx, height: Math.max(0, y - SEAM_GAP) };
 }
 
+/** 'add' for a drag to the right (or a dead-straight drag), 'remove' for a drag to the left. */
+export function swipeMode(path) {
+  if (!path || path.length < 2) return 'add';
+  return path[path.length - 1].x - path[0].x >= 0 ? 'add' : 'remove';
+}
+
 /**
- * Which words does a finger path touch? Along one line, every word between the first and last touched (a quick swipe must not skip any).
- * A mostly vertical stroke across several lines takes those lines whole: one swipe down a column keeps a whole list.
- * `held` (the finger rested before moving) widens the band from a thin one to the full text height.
+ * Which words does a drag touch? Only the line it started on counts, however far the finger drifts up or down. On that line every
+ * word between the first and the last one the finger passed over is touched (a quick swipe must not skip any). The finger may start
+ * or end a little outside the line's ends; it then reaches the first or last word.
  */
-export function hitWords(path, view, lay, { held = false } = {}) {
+export function hitWords(path, view, lay) {
   if (!path || !path.length) return [];
-  const pts = [];
+  const start = path[0];
+  let pick = null, bestDy = Infinity;
+  for (const F of view.frames) for (const l of F.lines) {
+    if (l.hidden || !l.words.some((w) => !w.dim)) continue;
+    const r = lay.linePx.get(l.id); if (!r) continue;
+    const dy = Math.abs(start.y - (r.y + r.h / 2));
+    if (dy <= Math.max(10, r.h * 0.75) && dy < bestDy) { bestDy = dy; pick = l; }
+  }
+  if (!pick) return [];
+  const words = pick.words.map((w, wi) => ({ w, wi, r: lay.wordPx.get(w.id) })).filter((o) => !o.w.dim && o.r);
+  if (!words.length) return [];
+  const first = words[0].r, last = words[words.length - 1].r;
+  const SLACK = 16;
+  let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < path.length; i++) {
     const p = path[i], q = path[i + 1] || p;
     const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 3));
-    for (let k = 0; k < n; k++) pts.push({ x: p.x + (q.x - p.x) * (k / n), y: p.y + (q.y - p.y) * (k / n) });
-  }
-  pts.push(path[path.length - 1]);
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const p of path) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
-  const band = held ? 0.56 : 0.34;
-  const touched = new Map(); // lineId -> {lo, hi}
-  const order = [];
-  for (const F of view.frames) for (const l of F.lines) { if (l.hidden || !l.words.length) continue; const r = lay.linePx.get(l.id); if (r) order.push({ l, r }); }
-  for (const p of pts) {
-    // the nearest line whose band holds the finger takes the point
-    let pick = null, bestDy = Infinity;
-    for (const o of order) {
-      const cy = o.r.y + o.r.h / 2, half = Math.max(5, o.r.h * band), dy = Math.abs(p.y - cy);
-      if (dy > half || p.x < o.r.x - 8 || p.x > o.r.x + o.r.w + 8) continue;
-      if (dy < bestDy) { bestDy = dy; pick = o; }
+    for (let k = 0; k < n; k++) {
+      const x = p.x + (q.x - p.x) * (k / n);
+      if (x < first.x - SLACK || x > last.x + last.w + SLACK) continue;
+      let idx = -1, bestD = Infinity;
+      for (let j = 0; j < words.length; j++) { const r = words[j].r; const d = x < r.x ? r.x - x : x > r.x + r.w ? x - r.x - r.w : 0; if (d < bestD) { bestD = d; idx = j; } }
+      if (idx < 0) continue;
+      lo = Math.min(lo, idx); hi = Math.max(hi, idx);
     }
-    if (!pick) continue;
-    const l = pick.l; let idx = -1, bestD = Infinity;
-    l.words.forEach((w, wi) => { if (w.dim) return; const wr = lay.wordPx.get(w.id); if (!wr) return; const d = p.x < wr.x ? wr.x - p.x : p.x > wr.x + wr.w ? p.x - wr.x - wr.w : 0; if (d < bestD) { bestD = d; idx = wi; } });
-    if (idx < 0 || bestD > 10) continue;
-    const t = touched.get(l.id); if (!t) touched.set(l.id, { lo: idx, hi: idx }); else { t.lo = Math.min(t.lo, idx); t.hi = Math.max(t.hi, idx); }
   }
-  const vertical = (maxY - minY) >= 2.2 * Math.max(1, maxX - minX) && touched.size >= 2;
+  if (lo === Infinity) return [];
   const ids = [];
-  for (const { l } of order) {
-    const t = touched.get(l.id); if (!t) continue;
-    const lo = vertical ? 0 : t.lo, hi = vertical ? l.words.length - 1 : t.hi;
-    for (let i = lo; i <= hi; i++) if (!l.words[i].dim) ids.push(l.words[i].id);
-  }
+  for (let j = lo; j <= hi; j++) ids.push(words[j].w.id);
   return ids;
 }
 
 // ---------------------------------------------------------------------------------------------------- resolve
 /**
  * @param doc      the document from buildDocument + guessRecipe
- * @param actions  [{type:'stroke', path, held, t0, t1} | {type:'acceptAll'} | {type:'keepLine'|'cutLine', lineId}
- *                  | {type:'flag', lineId, choice:'confirm'|'alt'|'primary'|{custom}} | {type:'anchor', seam, lineIdx, wordIdx}]
+ * @param actions  [{type:'mark', mode:'add'|'remove', path, t0, t1} | {type:'anchor', seam, lineIdx, wordIdx}
+ *                  | {type:'flag', ...} (only the structural choice of a line's reading; the review screen does not use it)]
  * @param width    page width in pixels the layout is computed for
  */
 export function resolve(doc, actions, width) {
   const view = buildView(doc, structuralOf(actions));
   const lay = layoutView(view, width);
-  const state = new Map(); // wordId -> { color: 'blue'|'yellow'|'green' }
-  const strokes = [];
-  let prevEnd = null, reviewing = false;
+  const state = new Map(); // wordId -> { color: 'blue' }
+  const marks = [];
   const linked = (id) => { const w = view.words.get(id); return w && w.link ? w.link : null; };
-  const paint = (id, color) => {
-    for (const k of [id, linked(id)]) {
-      if (!k) continue;
-      const cur = state.get(k);
-      if (!cur || color === 'green') state.set(k, { color });
-    }
-  };
-  const lineWords = (lineId) => (view.lines.get(lineId) || { words: [] }).words.filter((w) => !w.dim);
-  const resolvedFlags = new Set();
+  const keep = (id) => { for (const k of [id, linked(id)]) if (k) state.set(k, { color: 'blue' }); };
+  const drop = (id) => { for (const k of [id, linked(id)]) if (k) state.delete(k); };
+  // the app's guess is where the person starts: it is already kept
+  for (const l of view.lines.values()) if (l.bubbled && !l.hidden) for (const w of l.words) if (!w.dim) keep(w.id);
   for (const a of actions) {
-    if (a.type === 'stroke') {
-      const ids = hitWords(a.path, view, lay, { held: a.held });
-      reviewing = true;
-      if (!ids.length) continue;
-      const restart = prevEnd != null && (ids[0] === prevEnd || linked(ids[0]) === prevEnd);
-      ids.forEach((id, i) => paint(id, restart ? (i === 0 ? 'green' : 'yellow') : 'blue'));
-      prevEnd = ids[ids.length - 1];
-      strokes.push({ ids, restart, endWordId: prevEnd, t0: a.t0 ?? 0, t1: a.t1 ?? 0, path: a.path });
-    } else if (a.type === 'acceptAll') {
-      reviewing = true;
-      for (const l of view.lines.values()) if (l.bubbled && !l.hidden) for (const w of l.words) if (!w.dim) paint(w.id, 'blue');
-    } else if (a.type === 'keepLine') {
-      reviewing = true; for (const w of lineWords(a.lineId)) paint(w.id, 'blue');
-    } else if (a.type === 'cutLine') {
-      reviewing = true; for (const w of lineWords(a.lineId)) { state.delete(w.id); const k = linked(w.id); if (k) state.delete(k); }
-    } else if (a.type === 'flag') resolvedFlags.add(a.lineId);
+    if (a.type !== 'mark') continue;
+    const mode = a.mode === 'remove' ? 'remove' : 'add';
+    const ids = hitWords(a.path, view, lay);
+    if (!ids.length) continue;
+    for (const id of ids) (mode === 'add' ? keep : drop)(id);
+    marks.push({ ids, mode, t0: a.t0 ?? 0, t1: a.t1 ?? 0, path: a.path });
   }
   const keptOf = (w) => state.has(w.id);
-  const flags = [];
-  for (const F of view.frames) for (const l of F.lines) {
-    if (!l.flag || l.hidden) continue;
-    const kept = l.words.some((w) => !w.dim && keptOf(w));
-    flags.push({ lineId: l.id, fi: l.fi, type: l.flag.type, wordIdx: l.flag.wordIdx || [], line: l, open: !resolvedFlags.has(l.id) && !l.flag.resolved, kept, relevant: !reviewing || kept });
-  }
-  const openFlags = flags.filter((f) => f.open && f.relevant && (f.kept || !reviewing));
-  const blocking = flags.filter((f) => f.open && f.kept);
   const gaps = view.seams.filter((s) => s.method === 'none' && !s.manual && s.gap !== false);
   let keptWords = 0; for (const w of view.words.values()) if (!w.dim && keptOf(w)) keptWords++;
-  return { view, layout: lay, state, strokes, reviewing, flags, openFlags, blocking, gaps, keptWords, kept: keptOf, structural: structuralOf(actions) };
+  return { view, layout: lay, state, marks, gaps, keptWords, kept: keptOf, structural: structuralOf(actions) };
 }
 
-/** What to draw for one word: 'plain' (leave the original picture), 'guess', 'agreed', 'added', 'cut'; plus its colour and join state. */
-export function wordLook(res, word, line, { provisional = false } = {}) {
-  const st = res.state.get(word.id);
-  const kept = !!st;
-  const reviewing = res.reviewing || provisional;
-  let kind;
-  if (word.dim) kind = line.bubbled ? 'dim' : 'plain';
-  else if (kept) kind = line.bubbled ? 'agreed' : 'added';
-  else if (line.bubbled) kind = reviewing ? 'cut' : 'guess';
-  else kind = 'plain';
-  return { kind, color: st ? st.color : (word.anchor ? 'green' : null), anchor: word.anchor };
+/** What to draw for one word: 'kept' (blue) or 'plain' (leave the original picture), and whether it is a join word. */
+export function wordLook(res, word) {
+  return { kind: !word.dim && res.state.has(word.id) ? 'kept' : 'plain', anchor: !!word.anchor };
 }
 
 // ---------------------------------------------------------------------------------------------------- results
@@ -236,13 +204,13 @@ export function assemble(res) {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** The person's strokes as JSON (path, bounding box, time), for reuse and for learning where the app's guess differs from theirs. */
+/** The person's drags as JSON (path, bounding box, time, direction), for reuse and for learning where the app's guess differs from theirs. */
 export function strokeJson(res) {
   const W = res.layout.width || 1;
-  return res.strokes.map((s) => {
+  return res.marks.map((s) => {
     const xs = s.path.map((p) => p.x / W), ys = s.path.map((p) => p.y / W);
     const x = Math.min(...xs), y = Math.min(...ys);
-    return { path: s.path.map((p) => ({ x: +(p.x / W).toFixed(4), y: +(p.y / W).toFixed(4), t: p.t ?? 0 })), bbox: { x: +x.toFixed(4), y: +y.toFixed(4), w: +(Math.max(...xs) - x).toFixed(4), h: +(Math.max(...ys) - y).toFixed(4) }, t0: s.t0, t1: s.t1, restart: s.restart, words: s.ids.length };
+    return { path: s.path.map((p) => ({ x: +(p.x / W).toFixed(4), y: +(p.y / W).toFixed(4), t: p.t ?? 0 })), bbox: { x: +x.toFixed(4), y: +y.toFixed(4), w: +(Math.max(...xs) - x).toFixed(4), h: +(Math.max(...ys) - y).toFixed(4) }, t0: s.t0, t1: s.t1, mode: s.mode, words: s.ids.length };
   });
 }
 
@@ -252,7 +220,7 @@ export function signals(res) {
   for (const l of res.view.lines.values()) {
     if (l.hidden || !l.words.length) continue;
     const kept = l.words.some((w) => !w.dim && res.kept(w));
-    if (l.bubbled && kept) sig.agreed++; else if (!l.bubbled && kept) sig.added++; else if (l.bubbled && res.reviewing) sig.cut++;
+    if (l.bubbled && kept) sig.agreed++; else if (!l.bubbled && kept) sig.added++; else if (l.bubbled) sig.cut++;
   }
   return sig;
 }
