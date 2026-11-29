@@ -298,6 +298,10 @@ export class ImportService {
       if (draft.dishPhotoBlob) { const a = await analyzeImage(draft.dishPhotoBlob); if (a) candidates.push({ id: 'page-dish', label: 'Dish picture cut from the page', source: 'page', blob: draft.dishPhotoBlob, ...a }); }
       photos = choose(candidates);
     }
+    if (draft.dishPhotoBlob && (draft.source?.kind === 'WEB' || !photos.candidates?.some((c) => c.id === 'page-dish'))) {
+      const a = await analyzeImage(draft.dishPhotoBlob);
+      if (a) photos = choose([...(photos.candidates || []), { id: 'page-dish', label: 'Dish picture found in the captured page', source: 'page', blob: draft.dishPhotoBlob, ...a }]);
+    }
     const warning = photoWarning(photos);
     const clean = { ...draft, photos }; delete clean.pdfImages;
     return warning ? { ...clean, warnings: [...clean.warnings, warning] } : clean;
@@ -318,7 +322,15 @@ export class ImportService {
       d = { ...d, recipe: { ...recipe, sourceUrl: b.recipe.sourceUrl ?? m.url ?? recipe.sourceUrl }, imageCandidates: b.imageCandidates || [] };
     }
     if (m.kind === 'TEXT') return this.withSource(d, { kind: 'TEXT', text: text || '', ...(m.markup ? { markup: m.markup } : {}) });
-    if (web) return this.withPhotoCandidates(this.withSource(d, { kind: 'WEB', url: m.url || null, text: m.pageText || text, ...(m.markup ? { markup: m.markup } : {}) }), onStatus);
+    if (web) {
+      const out = this.withSource(d, { kind: 'WEB', url: m.url || null, text: m.pageText || text, ...(m.markup ? { markup: m.markup } : {}) });
+      // Browser imports include screenshots of the recipe page. Try to crop its printed dish photo as an extra candidate.
+      for (const page of (m.originals || []).slice(0, 6)) {
+        try { out.dishPhotoBlob = await Img.dishPhoto(page)?.then((x) => x?.blob || null); } catch { out.dishPhotoBlob = null; }
+        if (out.dishPhotoBlob) break;
+      }
+      return this.withPhotoCandidates(out, onStatus);
+    }
     const kept = [], cleaned = []; let dish = null, pdfName = null;
     if (this.originals) {
       try {
