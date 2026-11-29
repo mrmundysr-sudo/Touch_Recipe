@@ -1,6 +1,7 @@
 // Port of core/importer/TextRecipeParser.kt: pasted / typed / OCR / caption text -> draft recipe.
 import { Recipe, Ingredient, Direction, Confidence, ImportMethod, Severity, warn } from './models.js';
 import { looseMinutes, timerSeconds } from './durations.js';
+import { tidyAmounts } from './quantity.js';
 import { ingredientLike, stepLike } from './pagescan.js';
 import { validate } from './validator.js';
 
@@ -90,16 +91,24 @@ const endsLikeSentence = (t) => t.endsWith('.') && t.split(' ').length > 8;
 
 /** Joins wrapped lines into steps. A line continues the previous one when that one has no sentence ending and it starts like a continuation
  *  (lowercase, an opening bracket or a comma); lines that carried their own bullet or number always start a new step. */
+// words a sentence cannot end on: a line that stops on one continues on the next line, even when that line starts with a number
+const DANGLING = /\b(?:at|to|for|in|on|of|and|or|the|a|an|with|until|about|into|than|by|from|over|under|every|each|around|between)$/i;
 function mergeWrapped(items) {
   const out = [];
   for (const { text, mark } of items) {
     const prev = out[out.length - 1];
-    const open = prev !== undefined && !/[.!?:;]$/.test(prev);
-    if (!mark && open && /^[a-z(\[,;)]/.test(text)) out[out.length - 1] = prev.endsWith('-') && /^[a-z]/.test(text) ? prev.slice(0, -1) + text : `${prev} ${text}`;
+    const open = prev !== undefined && !/[.!?:]$/.test(prev);   // a semicolon is a clause break, not the end of a step
+    const joins = /^[a-z(\[,;)]/.test(text) || (/^[\d¼½¾⅐-⅞]/.test(text) && DANGLING.test(prev ?? ''));
+    if (!mark && open && joins) out[out.length - 1] = prev.endsWith('-') && /^[a-z]/.test(text) ? prev.slice(0, -1) + text : `${prev} ${text}`;
     else out.push(text);
   }
   return out;
 }
+
+// a line that is only a step label ("Step 2", "Step 2:") carries no instruction; the next line is that step
+const LONE_STEP_LABEL = /^\W*steps?\s*\d{1,2}\s*[.):\-]?\W*$/i;
+// a short line ending in ":" ("Chill the dough:") heads the steps under it; it is not a step itself
+const stepHeading = (t) => t.length < 50 && t.endsWith(':') && t.split(/\s+/).length <= 7;
 
 const maxBy = (arr, f) => { let best = arr[0], bs = -Infinity; for (const x of arr) { const v = f(x); if (v > bs) { bs = v; best = x; } } return best; };
 const ingLike = (l) => looksLikeIngredient(l) || ingredientLike(l.replace(bullet, ''));
@@ -120,6 +129,21 @@ export function parse(raw, method = ImportMethod.TEXT, sourceUrl = null, titleHi
   const cleaned = cleanPageText(raw.replace(/\u00a0/g, ' '));
   sourceUrl = sourceUrl ?? cleaned.sourceUrl;
   const lines = cleaned.text.split('\n').map((l) => l.trim());
+  // OCR/blue-word review can return a recipe-card metadata label and its value
+  // on adjacent lines ("Prep Time" / "15 mins"). Fold those pairs before the
+  // normal metadata parser so they populate the recipe fields instead of the
+  // description. Only consume a next line that is unambiguously a duration.
+  const timeLabelOnly = /^\W*(prep(?:aration)?(?: time)?|cook(?:ing)?(?: time)?|total(?: time)?|ready in)\s*[:\-]?\s*$/i;
+  const timeValueOnly = /^(?:\d+(?:[.,]\d+)?\s*(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)|\d+)$/i;
+  for (let i = 0; i < lines.length - 1; i++) {
+    if (!timeLabelOnly.test(lines[i])) continue;
+    let next = i + 1;
+    while (next < lines.length && !lines[next]) next++;
+    if (next < lines.length && timeValueOnly.test(lines[next])) {
+      lines[i] = `${lines[i]}: ${lines[next]}`;
+      lines[next] = '';
+    }
+  }
   const extras = []; let author = null;
   if (!lines.some((l) => l)) {
     return { recipe: Recipe({ sourceUrl, rawSource: raw }), method, confidence: Confidence.LOW, warnings: [warn('recipe', 'No text was found to build a recipe from.', Severity.ERROR)], imageCandidates: [], unplaced: [] };
@@ -157,9 +181,11 @@ export function parse(raw, method = ImportMethod.TEXT, sourceUrl = null, titleHi
         continue;
       }
     }
-    if (ingHeader.test(line) && !line.toLowerCase().startsWith('for the ')) { current = 'ing'; sawIngHeader = true; ingBlocks.push({ order, lines: [] }); continue; }
-    if (dirHeader.test(line) && !STEP_LABEL.test(line)) { current = 'dir'; sawDirHeader = true; dirBlocks.push({ order, lines: [] }); continue; }
-    if (noteHeader.test(line)) { current = 'note'; continue; }
+    // a step that wraps onto a line holding one word ("Combine first 6" / "ingredients.") is not a heading
+    const wrapsStep = current === 'dir' && /\.$/.test(line) && ((x) => x != null && !/[.!?:;]$/.test(x))(dirBlocks[dirBlocks.length - 1]?.lines.at(-1));
+    if (!wrapsStep && ingHeader.test(line) && !line.toLowerCase().startsWith('for the ')) { current = 'ing'; sawIngHeader = true; ingBlocks.push({ order, lines: [] }); continue; }
+    if (!wrapsStep && dirHeader.test(line) && !STEP_LABEL.test(line)) { current = 'dir'; sawDirHeader = true; dirBlocks.push({ order, lines: [] }); continue; }
+    if (!wrapsStep && noteHeader.test(line)) { current = 'note'; continue; }
     if ((sawIngHeader || sawDirHeader) && END_HEADER.test(line)) { current = 'post'; continue; }
     if (current === 'post') continue;   // page furniture after the recipe; the full text is still kept in rawSource
     if (current === 'ing') ingBlocks[ingBlocks.length - 1].lines.push(line);
@@ -231,15 +257,15 @@ export function parse(raw, method = ImportMethod.TEXT, sourceUrl = null, titleHi
     const isHeader = t.endsWith(':') || (t.length < 40 && /^for /i.test(t) && t.split(' ').length <= 4 && !/[\d,]/.test(t)) || (t.length < 40 && t === t.toUpperCase() && [...t].some(isLetter) && !qtyStart.test(t));
     ingredients.push(Ingredient({ text: isHeader ? trimSet(t, [':']).trim() : t, header: isHeader }));
   }
-  const directions = mergeWrapped(sections.dir.map((l) => ({ text: l.replace(bullet, '').replace(stepNum, '').trim(), mark: bullet.test(l) || stepNum.test(l) })).filter((x) => x.text))
-    .map((t) => Direction({ text: t, timerSeconds: timerSeconds(t) }));
+  const directions = mergeWrapped(sections.dir.filter((l) => !LONE_STEP_LABEL.test(l)).map((l) => ({ text: l.replace(bullet, '').replace(stepNum, '').trim(), mark: bullet.test(l) || stepNum.test(l) })).filter((x) => x.text))
+    .map((t) => (stepHeading(t) ? Direction({ text: trimSet(t, [':']).trim(), header: true }) : Direction({ text: tidyAmounts(t), timerSeconds: timerSeconds(t) })));
   let host = null; if (sourceUrl) { try { host = new URL(sourceUrl).host.replace(/^www\./, '') || null; } catch { host = null; } }
   const notes = [...(author && sourceUrl ? [`By ${author}`] : []), ...extras, ...sections.note.map((l) => l.replace(bullet, '').trim())].join('\n');
   const intro = pagePrint ? '' : (hint == null ? sections.pre.slice(1) : sections.pre.filter((l) => cleanTitle(l) !== title)).join(' ').trim();
 
   if (!title) warnings.push(warn('title', "We couldn't tell what this recipe is called. Please add a title."));
   if (!ingredients.some((i) => !i.header)) warnings.push(warn('ingredients', 'No ingredients were recognised. Check the ingredients list.'));
-  if (!directions.length) warnings.push(warn('directions', 'No directions were recognised. Check the directions.'));
+  if (!directions.some((d) => !d.header)) warnings.push(warn('directions', 'No directions were recognised. Check the directions.'));
   warnings.push(warn('recipe', method === ImportMethod.OCR ? 'Text was read from a photo or file and may contain mistakes. Please check quantities and steps.' : 'Recipe text was interpreted automatically. Please check each field.', Severity.INFO));
   // numbered steps that skip a number mean a step was lost on the way in
   const distinct = [...new Set(stepNumbers)];

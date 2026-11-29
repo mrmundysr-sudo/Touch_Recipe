@@ -50,7 +50,13 @@ class ImportService(
         return ImportInput.Text(t)
     }
 
-    suspend fun import(input: ImportInput, onStatus: (String) -> Unit = {}): ImportDraft = when (input) {
+    /** New imports only: amounts in ingredient lines are tidied (0.33333334 cup -> ⅓ cup, 1 1/2 -> 1½). Saved recipes are never touched. */
+    suspend fun import(input: ImportInput, onStatus: (String) -> Unit = {}): ImportDraft {
+        val d = importRaw(input, onStatus)
+        return d.copy(recipe = d.recipe.copy(ingredients = d.recipe.ingredients.map { if (it.header) it else it.copy(text = com.mundymorning.touchrecipe.core.quantity.Quantities.tidyAmounts(it.text)) }))
+    }
+
+    private suspend fun importRaw(input: ImportInput, onStatus: (String) -> Unit): ImportDraft = when (input) {
         is ImportInput.Url -> fromUrl(input.url, onStatus)
         is ImportInput.Text -> TextRecipeParser.parse(input.text).copy(source = OriginalSource(SourceKind.TEXT, text = input.text, capturedAt = now()))
         is ImportInput.Image -> fromImages(listOf(input.uri), onStatus)

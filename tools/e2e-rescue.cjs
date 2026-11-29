@@ -27,7 +27,7 @@ const assert = require('assert');
 
   // delete a line, then undo
   const before = await tid('ing-line').count();
-  await tid('ing-line').first().locator('.sp-text').click(); await page.waitForTimeout(250); await sheetSend('Delete line');
+  await tid('ing-line').first().locator('[data-testid=line-menu]').click(); await page.waitForTimeout(250); await sheetSend('Delete line');
   assert.equal(await tid('ing-line').count(), before - 1); ok('delete line');
   await tid('rescue-undo').click(); await page.waitForTimeout(250);
   assert.equal(await tid('ing-line').count(), before); ok('undo restores it');

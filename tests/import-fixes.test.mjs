@@ -42,13 +42,20 @@ test('page without a data block still gets servings and times from visible label
   const d = Web.extract(html, 'https://blog.example/soup'); const r = d.recipe;
   assert.equal(d.method, ImportMethod.HTML); assert.equal(r.servings, 6); assert.equal(r.prepMinutes, 15); assert.equal(r.cookMinutes, 60); assert.equal(r.ingredients.length, 2);
 });
+test('PDF OCR with time labels and values on separate lines fills all three time fields', () => {
+  const text = `Peach Cobbler\nPrep Time\n15 mins\nCook Time\n40 mins\nTotal Time\n55 mins\nServings: 9\nIngredients\n5 peaches\nDirections\nBake for 40 minutes.`;
+  const r = Text.parse(text, ImportMethod.OCR).recipe;
+  assert.equal(r.prepMinutes, 15); assert.equal(r.cookMinutes, 40); assert.equal(r.totalMinutes, 55);
+  assert.equal(r.servings, 9); assert.equal(r.title, 'Peach Cobbler');
+  assert.equal(r.ingredients.length, 1); assert.equal(r.directions.length, 1);
+});
 
 // ---------- 3 + 5 + 6. PDF text ----------
 for (const name of ['paula-deen-pdf-reading-order.txt', 'paula-deen-pdf-layout.txt']) {
   test(`PDF text (${name}): footers are dropped, the sentence across the page break is rejoined, byline and difficulty go to notes`, () => {
     const d = Text.parse(fx(name), ImportMethod.OCR); const r = d.recipe;
     assert.equal(r.directions.length, 2, r.directions.map((x) => x.text).join(' | '));
-    assert.equal(r.directions[0].text, 'Heat the oil to 350 °F in a deep pot. Do not fill the pot more than 1/2 full with oil.');
+    assert.equal(r.directions[0].text, 'Heat the oil to 350 °F in a deep pot. Do not fill the pot more than ½ full with oil.');
     assert.ok(r.directions[1].text.startsWith('In a medium size bowl'));
     assert.ok(r.directions[1].text.includes('bright orange (about 1 cup). Season'), 'wrapped line starting with "(" joins the previous line');
     assert.ok(r.directions[1].text.includes('Approximate cooking time is 13 to 14 minutes'), 'page break sentence rejoined');

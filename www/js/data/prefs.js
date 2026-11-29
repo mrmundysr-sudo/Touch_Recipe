@@ -36,6 +36,12 @@ export class Prefs {
   get timers() { return this._timers; }
   saveTimers(list) { this._timers = list; this._set('kitchen_timers', encodeTimers(list)); }
 
+  // one-time amount clean-up (decimals -> fractions on saved recipes): done flag, and the exact originals so Undo can restore them
+  get amountTidyDone() { return this._bool('amount_tidy_v1_done', false); }
+  set amountTidyDone(v) { this._set('amount_tidy_v1_done', v); }
+  get amountTidyUndo() { try { return JSON.parse(this._str('amount_tidy_v1_undo', 'null')); } catch { return null; } }
+  set amountTidyUndo(v) { this._set('amount_tidy_v1_undo', v == null ? 'null' : JSON.stringify(v)); }
+
   get welcomeSeen() { return this._bool('welcome_seen', false); }
   set welcomeSeen(v) { this._set('welcome_seen', v); }
   get notifAsked() { return this._bool('notif_asked', false); }

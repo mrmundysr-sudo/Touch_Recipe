@@ -47,10 +47,28 @@ class ImportFixesTest {
         assertEquals(ImportMethod.HTML, d.method); assertEquals(6, r.servings); assertEquals(15, r.prepMinutes); assertEquals(60, r.cookMinutes); assertEquals(2, r.ingredients.size)
     }
 
+    @Test fun pdfOcrWithTimeLabelsAndValuesOnSeparateLinesFillsAllThreeTimeFields() {
+        val r = TextRecipeParser.parse("""Peach Cobbler
+            Prep Time
+            15 mins
+            Cook Time
+            40 mins
+            Total Time
+            55 mins
+            Servings: 9
+            Ingredients
+            5 peaches
+            Directions
+            Bake for 40 minutes.""", ImportMethod.OCR).recipe
+        assertEquals("Peach Cobbler", r.title); assertEquals(9, r.servings)
+        assertEquals(15, r.prepMinutes); assertEquals(40, r.cookMinutes); assertEquals(55, r.totalMinutes)
+        assertEquals(1, r.ingredients.size); assertEquals(1, r.directions.size)
+    }
+
     private fun checkPdfText(name: String) {
         val d = TextRecipeParser.parse(fx(name), ImportMethod.OCR); val r = d.recipe
         assertEquals(r.directions.joinToString(" | ") { it.text }, 2, r.directions.size)
-        assertEquals("Heat the oil to 350 °F in a deep pot. Do not fill the pot more than 1/2 full with oil.", r.directions[0].text)
+        assertEquals("Heat the oil to 350 °F in a deep pot. Do not fill the pot more than ½ full with oil.", r.directions[0].text)
         assertTrue(r.directions[1].text.startsWith("In a medium size bowl"))
         assertTrue("wrapped line starting with ( joins the previous line", r.directions[1].text.contains("bright orange (about 1 cup). Season"))
         assertTrue("page-break sentence rejoined", r.directions[1].text.contains("Approximate cooking time is 13 to 14 minutes"))

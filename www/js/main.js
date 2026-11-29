@@ -18,13 +18,15 @@ export const routes = {
   [Routes.COLLECTION]: collectionScreen, [Routes.DETAIL]: detailScreen,
 };
 export async function registerLateRoutes() {
-  const mods = await Promise.allSettled([import('./screens/cook.js'), import('./screens/import.js'), import('./screens/review.js'), import('./screens/planner.js'), import('./screens/grocery.js'), import('./screens/utility.js'), import('./screens/rescue.js'), import('./screens/unfinished.js')]);
-  const [cook, imp, review, planner, grocery, util, rescue, unf] = mods.map((m) => (m.status === 'fulfilled' ? m.value : {}));
+  const mods = await Promise.allSettled([import('./screens/cook.js'), import('./screens/import.js'), import('./screens/review.js'), import('./screens/planner.js'), import('./screens/grocery.js'), import('./screens/utility.js'), import('./screens/rescue.js'), import('./screens/unfinished.js'), import('./screens/photoreview.js'), import('./screens/recording.js')]);
+  const [cook, imp, review, planner, grocery, util, rescue, unf, photo, rec] = mods.map((m) => (m.status === 'fulfilled' ? m.value : {}));
   Object.assign(routes, {
     ...(rescue.rescueScreen ? { [Routes.RESCUE]: rescue.rescueScreen } : {}), ...(unf.unfinishedScreen ? { [Routes.UNFINISHED]: unf.unfinishedScreen, [Routes.ORIGINAL]: unf.originalScreen } : {}),
     ...(cook.cookScreen ? { [Routes.COOK]: cook.cookScreen } : {}), ...(imp.importScreen ? { [Routes.IMPORT]: imp.importScreen } : {}), ...(review.reviewScreen ? { [Routes.REVIEW]: review.reviewScreen } : {}),
     ...(planner.plannerScreen ? { [Routes.PLANNER]: planner.plannerScreen } : {}), ...(grocery.groceryScreen ? { [Routes.GROCERY]: grocery.groceryScreen } : {}),
     ...(util.settingsScreen ? { [Routes.SETTINGS]: util.settingsScreen, [Routes.CATEGORIES]: util.categoriesScreen, [Routes.BACKUP]: util.backupScreen, [Routes.THEMES]: util.themesScreen, [Routes.HELP]: util.helpScreen, [Routes.TOOLS]: util.toolsScreen, [Routes.PRINT]: util.printScreen } : {}),
+    ...(photo.photoReviewScreen ? { [Routes.PHOTO_REVIEW]: photo.photoReviewScreen } : {}),
+    ...(rec.recordingScreen ? { [Routes.RECORDING]: rec.recordingScreen } : {}),
   });
 }
 
@@ -60,6 +62,8 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   initOverlays(root); initSnack(root);
   // originals kept for recipes that no longer exist (deleted earlier, undo window long gone) are removed
   try { const keep = new Set(repo.recipes().map((r) => r.id)); for (const o of await drafts.allLinked()) if (!keep.has(o.recipeId)) await drafts.unlink(o.recipeId); } catch (e) { console.error(e); }
+  // one-time amount clean-up (decimals -> fractions), after a backup, with Undo
+  try { const [{ runAmountTidy }, { undoable, say }] = await Promise.all([import('./data/tidyrun.js'), import('./ui/widgets.js')]); setTimeout(() => runAmountTidy(ctx, { say, undoable }).catch((e) => console.error(e)), 1500); } catch (e) { console.error(e); }
   await registerLateRoutes();
   const nav = new Nav(host, routes, ctx);
   ctx.nav = nav;

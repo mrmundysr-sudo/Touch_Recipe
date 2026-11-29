@@ -1,8 +1,11 @@
-// Port of ui/screens/ReviewScreen.kt: review, correct and save an import (or edit an existing recipe).
+// Review and save (or edit an existing recipe). One open page that scrolls as a whole, laid out like the saved-recipe page: photo, title,
+// Prep/Cook/Total tiles, Servings with − and +, full-width ingredient cards and numbered step cards. Save Recipe is pinned at the bottom.
+// No artwork is needed; the named slots (data-art-slot) are where optional replaceable art can go (docs/VISUAL_ASSET_SPEC.md).
 import { h, mount } from '../ui/dom.js';
-import { ArtPage, place, dp, sp } from '../ui/art.js';
+import { ScrollPage } from '../ui/page.js';
+import { tidyAmounts } from '../engine/quantity.js';
 import { Routes } from '../ui/nav.js';
-import { bigButton, chip, sheet, dialog, confirmDialog, say, undoable, photoImg, editableRows, EditRow, rowsEditorSheet } from '../ui/widgets.js';
+import { bigButton, chip, sheet, dialog, confirmDialog, say, undoable, photoImg, EditRow, rowsEditorSheet } from '../ui/widgets.js';
 import { Recipe, Ingredient, Direction, Severity, Confidence } from '../engine/models.js';
 import { timerSeconds } from '../engine/durations.js';
 import { pickFile } from '../ui/shared.js';
@@ -70,64 +73,115 @@ export function reviewScreen(params, ctx, nav) {
   const leave = () => { if (s.dirty && !saved) confirmDialog('Leave without saving?', "Your changes to this recipe haven't been saved.", 'Discard', () => { if (!editId) ctx.importSession.clear(); nav.back(); }, true); else nav.back(); };
 
   const warn = (...fields) => s.warnings.filter((w) => fields.includes(w.field) && (w.severity !== Severity.INFO || ['photo', 'servings', 'times', 'source'].includes(w.field))).map((w) => w.message);
+  const page = ScrollPage({ title: editId ? 'Edit recipe' : 'Review and save', slot: 'page_07', testid: 'review', onBack: leave });
+  const art = { el: page.el, destroy: null, leave };
 
-  const art = ArtPage(ctx.art, 'review', { title: editId ? 'Edit recipe' : 'Review and save', prefs: ctx.prefs, onTarget: (id) => {
-    switch (id) {
-      case 'back': leave(); break;
-      case 'photo': photoMenu(); break;
-      case 'add_ingredient': edit((x) => ({ ...x, ingredients: [...x.ingredients, EditRow('')] })); ingEd.setRows(s.ingredients); ingEd.focusLast(); break;
-      case 'add_direction': edit((x) => ({ ...x, directions: [...x.directions, EditRow('')] })); dirEd.setRows(s.directions); dirEd.focusLast(); break;
-      case 'ingredients_head': rowsEditorSheet({ title: 'Ingredients', initial: s.ingredients, hint: 'e.g. 1 1/2 cups flour', numbered: false, allowHeaders: true, onSave: (r) => { edit((x) => ({ ...x, ingredients: r })); ingEd.setRows(s.ingredients); } }); break;
-      case 'directions_head': rowsEditorSheet({ title: 'Directions', initial: s.directions, hint: 'Describe this step', numbered: true, allowHeaders: true, onSave: (r) => { edit((x) => ({ ...x, directions: r })); dirEd.setRows(s.directions); } }); break;
-      case 'add_category': addCategorySheet(ctx, s.categories, (cid, on) => { edit((x) => { const c = new Set(x.categories); on ? c.add(cid) : c.delete(cid); return { ...x, categories: c }; }); drawCats(); }); break;
-      case 'details': detailsSheet(); break;
-      case 'save': trySave(); break;
-    }
-  } });
-  const { content, page } = art;
-  const dyn = h('div'); content.append(dyn);
+  const badge = (label, messages) => (!messages.length ? null : h('button', { type: 'button', 'aria-label': `Needs a look: ${label}`, 'data-testid': `warn:${label}`, class: 'sp-mini',
+    onclick: () => dialog({ title: `Check: ${label}`, content: h('div', null, messages.map((m) => h('p', null, `• ${m}`))), confirm: 'OK', noCancel: true }) },
+    h('span', { style: 'width:28px;height:28px;border-radius:50%;background:#FFE08A;border:2px solid #8A5A00;color:#5A3A00;font-weight:800;display:inline-flex;align-items:center;justify-content:center' }, '!')));
 
-  // photo over the placeholder
-  const photoHolder = place(h('div', { style: `border-radius:${dp(14)};overflow:hidden;pointer-events:none` }), page.target('photo').box);
-  function drawPhoto() { mount(photoHolder); if (s.photo) { const p = photoImg(ctx.photos, s.photo, { fallback: s.title, alt: 'Recipe photo. Tap to change.' }); p.style.cssText = 'position:absolute;inset:0'; photoHolder.append(p); } }
-  // title + source
-  const titleStyle = `font-family:var(--display);font-weight:700;font-size:${sp(32)};color:var(--ink)`;
-  const title = h('input', { type: 'text', value: s.title, 'data-testid': 'title-field', 'aria-label': 'Recipe title', placeholder: 'Recipe title', autocapitalize: 'words', enterkeyhint: 'next',
-    style: `width:100%;border:0;background:transparent;${titleStyle}`, oninput: (e) => { edit((x) => ({ ...x, title: e.target.value })); if (s.showErrors) renderErrors(); } });
-  const titleBox = place(h('div', { style: `display:flex;align-items:center;padding-left:${dp(14)};padding-right:${dp(48)};border-radius:${dp(14)}` }, title), page.region('title'));
-  const titleErr = place(h('div', { 'aria-hidden': 'true', style: `border:3px solid var(--error);border-radius:${dp(14)};display:none;pointer-events:none` }), page.region('title'));
-  const source = h('input', { type: 'url', value: s.sourceText, 'data-testid': 'source-field', 'aria-label': 'Source', placeholder: 'Source (website or cookbook)', autocapitalize: 'none', enterkeyhint: 'next',
-    style: `width:100%;border:0;background:transparent;font-size:${sp(28)};color:var(--ink)`, oninput: (e) => edit((x) => ({ ...x, sourceText: e.target.value })) });
-  const sourceBox = place(h('div', { style: `display:flex;align-items:center;padding:0 ${dp(10)}` }, source), page.region('source'));
-  function renderErrors() { const bad = s.showErrors && !s.title.trim(); titleErr.style.display = bad ? 'block' : 'none'; title.placeholder = bad ? 'Title needed' : 'Recipe title'; }
-
-  const badge = (label, messages, rect, extra = {}) => {
-    if (!messages.length) return null;
-    const b = h('button', { type: 'button', 'aria-label': `Needs a look: ${label}`, 'data-testid': `warn:${label}`, style: 'width:48px;height:48px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;padding:0',
-      onclick: () => dialog({ title: `Check: ${label}`, content: h('div', null, messages.map((m) => h('p', null, `• ${m}`))), confirm: 'OK', noCancel: true }) },
-      h('span', { style: 'width:28px;height:28px;border-radius:50%;background:#FFE08A;border:2px solid #8A5A00;color:#5A3A00;font-weight:800;display:flex;align-items:center;justify-content:center' }, '!'));
-    place(b, rect); Object.assign(b.style, { position: 'absolute', ...extra }); return b;
-  };
-  const badges = h('div');
-  function drawBadges() {
-    mount(badges, badge('title', warn('title'), { x: 0.80, y: 0.205, w: 0.12, h: 0.05 }), badge('photo', warn('photo'), { x: 0.30, y: 0.20, w: 0.07, h: 0.05 }, { transform: `translateY(${dp(-40)})` }),
-      badge('ingredients', warn('ingredients'), { x: 0.52, y: 0.352, w: 0.12, h: 0.04 }), badge('directions', warn('directions'), { x: 0.52, y: 0.552, w: 0.12, h: 0.04 }));
+  // ---- photo, title, source ----
+  const photoBox = h('div', { 'data-art-slot': 'photo' });
+  function drawPhoto() {
+    mount(photoBox, s.photo ? (() => { const p = photoImg(ctx.photos, s.photo, { fallback: s.title, alt: 'Recipe photo. Tap to change.', cls: 'sp-photo' }); p.setAttribute('role', 'button'); p.style.cursor = 'pointer'; p.dataset.art = 'photo'; p.addEventListener('click', photoMenu); return p; })()
+      : bigButton('Add a photo', photoMenu, { primary: false, testid: 'review-photo' }), badge('photo', warn('photo')));
   }
-
-  const mkRows = (key, numbered, hint, tag) => editableRows({ rows: s[key], numbered, hint, compact: true, tag, fontSize: sp(30), lineHeight: sp(38), newRow: () => EditRow(''),
-    onRows: (r) => { s = { ...s, [key]: r, dirty: true }; },
-    onDelete: (row, i) => { const before = s[key]; edit((x) => ({ ...x, [key]: before.length === 1 ? [EditRow('')] : before.filter((r) => r.id !== row.id) })); (key === 'ingredients' ? ingEd : dirEd).setRows(s[key]); undoable(`Removed ${numbered ? 'step' : 'ingredient'} ${i + 1}`, () => { edit((x) => ({ ...x, [key]: before })); (key === 'ingredients' ? ingEd : dirEd).setRows(s[key]); }); } });
-  const ingEd = mkRows('ingredients', false, 'Ingredient, e.g. 2 cups flour', 'ing-rows');
-  const dirEd = mkRows('directions', true, 'Describe this step', 'dir-rows');
-  const scrollWrap = (el) => h('div', { class: 'scroll-y fade-bottom ia', style: 'height:100%' }, el);
-  const ingBox = place(h('div', null, scrollWrap(ingEd.el)), page.region('ingredients'));
-  const dirBox = place(h('div', null, scrollWrap(dirEd.el)), page.region('directions'));
-  const catBox = place(h('div', { class: 'scroll-y fade-bottom ia chips', 'data-testid': 'review-categories', style: 'align-content:flex-start;gap:6px' }), { x: 0.505, y: 0.811, w: 0.45, h: 0.1 });
+  const title = h('input', { type: 'text', value: s.title, 'data-testid': 'title-field', 'aria-label': 'Recipe title', placeholder: 'Recipe title', autocapitalize: 'words', enterkeyhint: 'next', class: 'field',
+    style: 'font-family:var(--display);font-weight:700;font-size:calc(26px * var(--ts));color:var(--ink);flex:1', oninput: (e) => { edit((x) => ({ ...x, title: e.target.value })); if (s.showErrors) renderErrors(); } });
+  const source = h('input', { type: 'url', value: s.sourceText, 'data-testid': 'source-field', 'aria-label': 'Source', placeholder: 'Source (website or cookbook)', autocapitalize: 'none', enterkeyhint: 'next', class: 'field',
+    oninput: (e) => edit((x) => ({ ...x, sourceText: e.target.value })) });
+  function renderErrors() { const bad = s.showErrors && !s.title.trim(); title.style.borderColor = bad ? 'var(--error)' : ''; title.placeholder = bad ? 'Title needed' : 'Recipe title'; }
+  const cats = h('div', { class: 'chips', 'data-testid': 'review-categories', style: 'flex-wrap:wrap;gap:6px' });
   function drawCats() {
-    const cats = ctx.repo.categories();
-    mount(catBox, cats.filter((c) => c.enabled || s.categories.has(c.id)).map((c) => chip(c.name, s.categories.has(c.id), () => { edit((x) => { const set = new Set(x.categories); set.has(c.id) ? set.delete(c.id) : set.add(c.id); return { ...x, categories: set }; }); drawCats(); })));
+    mount(cats, ctx.repo.categories().filter((c) => c.enabled || s.categories.has(c.id)).map((c) => chip(c.name, s.categories.has(c.id), () => { edit((x) => { const set = new Set(x.categories); set.has(c.id) ? set.delete(c.id) : set.add(c.id); return { ...x, categories: set }; }); drawCats(); })),
+      bigButton('+ Category', () => addCategorySheet(ctx, s.categories, (cid, on) => { edit((x) => { const c = new Set(x.categories); on ? c.add(cid) : c.delete(cid); return { ...x, categories: c }; }); drawCats(); }), { primary: false }));
   }
-  dyn.append(photoHolder, titleBox, titleErr, sourceBox, badges, ingBox, dirBox, catBox);
+
+  // ---- times and servings ----
+  const numField = (label, key, tid) => h('label', { class: 'sp-line', style: 'flex-direction:column;align-items:center;text-align:center;min-height:0;flex:1' }, h('span', { style: 'font-size:13px;opacity:.7' }, label),
+    h('input', { type: 'text', inputmode: 'numeric', 'data-testid': tid, value: s[key], 'aria-label': `${label} in minutes`, placeholder: '—', style: 'width:100%;text-align:center;border:0;background:transparent;font:inherit;font-weight:700;color:var(--ink)',
+      oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); edit((x) => ({ ...x, [key]: e.target.value })); } }), h('span', { style: 'font-size:12px;opacity:.6' }, 'min'));
+  const servVal = h('strong', { 'aria-live': 'polite', 'data-testid': 'servings-value', style: 'min-width:2ch;text-align:center;font-size:22px' });
+  const stepServ = (d) => { const n = Math.min(99, Math.max(1, (intOrNull(s.servings) ?? 4) + d)); edit((x) => ({ ...x, servings: String(n) })); drawServ(); };
+  function drawServ() { servVal.textContent = s.servings.trim() ? s.servings : '—'; servVal.setAttribute('aria-label', `Servings: ${s.servings || 'not set'}`); }
+
+  // ---- rows: full-width cards, text edits in place, ⋯ ▲ ▼ at the end of each ----
+  function rowList(key, numbered, hint, tag) {
+    const list = h('div', { class: 'sp-sec', 'data-testid': tag });
+    let focusId = null, focusCaret = 0;
+    const set = (rows) => { edit((x) => ({ ...x, [key]: rows })); render(); };
+    const mv = (i, to) => { const r = [...s[key]]; if (to < 0 || to >= r.length) return; const [x] = r.splice(i, 1); r.splice(to, 0, x); set(r); };
+    const remove = (row, i) => { const before = s[key]; set(before.length === 1 ? [EditRow('')] : before.filter((r) => r.id !== row.id)); undoable('Line deleted', () => set(before)); };
+    const menu = (row, i) => sheet({ label: 'Line options', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('h2', { class: 'sheet-title' }, 'This line'),
+      bigButton(row.header ? 'Make it a normal line' : 'Make it a section heading', () => { close(false); set(s[key].map((r) => (r.id === row.id ? { ...r, header: !r.header } : r))); }, { primary: false }),
+      bigButton('Add a line below', () => { close(false); const nr = EditRow(''); focusId = nr.id; focusCaret = 0; const r = [...s[key]]; r.splice(i + 1, 0, nr); set(r); }, { primary: false }),
+      bigButton('Delete this line', () => { close(false); remove(row, i); }, { primary: false, testid: `${tag}:delete` })) });
+    function render() {
+      let n = 0;
+      mount(list, s[key].map((row, i) => {
+        const num = row.header ? 0 : ++n;
+        const ta = h('textarea', { class: 'sp-edit', rows: 1, value: row.text, placeholder: row.header ? 'Section heading' : hint, enterkeyhint: 'enter', 'data-row': String(i),
+          'aria-label': (numbered ? `Step ${num}` : `Ingredient ${num}`) + (row.header ? ', section title' : ''), style: row.header ? 'font-weight:700;color:var(--forest)' : '' });
+        ta.value = row.text;
+        const fit = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; };
+        ta.addEventListener('input', () => { fit(); s.dirty = true; s[key] = s[key].map((r) => (r.id === row.id ? { ...r, text: ta.value.replace(/\n/g, ' ') } : r)); });
+        ta.addEventListener('blur', () => { if (row.header) return; const t = tidyAmounts(ta.value.trim()); if (t !== ta.value.trim()) { ta.value = t; s[key] = s[key].map((r) => (r.id === row.id ? { ...r, text: t } : r)); fit(); } });
+        ta.addEventListener('keydown', (e) => {
+          if (e.isComposing) return;
+          const cur = s[key][i];
+          if (e.key === 'Enter' && !e.shiftKey) {
+            // Enter anywhere splits the line at the cursor: the rest becomes a new line below
+            e.preventDefault();
+            const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+            const nr = EditRow(v.slice(b).trim()); const r = [...s[key]]; r[i] = { ...cur, text: v.slice(0, a).trim() }; r.splice(i + 1, 0, nr);
+            focusId = nr.id; focusCaret = 0; set(r);
+          } else if (e.key === 'Backspace' && ta.selectionStart === 0 && ta.selectionEnd === 0 && i > 0 && !cur.header && !s[key][i - 1].header) {
+            // Backspace at the very start joins this line onto the one above (headings and the first line are left alone)
+            e.preventDefault();
+            const prev = s[key][i - 1], c = ta.value.trim(), sep = !prev.text || !c || /[\s-]$/.test(prev.text) ? '' : ' ';
+            const before = s[key], r = [...before]; r[i - 1] = { ...prev, text: prev.text + sep + c }; r.splice(i, 1);
+            focusId = prev.id; focusCaret = prev.text.length + sep.length; set(r); undoable('Joined with the line above', () => set(before));
+          }
+        });
+        const mini = (label, glyph, fn, dis = false) => h('button', { type: 'button', class: 'sp-mini', 'aria-label': label, disabled: dis, onclick: fn }, glyph);
+        const el = h('div', { class: 'sp-line' + (row.header ? ' header' : ''), 'data-testid': `${tag}:row:${i}`, 'data-id': row.id, style: 'align-items:center' },
+          numbered && !row.header ? h('div', { style: 'width:32px;height:32px;flex:none;border-radius:50%;background:var(--forest);color:var(--cream);font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center' }, String(num)) : null,
+          ta, mini(`Options for ${numbered ? 'step' : 'ingredient'} ${num || i + 1}`, '⋯', () => menu(row, i)), mini('Move up', '▲', () => mv(i, i - 1), i === 0), mini('Move down', '▼', () => mv(i, i + 1), i === s[key].length - 1));
+        requestAnimationFrame(fit);
+        return el;
+      }));
+      if (focusId) { const i = s[key].findIndex((r) => r.id === focusId); focusId = null; const t = list.querySelectorAll('textarea')[i]; t?.focus(); t?.setSelectionRange(focusCaret, focusCaret); t?.scrollIntoView({ block: 'nearest' }); focusCaret = 0; }
+    }
+    return { el: list, render, addRow: () => { const nr = EditRow(''); focusId = nr.id; focusCaret = 0; set([...s[key], nr]); } };
+  }
+  const ing = rowList('ingredients', false, 'Ingredient, e.g. 2 cups flour', 'ing-rows');
+  const dir = rowList('directions', true, 'Describe this step', 'dir-rows');
+  const bulk = (key, label, hint, numbered, lst) => () => rowsEditorSheet({ title: label, initial: s[key], hint, numbered, allowHeaders: true, onSave: (r) => { edit((x) => ({ ...x, [key]: key === 'ingredients' ? r.map((i) => (i.header ? i : { ...i, text: tidyAmounts(i.text) })) : r })); lst.render(); } });
+  const sectionHead = (label, tag, onEdit, ...extra) => h('div', { style: 'display:flex;align-items:center;justify-content:space-between' }, h('button', { class: 'sp-h2', type: 'button', style: 'text-align:left;background:none;border:0;padding:0;min-height:44px', 'data-art': tag, onclick: onEdit }, `${label} ✎`), ...extra);
+
+  // ---- details ----
+  const txt = (label, key, extra = {}, tag = 'input', tid = null) => h('label', { style: 'display:block' }, h('span', { class: 'lbl' }, label), h(tag, { class: 'field', value: s[key] ?? '', 'aria-label': label, 'data-testid': tid, ...extra,
+    oninput: (e) => edit((x) => ({ ...x, [key]: key === 'sourceUrl' ? (e.target.value || null) : e.target.value })) }));
+  const infos = s.warnings.filter((w) => w.severity === Severity.INFO);
+
+  mount(page.body,
+    photoBox,
+    h('div', { style: 'display:flex;align-items:center;gap:6px' }, title, badge('title', warn('title'))),
+    source, cats,
+    h('div', { class: 'sheet-row', 'data-art-slot': 'times' }, numField('Prep', 'prep', 'prep-field'), numField('Cook', 'cook', 'cook-field'), numField('Total', 'total', 'total-field')),
+    h('div', { class: 'sp-line', style: 'justify-content:space-between;align-items:center' }, h('strong', null, 'Servings'),
+      h('div', { style: 'display:flex;align-items:center;gap:6px' }, h('button', { type: 'button', class: 'sp-mini', 'aria-label': 'Fewer servings', onclick: () => stepServ(-1) }, '−'), servVal,
+        h('button', { type: 'button', class: 'sp-mini', 'aria-label': 'More servings', onclick: () => stepServ(1) }, '+'), badge('servings', warn('servings', 'times')))),
+    h('section', { class: 'sp-sec', 'data-art-slot': 'ingredients' }, sectionHead('Ingredients', 'ingredients_head', bulk('ingredients', 'Ingredients', 'e.g. 1½ cups flour', false, ing), badge('ingredients', warn('ingredients'))), ing.el,
+      bigButton('+ Add ingredient', () => ing.addRow(), { primary: false, testid: 'add-ingredient' })),
+    h('section', { class: 'sp-sec', 'data-art-slot': 'directions' }, sectionHead('Directions', 'directions_head', bulk('directions', 'Directions', 'Describe this step', true, dir), badge('directions', warn('directions'))), dir.el,
+      bigButton('+ Add step', () => dir.addRow(), { primary: false, testid: 'add-direction' })),
+    h('section', { class: 'sp-sec' }, h('h2', { class: 'sp-h2' }, 'Details'), txt('Cuisine', 'cuisine'), txt('Original link', 'sourceUrl', { type: 'url' }),
+      txt('Description', 'description', { style: 'min-height:90px' }, 'textarea'), txt('Notes and substitutions', 'notes', { style: 'min-height:90px' }, 'textarea', 'notes-field'),
+      s.rawSource != null ? h('p', { class: 'sheet-note' }, 'The original imported text is kept with this recipe so you can fix mistakes later.') : null,
+      infos.length ? h('div', null, h('h3', null, 'Import notes'), infos.map((w) => h('p', { class: 'sheet-note' }, `• ${w.message}`))) : null));
+  // Save Recipe stays on screen while the page scrolls
+  page.el.append(h('div', { class: 'sp-bar', style: 'position:static;padding:8px 16px calc(8px + env(safe-area-inset-bottom));flex:none;border-top:1px solid var(--outline, #cfc4ae)' }, (() => { const b = bigButton('Save Recipe', () => trySave(), { testid: 'save-recipe' }); b.dataset.art = 'save'; return b; })()));
 
   function photoMenu() {
     sheet({ label: 'Recipe photo', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('h2', { class: 'sheet-title' }, 'Recipe photo'),
@@ -137,27 +191,8 @@ export function reviewScreen(params, ctx, nav) {
       s.photo ? bigButton('Remove photo', () => { close(false); edit((x) => ({ ...x, photo: null })); drawPhoto(); }, { primary: false }) : null) });
   }
 
-  function detailsSheet() {
-    sheet({ label: 'Edit details', tall: true, content: (close) => {
-      const num = (label, key, tid) => h('div', { style: 'flex:1' }, h('label', { class: 'lbl' }, label), h('input', { class: 'field', type: 'text', inputmode: 'numeric', 'data-testid': tid, value: s[key], 'aria-label': label, oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); edit((x) => ({ ...x, [key]: e.target.value })); } }));
-      const txt = (label, key, extra = {}, tag = 'input', tid = null) => h('div', null, h('label', { class: 'lbl' }, label), h(tag, { class: 'field', value: s[key] ?? '', 'aria-label': label, 'data-testid': tid, ...extra, oninput: (e) => edit((x) => ({ ...x, [key]: tag === 'input' && key === 'sourceUrl' ? (e.target.value || null) : e.target.value })) }));
-      const infos = s.warnings.filter((w) => w.severity === Severity.INFO);
-      return h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'Edit details'),
-        h('div', { class: 'sheet-scroll', style: 'display:flex;flex-direction:column;gap:4px' },
-          h('div', { class: 'row-line', style: 'align-items:flex-start' }, num('Servings', 'servings', 'servings-field'), num('Prep (min)', 'prep', 'prep-field')),
-          h('div', { class: 'row-line', style: 'align-items:flex-start' }, num('Cook (min)', 'cook', 'cook-field'), num('Total (min)', 'total', 'total-field')),
-          txt('Cuisine', 'cuisine'), txt('Original link', 'sourceUrl', { type: 'url' }), txt('Description', 'description', { style: 'min-height:90px' }, 'textarea'), txt('Notes and substitutions', 'notes', { style: 'min-height:90px' }, 'textarea', 'notes-field'),
-          h('div', { class: 'sheet-row', style: 'margin-top:8px' }, bigButton('Edit all ingredients', () => { close(false); document.querySelector('[data-art=ingredients_head]')?.click(); }, { primary: false }), bigButton('Edit all directions', () => { close(false); document.querySelector('[data-art=directions_head]')?.click(); }, { primary: false })),
-          s.rawSource != null ? h('p', { class: 'sheet-note' }, 'The original imported text is kept with this recipe so you can fix mistakes later.') : null,
-          infos.length ? h('div', null, h('h3', null, 'Import notes'), infos.map((w) => h('p', { class: 'sheet-note' }, `• ${w.message}`))) : null),
-        bigButton('Done', () => close(), { testid: 'details-done' }));
-    } });
-  }
-
-  drawPhoto(); drawBadges(); drawCats(); renderErrors();
+  drawPhoto(); drawCats(); drawServ(); ing.render(); dir.render(); renderErrors();
   if (s.confidence != null && s.confidence !== Confidence.HIGH) setTimeout(() => say('Some parts were guessed. Look for the yellow ! marks.'), 300);
-  const un = ctx.repo.subscribe(() => { if (art.el.isConnected) drawCats(); });
-  art.destroy = un;
-  art.leave = leave;
+  art.destroy = ctx.repo.subscribe(() => { if (page.el.isConnected) drawCats(); });
   return art;
 }

@@ -3,15 +3,16 @@
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { ScrollPage, Section } from '../ui/page.js';
+import { tidyAmounts } from '../engine/quantity.js';
 import { bigButton, textButton, sheet, dialog, confirmDialog, say, undoable, chip, iconBtn, photoImg } from '../ui/widgets.js';
 import * as R from '../engine/rescue.js';
-import { Recipe } from '../engine/models.js';
+import { Recipe, newId } from '../engine/models.js';
 import { validate } from '../engine/validator.js';
 import { pickFile } from '../ui/shared.js';
 import { cropSheet } from './crop.js';
 
 /** Starts a rescue draft from an import draft (or edits an existing one), stored privately so it survives leaving the app. */
-export const draftFromImport = (d) => R.newDraft({ recipe: d.recipe, source: d.source || R.emptySource(), imageCandidates: d.imageCandidates || [], findings: validate(d).warnings || [] });
+export const draftFromImport = (d) => R.newDraft({ recipe: d.recipe, source: d.source || R.emptySource(), imageCandidates: d.imageCandidates || [], findings: validate(d).warnings || [], helpNotes: d.helpNotes || [] });
 
 export function askText({ title, hint = '', initial = '', multiline = false, ok = 'Save', note = null, onOk }) {
   sheet({ label: title, tall: multiline, content: (close) => {
@@ -127,13 +128,69 @@ export function rescueScreen(params, ctx, nav) {
   function discard() { confirmDialog('Discard this unfinished recipe?', 'The draft and its saved original files will be deleted from this device.', 'Discard', async () => { alive = false; clearTimeout(saveTimer); await drafts.discard(st.draft.id); nav.backOr(Routes.HUB); say('Draft discarded'); }, true); }
 
   // ---------- recipe tab ----------
+  // Tap inside a line and the cursor lands where you tapped: type, delete, or drag the cursor along the text. Return (Enter) splits the line
+  // at the cursor: what is after it becomes a new line below, and the cursor moves there.
+  const openers = new Map();
+  const caretIn = (el, x, y) => {
+    let node = null, off = 0;
+    if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { node = p.offsetNode; off = p.offset; } }
+    else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { node = r.startContainer; off = r.startOffset; } }
+    return node && node.nodeType === 3 && el.contains(node) ? off : null;
+  };
   function lineRow(item, kind, idx, total) {
     const sel = st.selection.includes(item.id), helps = R.helpFor(st, item.id);
-    const label = (kind === 'dir' && !item.header ? `${recipe().directions.filter((d, i) => !d.header && i <= idx).length}. ` : '') + (item.text || '(empty)');
+    const num = kind === 'dir' && !item.header ? `${recipe().directions.filter((d, i) => !d.header && i <= idx).length}. ` : '';
+    const prefix = num ? h('span', { class: 'sp-linenum' }, num) : null;
+    const body = h('span', { class: 'sp-linetext', 'data-testid': `${kind}-body` }, item.text || '(empty)');
+    let editing = false;
+    const textEl = h('div', { class: 'sp-text', role: 'button', tabindex: '0', 'aria-label': kind === 'ing' ? 'Edit ingredient' : 'Edit step',
+      onclick: (e) => { if (st.selecting) apply(R.toggle(st, item.id)); else if (!editing) startEdit(item.text ? (caretIn(body, e.clientX, e.clientY) ?? (prefix && prefix.contains(e.target) ? 0 : item.text.length)) : 0); },
+      onkeydown: (e) => { if (!st.selecting && !editing && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); startEdit(item.text.length); } } },
+      prefix, body, ...helps.map((n) => h('div', { class: 'sp-warn', style: 'margin-top:4px' }, `Ask: ${n.text}`)));
+    function startEdit(caret) {
+      editing = true; textEl.classList.add('editing');
+      const ta = h('textarea', { class: 'sp-edit', rows: 1, 'aria-label': kind === 'ing' ? 'Ingredient text' : 'Step text', 'data-testid': `${kind}-edit`, enterkeyhint: 'enter' });
+      ta.value = item.text || '';
+      const fit = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; };
+      let done = false;
+      const clean = () => ta.value.replace(/\s*\n\s*/g, ' ').trim();
+      const close = (text) => { editing = false; textEl.classList.remove('editing'); body.textContent = text || '(empty)'; ta.replaceWith(body); };
+      const finish = () => {
+        if (done) return; done = true; const t = tidyAmounts(clean());   // typing 1/2 or 1.75 becomes ½ / 1¾ when the line is left
+        if (!t) { apply(R.remove(st, item.id)); undoable('Line deleted', () => apply(R.undo(st))); return; }   // an emptied or never-filled line goes away
+        if (t === item.text) { close(item.text); return; }
+        // the row is updated in place (not redrawn) so a tap on a button elsewhere that caused this still lands
+        st = kind === 'ing' ? R.editIngredient(st, item.id, t) : R.editStep(st, item.id, t); schedule();
+        undoBtn.disabled = !R.canUndo(st); redoBtn.disabled = !R.canRedo(st); close(t);
+      };
+      ta.addEventListener('input', fit);
+      ta.addEventListener('blur', finish);
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { done = true; close(item.text); return; }
+        if (e.key === 'Backspace' && !e.isComposing && ta.selectionStart === 0 && ta.selectionEnd === 0) {
+          // at the very start: join onto the line above (nothing happens on the first line or next to a heading)
+          const j = R.joinPrev(st, item.id, ta.value);
+          if (!j) return;
+          e.preventDefault(); done = true;
+          apply(j.state); undoable('Joined with the line above', () => apply(R.undo(st)));
+          const go = openers.get(j.prevId); if (go) go(j.caret);
+          return;
+        }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault(); done = true;
+          const nid = newId(), v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+          apply(R.splitLine(st, item.id, v.slice(0, a), v.slice(b), nid));
+          const go = openers.get(nid); if (go) go(0);   // same event, so the keyboard stays open
+        }
+      });
+      body.replaceWith(ta); fit(); ta.focus();
+      const c = Math.max(0, Math.min(caret, ta.value.length)); ta.setSelectionRange(c, c);
+    }
+    openers.set(item.id, (c) => { if (!editing) startEdit(c); });
     return h('div', { class: `sp-line${sel ? ' selected' : ''}${item.header ? ' header' : ''}`, 'data-testid': `${kind}-line` },
       st.selecting ? h('input', { type: 'checkbox', checked: sel, 'aria-label': 'Select line', style: 'width:28px;height:28px', onchange: () => apply(R.toggle(st, item.id)) }) : null,
-      h('div', { class: 'sp-text', role: 'button', tabindex: '0', onclick: () => (st.selecting ? apply(R.toggle(st, item.id)) : lineMenu(item, kind)) }, label,
-        ...helps.map((n) => h('div', { class: 'sp-warn', style: 'margin-top:4px' }, `Ask: ${n.text}`))),
+      textEl,
+      !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'More for this line', 'data-testid': 'line-menu', onclick: () => lineMenu(item, kind) }, '⋯') : null,
       !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'Move up', disabled: idx === 0, onclick: () => apply(R.move(st, item.id, -1)) }, '↑') : null,
       !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'Move down', disabled: idx === total - 1, onclick: () => apply(R.move(st, item.id, 1)) }, '↓') : null);
   }
@@ -196,6 +253,7 @@ export function rescueScreen(params, ctx, nav) {
 
   function render() {
     if (!alive || !st) return;
+    openers.clear();
     undoBtn.disabled = !R.canUndo(st); redoBtn.disabled = !R.canRedo(st);
     const tabs = h('div', { class: 'sp-tabs', role: 'tablist' }, chip('Recipe', tab === 'recipe', () => { tab = 'recipe'; render(); }, { 'data-testid': 'tab-recipe' }), chip('Original', tab === 'original', () => { tab = 'original'; render(); }, { 'data-testid': 'tab-original' }));
     const keep = page.body.scrollTop;

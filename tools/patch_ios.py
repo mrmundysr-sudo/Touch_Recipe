@@ -2,7 +2,7 @@
 """Run after `npx cap add ios` + `npx cap sync ios` (the portfolio TestFlight launcher does this when the file exists).
 Portrait-only iPhone, hidden status bar (the artwork is full-bleed), export compliance, an OPAQUE app icon
 (no alpha channel), a green launch screen, and the on-device text-recognition bridge (Apple Vision + PDFKit) that powers
-Scan a Recipe and PDF import. The shared www/ folder is NOT edited; only the generated copy in ios/ is patched."""
+Scan a Recipe and PDF import, and the screen-recording import bridge (video picker, still extraction, two reads per still). The shared www/ folder is NOT edited; only the generated copy in ios/ is patched."""
 import json
 import plistlib
 from pathlib import Path
@@ -63,6 +63,8 @@ SWIFT = r'''
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(TouchRecipeOcrPlugin())
+        bridge?.registerPluginInstance(TouchRecipeVideoPlugin())
+        bridge?.registerPluginInstance(TouchRecipeBrowserPlugin())
     }
 }
 
@@ -77,17 +79,75 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "renderPdfPage", returnType: CAPPluginReturnPromise)
     ]
 
-    private func recognize(_ image: CGImage) -> String {
+    /// Recognised lines with their boxes (Vision's normalised box: origin bottom-left).
+    private func observations(_ image: CGImage) -> [(text: String, box: CGRect)] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
-        do { try handler.perform([request]) } catch { return "" }
-        var lines: [String] = []
+        do { try handler.perform([request]) } catch { return [] }
+        var found: [(text: String, box: CGRect)] = []
         for observation in request.results ?? [] {
-            if let top = observation.topCandidates(1).first { lines.append(top.string) }
+            if let top = observation.topCandidates(1).first { found.append((text: top.string, box: observation.boundingBox)) }
         }
-        return lines.joined(separator: "\n")
+        return found
+    }
+
+    private func recognize(_ image: CGImage) -> String {
+        return observations(image).map { $0.text }.joined(separator: "\n")
+    }
+
+    /// The same lines as pieces with positions in pixels, y growing downward, for the layout reader in the app.
+    private func recognizedPieces(_ found: [(text: String, box: CGRect)], _ image: CGImage, page: Int) -> [[String: Any]] {
+        let w = Double(image.width)
+        let h = Double(image.height)
+        return found.map { o -> [String: Any] in
+            return ["text": o.text,
+                    "left": Double(o.box.minX) * w, "right": Double(o.box.maxX) * w,
+                    "top": (1.0 - Double(o.box.maxY)) * h, "bottom": (1.0 - Double(o.box.minY)) * h,
+                    "page": page]
+        }
+    }
+
+    /// The text layer of one PDF page as pieces with positions (points, y growing downward). A piece is a run of characters on
+    /// one baseline with no gap. PDFKit's own `string` follows the order the file draws things in, which on a page with columns
+    /// or a table of amounts and ingredients is not the reading order; the app puts the pieces back in order (layout.js).
+    /// A rotated page returns nothing, and the app then uses the plain text.
+    private func textPieces(_ page: PDFPage, index: Int) -> [[String: Any]] {
+        guard page.rotation == 0, let all = page.string else { return [] }
+        let ns = all as NSString
+        let box = page.bounds(for: .mediaBox)
+        var pieces: [[String: Any]] = []
+        var text = ""
+        var rect = CGRect.null
+        var prev = CGRect.null
+        func flush() {
+            if !text.isEmpty && !rect.isNull {
+                pieces.append(["text": text,
+                               "left": Double(rect.minX - box.minX), "right": Double(rect.maxX - box.minX),
+                               "top": Double(box.maxY - rect.maxY), "bottom": Double(box.maxY - rect.minY),
+                               "page": index])
+            }
+            text = ""
+            rect = CGRect.null
+            prev = CGRect.null
+        }
+        for i in 0..<ns.length {
+            let ch = ns.substring(with: NSRange(location: i, length: 1))
+            if ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { flush(); continue }
+            let r = page.characterBounds(at: i)
+            if r.isNull || r.isInfinite { continue }
+            if !prev.isNull {
+                let h = max(prev.height, r.height)
+                let gap = r.minX - prev.maxX
+                if gap > h * 0.35 || gap < -h * 0.6 || abs(r.midY - prev.midY) > h * 0.6 { flush() }
+            }
+            text += ch
+            rect = rect.isNull ? r : rect.union(r)
+            prev = r
+        }
+        flush()
+        return pieces
     }
 
     @objc func recognizeImage(_ call: CAPPluginCall) {
@@ -116,20 +176,28 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.global(qos: .userInitiated).async {
             let count = min(doc.pageCount, maxPages)
             var parts: [String] = []
+            var pieces: [[String: Any]] = []
             for i in 0..<count {
                 guard let page = doc.page(at: i) else { continue }
                 var text = forceOcr ? "" : (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                var found: [[String: Any]] = forceOcr ? [] : self.textPieces(page, index: i)
                 if text.count < 40 {
                     // a scanned page has no text layer: render it and recognise the picture
                     let box = page.bounds(for: .mediaBox)
                     let scale = 1800.0 / max(box.width, box.height)
                     let size = CGSize(width: box.width * scale, height: box.height * scale)
                     let rendered = page.thumbnail(of: size, for: .mediaBox)
-                    if let cg = rendered.cgImage { text = self.recognize(cg) }
+                    if let cg = rendered.cgImage {
+                        let seen = self.observations(cg)
+                        text = seen.map { $0.text }.joined(separator: "\n")
+                        found = self.recognizedPieces(seen, cg, page: i)
+                    }
                 }
                 parts.append(text)
+                pieces.append(contentsOf: found)
             }
-            call.resolve(["text": parts.joined(separator: "\n\n"), "pages": count])
+            // `text` is the plain reading (fallback); `lines` are the pieces with positions for the layout reader
+            call.resolve(["text": parts.joined(separator: "\n\n"), "lines": pieces, "pages": count])
         }
     }
 
@@ -160,19 +228,617 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 }
+
+// ===== Touch Recipe screen-recording import (added by tools/patch_ios.py) =====
+// Everything here runs on the device. A recording is copied into the app's temporary folder, cut into candidate stills, and read twice
+// per chosen still: once as it is, once after contrast enhancement (CLAHE). Temporary files are deleted by the app when it is done.
+
+private func trWorkDir() -> URL {
+    let u = FileManager.default.temporaryDirectory.appendingPathComponent("touchrecipe-work", isDirectory: true)
+    try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+    return u
+}
+
+private func trGray(_ cg: CGImage, _ width: Int, _ height: Int) -> [UInt8] {
+    var buf = [UInt8](repeating: 0, count: width * height)
+    buf.withUnsafeMutableBytes { raw in
+        guard let ctx = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+    return buf
+}
+
+private func trGrayImage(_ px: [UInt8], _ w: Int, _ h: Int) -> CGImage? {
+    var data = px
+    return data.withUnsafeMutableBytes { raw -> CGImage? in
+        guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        return ctx.makeImage()
+    }
+}
+
+/// Variance of the Laplacian on a 480-wide copy: higher is sharper.
+private func trSharpness(_ cg: CGImage) -> Double {
+    let w = 480
+    let h = max(16, Int(Double(cg.height) / Double(max(1, cg.width)) * 480.0))
+    let g = trGray(cg, w, h)
+    var sum = 0.0, sum2 = 0.0, n = 0.0
+    for y in 1..<(h - 1) {
+        for x in 1..<(w - 1) {
+            let c = Int(g[y * w + x])
+            let l = Int(g[(y - 1) * w + x]) + Int(g[(y + 1) * w + x]) + Int(g[y * w + x - 1]) + Int(g[y * w + x + 1]) - 4 * c
+            let d = Double(l)
+            sum += d; sum2 += d * d; n += 1
+        }
+    }
+    let mean = sum / max(1, n)
+    return sum2 / max(1, n) - mean * mean
+}
+
+/// A 24 x 96 grey thumbnail, base64: lets the app tell how far the page scrolled between two stills.
+private func trFingerprint(_ cg: CGImage) -> String {
+    return Data(trGray(cg, 24, 96)).base64EncodedString()
+}
+
+private func trWriteJpeg(_ cg: CGImage, _ url: URL, quality: Double = 0.85) -> Bool {
+    guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return false }
+    CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+    return CGImageDestinationFinalize(dest)
+}
+
+/// Contrast-limited adaptive histogram equalisation on a grey image: local contrast is lifted tile by tile (so faint or white text on a
+/// busy picture stands out) while the clip limit stops flat areas from turning into noise. Tiles blend smoothly (bilinear).
+private func trClahe(_ src: [UInt8], _ w: Int, _ h: Int, clip: Double, tiles: Int) -> [UInt8] {
+    let tx = max(1, tiles), ty = max(1, tiles)
+    let tw = Double(w) / Double(tx), th = Double(h) / Double(ty)
+    var luts = [UInt8](repeating: 0, count: tx * ty * 256)
+    for j in 0..<ty {
+        for i in 0..<tx {
+            let x0 = Int(Double(i) * tw), x1 = (i == tx - 1) ? w : Int(Double(i + 1) * tw)
+            let y0 = Int(Double(j) * th), y1 = (j == ty - 1) ? h : Int(Double(j + 1) * th)
+            var hist = [Int](repeating: 0, count: 256)
+            for y in y0..<y1 { for x in x0..<x1 { hist[Int(src[y * w + x])] += 1 } }
+            let area = max(1, (x1 - x0) * (y1 - y0))
+            let limit = max(1, Int(clip * Double(area) / 256.0))
+            var excess = 0
+            for b in 0..<256 where hist[b] > limit { excess += hist[b] - limit; hist[b] = limit }
+            let add = excess / 256, rem = excess % 256
+            for b in 0..<256 { hist[b] += add + (b < rem ? 1 : 0) }
+            var cdf = 0
+            let base = (j * tx + i) * 256
+            for b in 0..<256 {
+                cdf += hist[b]
+                luts[base + b] = UInt8(min(255, Int(Double(cdf) * 255.0 / Double(area) + 0.5)))
+            }
+        }
+    }
+    var out = [UInt8](repeating: 0, count: w * h)
+    for y in 0..<h {
+        let fy = (Double(y) + 0.5) / th - 0.5
+        let j0 = max(0, min(ty - 1, Int(floor(fy)))), j1 = min(ty - 1, j0 + 1)
+        let wy = max(0.0, min(1.0, fy - Double(j0)))
+        for x in 0..<w {
+            let fx = (Double(x) + 0.5) / tw - 0.5
+            let i0 = max(0, min(tx - 1, Int(floor(fx)))), i1 = min(tx - 1, i0 + 1)
+            let wx = max(0.0, min(1.0, fx - Double(i0)))
+            let v = Int(src[y * w + x])
+            let a = Double(luts[(j0 * tx + i0) * 256 + v]), b = Double(luts[(j0 * tx + i1) * 256 + v])
+            let c = Double(luts[(j1 * tx + i0) * 256 + v]), d = Double(luts[(j1 * tx + i1) * 256 + v])
+            let top = a + (b - a) * wx, bot = c + (d - c) * wx
+            out[y * w + x] = UInt8(max(0.0, min(255.0, top + (bot - top) * wy)))
+        }
+    }
+    return out
+}
+
+@objc(TouchRecipeVideoPlugin)
+public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControllerDelegate {
+    public let identifier = "TouchRecipeVideoPlugin"
+    public let jsName = "TouchRecipeVideo"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "pickVideo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "extractCandidates", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recognizeFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "saveImage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "deleteFiles", returnType: CAPPluginReturnPromise)
+    ]
+    private var pendingPick: CAPPluginCall?
+
+    /// Opens the system video picker (no photo-library permission is needed) and copies the chosen recording into the app's temporary folder.
+    @objc func pickVideo(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController else { call.reject("The picker could not be shown."); return }
+            var config = PHPickerConfiguration()
+            config.filter = .videos
+            config.selectionLimit = 1
+            let picker = PHPickerViewController(configuration: config)
+            picker.delegate = self
+            self.pendingPick = call
+            host.present(picker, animated: true)
+        }
+    }
+
+    public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let call = pendingPick else { return }
+        pendingPick = nil
+        guard let provider = results.first?.itemProvider, provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) else {
+            call.resolve(["cancelled": true])
+            return
+        }
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { url, error in
+            guard let url = url else { call.reject(error?.localizedDescription ?? "That video could not be opened."); return }
+            let ext = url.pathExtension.isEmpty ? "mov" : url.pathExtension
+            let dest = trWorkDir().appendingPathComponent("recording-\(UUID().uuidString).\(ext)")
+            do {
+                try FileManager.default.copyItem(at: url, to: dest)
+                call.resolve(["path": dest.path])
+            } catch {
+                call.reject("That video could not be copied.")
+            }
+        }
+    }
+
+    /// Cuts the recording into candidate stills (about four a second, at most 400) saved as JPEG files, each with a sharpness score and a
+    /// fingerprint. The app picks which stills to read; the rest are deleted.
+    @objc func extractCandidates(_ call: CAPPluginCall) {
+        guard let path = call.getString("path") else { call.reject("No recording was given."); return }
+        let maxEdge = call.getDouble("maxEdge") ?? 1600.0
+        let step = call.getDouble("intervalSec") ?? 0.25
+        DispatchQueue.global(qos: .userInitiated).async {
+            let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+            let duration = CMTimeGetSeconds(asset.duration)
+            guard duration.isFinite, duration > 0 else { call.reject("That recording could not be read."); return }
+            let gen = AVAssetImageGenerator(asset: asset)
+            gen.appliesPreferredTrackTransform = true
+            gen.maximumSize = CGSize(width: maxEdge, height: maxEdge)
+            let interval = max(step, duration / 400.0)
+            let tol = CMTime(seconds: interval / 2.0, preferredTimescale: 600)
+            gen.requestedTimeToleranceBefore = tol
+            gen.requestedTimeToleranceAfter = tol
+            let dir = trWorkDir().appendingPathComponent("frames-\(UUID().uuidString)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var out: [[String: Any]] = []
+            var t = 0.0
+            var idx = 0
+            while t < duration {
+                autoreleasepool {
+                    if let cg = try? gen.copyCGImage(at: CMTime(seconds: t, preferredTimescale: 600), actualTime: nil) {
+                        let file = dir.appendingPathComponent(String(format: "f%04d.jpg", idx))
+                        if trWriteJpeg(cg, file) {
+                            out.append(["id": "c\(idx)", "t": t, "file": file.path, "sharp": trSharpness(cg), "fp": trFingerprint(cg), "w": cg.width, "h": cg.height])
+                        }
+                    }
+                }
+                t += interval
+                idx += 1
+            }
+            if out.isEmpty { call.reject("No pictures could be taken from that recording."); return }
+            call.resolve(["frames": out, "duration": duration, "dir": dir.path])
+        }
+    }
+
+    /// Reads one still. variant "raw" reads the picture as it is; "clahe" reads a contrast-enhanced grey copy. Returns lines with word boxes
+    /// (0-1, origin top-left) and the reader's confidence for each line. Nothing is uploaded.
+    @objc func recognizeFile(_ call: CAPPluginCall) {
+        guard let path = call.getString("path") else { call.reject("No picture was given."); return }
+        let variant = call.getString("variant") ?? "raw"
+        let clip = call.getDouble("clip") ?? 2.0
+        let tiles = call.getInt("tiles") ?? 8
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+                  let original = CGImageSourceCreateImageAtIndex(src, 0, nil) else { call.reject("That picture could not be opened."); return }
+            var image = original
+            if variant == "clahe" {
+                let w = original.width, h = original.height
+                let enhanced = trClahe(trGray(original, w, h), w, h, clip: clip, tiles: tiles)
+                guard let g = trGrayImage(enhanced, w, h) else { call.reject("The picture could not be enhanced."); return }
+                image = g
+            }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            let handler = VNImageRequestHandler(cgImage: image, options: [:])
+            do { try handler.perform([request]) } catch { call.reject("Text recognition failed."); return }
+            var lines: [[String: Any]] = []
+            for obs in request.results ?? [] {
+                guard let top = obs.topCandidates(1).first else { continue }
+                let s = top.string
+                var words: [[String: Any]] = []
+                var i = s.startIndex
+                while i < s.endIndex {
+                    while i < s.endIndex, s[i].isWhitespace { i = s.index(after: i) }
+                    if i >= s.endIndex { break }
+                    var j = i
+                    while j < s.endIndex, !s[j].isWhitespace { j = s.index(after: j) }
+                    if let r = try? top.boundingBox(for: i..<j) {
+                        let b = r.boundingBox
+                        words.append(["text": String(s[i..<j]), "x": Double(b.minX), "y": Double(1.0 - b.maxY), "w": Double(b.width), "h": Double(b.height)])
+                    }
+                    i = j
+                }
+                let b = obs.boundingBox
+                lines.append(["text": s, "conf": Double(top.confidence), "x": Double(b.minX), "y": Double(1.0 - b.maxY), "w": Double(b.width), "h": Double(b.height), "words": words])
+            }
+            call.resolve(["lines": lines, "width": image.width, "height": image.height, "variant": variant])
+        }
+    }
+
+    /// Writes a picture the app already has (a photo, a rendered PDF page) into the temporary folder so it can be read like a still.
+    /// Deleted again with deleteFiles when the review is over.
+    @objc func saveImage(_ call: CAPPluginCall) {
+        guard let b64 = call.getString("image"), let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), UIImage(data: data) != nil else {
+            call.reject("The picture could not be read."); return
+        }
+        let ext = (call.getString("ext") ?? "jpg").lowercased() == "png" ? "png" : "jpg"
+        let url = trWorkDir().appendingPathComponent("import-\(UUID().uuidString).\(ext)")
+        do { try data.write(to: url); call.resolve(["path": url.path]) } catch { call.reject("The picture could not be saved.") }
+    }
+
+    /// Deletes temporary files this plugin made (stills, the copied recording). Anything outside the temporary folder is left alone.
+    @objc func deleteFiles(_ call: CAPPluginCall) {
+        let root = trWorkDir().standardizedFileURL.path
+        var n = 0
+        for p in call.getArray("paths", String.self) ?? [] {
+            let real = URL(fileURLWithPath: p).standardizedFileURL.path
+            if real.hasPrefix(root), FileManager.default.fileExists(atPath: real) {
+                if (try? FileManager.default.removeItem(atPath: real)) != nil { n += 1 }
+            }
+        }
+        call.resolve(["deleted": n])
+    }
+}
 '''
+# ---- in-app recipe browser: a web page with a box you drag over the recipe, captured by scrolling ----
+SWIFT_BROWSER = r'''
+
+// ===== Touch Recipe in-app browser (added by tools/patch_ios.py) =====
+/// Opens a web page inside the app. The person drags a box over the whole recipe; Capture scrolls the boxed part of the page and
+/// takes overlapping pictures of just that box, which the app then reads like a screen recording. Nothing is uploaded; ads and
+/// trackers are blocked with WebKit's own content blocker.
+@objc(TouchRecipeBrowserPlugin)
+public class TouchRecipeBrowserPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "TouchRecipeBrowserPlugin"
+    public let jsName = "TouchRecipeBrowser"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func open(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController else { call.reject("The browser could not be shown."); return }
+            let vc = TRBrowserViewController(startURL: call.getString("url") ?? "")
+            vc.modalPresentationStyle = .fullScreen
+            vc.onFinish = { result in call.resolve(result) }
+            host.present(vc, animated: true)
+        }
+    }
+}
+
+/// Draws the capture box on top of the page. It only takes touches while box mode is on, so the page stays usable otherwise.
+final class TRBoxOverlay: UIView {
+    var boxRect: CGRect? { didSet { setNeedsDisplay() } }
+    var interactive = false
+    override init(frame: CGRect) { super.init(frame: frame); backgroundColor = .clear; isOpaque = false }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { return interactive ? super.hitTest(point, with: event) : nil }
+    override func draw(_ rect: CGRect) {
+        guard let r = boxRect, let ctx = UIGraphicsGetCurrentContext() else { return }
+        let tomato = UIColor(red: 0.81, green: 0.29, blue: 0.15, alpha: 1)
+        ctx.setFillColor(tomato.withAlphaComponent(0.12).cgColor)
+        ctx.fill(r)
+        ctx.setStrokeColor(tomato.cgColor)
+        ctx.setLineWidth(3)
+        ctx.stroke(r)
+        ctx.setFillColor(tomato.cgColor)
+        for c in [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY)] {
+            ctx.fillEllipse(in: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22))
+        }
+    }
+}
+
+final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UITextFieldDelegate {
+    var onFinish: (([String: Any]) -> Void)?
+    private let startURL: String
+    private var webView: WKWebView!
+    private let overlay = TRBoxOverlay()
+    private let urlField = UITextField()
+    private let boxButton = UIButton(type: .system)
+    private let captureButton = UIButton(type: .system)
+    private let stopButton = UIButton(type: .system)
+    private let status = UILabel()
+    private var boxPage: CGRect?          // the box in page coordinates (x across the page, y down the whole page)
+    private var anchor = CGPoint.zero      // the corner that stays put while the other is dragged
+    private var touch = CGPoint.zero
+    private var autoTimer: Timer?
+    private var offsetObserver: NSKeyValueObservation?
+    private var boxMode = false
+    private var capturing = false
+    private var stopRequested = false
+    private var finished = false
+    private var shots: [[String: Any]] = []
+    private var shotPaths: [String] = []
+    private let green = UIColor(red: 0.122, green: 0.302, blue: 0.227, alpha: 1)
+    private let tomato = UIColor(red: 0.81, green: 0.29, blue: 0.15, alpha: 1)
+
+    init(startURL: String) { self.startURL = startURL; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var prefersStatusBarHidden: Bool { return false }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = green
+        let config = WKWebViewConfiguration()
+        webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+
+        func style(_ b: UIButton, _ title: String, filled: Bool) {
+            b.setTitle(title, for: .normal)
+            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 17)
+            b.setTitleColor(filled ? .white : green, for: .normal)
+            b.backgroundColor = filled ? tomato : UIColor(red: 0.98, green: 0.96, blue: 0.9, alpha: 1)
+            b.layer.cornerRadius = 12
+            b.heightAnchor.constraint(equalToConstant: 48).isActive = true
+            b.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+        }
+        let close = UIButton(type: .system); style(close, "Close", filled: false)
+        close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        let back = UIButton(type: .system); style(back, "Back", filled: false)
+        back.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
+        urlField.placeholder = "Web address or search"
+        urlField.backgroundColor = UIColor(red: 0.98, green: 0.96, blue: 0.9, alpha: 1)
+        urlField.layer.cornerRadius = 12
+        urlField.autocapitalizationType = .none
+        urlField.autocorrectionType = .no
+        urlField.keyboardType = .webSearch
+        urlField.returnKeyType = .go
+        urlField.clearButtonMode = .whileEditing
+        urlField.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 10)); urlField.leftViewMode = .always
+        urlField.delegate = self
+        urlField.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        let top = UIStackView(arrangedSubviews: [close, back, urlField]); top.axis = .horizontal; top.spacing = 8
+        top.translatesAutoresizingMaskIntoConstraints = false
+
+        style(boxButton, "Box", filled: false)
+        boxButton.addTarget(self, action: #selector(boxTapped), for: .touchUpInside)
+        style(captureButton, "Capture", filled: true)
+        captureButton.addTarget(self, action: #selector(captureTapped), for: .touchUpInside)
+        captureButton.isEnabled = false; captureButton.alpha = 0.4
+        style(stopButton, "Stop", filled: true)
+        stopButton.addTarget(self, action: #selector(stopTapped), for: .touchUpInside)
+        stopButton.isHidden = true
+        status.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        status.textColor = .white
+        status.textAlignment = .center
+        status.numberOfLines = 2
+        status.text = "Open the recipe page, tap Box, then drag a box over the whole recipe."
+        let bottom = UIStackView(arrangedSubviews: [boxButton, captureButton, stopButton]); bottom.axis = .horizontal; bottom.spacing = 8; bottom.distribution = .fillEqually
+        bottom.translatesAutoresizingMaskIntoConstraints = false
+        status.translatesAutoresizingMaskIntoConstraints = false
+
+        view.addSubview(top); view.addSubview(webView); view.addSubview(overlay); view.addSubview(status); view.addSubview(bottom)
+        let g = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            top.topAnchor.constraint(equalTo: g.topAnchor, constant: 6), top.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 8), top.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -8),
+            webView.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 6), webView.leadingAnchor.constraint(equalTo: view.leadingAnchor), webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -6),
+            overlay.topAnchor.constraint(equalTo: webView.topAnchor), overlay.bottomAnchor.constraint(equalTo: webView.bottomAnchor), overlay.leadingAnchor.constraint(equalTo: webView.leadingAnchor), overlay.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
+            status.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 12), status.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -12), status.bottomAnchor.constraint(equalTo: bottom.topAnchor, constant: -6),
+            bottom.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 8), bottom.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -8), bottom.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -6)
+        ])
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+        overlay.addGestureRecognizer(pan)
+        offsetObserver = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in self?.refreshBox() }
+
+        // ads and trackers: WebKit's content blocker, compiled once, then the first page loads
+        installBlocker { [weak self] in
+            guard let self = self else { return }
+            if !self.startURL.isEmpty { self.go(self.startURL) } else { self.go("https://duckduckgo.com/") }
+        }
+    }
+
+    private func installBlocker(_ done: @escaping () -> Void) {
+        let hosts = ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "taboola.com", "outbrain.com", "adnxs.com", "criteo.com", "criteo.net",
+                     "amazon-adsystem.com", "scorecardresearch.com", "ads-twitter.com", "pubmatic.com", "rubiconproject.com", "openx.net", "moatads.com", "adsrvr.org", "casalemedia.com",
+                     "mediavine.com", "adthrive.com", "ezoic.net", "revcontent.com", "quantserve.com", "zemanta.com", "teads.tv", "smartadserver.com", "2mdn.net"]
+        var rules: [[String: Any]] = []
+        for h in hosts {
+            let trigger: [String: Any] = ["url-filter": h.replacingOccurrences(of: ".", with: "\\."), "load-type": ["third-party"]]
+            let action: [String: Any] = ["type": "block"]
+            rules.append(["trigger": trigger, "action": action])
+        }
+        let hideTrigger: [String: Any] = ["url-filter": ".*"]
+        let hideAction: [String: Any] = ["type": "css-display-none",
+            "selector": "ins.adsbygoogle, .adsbygoogle, [id^='google_ads'], [id^='div-gpt-ad'], [class*='mediavine'], [aria-label='Advertisement'], .ad-slot, .advert, .advertisement"]
+        rules.append(["trigger": hideTrigger, "action": hideAction])
+        guard let data = try? JSONSerialization.data(withJSONObject: rules), let json = String(data: data, encoding: .utf8) else { done(); return }
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "TouchRecipeAds", encodedContentRuleList: json) { [weak self] list, _ in
+            DispatchQueue.main.async {
+                if let list = list { self?.webView.configuration.userContentController.add(list) }   // a failed list just means no blocking
+                done()
+            }
+        }
+    }
+
+    private func go(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return }
+        var s = t
+        if !(t.lowercased().hasPrefix("http://") || t.lowercased().hasPrefix("https://")) {
+            if t.contains(" ") || !t.contains(".") {
+                s = "https://duckduckgo.com/?q=" + (t.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? t)
+            } else { s = "https://" + t }
+        }
+        if let u = URL(string: s) { webView.load(URLRequest(url: u)) }
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool { textField.resignFirstResponder(); go(textField.text ?? ""); return true }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { if !urlField.isFirstResponder { urlField.text = webView.url?.absoluteString } }
+
+    @objc private func backTapped() { if webView.canGoBack { webView.goBack() } }
+    @objc private func closeTapped() { if capturing { stopRequested = true }; finish(["cancelled": true], delete: true) }
+
+    // ---- the box ----
+    @objc private func boxTapped() {
+        if capturing { return }
+        boxMode.toggle()
+        overlay.interactive = boxMode
+        boxButton.setTitle(boxMode ? "Done" : "Box", for: .normal)
+        status.text = boxMode ? "Drag a box over the whole recipe. The page scrolls as you reach the edge. Drag a corner to adjust." : (boxPage == nil ? "Tap Box to draw a box." : "Tap Capture when the box covers the whole recipe.")
+    }
+
+    private func viewRect(_ page: CGRect) -> CGRect { return page.offsetBy(dx: 0, dy: -webView.scrollView.contentOffset.y) }
+    private func refreshBox() { overlay.boxRect = boxPage.map { viewRect($0) } }
+
+    private func nearestCorner(_ p: CGPoint) -> CGPoint? {
+        guard let b = boxPage else { return nil }
+        let off = webView.scrollView.contentOffset.y
+        let corners = [CGPoint(x: b.minX, y: b.minY), CGPoint(x: b.maxX, y: b.minY), CGPoint(x: b.minX, y: b.maxY), CGPoint(x: b.maxX, y: b.maxY)]
+        var best: CGPoint? = nil; var bestD: CGFloat = 44
+        for c in corners {
+            let d = hypot(c.x - p.x, (c.y - off) - p.y)
+            if d < bestD { bestD = d; best = CGPoint(x: b.minX == c.x ? b.maxX : b.minX, y: b.minY == c.y ? b.maxY : b.minY) }
+        }
+        return best
+    }
+
+    @objc private func panned(_ g: UIPanGestureRecognizer) {
+        let p = g.location(in: overlay)
+        switch g.state {
+        case .began:
+            let off = webView.scrollView.contentOffset.y
+            if let a = nearestCorner(p) { anchor = a } else { anchor = CGPoint(x: p.x, y: p.y + off) }
+            touch = p
+            startAutoScroll(); updateBox()
+        case .changed:
+            touch = p; updateBox()
+        case .ended, .cancelled, .failed:
+            stopAutoScroll(); updateBox()
+            let ok = (boxPage?.height ?? 0) > 60 && (boxPage?.width ?? 0) > 60
+            captureButton.isEnabled = ok; captureButton.alpha = ok ? 1 : 0.4
+            if !ok { boxPage = nil; refreshBox() }
+        default: break
+        }
+    }
+
+    private func updateBox() {
+        let off = webView.scrollView.contentOffset.y
+        let cx = max(0, min(webView.bounds.width, touch.x)), cy = touch.y + off
+        boxPage = CGRect(x: min(anchor.x, cx), y: min(anchor.y, cy), width: abs(anchor.x - cx), height: abs(anchor.y - cy))
+        refreshBox()
+    }
+
+    private func startAutoScroll() {
+        autoTimer?.invalidate()
+        autoTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            let sv = self.webView.scrollView
+            let h = self.webView.bounds.height, edge: CGFloat = 90
+            var speed: CGFloat = 0
+            if self.touch.y < edge { speed = -(edge - self.touch.y) / 5 } else if self.touch.y > h - edge { speed = (self.touch.y - (h - edge)) / 5 }
+            if speed == 0 { return }
+            let maxOff = max(0, sv.contentSize.height - h)
+            let next = max(0, min(maxOff, sv.contentOffset.y + speed))
+            if next != sv.contentOffset.y { sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: next), animated: false); self.updateBox() }
+        }
+    }
+    private func stopAutoScroll() { autoTimer?.invalidate(); autoTimer = nil }
+
+    // ---- capture ----
+    @objc private func stopTapped() { stopRequested = true; status.text = "Stopping…" }
+
+    @objc private func captureTapped() {
+        guard let box = boxPage, !capturing else { return }
+        boxMode = false; overlay.interactive = false; boxButton.setTitle("Box", for: .normal)
+        capturing = true; stopRequested = false; shots = []; shotPaths = []
+        stopButton.isHidden = false; captureButton.isEnabled = false; captureButton.alpha = 0.4; boxButton.isEnabled = false
+        status.text = "Capturing… the page will scroll by itself."
+        // sticky headers, cookie banners and floating players would repeat in every picture, so they are hidden while capturing
+        let hide = "(function(){window.__trHidden=[];document.querySelectorAll('body *').forEach(function(e){var s=getComputedStyle(e);if(s.position==='fixed'||s.position==='sticky'){window.__trHidden.push([e,e.style.visibility]);e.style.setProperty('visibility','hidden','important');}});return window.__trHidden.length;})()"
+        webView.evaluateJavaScript(hide) { [weak self] _, _ in self?.captureStep(box: box, index: 0, offset: box.minY) }
+    }
+
+    private func endCapture(success: Bool) {
+        webView.evaluateJavaScript("(function(){(window.__trHidden||[]).forEach(function(p){p[0].style.visibility=p[1];});window.__trHidden=[];})()", completionHandler: nil)
+        capturing = false; stopButton.isHidden = true; boxButton.isEnabled = true
+        captureButton.isEnabled = boxPage != nil; captureButton.alpha = boxPage != nil ? 1 : 0.4
+        if success && !shots.isEmpty {
+            finish(["files": shots, "url": webView.url?.absoluteString ?? "", "title": webView.title ?? ""], delete: false)
+        } else {
+            for p in shotPaths { try? FileManager.default.removeItem(atPath: p) }
+            shots = []; shotPaths = []
+            status.text = "Capture stopped. Nothing was kept. Adjust the box or tap Capture to try again."
+        }
+    }
+
+    private func captureStep(box: CGRect, index: Int, offset: CGFloat) {
+        if stopRequested || finished { endCapture(success: false); return }
+        let sv = webView.scrollView
+        let h = webView.bounds.height
+        let maxOff = max(0, sv.contentSize.height - h)
+        let target = max(0, min(maxOff, offset))
+        status.text = "Capturing picture \(index + 1)…"
+        sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: target), animated: true)
+        // wait for the scroll to settle and lazy images to arrive, at a steady pace
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            guard let self = self else { return }
+            if self.stopRequested || self.finished { self.endCapture(success: false); return }
+            let actual = self.webView.scrollView.contentOffset.y
+            let y1 = max(0, box.minY - actual), y2 = min(h, box.maxY - actual)
+            let w = box.width
+            func next() {
+                let reachedBottom = actual >= maxOff - 1
+                let covered = actual + y2 >= box.maxY - 1
+                if covered || reachedBottom || index >= 40 { self.endCapture(success: true); return }
+                self.captureStep(box: box, index: index + 1, offset: actual + h * 0.72)
+            }
+            if y2 - y1 < 40 { next(); return }
+            let cfg = WKSnapshotConfiguration()
+            cfg.rect = CGRect(x: box.minX, y: y1, width: w, height: y2 - y1)
+            cfg.snapshotWidth = NSNumber(value: Double(min(1600, w * UIScreen.main.scale)))
+            self.webView.takeSnapshot(with: cfg) { image, _ in
+                DispatchQueue.main.async {
+                    if self.stopRequested || self.finished { self.endCapture(success: false); return }
+                    guard let image = image, let data = image.jpegData(compressionQuality: 0.85) else { self.status.text = "A picture could not be taken."; self.endCapture(success: false); return }
+                    let url = trWorkDir().appendingPathComponent("browser-\(UUID().uuidString).jpg")
+                    do { try data.write(to: url) } catch { self.endCapture(success: false); return }
+                    self.shotPaths.append(url.path)
+                    let scale = image.scale
+                    self.shots.append(["path": url.path, "width": Int(image.size.width * scale), "height": Int(image.size.height * scale)])
+                    next()
+                }
+            }
+        }
+    }
+
+    private func finish(_ result: [String: Any], delete: Bool) {
+        if finished { return }
+        finished = true
+        stopAutoScroll(); offsetObserver = nil
+        if delete { for p in shotPaths { try? FileManager.default.removeItem(atPath: p) } }
+        let cb = onFinish; onFinish = nil
+        dismiss(animated: true) { cb?(result) }
+    }
+}
+'''
+
 delegate = APP / "AppDelegate.swift"
 src = delegate.read_text()
 if "TouchRecipeOcrPlugin" not in src:
     if "import Vision" not in src:
-        src = src.replace("import Capacitor", "import Capacitor\nimport Vision\nimport PDFKit", 1)
-    delegate.write_text(src.rstrip() + "\n" + SWIFT)
+        src = src.replace("import Capacitor", "import Capacitor\nimport Vision\nimport PDFKit\nimport AVFoundation\nimport PhotosUI\nimport UniformTypeIdentifiers\nimport ImageIO\nimport WebKit", 1)
+    delegate.write_text(src.rstrip() + "\n" + SWIFT + SWIFT_BROWSER)
 story = APP / "Base.lproj" / "Main.storyboard"
 t = story.read_text()
 if 'customClass="CAPBridgeViewController" customModule="Capacitor"' in t:
     t = t.replace('customClass="CAPBridgeViewController" customModule="Capacitor"', 'customClass="MainViewController" customModule="App" customModuleProvider="target"')
     story.write_text(t)
 assert "MainViewController" in story.read_text(), "Main.storyboard was not pointed at MainViewController"
-assert "TouchRecipeOcrPlugin" in delegate.read_text(), "AppDelegate.swift was not patched"
+assert "TouchRecipeOcrPlugin" in delegate.read_text() and "TouchRecipeVideoPlugin" in delegate.read_text() and "TouchRecipeBrowserPlugin" in delegate.read_text(), "AppDelegate.swift was not patched"
 
 print("iOS project patched; AppIcon is opaque RGB 1024x1024; text-recognition bridge installed.")

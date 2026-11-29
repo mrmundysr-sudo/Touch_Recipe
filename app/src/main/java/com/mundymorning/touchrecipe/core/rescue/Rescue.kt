@@ -112,6 +112,44 @@ object Rescue {
 
     fun editIngredient(s: RescueState, id: String, text: String) = edit(s) { r -> r.copy(ingredients = r.ingredients.map { if (it.id == id) it.copy(text = text.trim()) else it }) }
     fun editStep(s: RescueState, id: String, text: String) = edit(s) { r -> r.copy(directions = r.directions.map { if (it.id == id) it.copy(text = text.trim(), timerSeconds = if (it.header) null else Durations.timerSeconds(text)) else it }) }
+    /** Enter inside a line: the text before the cursor stays, the text after becomes a new line of the same kind right below ([newId]). One edit, so one Undo puts it back. */
+    fun splitLine(s: RescueState, id: String, before: String, after: String, newId: String): RescueState {
+        val b = before.replace(Regex("""\s*\n\s*"""), " ").trim(); val a = after.replace(Regex("""\s*\n\s*"""), " ").trim()
+        return edit(s) { r ->
+            val ii = r.ingredients.indexOfFirst { it.id == id }; val di = r.directions.indexOfFirst { it.id == id }
+            when {
+                ii >= 0 -> { val l = r.ingredients.toMutableList(); l[ii] = l[ii].copy(text = b); l.add(ii + 1, Ingredient(id = newId, text = a)); r.copy(ingredients = l) }
+                di >= 0 -> { val l = r.directions.toMutableList(); l[di] = l[di].copy(text = b, timerSeconds = if (l[di].header) null else Durations.timerSeconds(b)); l.add(di + 1, Direction(id = newId, text = a, timerSeconds = Durations.timerSeconds(a))); r.copy(directions = l) }
+                else -> r
+            }
+        }
+    }
+
+    /** What a join produced: the new state, the line that now holds the joined text, and where the join is inside it (for the cursor). */
+    data class Joined(val state: RescueState, val prevId: String, val caret: Int)
+
+    /** Backspace at the very start of a line: the line (with the text now in its box, [cur]) joins the end of the line above, one space between
+     *  (none when the line above is empty or ends in a space or hyphen). One Undo splits it again. Headings never join and the first line has nothing above it. */
+    fun joinPrev(s: RescueState, id: String, cur: String): Joined? {
+        val c = cur.replace(Regex("""\s*\n\s*"""), " ").trim()
+        val r = s.recipe
+        val ii = r.ingredients.indexOfFirst { it.id == id }
+        if (ii >= 0) {
+            if (ii == 0 || r.ingredients[ii].header || r.ingredients[ii - 1].header) return null
+            val prev = r.ingredients[ii - 1]; val sep = if (prev.text.isEmpty() || c.isEmpty() || Regex("""[\s-]$""").containsMatchIn(prev.text)) "" else " "
+            val next = edit(s) { x -> val l = x.ingredients.toMutableList(); l[ii - 1] = prev.copy(text = prev.text + sep + c); l.removeAt(ii); x.copy(ingredients = l) }
+            return Joined(next.copy(selection = next.selection - id), prev.id, prev.text.length + sep.length)
+        }
+        val di = r.directions.indexOfFirst { it.id == id }
+        if (di >= 0) {
+            if (di == 0 || r.directions[di].header || r.directions[di - 1].header) return null
+            val prev = r.directions[di - 1]; val sep = if (prev.text.isEmpty() || c.isEmpty() || Regex("""[\s-]$""").containsMatchIn(prev.text)) "" else " "
+            val joined = prev.text + sep + c
+            val next = edit(s) { x -> val l = x.directions.toMutableList(); l[di - 1] = prev.copy(text = joined, timerSeconds = Durations.timerSeconds(joined)); l.removeAt(di); x.copy(directions = l) }
+            return Joined(next.copy(selection = next.selection - id), prev.id, prev.text.length + sep.length)
+        }
+        return null
+    }
     fun toggleHeader(s: RescueState, id: String) = edit(s) { r -> r.copy(ingredients = r.ingredients.map { if (it.id == id) it.copy(header = !it.header) else it }, directions = r.directions.map { if (it.id == id) it.copy(header = !it.header, timerSeconds = null) else it }) }
     fun delete(s: RescueState, id: String) = edit(s) { r -> r.copy(ingredients = r.ingredients.filter { it.id != id }, directions = r.directions.filter { it.id != id }) }.let { it.copy(selection = it.selection - id) }
     fun move(s: RescueState, id: String, delta: Int) = edit(s) { r ->

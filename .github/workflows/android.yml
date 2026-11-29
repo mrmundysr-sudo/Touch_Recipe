@@ -7,6 +7,11 @@ on:
     branches: ['claude/**', 'planning/**', 'ccr-**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      upload_artifacts:
+        description: "Store the APKs and reports as artifacts (needed before running DEV/TEST release from this run). Off = build and test only."
+        type: boolean
+        default: false
 
 concurrency:
   group: android-${{ github.ref }}
@@ -38,10 +43,12 @@ jobs:
           line=$(grep -rhao "REAL-PAGE BENCHMARK[^]]*" app/build/test-results/testDebugUnitTest | head -1 || true)
           if [ -n "$line" ]; then echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "::warning::The real-page importer benchmark did not run (corpus not fetched)."; fi
       - name: Upload test reports and review screenshots
-        if: always()
+        # Stored only on a failed run (where the report is needed) or when asked for; artifact storage is limited.
+        if: failure() || inputs.upload_artifacts
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
+          retention-days: 1
           path: |
             app/build/reports/tests/testDebugUnitTest
             app/build/test-results/testDebugUnitTest
@@ -54,9 +61,11 @@ jobs:
         env:
           TR_VERSION_CODE: ${{ github.run_number }}
       - name: Upload APKs
+        if: inputs.upload_artifacts
         uses: actions/upload-artifact@v4
         with:
           name: touch-recipe-apks
+          retention-days: 3
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
@@ -99,6 +108,6 @@ jobs:
           disable-animations: true
           script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
       - name: Upload instrumentation reports
-        if: always()
+        if: failure() || inputs.upload_artifacts
         uses: actions/upload-artifact@v4
-        with: { name: instrumentation-reports, path: app/build/reports/androidTests }
+        with: { name: instrumentation-reports, path: app/build/reports/androidTests, retention-days: 1 }

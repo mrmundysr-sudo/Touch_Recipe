@@ -1,0 +1,48 @@
+/* Screen-recording import: the review screen. Two looks only: blue text in a black bubble is kept (the recipe); the original picture
+   is not. Everything here is real text and real buttons; no artwork is baked in. The join word where two pages meet is underlined,
+   never a different colour. */
+.rec { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--surface, #FBF4E6); color: var(--on-surface, #2A2118); padding-top: env(safe-area-inset-top); --rec-black: #141414; --rec-blue: #7CC4FF; --rec-green: #5BE08A; --rec-circle: #FF9F1C; }
+.rec-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px; flex: none; }
+.rec-head .back-chip, .rec-head .icon-btn { width: 44px; height: 44px; flex: none; }
+.rec-spacer { flex: 1; min-width: 0; }
+.rec-tool { display: inline-flex; align-items: center; justify-content: center; color: var(--deep-green, #1F4D36); }
+.rec-tool .rec-ic { display: inline-flex; }
+.rec-tool.on { background: var(--tomato); color: #fff; }
+.rec-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y; background: var(--surface-var, #E9D8B7); -webkit-user-select: none; user-select: none; }
+.rec-doc { position: relative; margin: 12px auto 150px; }
+.rec-frame { position: absolute; left: 0; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+.rec-frame > img { position: absolute; left: 0; display: block; max-width: none; pointer-events: none; -webkit-user-drag: none; }
+.rec-run { position: absolute; z-index: 0; background: var(--rec-black); border-radius: 7px; pointer-events: none; }
+.rec-w { position: absolute; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; border-radius: 6px; }
+.rec-w > span { display: inline-block; white-space: nowrap; transform-origin: center; font-family: var(--body); font-weight: 600; line-height: 1; color: var(--rec-blue); }
+.rec-w.k-plain > span { visibility: hidden; }
+.rec-w.anchor > span { text-decoration: underline var(--rec-green) 2px; text-underline-offset: 3px; }
+.rec-w.anchor.k-plain { box-shadow: inset 0 -3px 0 var(--rec-green); }
+.rec-seam { position: absolute; left: 0; right: 0; height: 26px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: calc(12px * var(--ts)); color: var(--on-surface-var); }
+.rec-seam::before, .rec-seam::after { content: ''; flex: 1; border-top: 2px dashed var(--outline); opacity: .6; }
+.rec-seam button { min-height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); font-size: inherit; font-weight: 600; }
+.rec-seam button.chosen { border-color: var(--tomato); }
+.rec-seam .chip { min-height: 26px; line-height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--outline); background: var(--surface); color: var(--on-surface); font-weight: 600; }
+.rec-frame { transition: opacity .15s; }
+.rec-frame.dim { opacity: .62; }
+.rec.boxing .rec-scroll { touch-action: none; overflow-y: hidden; cursor: crosshair; }
+.rec.boxing .rec-scrub { pointer-events: none; opacity: .35; }
+.rec-trail { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.rec-scrub { position: absolute; right: 0; top: 0; bottom: 0; width: 18px; touch-action: none; z-index: 3; }
+.rec-scrub > i { position: absolute; right: 3px; width: 8px; border-radius: 4px; background: var(--forest); opacity: .55; min-height: 36px; }
+.rec-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 10px 24px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--surface) 70%, rgba(0, 0, 0, 0)); z-index: 4; pointer-events: none; }
+.rec-bar > * { pointer-events: auto; }
+.rec-check { flex: none; width: 68px; height: 68px; border-radius: 50%; border: 3px solid var(--forest); background: var(--forest); color: var(--cream); font-size: 34px; font-weight: 800; box-shadow: 0 3px 12px rgba(0, 0, 0, .3); }
+.rec-check.off { opacity: .45; }
+.rec-cap { font-family: var(--display); font-weight: 700; font-size: calc(17px * var(--ts)); color: var(--on-surface); }
+.rec-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--surface); z-index: 6; }
+.rec-busy-card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.rec-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: calc(15px * var(--ts)); }
+/* page up / down: acts on the page most in view */
+.rec-pager { position: absolute; right: 10px; top: calc(64px + env(safe-area-inset-top)); z-index: 5; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 22px; background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: 0 1px 6px rgba(0, 0, 0, .25); font-size: calc(13px * var(--ts)); font-weight: 700; }
+.rec-pager button { width: 40px; height: 40px; border: 0; border-radius: 20px; background: transparent; color: var(--deep-green, #1F4D36); font-size: 16px; }
+.rec-pager button:disabled { opacity: .3; }
+.rec-pager span { padding: 0 6px; min-width: 76px; text-align: center; color: var(--on-surface); }
+.rec.boxing .rec-pager { opacity: .5; pointer-events: none; }
+/* a page the readers found no text on (handwriting): one tap to type it */
+.rec-empty { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); z-index: 2; padding: 12px 16px; border: 2px dashed var(--tomato); border-radius: 14px; background: var(--surface); color: var(--on-surface); font-weight: 700; font-size: calc(15px * var(--ts)); }

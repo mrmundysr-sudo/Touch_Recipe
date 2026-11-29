@@ -125,14 +125,23 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
             "scan" -> scanSheet = true
             "file" -> filePicker.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/html"))
             "share" -> shareHelp = true
-            "continue" -> if (c.importSession.draft.value != null) { vm.keepUnplaced(); nav.navigate(Routes.review()) } else scope.launch { snack.showSnackbar("Add a recipe first: paste a link, type or paste text, scan, or choose a file.") }
+            "browse" -> urlSheet = true // no in-app browser on Android: the link sheet is the way in, and it can open a page to pick a recipe from
         }
     }) {
-        // temporary code-drawn entry to the unfinished recipes; an artwork piece will take this place
-        if (draftCount > 0) Box(Modifier.region(com.mundymorning.touchrecipe.ui.art.NRect(0.56f, 0.014f, 0.42f, 0.064f)).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFFFBF4E6).copy(alpha = 0.96f))
-            .border(1.5.dp, com.mundymorning.touchrecipe.ui.theme.Palette.Brass, androidx.compose.foundation.shape.RoundedCornerShape(50))
-            .clickable(onClickLabel = "Opens Unfinished Recipes", role = Role.Button) { nav.navigate(Routes.UNFINISHED) }.testTag("unfinished-chip"), contentAlignment = Alignment.Center) {
-            Text("Unfinished ($draftCount)", color = com.mundymorning.touchrecipe.ui.theme.Palette.Ink, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+        // coded status bar over the baked footer: an import in progress, else saved unfinished recipes; hidden when there is neither
+        val waiting = c.importSession.draft.collectAsState().value != null
+        if (waiting || draftCount > 0) {
+            val label = if (waiting) "Recipe waiting \u00B7 Continue to Review \u203A" else "$draftCount unfinished ${if (draftCount == 1) "recipe" else "recipes"} \u00B7 Open \u203A"
+            Box(Modifier.region(com.mundymorning.touchrecipe.ui.art.NRect(0.08f, 0.915f, 0.84f, 0.07f)).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFFFBF4E6))
+                .border(1.5.dp, com.mundymorning.touchrecipe.ui.theme.Palette.Forest, androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .clickable(onClickLabel = if (waiting) "Continues to Review" else "Opens Unfinished Recipes", role = Role.Button) {
+                    if (waiting) { vm.keepUnplaced(); nav.navigate(Routes.review()) } else nav.navigate(Routes.UNFINISHED)
+                }.testTag("waiting-bar"), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, color = com.mundymorning.touchrecipe.ui.theme.Palette.Forest, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+                    if (waiting && draftCount > 0) Text("$draftCount saved unfinished", color = com.mundymorning.touchrecipe.ui.theme.Palette.Ink, fontSize = 11.sp, maxLines = 1)
+                }
+            }
         }
     }
 

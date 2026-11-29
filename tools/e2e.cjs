@@ -85,11 +85,11 @@ const assert = require('assert');
   // Detail: scaling servings + cook
   const id = await page.evaluate(() => window.__app.ctx.repo.recipes().find((r) => r.title === "Grandma's Pancakes").id);
   await tap('serv_inc'); await tap('serv_inc'); assert.equal((await page.locator('[data-testid=servings-value]').innerText()).trim(), '6'); ok('servings stepper 4 -> 6');
-  assert.ok((await page.locator('[data-testid^="ingredient:"]').first().innerText()).includes('2 1/4 cups') || (await page.locator('[data-testid^="ingredient:"]').first().innerText()).includes('2 1/4')); ok('ingredient amounts scale');
+  assert.ok((await page.locator('[data-testid^="ingredient:"]').first().innerText()).includes('2¼ cups') || (await page.locator('[data-testid^="ingredient:"]').first().innerText()).includes('2¼')); ok('ingredient amounts scale');
   await tap('cook'); await page.waitForTimeout(500); assert.equal(await route(), 'cook'); ok('cook mode opens');
   assert.ok(await page.locator('[data-testid=timer-add]').count() && !(await page.locator('[data-testid=timer-button]').count())); ok('a step with no timer shows only a small "Add a timer" link');
   assert.ok(await page.locator('[data-testid=cook-ingredients]').count() && (await page.locator('[data-testid^="jump:"]').count()) >= 2); ok('Cook Mode is one scrolling page: current step, ingredients and every step');
-  assert.ok((await page.locator('[data-testid^="cook-ing:"]').first().innerText()).includes('2 1/4')); ok('cook ingredient amounts follow the servings chosen on the recipe (6)');
+  assert.ok((await page.locator('[data-testid^="cook-ing:"]').first().innerText()).includes('2¼')); ok('cook ingredient amounts follow the servings chosen on the recipe (6)');
   await page.locator('[data-testid^="cook-ing:"]').first().click(); await page.waitForTimeout(300);
   assert.ok(await page.evaluate((i) => window.__app.ctx.repo.recipe(i).ingredients[0].checked, id)); ok('ticking an ingredient in Cook Mode updates the recipe');
   await tap('next'); await page.waitForTimeout(400); assert.equal((await page.locator('[data-testid=timer-label]').innerText()).trim(), 'Start timer'); await page.click('[data-testid=timer-button]'); await page.waitForTimeout(1400);

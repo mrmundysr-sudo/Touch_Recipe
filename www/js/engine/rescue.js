@@ -90,6 +90,33 @@ export const setPhoto = (s, name) => edit(s, (r) => ({ ...r, photo: name }));
 
 export const editIngredient = (s, id, text) => edit(s, (r) => ({ ...r, ingredients: r.ingredients.map((i) => (i.id === id ? { ...i, text: text.trim() } : i)) }));
 export const editStep = (s, id, text) => edit(s, (r) => ({ ...r, directions: r.directions.map((d) => (d.id === id ? { ...d, text: text.trim(), timerSeconds: d.header ? null : timerSeconds(text) } : d)) }));
+/** Enter inside a line: the text before the cursor stays, and everything after it becomes a new line right below (a step or an ingredient,
+ *  like the one it came from). One edit, so one Undo puts the line back together. `nid` is the id the new line gets. */
+export function splitLine(s, id, before, after, nid) {
+  const b = before.replace(/\s*\n\s*/g, ' ').trim(), a = after.replace(/\s*\n\s*/g, ' ').trim();
+  const at = (l) => l.findIndex((x) => x.id === id);
+  return edit(s, (r) => {
+    const ii = at(r.ingredients), di = at(r.directions);
+    if (ii >= 0) { const l = [...r.ingredients]; l[ii] = { ...l[ii], text: b }; l.splice(ii + 1, 0, { ...Ingredient({ text: a }), id: nid }); return { ...r, ingredients: l }; }
+    if (di >= 0) { const l = [...r.directions]; l[di] = { ...l[di], text: b, timerSeconds: l[di].header ? null : timerSeconds(b) }; l.splice(di + 1, 0, { ...Direction({ text: a, timerSeconds: timerSeconds(a) }), id: nid }); return { ...r, directions: l }; }
+    return r;
+  });
+}
+/** Backspace at the very start of a line: the line (with the text now in its box, `cur`) joins the end of the line above it, with one space between
+ *  (none when the line above is empty or already ends in a space or hyphen). One edit, so one Undo splits it again. Headings never join, and the first
+ *  line has nothing above it. Returns { state, prevId, caret } (caret = where the join is, in the joined text) or null when nothing should happen. */
+export function joinPrev(s, id, cur) {
+  const c = String(cur ?? '').replace(/\s*\n\s*/g, ' ').trim();
+  for (const key of ['ingredients', 'directions']) {
+    const list = s.draft.recipe[key], i = list.findIndex((x) => x.id === id);
+    if (i < 0) continue;
+    if (i === 0 || list[i].header || list[i - 1].header) return null;
+    const prev = list[i - 1], sep = !prev.text || !c || /[\s-]$/.test(prev.text) ? '' : ' ', joined = prev.text + sep + c, caret = prev.text.length + sep.length;
+    const state = edit(s, (r) => { const l = [...r[key]]; l[i - 1] = { ...prev, text: joined, ...(key === 'directions' ? { timerSeconds: timerSeconds(joined) } : {}) }; l.splice(i, 1); return { ...r, [key]: l }; });
+    return { state: { ...state, selection: state.selection.filter((x) => x !== id) }, prevId: prev.id, caret };
+  }
+  return null;
+}
 export const toggleHeader = (s, id) => edit(s, (r) => ({ ...r, ingredients: r.ingredients.map((i) => (i.id === id ? { ...i, header: !i.header } : i)), directions: r.directions.map((d) => (d.id === id ? { ...d, header: !d.header, timerSeconds: null } : d)) }));
 export const remove = (s, id) => { const n = edit(s, (r) => ({ ...r, ingredients: r.ingredients.filter((i) => i.id !== id), directions: r.directions.filter((d) => d.id !== id) })); return { ...n, selection: n.selection.filter((x) => x !== id) }; };
 export function move(s, id, delta) {

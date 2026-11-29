@@ -8,6 +8,9 @@
 - Android source before the update: `claude/gallant-knuth-8dfywe` @ `20a819b` (rollback point; last pre-update test build `devtest-recipe-42186752200-20a819b`).
 - iOS source before the update: `claude/ios-testflight` @ `8018f84` (rollback point). The iOS app (`www/`) does not yet contain the importer repairs.
 - Older lines, fully contained in the above: `claude/blissful-rubin-d0ni9m`, `claude/relaxed-faraday-ijecx2`, `planning/touch-recipe-product-discovery`.
+- **iOS screen-recording import (2026-11-27):** branch `claude/ios-screen-recording-import` (from the iOS line). Swift compile verified on CI; not tested on a device. See its work report.
+- **Screen-recording review rework (2026-11-28):** branch `ccr-screenrec-swipe-markup`, from `claude/ios-screen-recording-import` @ `ad3a485`. Scroll up/down, drag right = blue, drag left = plain, ✓ on the last page, no kept originals. Browser e2e and unit tests pass; not tested on a device. See `docs/knowledge/reports/2026-11-28-screenrec-swipe-markup.md`.
+- **Screen-recording tools and stitch (2026-11-28):** branch `ccr-screenrec-tools-stitch`, from `ccr-screenrec-swipe-markup` @ `01e2c67`. Box tool, eraser, page delete, dimming of non-target pages, undo/redo of every action, text-based stitch with join chips. Unit tests and browser e2e pass; not tested on a device. See `docs/knowledge/reports/2026-11-28-screenrec-tools-stitch.md`.
 - Open PRs: none at 2026-11-11. Check live GitHub.
 - Current task: complete functional update (authorized 2026-11-12). Done on this branch: importer repair, recipe photographs and cropping, Recipe Rescue, unfinished recipes, kept originals, scrolling Recipe Detail / Cook Mode / Import Review / Grocery List. Not done: final artwork (template in `docs/art-template/2026-11/`), iOS parity.
 - Rollback points on this branch: `69bcbdb` (importer repair only, CI run 43158027710 green, test build `devtest-recipe-43108667815-1f8c0c1`).
@@ -26,3 +29,20 @@ Record development branch/HEAD SHA, base branch/SHA, PR, workflow/run result, ar
 
 ## 2026-11-13 iOS update
 `ccr-c5e79198-7pqe4i` now carries the iOS functional update on top of the Android 1.2.0 work. `claude/ios-testflight` is untouched. See `docs/knowledge/reports/2026-11-13-ios-functional-update.md`.
+
+## 2026-11-28 import markup for all imports
+`ccr-import-markup-all` (off `ccr-screenrec-tools-stitch` @ c6dead4) brings the blue-word review to photos, PDFs, links, pasted text and handwriting. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-import-markup-all.md`.
+
+## 2026-11-28 Rescue inline editing
+`ccr-rescue-inline-edit` (off `ccr-import-markup-all` @ 156769b) adds tap-to-place-cursor editing and Enter-to-split in Recipe Rescue. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-rescue-inline-edit.md`. Note: CI for `ccr-import-markup-all` @ 156769b later passed on both iOS build check and Android CI (the earlier failure at ee6f4ca was the GitHub billing block).
+
+## 2026-11-28 next update
+`ccr-next-update` (off `ccr-rescue-inline-edit` @ 5a8e006) carries the Cook Mode fix, amount tidy-up, Review & Save page and the in-app iPhone browser. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-next-update.md`.
+
+
+### Update 2026-11-29
+`ccr-next-update` now also holds to-do items 5 to 7 (iOS/web) and Android parity work (see `docs/knowledge/reports/2026-11-28-next-update.md`, addendum). Still not merged or released. CI results are recorded in the report once verified.
+
+
+## 2026-11-29 iOS PDF positional-reading repair
+The PDF layout correction from `ccr-ios-pdf-layout-fix` is being integrated into the `ccr-next-update` baseline. It adds positioned PDF text pieces, layout-aware ordering, and plain-text fallback. Rescue zoom/pan is intentionally excluded. See `docs/knowledge/reports/2026-11-13-ios-pdf-layout.md` for the original limitations and verification status.

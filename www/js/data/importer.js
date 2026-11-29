@@ -2,10 +2,12 @@
 // Network access happens only for URL imports the user asked for. Recognition runs on the device (Apple Vision) via a
 // tiny native bridge; when it is missing (e.g. in a desktop browser) scanning explains that and offers Paste or Type.
 import * as Text from '../engine/textparser.js';
+import * as Layout from '../engine/layout.js';
 import * as Web from '../engine/webextract.js';
 import { ImportMethod, Confidence, Severity, warn } from '../engine/models.js';
 import { emptySource, pageText } from '../engine/rescue.js';
 import * as Img from './imagetools.js';
+import { tidyAmounts } from '../engine/quantity.js';
 
 export class ImportFailure extends Error {
   constructor(userMessage, { retryable = false, offline = false, blocked = false } = {}) { super(userMessage); this.userMessage = userMessage; this.retryable = retryable; this.offline = offline; this.blocked = blocked; }
@@ -64,8 +66,26 @@ export class VisionOcr {
   async recognizePdf(blob, { forceOcr = false } = {}) {
     const p = plugin('TouchRecipeOcr');
     if (!p) throw new OcrUnavailable("Text recognition isn't available on this device.");
-    try { const r = await p.recognizePdf({ pdf: await blobToB64(blob), maxPages: 6, forceOcr }); return { text: r.text || '', pages: r.pages || 0 }; } catch { throw new OcrUnavailable("That PDF could not be read."); }
+    try { const r = await p.recognizePdf({ pdf: await blobToB64(blob), maxPages: 6, forceOcr }); return { ...pdfText(r), pages: r.pages || 0 }; } catch { throw new OcrUnavailable("That PDF could not be read."); }
   }
+}
+
+/**
+ * The text of a PDF from the bridge's answer. The bridge sends the text in the order the file draws it, which on a page with
+ * columns (or a table of amounts and ingredients) is not the reading order, and also the pieces of text with their positions on
+ * the page (`lines`). The pieces go through the layout reader; the plain text is only the fallback, used when there are no pieces
+ * or when the reader's result is missing a lot of what the page holds (it never silently loses text).
+ */
+export function pdfText(r) {
+  const plain = r.text || '';
+  if (Array.isArray(r.lines) && r.lines.length) {
+    try {
+      const out = Layout.readWithNotes(r.lines);
+      const size = (t) => t.replace(/\s/g, '').length;
+      if (out.text.trim() && size(out.text) + size(out.extra) >= size(plain) * 0.6) return { text: out.text, extra: out.extra, notes: out.notes };
+    } catch { /* fall back to the plain text */ }
+  }
+  return { text: plain, extra: '', notes: [] };
 }
 
 /** One PDF page as a picture (native), or null when the bridge is missing. */
@@ -83,13 +103,67 @@ export async function prepareImage(blob, maxEdge = 2200) {
   return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
 }
 
+/** Apply normalized boxes (0-1) as black masks. Outside keeps the union of title/ingredients/steps/outside; inside blacks its own region. */
+export async function applyMasks(blob, boxes) {
+  if (!boxes || !boxes.length) return blob;
+  try {
+    const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    const c = document.createElement('canvas');
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+
+    const keepTypes = ['title', 'ingredients', 'steps', 'outside'];
+    const keeps = boxes.filter((b) => b && keepTypes.includes(b.type) && typeof b.nx === 'number');
+    const hasOutsideIntent = boxes.some((b) => b && b.type === 'outside');
+
+    if (hasOutsideIntent && keeps.length) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, c.width, c.height);
+      keeps.forEach((b) => {
+        const x = Math.max(0, b.nx) * c.width;
+        const y = Math.max(0, b.ny) * c.height;
+        const w = Math.max(0, b.nw) * c.width;
+        const h = Math.max(0, b.nh) * c.height;
+        if (w > 2 && h > 2) ctx.rect(x, y, w, h);
+      });
+      ctx.fillStyle = '#000';
+      ctx.fill('evenodd');
+      ctx.restore();
+    }
+
+    boxes.filter((b) => b && b.type === 'inside').forEach((b) => {
+      const x = Math.max(0, b.nx) * c.width;
+      const y = Math.max(0, b.ny) * c.height;
+      const w = Math.max(0, b.nw) * c.width;
+      const h = Math.max(0, b.nh) * c.height;
+      if (w > 2 && h > 2) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(x, y, w, h);
+      }
+    });
+
+    return await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9));
+  } catch (e) {
+    console.warn('applyMasks failed, using original', e);
+    return blob;
+  }
+}
+
 const urlRegex = /https?:\/\/[^\s<>"']+/i;
 const socialHosts = ['tiktok.com', 'instagram.com', 'facebook.com', 'fb.watch', 'fb.com'];
 
 export class ImportService {
   constructor({ fetcher = new HttpPageFetcher(), ocr = new VisionOcr(), photos, originals = null, clock = () => Date.now() } = {}) { this.fetcher = fetcher; this.ocr = ocr; this.photos = photos; this.originals = originals; this.clock = clock; }
   /** Keeps the original of an import (the page text, pictures or PDF) so it can be looked at later; never required for the import to work. */
-  withSource(draft, source) { return { ...draft, source: { ...emptySource(), capturedAt: this.clock(), ...source } }; }
+  /** Every import ends here: ingredient amounts are tidied (0.3333 cup -> ⅓ cup) so no screen ever shows raw decimals. */
+  withSource(draft, source) {
+    const r = draft.recipe;
+    const tidy = r && Array.isArray(r.ingredients) ? { ...draft, recipe: { ...r, ingredients: r.ingredients.map((i) => (i.header || !i.text ? i : { ...i, text: tidyAmounts(i.text) })) } } : draft;
+    return { ...tidy, source: { ...emptySource(), capturedAt: this.clock(), ...source } };
+  }
 
   classify(text) {
     const t = text.trim();
@@ -99,13 +173,26 @@ export class ImportService {
     return { type: 'text', text: t };
   }
   async import(input, onStatus = () => {}) {
-    switch (input.type) {
+    if (!input) throw new ImportFailure('That kind of import is not supported.');
+    const t = String(input.type || '').toLowerCase();
+    console.log('[importer] received type:', t, 'keys:', Object.keys(input || {}));
+    switch (t) {
       case 'url': return this.fromUrl(input.url, onStatus);
       case 'text': return this.withSource(Text.parse(input.text), { kind: 'TEXT', text: input.text.slice(0, 2_000_000) });
       case 'image': return this.fromImages([input.file], onStatus);
+      case 'images-markup':
+      case 'imagesmarkup':
+        return this.fromImages(input.files || [], onStatus, input.markup || null);
       case 'pdf': return this.fromPdf(input.file, onStatus);
       case 'file': return this.fromFile(input, onStatus);
-      default: throw new ImportFailure('That kind of import is not supported.');
+      default:
+        // Fallback: if files are present treat as plain images
+        if (Array.isArray(input.files) && input.files.length) {
+          console.warn('[importer] unknown type, falling back to images', t);
+          return this.fromImages(input.files, onStatus, input.markup || null);
+        }
+        if (input.file) return this.fromImages([input.file], onStatus);
+        throw new ImportFailure('That kind of import is not supported.');
     }
   }
   normalizeUrl(raw) {
@@ -158,24 +245,84 @@ export class ImportService {
     if (!text.trim()) throw new ImportFailure('No text could be found. Try a sharper, well-lit photo, or use Paste or Type Recipe.', { retryable: true });
     return Text.parse(text, ImportMethod.OCR);
   }
-  async fromImages(files, onStatus) {
+  /**
+   * The recipe from the words the person left blue in the review (photos, PDFs, links, pasted text, handwriting). The parser places the
+   * text; originals are kept for pictures and PDFs; a link keeps its address and the page's own details (photo candidates, times).
+   * @param m { kind: 'IMAGE'|'PDF'|'WEB'|'TEXT', originals?: Blob[], pdf?: Blob, pageBlobs?: Blob[], url?, pageText?, base?: draft, markup? }
+   */
+  async fromMarkup(text, m, onStatus = () => {}) {
+    if (!String(text || '').trim()) throw new ImportFailure('Nothing is blue yet.');
+    const web = m.kind === 'WEB';
+    let d = Text.parse(text, web ? ImportMethod.HTML : m.kind === 'TEXT' ? ImportMethod.TEXT : ImportMethod.OCR, web ? (m.url || null) : null);
+    if (web && m.base) {
+      const b = m.base, empty = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+      const recipe = { ...d.recipe };
+      for (const k of Object.keys(b.recipe)) if (!['title', 'ingredients', 'directions', 'notes', 'id'].includes(k) && empty(recipe[k]) && !empty(b.recipe[k])) recipe[k] = b.recipe[k];
+      d = { ...d, recipe: { ...recipe, sourceUrl: b.recipe.sourceUrl ?? m.url ?? recipe.sourceUrl }, imageCandidates: b.imageCandidates || [] };
+    }
+    if (m.kind === 'TEXT' || web) return this.withSource(d, { kind: web ? 'WEB' : 'TEXT', ...(web ? { url: m.url || null } : {}), text: (web ? m.pageText : text) || text, ...(m.markup ? { markup: m.markup } : {}) });
+    const kept = [], cleaned = []; let dish = null, pdfName = null;
+    if (this.originals) {
+      try {
+        if (m.kind === 'PDF') {
+          onStatus('Keeping the PDF…'); pdfName = await this.originals.saveFile(m.pdf, 'pdf').catch(() => null);
+          const first = (m.pageBlobs || [])[0];
+          if (first) { cleaned.push(await this.originals.saveFile(first, 'jpg')); onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(first); }
+        } else {
+          for (let i = 0; i < (m.originals || []).length; i++) {
+            const o = m.originals[i]; onStatus(`Keeping photo ${i + 1}…`);
+            kept.push(await this.originals.saveFile(o, 'jpg'));
+            const c = await Img.cleanedPage(o); cleaned.push(await this.originals.saveFile(c.blob, 'jpg'));
+            if (!dish) { onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(o); }
+          }
+        }
+      } catch { /* keeping the originals is best effort */ }
+    }
+    let dishFile = null; if (dish && this.originals) { try { dishFile = await this.originals.saveFile(dish.blob, 'jpg'); } catch { /* ignore */ } }
+    const out = this.withSource(d, { kind: m.kind, files: m.kind === 'PDF' ? (pdfName ? [pdfName] : []) : kept, cleaned, text, dishPhoto: dishFile, ...(m.markup ? { markup: m.markup } : {}) });
+    if (dish) out.dishPhotoBlob = dish.blob;
+    return out;
+  }
+  async fromImages(files, onStatus, markup = null) {
+    if (!files || !files.length) throw new ImportFailure('No photos to read.');
     const parts = [], kept = [], cleaned = []; let dish = null;
     for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (!file || !(file instanceof Blob)) {
+        console.warn('Skipping invalid file at index', i, file);
+        continue;
+      }
       onStatus(`Reading text from the photo${files.length > 1 ? ` ${i + 1} of ${files.length}` : ''}…`);
-      let img; try { img = await prepareImage(files[i]); } catch { throw new ImportFailure('That image could not be opened.'); }
-      try { parts.push(await this.ocr.recognizeImage(img)); } catch (e) { if (e instanceof OcrUnavailable) throw new ImportFailure((e.message || 'Text recognition failed.') + ' You can still use Paste or Type Recipe.', { retryable: true }); throw e; }
+      let img;
+      try { img = await prepareImage(file); } catch (e) {
+        console.error('prepareImage failed', e);
+        throw new ImportFailure('That image could not be opened.');
+      }
+      const boxes = markup && markup[i] && Array.isArray(markup[i].boxes) ? markup[i].boxes : null;
+      if (boxes && boxes.length) {
+        try { img = await applyMasks(img, boxes); } catch (e) { console.warn('mask apply failed, continuing', e); }
+      }
+      try {
+        parts.push(await this.ocr.recognizeImage(img));
+      } catch (e) {
+        if (e instanceof OcrUnavailable) throw new ImportFailure((e.message || 'Text recognition failed.') + ' You can still use Paste or Type Recipe.', { retryable: true });
+        console.error('OCR failed', e);
+        throw new ImportFailure('Text recognition failed. You can still use Paste or Type Recipe.', { retryable: true });
+      }
       if (this.originals) {
         try {
-          kept.push(await this.originals.saveFile(files[i], 'jpg'));
+          kept.push(await this.originals.saveFile(file, 'jpg'));
           onStatus('Straightening the page…');
-          const c = await Img.cleanedPage(files[i]); cleaned.push(await this.originals.saveFile(c.blob, 'jpg'));
-          if (!dish) { onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(files[i]); }
+          const c = await Img.cleanedPage(file); cleaned.push(await this.originals.saveFile(c.blob, 'jpg'));
+          if (!dish) { onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(file); }
         } catch { /* keeping the original is best effort */ }
       }
     }
+    if (!parts.length) throw new ImportFailure('No photos could be read.');
     const d = this.ocrDraft(parts.join('\n\n'));
     let dishFile = null; if (dish && this.originals) { try { dishFile = await this.originals.saveFile(dish.blob, 'jpg'); } catch { /* ignore */ } }
-    const out = this.withSource(d, { kind: 'IMAGE', files: kept, cleaned, text: parts.join('\n\n'), dishPhoto: dishFile });
+    const sourceExtra = markup ? { markup } : {};
+    const out = this.withSource(d, { kind: 'IMAGE', files: kept, cleaned, text: parts.join('\n\n'), dishPhoto: dishFile, ...sourceExtra });
     if (dish) out.dishPhotoBlob = dish.blob;
     return out;
   }
@@ -183,9 +330,9 @@ export class ImportService {
     onStatus('Opening the PDF…');
     let r;
     try { onStatus('Reading the PDF…'); r = await this.ocr.recognizePdf(file); r = await this.preferCleanText(file, r, onStatus); } catch (e) { throw new ImportFailure((e.message || 'That PDF could not be opened.') + ' You can still use Paste or Type Recipe.', { retryable: true }); }
-    const d0 = this.ocrDraft(r.text);
+    const read = this.ocrDraft(r.text);
+    const d0 = r.notes?.length ? { ...read, warnings: [...read.warnings, ...r.notes.map((n) => warn('recipe', n, Severity.INFO))] } : read;
     let name = null; if (this.originals) { try { name = await this.originals.saveFile(file, 'pdf'); } catch { /* ignore */ } }
-    // the first page as a picture: kept, cleaned, and searched for the printed dish photo
     let cleaned = [], dishFile = null, dishBlob = null;
     if (this.originals) {
       try {
@@ -197,11 +344,10 @@ export class ImportService {
         }
       } catch { /* optional */ }
     }
-    const d = this.withSource(d0, { kind: 'PDF', files: name ? [name] : [], cleaned, text: r.text, dishPhoto: dishFile });
+    const d = this.withSource(d0, { kind: 'PDF', files: name ? [name] : [], cleaned, text: r.extra ? `${r.text}\n\n--- Another recipe on the same page ---\n\n${r.extra}` : r.text, dishPhoto: dishFile });
     if (dishBlob) d.dishPhotoBlob = dishBlob;
     return r.pages >= 6 ? { ...d, warnings: [...d.warnings, warn('recipe', 'Only the first 6 pages were read.', Severity.INFO)] } : d;
   }
-  /** A PDF made by a browser can carry a damaged text layer ("Southern \"ied Chicken", "Di!iculty"): if so, read the pages by OCR and use that when it is as complete. */
   async preferCleanText(file, r, onStatus) {
     if (!Text.looksGarbled(r.text)) return r;
     try {

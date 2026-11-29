@@ -6,6 +6,9 @@ import { bigButton, sheet, say, textButton } from '../ui/widgets.js';
 import { Severity, Confidence } from '../engine/models.js';
 import { ImportFailure } from '../data/importer.js';
 import { pickFile } from '../ui/shared.js';
+import { recordingEntrySheet } from './recording.js';
+import { markupAvailable, photoSource, pdfSource, urlSource, textSource, webSource, browserSource, openMarkup } from './markupsources.js';
+import { BrowserNative } from '../data/browser.js';
 
 export function importScreen(params, ctx, nav) {
   const vm = (params.__vm ||= { ui: ctx.importSession.draft ? { s: 'done', draft: ctx.importSession.draft } : { s: 'idle' }, last: null, job: null, resultOpen: false });
@@ -13,6 +16,32 @@ export function importScreen(params, ctx, nav) {
   vm.resultOpen = vm.ui.s !== 'idle';
   const setUi = (u) => { vm.ui = u; if (u.s !== 'idle') vm.resultOpen = true; drawResult(); };
 
+  // If coming back from photo review with markup, start the import
+  if (params.startImport) {
+    setTimeout(() => start(params.startImport), 0);
+    params.startImport = null;
+  }
+
+  // With the iPhone's reading bridge every kind of import goes through the same blue-word review; without it (a browser, Android for now)
+  // the earlier flows below still work.
+  const markup = () => markupAvailable();
+  const reviewPhotos = (files) => (markup() ? openMarkup(nav, photoSource(ctx, files)) : nav.go(Routes.PHOTO_REVIEW, { files }));
+  function begin(input) {
+    if (!markup()) return start(input);
+    switch (input.type) {
+      case 'url': return openMarkup(nav, urlSource(ctx, input.url));
+      case 'text': return openMarkup(nav, textSource(ctx, input.text));
+      case 'pdf': return openMarkup(nav, pdfSource(ctx, input.file));
+      case 'image': return openMarkup(nav, photoSource(ctx, [input.file]));
+      case 'file': {
+        const name = (input.file.name || '').toLowerCase();
+        if (/\.html?$/.test(name) || (input.mime || '').includes('html')) return openMarkup(nav, webSource(ctx, () => ctx.importer.fromFile(input, () => {})));
+        if (/\.(txt|md)$/.test(name) || (input.mime || '').startsWith('text/')) return input.file.text().then((t) => openMarkup(nav, textSource(ctx, t)));
+        return start(input);
+      }
+      default: return start(input);
+    }
+  }
   async function start(input) {
     vm.last = input; if (vm.job) vm.job.cancelled = true; ctx.importSession.clear();
     const job = (vm.job = { cancelled: false });
@@ -34,23 +63,28 @@ export function importScreen(params, ctx, nav) {
       setUi({ s: 'done', draft });
     } catch (e) {
       if (job.cancelled) return;
+      console.error('Import failed', e);
       if (e instanceof ImportFailure) setUi({ s: 'failed', message: e.userMessage, retryable: e.retryable, offline: e.offline, blocked: e.blocked });
-      else { console.error(e); setUi({ s: 'failed', message: 'Something went wrong while importing. Nothing was saved.', retryable: true, offline: false, blocked: false }); }
+      else {
+        const msg = (e && e.message) ? `Something went wrong: ${e.message}` : 'Something went wrong while importing. Nothing was saved.';
+        setUi({ s: 'failed', message: msg, retryable: true, offline: false, blocked: false });
+      }
     }
   }
   const cancel = () => { if (vm.job) vm.job.cancelled = true; vm.ui = { s: 'idle' }; vm.resultOpen = false; drawResult(); };
   const dismiss = () => { if (vm.ui.s !== 'done') vm.ui = { s: 'idle' }; };
   const discard = () => { ctx.importSession.clear(); vm.ui = { s: 'idle' }; vm.resultOpen = false; drawResult(); };
 
+  let barRefresh = () => {};
   const art = ArtPage(ctx.art, 'import', { title: 'Import Recipe', prefs: ctx.prefs, onTarget: async (id) => {
     switch (id) {
       case 'back': nav.backOr(Routes.HUB); break;
       case 'url': urlSheet(); break;
       case 'text': textSheet(); break;
       case 'scan': scanSheet(); break;
-      case 'file': { const f = await pickFile({ accept: 'application/pdf,image/*,text/plain,text/html,.txt,.html,.htm,.md' }); if (f) start(f.type === 'application/pdf' || /\.pdf$/i.test(f.name) ? { type: 'pdf', file: f } : f.type.startsWith('image/') ? { type: 'image', file: f } : { type: 'file', file: f, mime: f.type }); break; }
+      case 'file': { const f = await pickFile({ accept: 'application/pdf,image/*,text/plain,text/html,.txt,.html,.htm,.md' }); if (f) begin(f.type === 'application/pdf' || /\.pdf$/i.test(f.name) ? { type: 'pdf', file: f } : f.type.startsWith('image/') ? { type: 'image', file: f } : { type: 'file', file: f, mime: f.type }); break; }
       case 'share': shareHelp(); break;
-      case 'continue': if (ctx.importSession.draft) nav.go(Routes.REVIEW, {}); else say('Add a recipe first: paste a link, type or paste text, scan, or choose a file.'); break;
+      case 'browse': if (markup() && new BrowserNative().available) browseForRecipe(); else urlSheet(); break;   // no in-app browser yet (Android, browser): the link sheet
     }
   } });
 
@@ -61,26 +95,35 @@ export function importScreen(params, ctx, nav) {
       const err = h('div', { style: 'color:var(--error);font-size:14px;min-height:1.2em' });
       const url = h('input', { class: 'field', type: 'url', inputmode: 'url', autocapitalize: 'none', autocorrect: 'off', 'data-testid': 'url-field', 'aria-label': 'Recipe web address', placeholder: 'Recipe web address', enterkeyhint: 'go',
         oninput: () => { err.textContent = ''; }, onkeydown: (e) => { if (e.key === 'Enter') go(); } });
-      const go = () => { const n = ctx.importer.normalizeUrl(url.value); if (n) { close(false); start({ type: 'url', url: n }); } else err.textContent = "That doesn't look like a web address."; };
+      const go = () => { const n = ctx.importer.normalizeUrl(url.value); if (n) { close(false); begin({ type: 'url', url: n }); } else err.textContent = "That doesn't look like a web address."; };
       return h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Paste Recipe URL'),
         h('p', { class: 'sheet-note' }, 'Touch Recipe will fetch this one page from the internet and look for the recipe. Nothing else is sent.'), url, err,
-        h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { url.value = (await clip()).trim(); err.textContent = ''; }, { primary: false }), bigButton('Import', go, { testid: 'url-import' })));
+        h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { url.value = (await clip()).trim(); err.textContent = ''; }, { primary: false }), bigButton('Import', go, { testid: 'url-import' })),
+        markup() && new BrowserNative().available ? textButton('Open it in the in-app browser and box the recipe', () => { const n = ctx.importer.normalizeUrl(url.value); close(false); browseForRecipe(n || ''); }) : null);
     } });
   }
   function textSheet() {
     sheet({ label: 'Paste or type a recipe', tall: true, content: (close) => {
       const text = h('textarea', { class: 'field', 'data-testid': 'text-field', 'aria-label': 'Recipe text', placeholder: 'Recipe text', style: 'min-height:200px;max-height:320px', oninput: () => { go.disabled = !text.value.trim(); } });
-      const go = bigButton('Continue', () => { close(false); const i = ctx.importer.classify(text.value); start(i.type === 'url' ? { type: 'text', text: text.value } : i); }, { disabled: true, testid: 'text-import' });
+      const go = bigButton('Continue', () => { close(false); const i = ctx.importer.classify(text.value); begin(i.type === 'url' ? { type: 'text', text: text.value } : i); }, { disabled: true, testid: 'text-import' });
       return h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Paste or type a recipe'),
         h('p', { class: 'sheet-note' }, 'Paste a recipe from anywhere, or type one in. Headings such as Ingredients and Directions help; you can fix everything on the next screen.'), text,
         h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { text.value = await clip(); go.disabled = !text.value.trim(); }, { primary: false }), go));
     } });
   }
+  /** The in-app browser: find the recipe, drag a box over it, Capture. The boxed pictures open in the blue-word review. */
+  async function browseForRecipe(url = '') {
+    try { const cap = await new BrowserNative().open(url); if (cap) openMarkup(nav, browserSource(ctx, cap)); }
+    catch { say("The browser couldn't be opened."); }
+  }
   function scanSheet() {
     sheet({ label: 'Scan a recipe', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Scan a recipe'),
       h('p', null, "Take a clear, well-lit photo of a cookbook page or recipe card. Touch Recipe reads the text on this device. The photo isn't uploaded anywhere. Handwriting and busy layouts may need corrections."),
-      bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) start({ type: 'image', file: f }); }),
-      bigButton('Choose a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) start({ type: 'image', file: f }); }, { primary: false }),
+      bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) reviewPhotos([f]); }),
+      bigButton('Choose a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) reviewPhotos([f]); }, { primary: false }),
+      bigButton('Choose several pictures', async () => { close(false); const fs = await pickFile({ accept: 'image/*', multiple: true }); if (fs && fs.length) reviewPhotos(fs); }, { primary: false }),
+      bigButton('Import a screen recording', () => { close(false); recordingEntrySheet(ctx, nav); }, { primary: false, testid: 'scan-recording' }),
+      markup() && new BrowserNative().available ? bigButton('Browse to a recipe page', async () => { close(false); await browseForRecipe(); }, { primary: false, testid: 'scan-browser' }) : null,
       textButton('Type or paste instead', () => { close(false); textSheet(); })) });
   }
   function shareHelp() {
@@ -91,6 +134,7 @@ export function importScreen(params, ctx, nav) {
   }
 
   function drawResult() {
+    barRefresh();   // the waiting bar follows the import's state
     if (!vm.resultOpen || vm.ui.s === 'idle') { resultSheet?.close(false); resultSheet = null; return; }
     const u = vm.ui;
     const body = (() => {
@@ -117,12 +161,24 @@ export function importScreen(params, ctx, nav) {
     if (resultSheet && resultSheet.body.isConnected) mount(resultSheet.body, body);
     else resultSheet = sheet({ label: 'Import result', tall: true, content: body, onDismiss: () => { vm.resultOpen = false; dismiss(); resultSheet = null; } });
   }
-  // unfinished recipes: drafts waiting in Recipe Rescue
-  const pill = h('button', { type: 'button', class: 'chip', 'data-testid': 'unfinished-pill', style: 'position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:5;display:none', onclick: () => nav.go(Routes.UNFINISHED) });
-  art.el.append(pill);
-  const pillUpdate = async () => { const n = await ctx.drafts.count(); pill.style.display = n ? '' : 'none'; pill.textContent = `Unfinished recipes (${n})`; };
-  pillUpdate(); const unPill = ctx.drafts.subscribe(pillUpdate);
+  // one coded bar at the bottom (real text, so it can be read aloud and resized), shown only when there is something to continue:
+  // an import still waiting for review, or unfinished recipes saved in Recipe Rescue. It covers the footer sentence while it shows.
+  const barMain = h('span', { style: 'font-weight:700' }), barSub = h('span', { style: 'font-size:calc(13px * var(--ts));opacity:.8' });
+  const bar = h('button', { type: 'button', 'data-testid': 'waiting-bar', 'aria-live': 'polite',
+    style: 'position:absolute;left:50%;transform:translateX(-50%);width:min(86%,520px);min-height:48px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:6px 12px;border-radius:16px;border:2px solid var(--forest);background:#FAF5E6;color:var(--forest);font-family:var(--display);font-size:calc(15px * var(--ts));text-align:center;cursor:pointer',
+    onclick: () => { if (ctx.importSession.draft) nav.go(Routes.REVIEW, {}); else nav.go(Routes.UNFINISHED, {}); } }, barMain, barSub);
+  art.el.append(bar);
+  const barUpdate = async () => {
+    const waiting = !!ctx.importSession.draft, n = await ctx.drafts.count();
+    const saved = `${n} unfinished recipe${n === 1 ? '' : 's'}`;
+    bar.style.display = waiting || n ? 'flex' : 'none';
+    barMain.textContent = waiting ? 'Recipe waiting · Continue to Review ›' : `${saved} · Open ›`;
+    barSub.textContent = waiting && n ? `${saved} saved` : '';
+    barSub.style.display = waiting && n ? '' : 'none';
+    bar.setAttribute('aria-label', waiting ? `Recipe waiting. Continue to Review.${n ? ' ' + saved + ' saved.' : ''}` : `${saved}. Open.`);
+  };
+  barRefresh = barUpdate; barUpdate(); const unBar = ctx.drafts.subscribe(barUpdate);
   if (vm.resultOpen) setTimeout(drawResult, 0);
-  art.destroy = () => { resultSheet?.close(false); unPill(); };
+  art.destroy = () => { resultSheet?.close(false); unBar(); };
   return art;
 }
