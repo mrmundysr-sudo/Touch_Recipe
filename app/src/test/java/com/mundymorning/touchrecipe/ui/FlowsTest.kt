@@ -455,12 +455,12 @@ class FlowsTest {
         rule.clickTag("rescue-redo"); rule.waitUntil(20000) { c.drafts.get(d.id)?.recipe?.ingredients?.size == 2 }
         // transfer two lines of the original into the ingredients, in order
         val lines = d.source.lines
-        val a = lines.indexOf("2 cups flour"); val b = lines.indexOf("½ cup milk")
+        val a = lines.indexOf("2 cups flour"); val b = lines.indexOf("1/2 cup milk")
         rule.onNodeWithTag("orig-lines").performScrollToNode(hasTestTag("orig-line:$a")); rule.onNodeWithTag("orig-line:$a", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("orig-lines").performScrollToNode(hasTestTag("orig-line:$b")); rule.onNodeWithTag("orig-line:$b", useUnmergedTree = true).performClick()
         rule.clickTag("transfer:ingredients")
         rule.waitUntil(20000) { c.drafts.get(d.id)?.recipe?.ingredients?.size == 4 }
-        assertEquals(listOf("2 cups flour", "½ cup milk", "2 cups flour", "½ cup milk"), c.drafts.get(d.id)!!.recipe.ingredients.map { it.text })
+        assertEquals(listOf("2 cups flour", "½ cup milk", "2 cups flour", "1/2 cup milk"), c.drafts.get(d.id)!!.recipe.ingredients.map { it.text })
         // save: a new recipe with its original attached, and the draft is gone
         rule.clickTag("rescue-save"); rule.assertPage("Grandma's Biscuits")
         val saved = recipes().single()
