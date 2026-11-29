@@ -135,7 +135,7 @@ class FlowsTest {
         assertEquals(listOf("2 cups stock", "3 tomatoes"), r.ingredients.map { it.text }); assertEquals(2, r.directions.size)
     }
 
-    @Test fun continueWithoutImportExplains() { start(false); rule.tapArt("new_recipe"); rule.tapArt("continue"); rule.waitText("Add a recipe first", substring = true) }
+    @Test fun browseOpensTheLinkSheetAndNoBarShowsWithoutADraft() { start(false); rule.tapArt("new_recipe"); rule.onAllNodesWithTag("waiting-bar", useUnmergedTree = true).assertCountEquals(0); rule.tapArt("browse"); rule.waitTag("url-field") }
 
     @Test fun androidShareStartsImportWithoutSaving() {
         fetcher.pages["https://example.com/carbonara"] = FetchOutcome.Page(LD_PAGE, "https://example.com/carbonara")
@@ -167,7 +167,7 @@ class FlowsTest {
     @Test fun reviewDynamicRowsValidationAndUndo() {
         start(false)
         c.importSession.draft.value = ImportDraft(Recipe(title = "", ingredients = emptyList(), directions = emptyList()), ImportMethod.TEXT, Confidence.LOW, emptyList())
-        rule.tapArt("new_recipe"); rule.tapArt("continue"); rule.assertPage("Review and save")
+        rule.tapArt("new_recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save")
         rule.onNodeWithTag("ing-rows:row:0").assertExists(); rule.onNodeWithTag("dir-rows:row:0").assertExists()
         rule.onNodeWithTag("ing-rows:row:1").assertDoesNotExist()
         rule.tapArt("save"); rule.waitText("Add a title.")      // validation: clear message, nothing saved
@@ -189,7 +189,7 @@ class FlowsTest {
 
     @Test fun keyboardEnterOnLastRowAddsNextRow() {
         start(false); c.importSession.draft.value = ImportDraft(Recipe(title = "T"), ImportMethod.TEXT, Confidence.LOW, emptyList())
-        rule.tapArt("new_recipe"); rule.tapArt("continue"); rule.assertPage("Review and save")
+        rule.tapArt("new_recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save")
         rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("ing-rows:row:0"))).performTextInput("1 egg")
         rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("ing-rows:row:0"))).performImeAction(); rule.waitForIdle()
         rule.onNodeWithTag("ing-rows:row:1").assertExists()
@@ -197,7 +197,7 @@ class FlowsTest {
 
     @Test fun reviewSavesCorrectionsAndCategories() {
         start(false); c.importSession.draft.value = ImportDraft(sampleRecipe("n1", "Draft"), ImportMethod.HTML, Confidence.LOW, listOf(ImportWarning("directions", "Check directions.")))
-        rule.tapArt("new_recipe"); rule.tapArt("continue"); rule.assertPage("Review and save")
+        rule.tapArt("new_recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save")
         rule.onNodeWithTag("warn:directions").assertExists()
         rule.tapArt("add_category"); rule.waitTag("custom-category-field")
         rule.onNodeWithTag("custom-category-field").performTextInput("Grandma Favorites"); rule.onNodeWithTag("custom-category-field").performImeAction()
@@ -217,7 +217,7 @@ class FlowsTest {
         start(false)
         runBlocking { repeat(50) { assertTrue(c.repo.addCustomCategory("Cat $it") is com.mundymorning.touchrecipe.core.categories.CategoryResult.Ok) } }
         c.importSession.draft.value = ImportDraft(Recipe(title = "T"), ImportMethod.TEXT, Confidence.LOW, emptyList())
-        rule.tapArt("new_recipe"); rule.tapArt("continue"); rule.tapArt("add_category"); rule.waitTag("custom-category-field")
+        rule.tapArt("new_recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.tapArt("add_category"); rule.waitTag("custom-category-field")
         rule.onNodeWithText("Custom categories (50 of 50)").assertExists()
         rule.onNodeWithTag("custom-category-field").performTextInput("One more"); rule.onNodeWithTag("custom-category-field").performImeAction()
         rule.waitText("limit of 50", substring = true)
@@ -432,7 +432,7 @@ class FlowsTest {
         assertEquals("Grandma's Biscuits", d.recipe.title); assertEquals(3, d.recipe.ingredients.size); assertEquals(SourceKind.TEXT, d.source.kind)
         assertTrue("the original text is kept with the draft", d.source.text.contains("1 tbsp WRONG LINE"))
         // it is listed, and opening it shows the original beside the recipe
-        rule.waitTag("unfinished-chip"); rule.onNodeWithTag("unfinished-chip", useUnmergedTree = true).performClick(); rule.assertPage("Unfinished Recipes")
+        rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Unfinished Recipes")
         rule.waitTag("unfinished:${d.id}"); rule.onNodeWithTag("unfinished:${d.id}", useUnmergedTree = true).performClick(); rule.assertPage("Recipe Rescue")
         rule.waitTag("orig-lines"); rule.waitTag("rescue-editor"); rule.waitTag("orig-line:0")
     }
@@ -443,7 +443,7 @@ class FlowsTest {
         c.importSession.draft.value = draft
         val d = com.mundymorning.touchrecipe.ui.screens.draftFromImport(c)!!
         val wrong = d.recipe.ingredients[1].id
-        rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.waitTag("unfinished-chip"); rule.onNodeWithTag("unfinished-chip", useUnmergedTree = true).performClick()
+        rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick()
         rule.waitTag("unfinished:${d.id}"); rule.onNodeWithTag("unfinished:${d.id}", useUnmergedTree = true).performClick(); rule.assertPage("Recipe Rescue")
         // select mode: remove one wrong ingredient, everything else stays
         rule.clickTag("rescue-select"); rule.waitTag("select:$wrong"); rule.onNodeWithTag("select:$wrong", useUnmergedTree = true).performClick()
@@ -476,7 +476,7 @@ class FlowsTest {
         val d = com.mundymorning.touchrecipe.ui.screens.draftFromImport(c)!!
         // a question on one ingredient, written the way the editor does it
         c.drafts.save(com.mundymorning.touchrecipe.core.rescue.Rescue.addHelp(com.mundymorning.touchrecipe.core.rescue.RescueState(d), d.recipe.ingredients[2].id, "Ask Mom whether this says 1 cup or 1/2 cup.").draft)
-        rule.tapArt("new_recipe"); rule.waitTag("unfinished-chip"); rule.onNodeWithTag("unfinished-chip", useUnmergedTree = true).performClick()
+        rule.tapArt("new_recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick()
         rule.waitTag("unfinished:${d.id}"); rule.onNodeWithText("1 question open", substring = true).assertExists()
         rule.onNodeWithTag("unfinished:${d.id}", useUnmergedTree = true).performClick(); rule.assertPage("Recipe Rescue")
         rule.onNodeWithTag("rescue-editor").performScrollToNode(hasTestTag("help-flag:${d.recipe.ingredients[2].id}")); rule.waitTag("help-flag:${d.recipe.ingredients[2].id}")

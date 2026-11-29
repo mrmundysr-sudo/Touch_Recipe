@@ -88,7 +88,7 @@ abstract class ResponsiveBase {
         rule.tapArt("cook"); rule.waitTag("step-number"); rule.shot("${tag}_cook"); inBounds()
         rule.tapArt("back"); rule.tapArt("back"); rule.backChip(); rule.assertPage("Kitchen Hub")
         rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.shot("${tag}_import"); inBounds()
-        rule.tapArt("continue"); rule.assertPage("Review and save"); rule.shot("${tag}_review"); inBounds()
+        rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save"); rule.shot("${tag}_review"); inBounds()
         rule.tapArt("back"); rule.onNodeWithText("Discard").performClick(); rule.tapArt("back"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.shot("${tag}_planner"); inBounds()
         rule.backChip(); rule.tapArt("grocery"); rule.assertPage("Grocery List"); rule.shot("${tag}_grocery"); inBounds()
         rule.tapArt("back"); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds()

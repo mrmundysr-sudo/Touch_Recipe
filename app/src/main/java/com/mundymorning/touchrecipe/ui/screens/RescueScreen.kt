@@ -52,7 +52,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -189,18 +191,38 @@ private fun Context.findActivity(): Activity? { var x: Context? = this; while (x
 private val fieldText = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 23.sp, color = Palette.Ink)
 private val paneHead = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.Forest)
 
-/** A text field that hands its text over when it is left or when Done is pressed: one edit, one undo step. */
+/** A text field that hands its text over when it is left or when Done is pressed: one edit, one undo step.
+ *  With [onSplit] an Enter key splits the line at the cursor; with [onJoin] Backspace at the very start joins the line onto the one above.
+ *  (A hidden marker character sits in front of the text so a soft keyboard's Backspace at the start can be told apart from any other edit.) */
 @Composable
 private fun CommitField(
     value: String, onCommit: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", style: TextStyle = fieldText,
     singleLine: Boolean = false, keyboardType: KeyboardType = KeyboardType.Text, tag: String? = null, label: String? = null,
+    onSplit: ((String, String) -> Unit)? = null, onJoin: ((String) -> Unit)? = null,
 ) {
-    var text by remember(value) { mutableStateOf(value) }
+    val mark = if (onJoin != null) "\u200B" else ""
+    var tfv by remember(value) { mutableStateOf(TextFieldValue(mark + value, TextRange((mark + value).length))) }
+    val text = tfv.text.removePrefix(mark)
     var focused by remember { mutableStateOf(false) }
     val commit by rememberUpdatedState(onCommit)
+    val split by rememberUpdatedState(onSplit)
+    val join by rememberUpdatedState(onJoin)
     val shape = RoundedCornerShape(8.dp)
     BasicTextField(
-        text, { text = it },
+        tfv,
+        { nv ->
+            val n = nv.text
+            if (mark.isNotEmpty() && !n.startsWith(mark)) {
+                if (n == tfv.text.removePrefix(mark)) join?.invoke(n) // only the marker went: Backspace at the start
+                else tfv = TextFieldValue(mark + n, TextRange((mark + n).length))
+            } else if (split != null && n.contains('\n')) {
+                val k = n.indexOf('\n')
+                split?.invoke(n.substring(0, k).removePrefix(mark), n.substring(k + 1))
+            } else {
+                val sel = if (mark.isNotEmpty() && nv.selection.start < 1) TextRange(1, maxOf(1, nv.selection.end)) else nv.selection
+                tfv = nv.copy(selection = sel)
+            }
+        },
         modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).semantics { if (label != null) contentDescription = label }
             .onFocusChanged { f -> if (focused && !f.isFocused && text != value) commit(text); focused = f.isFocused },
         textStyle = style, singleLine = singleLine, cursorBrush = SolidColor(Palette.Tomato),
@@ -562,7 +584,8 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
         itemsIndexed(r.ingredients, key = { _, i -> "i:" + i.id }) { _, ing ->
             Row(Modifier.testTag("rescue-ing:${ing.id}"), verticalAlignment = Alignment.CenterVertically) {
                 selectBox(ing.id)
-                CommitField(ing.text, { v -> vm.update { st -> Rescue.editIngredient(st, ing.id, v) } }, Modifier.weight(1f), hint = "Ingredient", style = if (ing.header) fieldText.copy(fontWeight = FontWeight.Bold, color = Palette.Forest) else fieldText, label = if (ing.header) "Ingredient heading" else "Ingredient")
+                CommitField(ing.text, { v -> vm.update { st -> Rescue.editIngredient(st, ing.id, v) } }, Modifier.weight(1f), hint = "Ingredient", style = if (ing.header) fieldText.copy(fontWeight = FontWeight.Bold, color = Palette.Forest) else fieldText, label = if (ing.header) "Ingredient heading" else "Ingredient",
+                    onSplit = { bf, af -> vm.update { st -> Rescue.splitLine(st, ing.id, bf, af, newId()) } }, onJoin = { cur -> vm.update { st -> Rescue.joinPrev(st, ing.id, cur)?.state ?: st } })
                 flag(ing.id)
                 Box(Modifier.size(44.dp).clickable(onClickLabel = "Line options", role = Role.Button) { rowMenu = ing.id }.semantics { contentDescription = "Options for ${ing.text.ifBlank { "this line" }}" }.testTag("row-menu:${ing.id}"), contentAlignment = Alignment.Center) { Text("⋮", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.Ink) }
             }
@@ -578,7 +601,8 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
             Row(Modifier.testTag("rescue-step:${d.id}"), verticalAlignment = Alignment.Top) {
                 selectBox(d.id)
                 if (!d.header) Box(Modifier.padding(top = 6.dp, end = 6.dp).size(28.dp).clip(CircleShape).background(Palette.Forest), contentAlignment = Alignment.Center) { Text("${numbers.getOrElse(i) { 0 }}", color = Palette.Cream, fontSize = 13.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold) }
-                CommitField(d.text, { v -> vm.update { st -> Rescue.editStep(st, d.id, v) } }, Modifier.weight(1f), hint = "Describe this step", style = if (d.header) fieldText.copy(fontWeight = FontWeight.Bold, color = Palette.Forest) else fieldText, label = if (d.header) "Step heading" else "Step")
+                CommitField(d.text, { v -> vm.update { st -> Rescue.editStep(st, d.id, v) } }, Modifier.weight(1f), hint = "Describe this step", style = if (d.header) fieldText.copy(fontWeight = FontWeight.Bold, color = Palette.Forest) else fieldText, label = if (d.header) "Step heading" else "Step",
+                    onSplit = { bf, af -> vm.update { st -> Rescue.splitLine(st, d.id, bf, af, newId()) } }, onJoin = { cur -> vm.update { st -> Rescue.joinPrev(st, d.id, cur)?.state ?: st } })
                 flag(d.id)
                 Box(Modifier.size(44.dp).clickable(onClickLabel = "Step options", role = Role.Button) { rowMenu = d.id }.semantics { contentDescription = "Options for this step" }.testTag("row-menu:${d.id}"), contentAlignment = Alignment.Center) { Text("⋮", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.Ink) }
             }
@@ -619,6 +643,9 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
                     BigButton("Move up", { vm.update { st -> Rescue.move(st, id, -1) } }, Modifier.weight(1f), primary = false)
                     BigButton("Move down", { vm.update { st -> Rescue.move(st, id, 1) } }, Modifier.weight(1f), primary = false)
                 }
+                BigButton("Join with the line above", { rowMenu = null; val cur = r.ingredients.firstOrNull { it.id == id }?.text ?: r.directions.firstOrNull { it.id == id }?.text.orEmpty()
+                    if (vm.state.value?.let { Rescue.joinPrev(it, id, cur) } != null) { vm.update { st -> Rescue.joinPrev(st, id, cur)?.state ?: st }; scope.launch { snack.undoable("Joined with the line above") { vm.update { st -> Rescue.undo(st) } } } } else scope.launch { snack.say("There is no line above to join with") } },
+                    Modifier.fillMaxWidth().testTag("row-join"), primary = false)
                 BigButton(if (header) "Make it a normal line" else "Make it a section heading", { rowMenu = null; vm.update { st -> Rescue.toggleHeader(st, id) } }, Modifier.fillMaxWidth(), primary = false)
                 BigButton("Select this and others…", { rowMenu = null; vm.update { st -> Rescue.toggle(st, id) } }, Modifier.fillMaxWidth(), primary = false)
                 BigButton("Remove this line", { rowMenu = null; vm.update { st -> Rescue.delete(st, id) }; scope.launch { snack.undoable("Line removed") { vm.update { st -> Rescue.undo(st) } } } }, Modifier.fillMaxWidth().testTag("row-delete"), primary = false)

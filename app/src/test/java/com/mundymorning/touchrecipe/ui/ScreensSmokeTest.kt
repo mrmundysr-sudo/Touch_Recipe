@@ -35,7 +35,7 @@ class ScreensSmokeTest {
         rule.tapArt("back"); rule.assertPage("Spaghetti al Pomodoro"); rule.tapArt("back"); rule.assertPage("Recipe Collection"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.shot("05_import")
         c.importSession.draft.value = com.mundymorning.touchrecipe.core.model.ImportDraft(sampleRecipe("n1", "Imported Soup").copy(servings = null), com.mundymorning.touchrecipe.core.model.ImportMethod.HTML, com.mundymorning.touchrecipe.core.model.Confidence.LOW,
             listOf(com.mundymorning.touchrecipe.core.model.ImportWarning("servings", "Servings were not given.", com.mundymorning.touchrecipe.core.model.Severity.INFO), com.mundymorning.touchrecipe.core.model.ImportWarning("directions", "Some directions look incomplete.")))
-        rule.tapArt("continue"); rule.assertPage("Review and save"); rule.shot("06_review")
+        rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save"); rule.shot("06_review")
         rule.tapArt("back"); rule.waitUntil(5000) { rule.onAllNodesWithText("Discard").fetchSemanticsNodes().isNotEmpty() }; rule.onNodeWithText("Discard").performClick(); rule.assertPage("Import Recipe")
         rule.tapArt("back"); rule.assertPage("Recipe Collection"); rule.backChip(); rule.assertPage("Kitchen Hub")
         rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.shot("07_planner")
