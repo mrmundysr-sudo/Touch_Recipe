@@ -18,7 +18,7 @@ export function photoSource(ctx, files, { native = new RecordingNative() } = {})
 export function pdfSource(ctx, file, { native = new RecordingNative() } = {}) {
   return { ...common(ctx, native), startMessage: 'Opening the PDF…',
     build: async (o) => { const out = await buildPdfDoc(native, file, o); return out; },
-    finishDraft: (text, { model, markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'PDF', pdf: file, pageBlobs: model.pageBlobs, markup }, onStatus) };
+    finishDraft: (text, { model, markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'PDF', pdf: file, pageBlobs: model.pageBlobs, markup, skipEmbeddedImages: true }, onStatus) };
 }
 /** A link, or a saved web page: the page's recipe is blue and the rest of the page's text is there to add from. */
 export function webSource(ctx, getDraft, { native = new RecordingNative(), measure = null } = {}) {
