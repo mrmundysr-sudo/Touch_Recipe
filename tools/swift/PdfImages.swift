@@ -32,32 +32,46 @@ private func pdfComponents(_ dict: CGPDFDictionaryRef) -> Int? {
 private func jpegData(_ image: CGImage) -> Data? {
     let out = NSMutableData()
     guard let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+    CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
     return CGImageDestinationFinalize(dest) ? out as Data : nil
 }
 
-private func pdfImage(_ stream: CGPDFStreamRef, _ dict: CGPDFDictionaryRef, width: Int, height: Int) -> Data? {
+// Memory limits. A PDF can hold pictures of tens of millions of pixels; decoding them at full size, or sending them through the bridge, can make iOS
+// terminate the app. Every picture is therefore shrunk while it is decoded (ImageIO subsampling) to `maxEdge`, and the total sent back is capped.
+private let maxEdge = 1600
+private let maxRawPixels = 12_000_000
+private let maxEncodedPixels = 40_000_000
+private let maxTotalBytes = 6_000_000
+
+/// A small JPEG (and its pixel size) from picture file data, decoded at reduced size.
+private func shrunk(_ data: Data) -> (Data, Int, Int)? {
+    guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                    kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: maxEdge]
+    guard let img = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary), let jpeg = jpegData(img) else { return nil }
+    return (jpeg, img.width, img.height)
+}
+
+private func pdfImage(_ stream: CGPDFStreamRef, _ dict: CGPDFDictionaryRef, width: Int, height: Int) -> (Data, Int, Int)? {
     var format = CGPDFDataFormat.raw
     guard let cf = CGPDFStreamCopyData(stream, &format) else { return nil }
     let data = cf as Data
     switch format {
-    case .jpegEncoded:
-        return data                                        // already a JPEG file
-    case .JPEG2000:
-        guard let src = CGImageSourceCreateWithData(data as CFData, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
-        return jpegData(img)
+    case .jpegEncoded, .JPEG2000:
+        return shrunk(data)                                // decoded at reduced size, never at full size
     default:                                               // decoded bytes: rebuild the picture from them (8 bits, RGB or grey)
         var bpc: CGPDFInteger = 8
         _ = CGPDFDictionaryGetInteger(dict, "BitsPerComponent", &bpc)
-        guard bpc == 8, let n = pdfComponents(dict), data.count >= width * height * n, let provider = CGDataProvider(data: data as CFData) else { return nil }
+        guard bpc == 8, width * height <= maxRawPixels, let n = pdfComponents(dict), data.count >= width * height * n, let provider = CGDataProvider(data: data as CFData) else { return nil }
         let space = n == 3 ? CGColorSpaceCreateDeviceRGB() : CGColorSpaceCreateDeviceGray()
         guard let img = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8 * n, bytesPerRow: width * n, space: space,
-                                bitmapInfo: CGBitmapInfo(rawValue: 0), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return jpegData(img)
+                                bitmapInfo: CGBitmapInfo(rawValue: 0), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent),
+              let full = jpegData(img) else { return nil }
+        return shrunk(full)
     }
 }
 
-private func collect(_ xobjects: CGPDFDictionaryRef, page: Int, depth: Int, limit: Int, into out: inout [[String: Any]]) {
+private func collect(_ xobjects: CGPDFDictionaryRef, page: Int, depth: Int, limit: Int, bytes: inout Int, into out: inout [[String: Any]]) {
     var found: [(CGPDFStreamRef, CGPDFDictionaryRef)] = []
     CGPDFDictionaryApplyBlock(xobjects, { _, object, info in
         var stream: CGPDFStreamRef? = nil
@@ -67,21 +81,24 @@ private func collect(_ xobjects: CGPDFDictionaryRef, page: Int, depth: Int, limi
         return true
     }, &found)
     for (stream, dict) in found {
-        if out.count >= limit { return }
+        if out.count >= limit || bytes >= maxTotalBytes { return }
         let subtype = pdfName(dict, "Subtype")
         if subtype == "Form", depth < 2 {                  // a picture can sit inside a form
             var res: CGPDFDictionaryRef? = nil, inner: CGPDFDictionaryRef? = nil
-            if CGPDFDictionaryGetDictionary(dict, "Resources", &res), let r = res, CGPDFDictionaryGetDictionary(r, "XObject", &inner), let x = inner { collect(x, page: page, depth: depth + 1, limit: limit, into: &out) }
+            if CGPDFDictionaryGetDictionary(dict, "Resources", &res), let r = res, CGPDFDictionaryGetDictionary(r, "XObject", &inner), let x = inner { collect(x, page: page, depth: depth + 1, limit: limit, bytes: &bytes, into: &out) }
             continue
         }
         guard subtype == "Image" else { continue }
         var w: CGPDFInteger = 0, h: CGPDFInteger = 0; var stencil: CGPDFBoolean = 0
-        guard CGPDFDictionaryGetInteger(dict, "Width", &w), CGPDFDictionaryGetInteger(dict, "Height", &h), w >= 80, h >= 80, w * h <= 40_000_000 else { continue }
+        guard CGPDFDictionaryGetInteger(dict, "Width", &w), CGPDFDictionaryGetInteger(dict, "Height", &h), w >= 80, h >= 80, w <= 20_000, h <= 20_000, w * h <= maxEncodedPixels else { continue }
         if CGPDFDictionaryGetBoolean(dict, "ImageMask", &stencil), stencil != 0 { continue }
         var mask: CGPDFStreamRef? = nil
         let hasMask = CGPDFDictionaryGetStream(dict, "SMask", &mask) || CGPDFDictionaryGetStream(dict, "Mask", &mask)
-        guard let jpeg = pdfImage(stream, dict, width: Int(w), height: Int(h)) else { continue }
-        out.append(["image": jpeg.base64EncodedString(), "width": Int(w), "height": Int(h), "page": page, "hasMask": hasMask])
+        // one picture at a time, released before the next, so memory never builds up
+        let result: (Data, Int, Int)? = autoreleasepool { pdfImage(stream, dict, width: Int(w), height: Int(h)) }
+        guard let picture = result, bytes + picture.0.count <= maxTotalBytes else { continue }
+        bytes += picture.0.count
+        out.append(["image": picture.0.base64EncodedString(), "width": picture.1, "height": picture.2, "page": page, "hasMask": hasMask])
     }
 }
 
@@ -89,13 +106,14 @@ private func collect(_ xobjects: CGPDFDictionaryRef, page: Int, depth: Int, limi
 func touchRecipeExtractPdfImages(_ document: PDFDocument, maxPages: Int, maxImages: Int) -> [[String: Any]] {
     guard let cg = document.documentRef else { return [] }
     var out: [[String: Any]] = []
+    var bytes = 0
     let pages = min(cg.numberOfPages, maxPages)
     if pages < 1 { return [] }
     for p in 1...pages {
         guard let page = cg.page(at: p), let dict = page.dictionary else { continue }
         var res: CGPDFDictionaryRef? = nil, xo: CGPDFDictionaryRef? = nil
         guard CGPDFDictionaryGetDictionary(dict, "Resources", &res), let r = res, CGPDFDictionaryGetDictionary(r, "XObject", &xo), let x = xo else { continue }
-        collect(x, page: p - 1, depth: 0, limit: maxImages, into: &out)
+        collect(x, page: p - 1, depth: 0, limit: maxImages, bytes: &bytes, into: &out)
         if out.count >= maxImages { break }
     }
     return out
