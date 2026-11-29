@@ -156,7 +156,7 @@ export function rescueScreen(params, ctx, nav) {
       const clean = () => ta.value.replace(/\s*\n\s*/g, ' ').trim();
       const close = (text) => { editing = false; textEl.classList.remove('editing'); body.textContent = text || '(empty)'; ta.replaceWith(body); };
       const finish = () => {
-        if (done) return; done = true; const t = kind === 'ing' ? tidyAmounts(clean()) : clean();   // typing 1/2 or 1.75 becomes ½ / 1¾ when the line is left
+        if (done) return; done = true; const t = tidyAmounts(clean());   // typing 1/2 or 1.75 becomes ½ / 1¾ when the line is left
         if (!t) { apply(R.remove(st, item.id)); undoable('Line deleted', () => apply(R.undo(st))); return; }   // an emptied or never-filled line goes away
         if (t === item.text) { close(item.text); return; }
         // the row is updated in place (not redrawn) so a tap on a button elsewhere that caused this still lands
@@ -167,6 +167,15 @@ export function rescueScreen(params, ctx, nav) {
       ta.addEventListener('blur', finish);
       ta.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { done = true; close(item.text); return; }
+        if (e.key === 'Backspace' && !e.isComposing && ta.selectionStart === 0 && ta.selectionEnd === 0) {
+          // at the very start: join onto the line above (nothing happens on the first line or next to a heading)
+          const j = R.joinPrev(st, item.id, ta.value);
+          if (!j) return;
+          e.preventDefault(); done = true;
+          apply(j.state); undoable('Joined with the line above', () => apply(R.undo(st)));
+          const go = openers.get(j.prevId); if (go) go(j.caret);
+          return;
+        }
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
           e.preventDefault(); done = true;
           const nid = newId(), v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;

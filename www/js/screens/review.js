@@ -108,13 +108,13 @@ export function reviewScreen(params, ctx, nav) {
   // ---- rows: full-width cards, text edits in place, ⋯ ▲ ▼ at the end of each ----
   function rowList(key, numbered, hint, tag) {
     const list = h('div', { class: 'sp-sec', 'data-testid': tag });
-    let focusId = null;
+    let focusId = null, focusCaret = 0;
     const set = (rows) => { edit((x) => ({ ...x, [key]: rows })); render(); };
     const mv = (i, to) => { const r = [...s[key]]; if (to < 0 || to >= r.length) return; const [x] = r.splice(i, 1); r.splice(to, 0, x); set(r); };
     const remove = (row, i) => { const before = s[key]; set(before.length === 1 ? [EditRow('')] : before.filter((r) => r.id !== row.id)); undoable('Line deleted', () => set(before)); };
     const menu = (row, i) => sheet({ label: 'Line options', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('h2', { class: 'sheet-title' }, 'This line'),
       bigButton(row.header ? 'Make it a normal line' : 'Make it a section heading', () => { close(false); set(s[key].map((r) => (r.id === row.id ? { ...r, header: !r.header } : r))); }, { primary: false }),
-      bigButton('Add a line below', () => { close(false); const nr = EditRow(''); focusId = nr.id; const r = [...s[key]]; r.splice(i + 1, 0, nr); set(r); }, { primary: false }),
+      bigButton('Add a line below', () => { close(false); const nr = EditRow(''); focusId = nr.id; focusCaret = 0; const r = [...s[key]]; r.splice(i + 1, 0, nr); set(r); }, { primary: false }),
       bigButton('Delete this line', () => { close(false); remove(row, i); }, { primary: false, testid: `${tag}:delete` })) });
     function render() {
       let n = 0;
@@ -125,8 +125,24 @@ export function reviewScreen(params, ctx, nav) {
         ta.value = row.text;
         const fit = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; };
         ta.addEventListener('input', () => { fit(); s.dirty = true; s[key] = s[key].map((r) => (r.id === row.id ? { ...r, text: ta.value.replace(/\n/g, ' ') } : r)); });
-        ta.addEventListener('blur', () => { if (key !== 'ingredients' || row.header) return; const t = tidyAmounts(ta.value.trim()); if (t !== ta.value.trim()) { ta.value = t; s[key] = s[key].map((r) => (r.id === row.id ? { ...r, text: t } : r)); fit(); } });
-        ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const nr = EditRow(''); focusId = nr.id; const r = [...s[key]]; r.splice(i + 1, 0, nr); set(r); } });
+        ta.addEventListener('blur', () => { if (row.header) return; const t = tidyAmounts(ta.value.trim()); if (t !== ta.value.trim()) { ta.value = t; s[key] = s[key].map((r) => (r.id === row.id ? { ...r, text: t } : r)); fit(); } });
+        ta.addEventListener('keydown', (e) => {
+          if (e.isComposing) return;
+          const cur = s[key][i];
+          if (e.key === 'Enter' && !e.shiftKey) {
+            // Enter anywhere splits the line at the cursor: the rest becomes a new line below
+            e.preventDefault();
+            const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+            const nr = EditRow(v.slice(b).trim()); const r = [...s[key]]; r[i] = { ...cur, text: v.slice(0, a).trim() }; r.splice(i + 1, 0, nr);
+            focusId = nr.id; focusCaret = 0; set(r);
+          } else if (e.key === 'Backspace' && ta.selectionStart === 0 && ta.selectionEnd === 0 && i > 0 && !cur.header && !s[key][i - 1].header) {
+            // Backspace at the very start joins this line onto the one above (headings and the first line are left alone)
+            e.preventDefault();
+            const prev = s[key][i - 1], c = ta.value.trim(), sep = !prev.text || !c || /[\s-]$/.test(prev.text) ? '' : ' ';
+            const before = s[key], r = [...before]; r[i - 1] = { ...prev, text: prev.text + sep + c }; r.splice(i, 1);
+            focusId = prev.id; focusCaret = prev.text.length + sep.length; set(r); undoable('Joined with the line above', () => set(before));
+          }
+        });
         const mini = (label, glyph, fn, dis = false) => h('button', { type: 'button', class: 'sp-mini', 'aria-label': label, disabled: dis, onclick: fn }, glyph);
         const el = h('div', { class: 'sp-line' + (row.header ? ' header' : ''), 'data-testid': `${tag}:row:${i}`, 'data-id': row.id, style: 'align-items:center' },
           numbered && !row.header ? h('div', { style: 'width:32px;height:32px;flex:none;border-radius:50%;background:var(--forest);color:var(--cream);font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center' }, String(num)) : null,
@@ -134,9 +150,9 @@ export function reviewScreen(params, ctx, nav) {
         requestAnimationFrame(fit);
         return el;
       }));
-      if (focusId) { const i = s[key].findIndex((r) => r.id === focusId); focusId = null; const t = list.querySelectorAll('textarea')[i]; t?.focus(); t?.scrollIntoView({ block: 'nearest' }); }
+      if (focusId) { const i = s[key].findIndex((r) => r.id === focusId); focusId = null; const t = list.querySelectorAll('textarea')[i]; t?.focus(); t?.setSelectionRange(focusCaret, focusCaret); t?.scrollIntoView({ block: 'nearest' }); focusCaret = 0; }
     }
-    return { el: list, render, addRow: () => { const nr = EditRow(''); focusId = nr.id; set([...s[key], nr]); } };
+    return { el: list, render, addRow: () => { const nr = EditRow(''); focusId = nr.id; focusCaret = 0; set([...s[key], nr]); } };
   }
   const ing = rowList('ingredients', false, 'Ingredient, e.g. 2 cups flour', 'ing-rows');
   const dir = rowList('directions', true, 'Describe this step', 'dir-rows');

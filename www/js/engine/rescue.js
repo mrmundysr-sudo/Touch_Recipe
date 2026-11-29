@@ -102,6 +102,21 @@ export function splitLine(s, id, before, after, nid) {
     return r;
   });
 }
+/** Backspace at the very start of a line: the line (with the text now in its box, `cur`) joins the end of the line above it, with one space between
+ *  (none when the line above is empty or already ends in a space or hyphen). One edit, so one Undo splits it again. Headings never join, and the first
+ *  line has nothing above it. Returns { state, prevId, caret } (caret = where the join is, in the joined text) or null when nothing should happen. */
+export function joinPrev(s, id, cur) {
+  const c = String(cur ?? '').replace(/\s*\n\s*/g, ' ').trim();
+  for (const key of ['ingredients', 'directions']) {
+    const list = s.draft.recipe[key], i = list.findIndex((x) => x.id === id);
+    if (i < 0) continue;
+    if (i === 0 || list[i].header || list[i - 1].header) return null;
+    const prev = list[i - 1], sep = !prev.text || !c || /[\s-]$/.test(prev.text) ? '' : ' ', joined = prev.text + sep + c, caret = prev.text.length + sep.length;
+    const state = edit(s, (r) => { const l = [...r[key]]; l[i - 1] = { ...prev, text: joined, ...(key === 'directions' ? { timerSeconds: timerSeconds(joined) } : {}) }; l.splice(i, 1); return { ...r, [key]: l }; });
+    return { state: { ...state, selection: state.selection.filter((x) => x !== id) }, prevId: prev.id, caret };
+  }
+  return null;
+}
 export const toggleHeader = (s, id) => edit(s, (r) => ({ ...r, ingredients: r.ingredients.map((i) => (i.id === id ? { ...i, header: !i.header } : i)), directions: r.directions.map((d) => (d.id === id ? { ...d, header: !d.header, timerSeconds: null } : d)) }));
 export const remove = (s, id) => { const n = edit(s, (r) => ({ ...r, ingredients: r.ingredients.filter((i) => i.id !== id), directions: r.directions.filter((d) => d.id !== id) })); return { ...n, selection: n.selection.filter((x) => x !== id) }; };
 export function move(s, id, delta) {

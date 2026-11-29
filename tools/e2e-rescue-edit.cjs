@@ -60,6 +60,19 @@ const assert = require('assert');
   assert.equal((await steps()).length, n0 + 1); await tid('rescue-add').focus(); await page.waitForTimeout(250);
   assert.equal((await steps()).length, n0); ok('an empty new step that is left empty goes away');
 
+  // Backspace at the very start joins the step onto the one above; Undo splits it again
+  const two = await steps(); const n1 = two.length;
+  const b4 = await tid('dir-body').nth(1).boundingBox(); await page.mouse.click(b4.x + 6, b4.y + 8); await page.waitForTimeout(200);
+  await tid('dir-edit').evaluate((t) => t.setSelectionRange(0, 0)); await page.keyboard.press('Backspace'); await page.waitForTimeout(300);
+  const j = await steps(); assert.equal(j.length, n1 - 1, 'one step fewer'); assert.equal(j[0], (two[0] + ' ' + two[1]).trim()); ok('Backspace at the start joins the step above');
+  assert.equal(await page.evaluate((len) => { const a = document.activeElement; return a && a.tagName === 'TEXTAREA' && a.selectionStart === len; }, two[0].length + 1), true); ok('the cursor sits at the join');
+  assert.ok((await page.locator('.snack').innerText()).includes('Joined with the line above')); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await tid('rescue-undo').click(); await page.waitForTimeout(250); assert.deepEqual(await steps(), two); ok('one Undo splits it again');
+  // Backspace at the start of the first step does nothing
+  const b5 = await tid('dir-body').first().boundingBox(); await page.mouse.click(b5.x + 6, b5.y + 8); await page.waitForTimeout(200);
+  await tid('dir-edit').evaluate((t) => t.setSelectionRange(0, 0)); await page.keyboard.press('Backspace'); await page.waitForTimeout(200);
+  assert.equal(await tid('dir-edit').count(), 1, 'still editing'); assert.equal((await steps()).length, n1); await page.keyboard.press('Escape'); ok('Backspace on the first step does nothing');
+
   // the line menu is still there
   await tid('dir-line').first().locator('[data-testid=line-menu]').click(); await page.waitForTimeout(250);
   assert.ok(await page.locator('.sheet').getByText('Delete line').count() > 0); ok('the ⋯ button still opens the line menu');

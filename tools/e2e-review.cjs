@@ -35,6 +35,19 @@ const { chromium } = require('playwright'); const assert = require('assert');
   await page.getByText('Delete this line').click(); await page.waitForTimeout(300);
   assert.equal(await page.locator('[data-testid^="ing-rows:row:"]').count(), 3); assert.ok((await page.locator('.snack').innerText()).includes('Line deleted'));
   await page.locator('.snack button').click(); await page.waitForTimeout(300); assert.equal(await page.locator('[data-testid^="ing-rows:row:"]').count(), 4);
+  // Enter splits at the cursor; Backspace at the very start joins back; Undo restores
+  const dir = (n) => page.locator(`[data-testid="dir-rows:row:${n}"] textarea`);
+  const n0 = await page.locator('[data-testid^="dir-rows:row:"]').count();
+  await dir(1).scrollIntoViewIfNeeded(); await dir(1).click(); await dir(1).evaluate((t) => t.setSelectionRange(6, 6)); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
+  assert.equal(await page.locator('[data-testid^="dir-rows:row:"]').count(), n0 + 1); assert.equal(await dir(1).inputValue(), 'Simmer'); assert.equal(await dir(2).inputValue(), 'for 10 minutes.');
+  assert.equal(await page.evaluate(() => document.activeElement.selectionStart === 0 && document.activeElement.value === 'for 10 minutes.'), true);
+  await page.keyboard.press('Backspace'); await page.waitForTimeout(250);
+  assert.equal(await page.locator('[data-testid^="dir-rows:row:"]').count(), n0); assert.equal(await dir(1).inputValue(), 'Simmer for 10 minutes.');
+  assert.equal(await page.evaluate(() => document.activeElement.selectionStart), 'Simmer '.length); assert.ok((await page.locator('.snack').innerText()).includes('Joined'));
+  await page.locator('.snack button').click(); await page.waitForTimeout(250); assert.equal(await page.locator('[data-testid^="dir-rows:row:"]').count(), n0 + 1);
+  await dir(2).click(); await dir(2).evaluate((t) => t.setSelectionRange(0, 0)); await page.keyboard.press('Backspace'); await page.waitForTimeout(250); assert.equal(await page.locator('[data-testid^="dir-rows:row:"]').count(), n0);   // join again for the save below
+  await dir(0).click(); await dir(0).evaluate((t) => t.setSelectionRange(0, 0)); await page.keyboard.press('Backspace'); await page.waitForTimeout(150);
+  assert.equal(await page.locator('[data-testid^="dir-rows:row:"]').count(), n0, 'first line: nothing happens');
   await page.screenshot({ path: `${process.env.SHOTS || '/tmp'}/review-page.png` });
   await page.locator('[data-art=save]').click(); await page.waitForTimeout(900);
   const saved = await page.evaluate(() => window.__app.ctx.repo.recipes().find((r) => r.title === 'Test Soup')?.ingredients.map((i) => i.text));

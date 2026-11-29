@@ -25,10 +25,22 @@ export function looseMinutes(s) {
   return total > 0 ? Math.max(1, Math.round(total)) : null;
 }
 
+// "1 1/2", "1½", "½", "1.5" all count
+const GLYPH = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅐': 1 / 7, '⅑': 1 / 9, '⅒': 0.1, '⅓': 1 / 3, '⅔': 2 / 3, '⅕': 0.2, '⅖': 0.4, '⅗': 0.6, '⅘': 0.8, '⅙': 1 / 6, '⅚': 5 / 6, '⅛': 0.125, '⅜': 0.375, '⅝': 0.625, '⅞': 0.875 };
+const AMT = '(\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+|\\s*[¼½¾⅐-⅞])?|\\d+\\/\\d+|[¼½¾⅐-⅞])';
+const amount = (t) => {
+  const s = String(t).trim();
+  let m = /^(\d+(?:[.,]\d+)?)\s+(\d+)\/(\d+)$/.exec(s); if (m) return num(m[1]) + Number(m[2]) / Number(m[3]);
+  m = /^(\d+)\/(\d+)$/.exec(s); if (m) return Number(m[1]) / Number(m[2]);
+  m = /^(\d+(?:[.,]\d+)?)\s*([¼½¾⅐-⅞])$/.exec(s); if (m) return num(m[1]) + GLYPH[m[2]];
+  if (GLYPH[s]) return GLYPH[s];
+  return num(s);
+};
+
 export function timerSeconds(direction) {
-  const m = /(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|to|or)\s*(\d+(?:[.,]\d+)?))?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/i.exec(direction);
+  const m = new RegExp(`${AMT}(?:\\s*(?:-|–|to|or)\\s*${AMT})?\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\\b`, 'i').exec(direction);
   if (!m) return null;
-  const v = num(m[1]);
+  const v = amount(m[1]);
   const u = m[3].toLowerCase();
   const seconds = u.startsWith('h') ? v * 3600 : u.startsWith('m') ? v * 60 : v;
   const r = Math.round(seconds);
