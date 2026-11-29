@@ -96,7 +96,9 @@ export function rescueScreen(params, ctx, nav) {
   }
   async function photoMenu() {
     const r = recipe(); const src = st.draft.source;
+    const sourcePhotos = (ctx.importSession.photos?.candidates || []).filter((c) => c.blob);
     sheet({ label: 'Recipe photo', content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'Recipe photo'),
+      ...sourcePhotos.map((c) => bigButton(`Use ${c.label.toLowerCase()}`, async () => { close(false); const n = await ctx.photos.saveBlob(c.blob); n ? apply(R.setPhoto(st, n)) : say("That picture couldn't be used."); }, { primary: false })),
       src.dishPhoto ? bigButton('Use the dish photo found on the page', async () => { close(false); const b = await drafts.file(src.dishPhoto); const n = b && await ctx.photos.saveBlob(b); n ? apply(R.setPhoto(st, n)) : say("That photo couldn't be used."); }) : null,
       hasImg() ? bigButton('Cut a photo out of the original…', () => { close(false); cutFromOriginal(); }, { primary: false }) : null,
       bigButton('Choose from photo library', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) { const n = await ctx.photos.saveBlob(f); n ? apply(R.setPhoto(st, n)) : say("That photo couldn't be used."); } }, { primary: false }),

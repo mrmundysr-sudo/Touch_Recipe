@@ -55,7 +55,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   const drafts = new DraftStore(backend);
   const importer = new ImportService({ photos, originals: drafts });
   let appInfo = null; try { appInfo = await plugin('App')?.getInfo?.(); } catch { /* browser */ }
-  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, week: weekState, importSession: { draft: null, photoFile: null, clear() { this.draft = null; this.photoFile = null; } }, pending: { share: null } };
+  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, week: weekState, importSession: { draft: null, photoFile: null, photos: null, clear() { this.draft = null; this.photoFile = null; this.photos = null; } }, pending: { share: null } };
   const root = document.getElementById('app');
   const host = h('div', { id: 'host', style: 'position:absolute;inset:0' });
   root.append(host);
@@ -67,6 +67,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   await registerLateRoutes();
   const nav = new Nav(host, routes, ctx);
   ctx.nav = nav;
+  import('./screens/sharing.js').then((m) => m.listenForOpenedFiles(ctx)).catch((e) => console.error(e));
   window.__app = { ctx, nav };
   nav.go(Routes.SPLASH, {}, { root: true });
   if (window.__TOUR__) setTimeout(() => import('./tour.js').then((m) => m.runTour({ ctx, nav })).catch((e) => console.error(e)), 2500);

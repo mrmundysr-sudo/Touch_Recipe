@@ -184,7 +184,9 @@ export function reviewScreen(params, ctx, nav) {
   page.el.append(h('div', { class: 'sp-bar', style: 'position:static;padding:8px 16px calc(8px + env(safe-area-inset-bottom));flex:none;border-top:1px solid var(--outline, #cfc4ae)' }, (() => { const b = bigButton('Save Recipe', () => trySave(), { testid: 'save-recipe' }); b.dataset.art = 'save'; return b; })()));
 
   function photoMenu() {
+    const sourcePhotos = (ctx.importSession.photos?.candidates || []).filter((c) => c.blob);
     sheet({ label: 'Recipe photo', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('h2', { class: 'sheet-title' }, 'Recipe photo'),
+      ...sourcePhotos.map((c) => bigButton(`Use ${c.label.toLowerCase()}`, async () => { close(false); const n = await ctx.photos.saveBlob(c.blob); if (n) { edit((x) => ({ ...x, photo: n })); drawPhoto(); } else say("That picture couldn't be used."); }, { primary: false })),
       bigButton('Choose from photo library', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) { const n = await ctx.photos.saveBlob(f); if (n) { edit((x) => ({ ...x, photo: n })); drawPhoto(); } else say("That photo couldn't be used."); } }),
       bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) { const n = await ctx.photos.saveBlob(f); if (n) { edit((x) => ({ ...x, photo: n })); drawPhoto(); } else say("That photo couldn't be used."); } }, { primary: false }),
       s.candidates.length > 1 ? bigButton('Try another image from the page', async () => { close(false); const next = (s.candidateIndex + 1) % s.candidates.length; const file = await ctx.importer.fetchPhoto([s.candidates[next]]); if (file) { edit((x) => ({ ...x, photo: file, candidateIndex: next })); drawPhoto(); } else say("That image couldn't be downloaded."); }, { primary: false }) : null,

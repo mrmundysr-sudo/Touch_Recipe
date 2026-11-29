@@ -52,13 +52,12 @@ export function importScreen(params, ctx, nav) {
       if (!draft.recipe.title.trim() && !draft.recipe.ingredients.length && !draft.recipe.directions.length && draft.warnings.some((w) => w.severity === Severity.ERROR)) {
         setUi({ s: 'failed', message: draft.warnings.find((w) => w.severity === Severity.ERROR).message, retryable: input.type === 'url', offline: false, blocked: input.type === 'url' }); return;
       }
-      if (draft.dishPhotoBlob) { const n = await ctx.photos.saveBlob(draft.dishPhotoBlob); if (n) ctx.importSession.photoFile = n; }
-      if (!ctx.importSession.photoFile && draft.imageCandidates.length) {
-        setUi({ s: 'working', message: 'Fetching the photo…' });
-        ctx.importSession.photoFile = await ctx.importer.fetchPhoto(draft.imageCandidates);
-        if (job.cancelled) return;
-        if (!ctx.importSession.photoFile) draft = { ...draft, warnings: [...draft.warnings, { field: 'photo', message: "The page's photo could not be downloaded. You can add your own.", severity: Severity.INFO }] };
-      }
+      draft = await ctx.importer.withPhotoCandidates(draft, (message) => { if (!job.cancelled) setUi({ s: 'working', message }); });
+      ctx.importSession.photos = draft.photos || null;
+      const selectedPhoto = draft.photos?.candidates?.find((c) => c.id === draft.photos.selectedId);
+      const sourcePhoto = selectedPhoto?.blob || draft.dishPhotoBlob;
+      if (sourcePhoto) ctx.importSession.photoFile = await ctx.photos.saveBlob(sourcePhoto);
+      if (draft.photos?.selectedId && !ctx.importSession.photoFile) draft = { ...draft, warnings: [...draft.warnings, { field: 'photo', message: "The picture from the source couldn't be saved. You can choose another or add your own.", severity: Severity.WARNING }] };
       ctx.importSession.draft = draft;
       setUi({ s: 'done', draft });
     } catch (e) {

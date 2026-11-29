@@ -199,3 +199,12 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .crop-stage { position: relative; touch-action: none; user-select: none; }
 .crop-box { position: absolute; border: 2px solid var(--tomato); box-shadow: 0 0 0 9999px rgba(0,0,0,.42); box-sizing: border-box; }
 .crop-handle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(207,74,39,.9); border: 3px solid #fff; box-sizing: border-box; }
+
+/* Share between Touch Recipe users */
+.sh-list{display:flex;flex-direction:column;gap:2px;max-height:46vh;overflow-y:auto;overscroll-behavior:contain}
+.sh-row{display:flex;align-items:center;gap:14px;min-height:56px;padding:6px 4px;border:0;border-bottom:1px solid var(--outline,#9C9079);background:transparent;color:var(--on-surface,#2A2118);text-align:left;font-size:calc(17px * var(--ts));font-weight:600}
+.sh-box{flex:none;width:28px;height:28px;border:2px solid var(--forest,#1F4D3A);border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:800}
+.sh-row.on .sh-box{background:var(--forest,#1F4D3A);color:#FFF4E0}
+.sh-item{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--outline,#9C9079)}
+.sh-thumb{flex:none;width:64px;height:64px;object-fit:cover;border-radius:10px}
+.sh-main{flex:1;min-width:0}.sh-title{font-weight:700;overflow-wrap:anywhere}.sh-sub{font-size:calc(14px * var(--ts));opacity:.8;margin-bottom:6px}

@@ -3,6 +3,7 @@
 // tiny native bridge; when it is missing (e.g. in a desktop browser) scanning explains that and offers Paste or Type.
 import * as Text from '../engine/textparser.js';
 import * as Layout from '../engine/layout.js';
+import { choose, statsFromPixels } from '../engine/photopick.js';
 import * as Web from '../engine/webextract.js';
 import { ImportMethod, Confidence, Severity, warn } from '../engine/models.js';
 import { emptySource, pageText } from '../engine/rescue.js';
@@ -68,6 +69,10 @@ export class VisionOcr {
     if (!p) throw new OcrUnavailable("Text recognition isn't available on this device.");
     try { const r = await p.recognizePdf({ pdf: await blobToB64(blob), maxPages: 6, forceOcr }); return { ...pdfText(r), pages: r.pages || 0 }; } catch { throw new OcrUnavailable("That PDF could not be read."); }
   }
+  async extractPdfImages(blob) {
+    const p = plugin('TouchRecipeOcr'); if (!p) return [];
+    try { const r = await p.extractPdfImages({ pdf: await blobToB64(blob), maxPages: 6, maxImages: 12 }); return (r?.images || []).map((i) => ({ blob: b64ToBlob(i.image, 'image/jpeg'), width: i.width, height: i.height, page: i.page, hasMask: !!i.hasMask })); } catch { return []; }
+  }
 }
 
 /**
@@ -86,6 +91,27 @@ export function pdfText(r) {
     } catch { /* fall back to the plain text */ }
   }
   return { text: plain, extra: '', notes: [] };
+}
+
+/** Read dimensions and a tiny colour sample without retaining a decoded full-size bitmap. */
+export async function analyzeImage(blob) {
+  try {
+    const bmp = await createImageBitmap(blob); const width = bmp.width, height = bmp.height; if (!width || !height) return null;
+    let stats = null;
+    try {
+      const k = Math.min(1, 48 / Math.max(width, height)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(width * k)); c.height = Math.max(1, Math.round(height * k));
+      const g = c.getContext('2d'); g.drawImage(bmp, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data; const argb = new Array(c.width * c.height);
+      for (let i = 0; i < argb.length; i++) argb[i] = (255 << 24) | (d[i * 4] << 16) | (d[i * 4 + 1] << 8) | d[i * 4 + 2];
+      stats = statsFromPixels(argb);
+    } catch { /* dimensions still help */ }
+    bmp.close?.(); return { width, height, stats };
+  } catch { return null; }
+}
+export function photoWarning(photos) {
+  if (photos?.selectedId && photos.needsCheck) return warn('photo', 'A picture was chosen from the source. Check it or choose another.', Severity.WARNING);
+  if (photos?.reason === 'only-rejected') return warn('photo', 'The source pictures looked like banners or graphics. Choose another picture or add your own.', Severity.WARNING);
+  if (photos?.reason === 'none') return warn('photo', 'No picture was found in the source. You can add your own.', Severity.INFO);
+  return null;
 }
 
 /** One PDF page as a picture (native), or null when the bridge is missing. */
@@ -231,7 +257,7 @@ export class ImportService {
         }
       }
       if (/just a moment/i.test(r.body) && !draft.recipe.ingredients.length) throw new ImportFailure('This site asked for a browser check, so the recipe couldn\'t be read. Open the page in your browser, copy the recipe text, and use Paste or Type Recipe.', { blocked: true });
-      return this.withSource({ ...draft, recipe: { ...draft.recipe, sourceUrl: draft.recipe.sourceUrl ?? r.finalUrl } }, { kind: 'WEB', url: r.finalUrl, text: pageText(r.body) });
+      return this.withPhotoCandidates(this.withSource({ ...draft, recipe: { ...draft.recipe, sourceUrl: draft.recipe.sourceUrl ?? r.finalUrl } }, { kind: 'WEB', url: r.finalUrl, text: pageText(r.body) }), onStatus);
     }
     if (r.kind === 'blocked') throw new ImportFailure(`${r.message} Open the page in your browser, copy the recipe text, and use Paste or Type Recipe — your original link will be kept if you paste it in the source field.`, { blocked: true });
     throw new ImportFailure(r.message, { retryable: true, offline: !!r.offline });
@@ -244,6 +270,37 @@ export class ImportService {
   ocrDraft(text) {
     if (!text.trim()) throw new ImportFailure('No text could be found. Try a sharper, well-lit photo, or use Paste or Type Recipe.', { retryable: true });
     return Text.parse(text, ImportMethod.OCR);
+  }
+  async webPhotos(urls) {
+    if (typeof this.fetcher.fetchBytes !== 'function') return choose([]);
+    const list = (urls || []).slice(0, 6), found = [];
+    for (let k = 0; k < list.length; k += 3) {
+      const batch = await Promise.all(list.slice(k, k + 3).map(async (url, j) => {
+        const order = k + j, blob = await this.fetcher.fetchBytes(url); if (!blob) return null;
+        const a = await analyzeImage(blob); return a ? { id: `web:${order}`, label: order ? `Picture ${order + 1} from the page` : "The page's main picture", source: 'web', order, blob, ...a } : null;
+      }));
+      found.push(...batch.filter(Boolean));
+    }
+    return choose(found);
+  }
+  async withPhotoCandidates(draft, onStatus = () => {}) {
+    if (draft.photos) return draft;
+    let photos;
+    if (draft.imageCandidates?.length) { onStatus('Looking at the page pictures…'); photos = await this.webPhotos(draft.imageCandidates); }
+    else {
+      const candidates = [];
+      for (let i = 0; i < (draft.pdfImages || []).length; i++) {
+        const e = draft.pdfImages[i], a = await analyzeImage(e.blob), width = a?.width || e.width, height = a?.height || e.height;
+        const fullPageScan = width * height >= 1_000_000 && width / height >= 0.6 && width / height <= 0.9 && !e.hasMask;
+        if (fullPageScan) { const dish = await Img.dishPhoto(e.blob); if (dish) { const d = await analyzeImage(dish.blob); if (d) candidates.push({ id: `scan:${i}`, label: 'Dish photo found on the scanned page', source: 'page', blob: dish.blob, ...d }); } continue; }
+        candidates.push({ id: `pdf:${i}`, label: `Picture ${i + 1} in the PDF`, source: 'pdf', order: i, ...e, ...(a || {}) });
+      }
+      if (draft.dishPhotoBlob) { const a = await analyzeImage(draft.dishPhotoBlob); if (a) candidates.push({ id: 'page-dish', label: 'Dish picture cut from the page', source: 'page', blob: draft.dishPhotoBlob, ...a }); }
+      photos = choose(candidates);
+    }
+    const warning = photoWarning(photos);
+    const clean = { ...draft, photos }; delete clean.pdfImages;
+    return warning ? { ...clean, warnings: [...clean.warnings, warning] } : clean;
   }
   /**
    * The recipe from the words the person left blue in the review (photos, PDFs, links, pasted text, handwriting). The parser places the
@@ -260,14 +317,15 @@ export class ImportService {
       for (const k of Object.keys(b.recipe)) if (!['title', 'ingredients', 'directions', 'notes', 'id'].includes(k) && empty(recipe[k]) && !empty(b.recipe[k])) recipe[k] = b.recipe[k];
       d = { ...d, recipe: { ...recipe, sourceUrl: b.recipe.sourceUrl ?? m.url ?? recipe.sourceUrl }, imageCandidates: b.imageCandidates || [] };
     }
-    if (m.kind === 'TEXT' || web) return this.withSource(d, { kind: web ? 'WEB' : 'TEXT', ...(web ? { url: m.url || null } : {}), text: (web ? m.pageText : text) || text, ...(m.markup ? { markup: m.markup } : {}) });
+    if (m.kind === 'TEXT') return this.withSource(d, { kind: 'TEXT', text: text || '', ...(m.markup ? { markup: m.markup } : {}) });
+    if (web) return this.withPhotoCandidates(this.withSource(d, { kind: 'WEB', url: m.url || null, text: m.pageText || text, ...(m.markup ? { markup: m.markup } : {}) }), onStatus);
     const kept = [], cleaned = []; let dish = null, pdfName = null;
     if (this.originals) {
       try {
         if (m.kind === 'PDF') {
           onStatus('Keeping the PDF…'); pdfName = await this.originals.saveFile(m.pdf, 'pdf').catch(() => null);
           const first = (m.pageBlobs || [])[0];
-          if (first) { cleaned.push(await this.originals.saveFile(first, 'jpg')); onStatus('Looking for a photo of the dish…'); dish = await Img.dishPhoto(first); }
+          if (first) cleaned.push(await this.originals.saveFile(first, 'jpg'));
         } else {
           for (let i = 0; i < (m.originals || []).length; i++) {
             const o = m.originals[i]; onStatus(`Keeping photo ${i + 1}…`);
@@ -281,7 +339,8 @@ export class ImportService {
     let dishFile = null; if (dish && this.originals) { try { dishFile = await this.originals.saveFile(dish.blob, 'jpg'); } catch { /* ignore */ } }
     const out = this.withSource(d, { kind: m.kind, files: m.kind === 'PDF' ? (pdfName ? [pdfName] : []) : kept, cleaned, text, dishPhoto: dishFile, ...(m.markup ? { markup: m.markup } : {}) });
     if (dish) out.dishPhotoBlob = dish.blob;
-    return out;
+    if (m.kind === 'PDF' && m.pdf) { onStatus('Checking for pictures inside the PDF…'); out.pdfImages = await (this.ocr.extractPdfImages?.(m.pdf) || []); }
+    return this.withPhotoCandidates(out, onStatus);
   }
   async fromImages(files, onStatus, markup = null) {
     if (!files || !files.length) throw new ImportFailure('No photos to read.');
@@ -324,7 +383,7 @@ export class ImportService {
     const sourceExtra = markup ? { markup } : {};
     const out = this.withSource(d, { kind: 'IMAGE', files: kept, cleaned, text: parts.join('\n\n'), dishPhoto: dishFile, ...sourceExtra });
     if (dish) out.dishPhotoBlob = dish.blob;
-    return out;
+    return this.withPhotoCandidates(out, onStatus);
   }
   async fromPdf(file, onStatus) {
     onStatus('Opening the PDF…');
@@ -333,19 +392,13 @@ export class ImportService {
     const read = this.ocrDraft(r.text);
     const d0 = r.notes?.length ? { ...read, warnings: [...read.warnings, ...r.notes.map((n) => warn('recipe', n, Severity.INFO))] } : read;
     let name = null; if (this.originals) { try { name = await this.originals.saveFile(file, 'pdf'); } catch { /* ignore */ } }
-    let cleaned = [], dishFile = null, dishBlob = null;
+    let cleaned = [];
     if (this.originals) {
-      try {
-        const pg = await renderPdfPage(file, 0);
-        if (pg) {
-          onStatus('Looking for a photo of the dish…');
-          cleaned = [await this.originals.saveFile(pg, 'jpg')];
-          const dish = await Img.dishPhoto(pg); if (dish) { dishBlob = dish.blob; dishFile = await this.originals.saveFile(dish.blob, 'jpg'); }
-        }
-      } catch { /* optional */ }
+      try { const pg = await renderPdfPage(file, 0); if (pg) cleaned = [await this.originals.saveFile(pg, 'jpg')]; } catch { /* optional */ }
     }
-    const d = this.withSource(d0, { kind: 'PDF', files: name ? [name] : [], cleaned, text: r.extra ? `${r.text}\n\n--- Another recipe on the same page ---\n\n${r.extra}` : r.text, dishPhoto: dishFile });
-    if (dishBlob) d.dishPhotoBlob = dishBlob;
+    let d = this.withSource(d0, { kind: 'PDF', files: name ? [name] : [], cleaned, text: r.extra ? `${r.text}\n\n--- Another recipe on the same page ---\n\n${r.extra}` : r.text, dishPhoto: null });
+    onStatus('Checking for pictures inside the PDF…'); d.pdfImages = await (this.ocr.extractPdfImages?.(file) || []);
+    d = await this.withPhotoCandidates(d, onStatus);
     return r.pages >= 6 ? { ...d, warnings: [...d.warnings, warn('recipe', 'Only the first 6 pages were read.', Severity.INFO)] } : d;
   }
   async preferCleanText(file, r, onStatus) {
