@@ -173,6 +173,8 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .sp-title { flex: 1; min-width: 0; margin: 0; font-family: var(--display); font-weight: 700; font-size: calc(24px * var(--ts)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-actions { display: flex; gap: 6px; }
 .sp-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
+/* the page scrolls instead of squeezing: a card with a minimum height must never shrink below its own contents */
+.sp-body > * { flex-shrink: 0; }
 .sp-sec { display: flex; flex-direction: column; gap: 8px; }
 .sp-h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: calc(21px * var(--ts)); color: var(--forest); }
 .sp-line { display: flex; align-items: flex-start; gap: 8px; min-height: 48px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--outline, #cfc4ae); background: rgba(255,255,255,.55); font-size: calc(17px * var(--ts)); line-height: 1.35; }
