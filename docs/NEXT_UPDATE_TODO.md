@@ -30,6 +30,16 @@ Owner-reported items.
    - Acceptance ideas: box over a long page captures the right range; only boxed content appears; repeated headers do not duplicate; Stop works mid-capture; Cancel leaves no temporary files; the result opens the blue-word screen with originals handled the same as video (nothing kept) or as the owner decides.
    - Reuse: Touch-Modules registry is empty; reuse the recording review, stitching and `recstate.js`.
 
+## 2026-11-29 (from owner screenshots IMG_8517 to IMG_8521: a recording import turned 6 steps into 18)
+
+5. **Directions: stop splitting one step into label + heading + paragraph.** Owner agreed to all suggestions (2026-11-29). Reproduced on the text parser (`engine/textparser.js`), so it affects every import, not only screen recordings: a lone "Step 2" line, a short heading such as "Make the cookie dough:", and the paragraph each became a separate step. Nothing is coded yet.
+   - A line that is only a step label ("Step 2", "Step 2:") is dropped as a label; the next line becomes that step.
+   - A short line ending in ":" that sits before a paragraph ("Chill the dough:") becomes an unnumbered section heading (the same heading kind ingredients already use), so the real steps count 1 to 6 with headings between. Cook Mode skips headings. "Step 3 / Preheat the oven…" with no heading line stays one step.
+   - A step line that stops mid-sentence (no ending punctuation) and is followed by a line that does not start a new step is joined to it. Seen in the pictures: "Bake one sheet at time on the center rack at" / "375°F (190°C) until light brown…". The line break probably comes from a boundary between two screen-recording pictures; the "Some text may be missing between page 6 and page 7" note on the same recipe suggests a word may be missing ("at time" probably "at a time"). To check against the original recording.
+   - Tidy fractions in directions too ("1 1/4 inch balls" -> "1¼ inch balls"), with the same rule as ingredients (amounts only; temperatures, times, sizes, dates untouched).
+   - Applies to new imports. Already-saved recipes are not re-parsed or changed; they are fixed by hand in Recipe Rescue. A one-time clean-up for saved recipes is NOT approved; ask first if wanted.
+   - Acceptance ideas: the cookie-recipe sample gives 6 steps plus headings; a lone "Step N" never becomes a step; a mid-sentence split is joined; a numbered list that already has real steps ("1. Mix", "2. Bake") is unchanged; "1 1/4 inch" shows 1¼; unit tests for each rule plus the Chromium end-to-end.
+
 ## Plan for the next update (all four items in one update, new branch off `ccr-rescue-inline-edit` @ 19d1a7b)
 Order: (a) Cook Mode overlap fix; (b) amount tidy-up at import plus the one-time clean-up with backup and Undo; (c) Review & Save restyle to the open page; (d) the in-app browser box capture. Each is its own commit, with unit tests and a phone-size browser check where possible; iOS and Android CI checked after pushing; one dated report under `docs/knowledge/reports/` with evidence and limitations; DECISIONS and BRANCH_STATUS updated. Nothing is merged or released, and the owner tests on iPhone.
 
