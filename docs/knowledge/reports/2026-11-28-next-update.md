@@ -26,3 +26,12 @@ Touch-Modules registry (empty at 3f4e5ed) has nothing. Cromite was considered fo
 - The one-time clean-up's backup is written only on the phone app; in a plain browser the Undo record is still kept.
 - Cook Mode's pinned step card is about 394 px tall on an 844 px screen (no overlap, but a large part of the screen).
 - Review & Save has not been seen on a real iPhone.
+
+## Addendum 2026-11-29: items 5 to 7 and Android parity
+**iOS/web (4c2866b):** lone "Step N" labels dropped; short ":" lines become unnumbered headings; mid-sentence breaks joined (also when the next line starts with a number); fractions tidied in directions; Backspace-at-start joins and Enter splits in Rescue and Review & Save; Import page button is the owner's "Browse for a Recipe" art (original saved at `art-sources/import/browse_for_a_recipe_source.png`) with a coded "Recipe waiting / N unfinished" bar hidden when there is nothing to show.
+- CI on 4c2866b: iOS build check FAILED on two old expectations in `tests/import-fixes.test.mjs` (they still wanted "1/2" in a direction; the new rule writes "½"). Fixed in 2317f44 (JS and Kotlin test assertions only; fixtures untouched). Result of the re-run is recorded below once seen.
+
+**Android (3e2ff32, 3f4b8a2, 2317f44), compiled and tested only by CI (no Gradle here):**
+- Ported: `Quantities.tidyAmounts/decimalToFraction`, fraction-aware `Durations.timerSeconds`, parser rules (Step labels, headings, dangling join, tidy), `Rescue.splitLine/joinPrev`, tidy of ingredients on new imports (`ImportService.import`).
+- UI: Import target `continue` renamed `browse` (opens the link sheet, which already can open a page); coded `waiting-bar` replaces `unfinished-chip`; Rescue lines split on Enter, join on Backspace at start (hidden marker character detects the soft-keyboard Backspace), plus a "Join with the line above" menu item with Undo. Tests: new `TidyAndStepsTest.kt`; `tapArt("continue")` tests now tap `waiting-bar`.
+- NOT ported: Review & Save restyle, one-time clean-up of already saved recipes with backup/Undo, the in-app browser box capture (Swift/iOS only), the blue-word review for all imports, Cook Mode overlap check, moving the cursor to the join after Backspace/Enter.

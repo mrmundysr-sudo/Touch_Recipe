@@ -38,3 +38,7 @@ Record development branch/HEAD SHA, base branch/SHA, PR, workflow/run result, ar
 
 ## 2026-11-28 next update
 `ccr-next-update` (off `ccr-rescue-inline-edit` @ 5a8e006) carries the Cook Mode fix, amount tidy-up, Review & Save page and the in-app iPhone browser. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-next-update.md`.
+
+
+### Update 2026-11-29
+`ccr-next-update` now also holds to-do items 5 to 7 (iOS/web) and Android parity work (see `docs/knowledge/reports/2026-11-28-next-update.md`, addendum). Still not merged or released. CI results are recorded in the report once verified.
