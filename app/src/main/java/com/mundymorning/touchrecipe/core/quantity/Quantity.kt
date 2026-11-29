@@ -137,4 +137,46 @@ object Quantities {
     fun factor(baseServings: Int?, targetServings: Int?): Double =
         if (baseServings == null || baseServings <= 0 || targetServings == null || targetServings <= 0) 1.0
         else targetServings.toDouble() / baseServings
+
+    // ---- tidy amounts: decimals and slash fractions become tight fraction characters (0.33333334326744 cup -> ⅓ cup, 1.75 -> 1¾, 1 1/2 -> 1½) ----
+    private val slashGlyph = mapOf("1/2" to "½", "1/3" to "⅓", "2/3" to "⅔", "1/4" to "¼", "3/4" to "¾", "1/5" to "⅕", "2/5" to "⅖", "3/5" to "⅗", "4/5" to "⅘",
+        "1/6" to "⅙", "5/6" to "⅚", "1/8" to "⅛", "3/8" to "⅜", "5/8" to "⅝", "7/8" to "⅞")
+    private val nice = listOf(1 / 8.0 to "⅛", 1 / 6.0 to "⅙", 1 / 4.0 to "¼", 1 / 3.0 to "⅓", 3 / 8.0 to "⅜", 1 / 2.0 to "½", 5 / 8.0 to "⅝", 2 / 3.0 to "⅔", 3 / 4.0 to "¾", 5 / 6.0 to "⅚", 7 / 8.0 to "⅞")
+    private val unitAfter = Regex("""^\s*(?:cups?|c|tbsps?|tbs|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|liters?|litres?|quarts?|qt|pints?|pt|gallons?|sticks?|cloves?|cans?|packages?|pkgs?|pinch(?:es)?|dash(?:es)?|slices?|pieces?|heads?|sprigs?|stalks?|bunch(?:es)?|jars?|bottles?)(?![A-Za-z])""", RegexOption.IGNORE_CASE)
+    private const val NEAR = 0.012
+    private val mixedSlash = Regex("""(?<![\d.,/])(\d+)(?:\s+|-)(\d{1,2})/(\d{1,2})(?![\d/])""")
+    private val plainSlash = Regex("""(?<![\d.,/])(\d{1,2})/(\d{1,2})(?![\d/])""")
+    private val spacedGlyph = Regex("""(\d)[ \u00a0\u2009]+([¼½¾⅐-⅞])""")
+    private val decimal = Regex("""(?<![\d.,/\u0024])(\d*)\.(\d+)(?![\d/])""")
+    private val anyAmountChar = Regex("""[\d¼½¾⅐-⅞]""")
+
+    /** A decimal as whole + fraction character, or null when it is not close to a common fraction. */
+    fun decimalToFraction(v: Double): String? {
+        if (v.isNaN() || v.isInfinite() || v < 0 || v >= 100) return null
+        val w = floor(v).toInt(); val f = v - w
+        if (f < NEAR) return w.toString()
+        if (f > 1 - NEAR) return (w + 1).toString()
+        for ((x, g) in nice) if (abs(f - x) < NEAR) return (if (w > 0) w.toString() else "") + g
+        return null
+    }
+
+    /** Only amounts are touched: a decimal must start the line, sit in a range or sit before a unit, so temperatures (350.5°), pan sizes (9 x 13),
+     *  dates and times are left alone. Running it twice changes nothing more. */
+    fun tidyAmounts(text: String): String {
+        var s = text
+        if (!anyAmountChar.containsMatchIn(s)) return s
+        s = mixedSlash.replace(s) { m -> slashGlyph["${m.groupValues[2]}/${m.groupValues[3]}"]?.let { m.groupValues[1] + it } ?: m.value }
+        s = plainSlash.replace(s) { m -> slashGlyph["${m.groupValues[1]}/${m.groupValues[2]}"] ?: m.value }
+        s = spacedGlyph.replace(s) { m -> m.groupValues[1] + m.groupValues[2] }
+        val cur = s
+        s = decimal.replace(cur) { m ->
+            val before = cur.substring(0, m.range.first)
+            val after = cur.substring(m.range.last + 1)
+            val atStart = Regex("""^[\s\-–•*·]*$""").containsMatchIn(before) && !Regex("""^\s*[°%]""").containsMatchIn(after)
+            val inRange = Regex("""\d\s*(?:-|–|to)\s*$""").containsMatchIn(before) || Regex("""^\s*(?:-|–|to)\s*\d""").containsMatchIn(after)
+            if (!(atStart || inRange || unitAfter.containsMatchIn(after))) m.value
+            else decimalToFraction("${m.groupValues[1].ifEmpty { "0" }}.${m.groupValues[2]}".toDoubleOrNull() ?: -1.0) ?: m.value
+        }
+        return s
+    }
 }

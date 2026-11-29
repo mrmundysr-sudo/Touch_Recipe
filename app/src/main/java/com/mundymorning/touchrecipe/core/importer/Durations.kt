@@ -38,10 +38,25 @@ object Durations {
         return if (total > 0) total.roundToInt().coerceAtLeast(1) else null
     }
 
-    /** Finds a countdown worth offering in Cook Mode, e.g. "simmer for 10-15 minutes" -> 600 s (lower bound). */
+    private val glyph = mapOf('¼' to 0.25, '½' to 0.5, '¾' to 0.75, '⅐' to 1 / 7.0, '⅑' to 1 / 9.0, '⅒' to 0.1, '⅓' to 1 / 3.0, '⅔' to 2 / 3.0, '⅕' to 0.2, '⅖' to 0.4, '⅗' to 0.6, '⅘' to 0.8,
+        '⅙' to 1 / 6.0, '⅚' to 5 / 6.0, '⅛' to 0.125, '⅜' to 0.375, '⅝' to 0.625, '⅞' to 0.875)
+    /** One amount: "10", "1.5", "1 1/2", "1½", "1/2" or "½". */
+    private const val AMT = """(\d+(?:[.,]\d+)?(?:\s+\d+/\d+|\s*[¼½¾⅐-⅞])?|\d+/\d+|[¼½¾⅐-⅞])"""
+    private val timerRe = Regex("$AMT(?:\\s*(?:-|–|to|or)\\s*$AMT)?\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\\b", RegexOption.IGNORE_CASE)
+
+    private fun amount(t: String): Double {
+        val s = t.trim()
+        Regex("""^(\d+(?:[.,]\d+)?)\s+(\d+)/(\d+)$""").find(s)?.let { return it.groupValues[1].replace(',', '.').toDouble() + it.groupValues[2].toDouble() / it.groupValues[3].toDouble() }
+        Regex("""^(\d+)/(\d+)$""").find(s)?.let { return it.groupValues[1].toDouble() / it.groupValues[2].toDouble() }
+        Regex("""^(\d+(?:[.,]\d+)?)\s*([¼½¾⅐-⅞])$""").find(s)?.let { return it.groupValues[1].replace(',', '.').toDouble() + (glyph[it.groupValues[2][0]] ?: 0.0) }
+        if (s.length == 1 && glyph.containsKey(s[0])) return glyph.getValue(s[0])
+        return s.replace(',', '.').toDouble()
+    }
+
+    /** Finds a countdown worth offering in Cook Mode, e.g. "simmer for 10-15 minutes" -> 600 s (lower bound). Fractions count: "1 1/2 hours", "1½ hours". */
     fun timerSeconds(direction: String): Int? {
-        val m = Regex("""(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|to|or)\s*(\d+(?:[.,]\d+)?))?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b""", RegexOption.IGNORE_CASE).find(direction) ?: return null
-        val v = m.groupValues[1].replace(',', '.').toDouble()
+        val m = timerRe.find(direction) ?: return null
+        val v = amount(m.groupValues[1])
         val u = m.groupValues[3].lowercase()
         val seconds = when {
             u.startsWith("h") -> v * 3600

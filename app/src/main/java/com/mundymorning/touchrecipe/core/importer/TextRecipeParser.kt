@@ -1,6 +1,7 @@
 package com.mundymorning.touchrecipe.core.importer
 
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.core.quantity.Quantities
 
 /** Turns pasted, typed, OCR'd or caption text into a draft recipe. Heuristic, so confidence is never HIGH. */
 object TextRecipeParser {
@@ -194,15 +195,15 @@ object TextRecipeParser {
             val isHeader = t.endsWith(":") || (t.length < 40 && t.startsWith("For ", true) && t.split(' ').size <= 4 && t.none { it.isDigit() || it == ',' }) || (t.length < 40 && t == t.uppercase() && t.any { it.isLetter() } && !qtyStart.containsMatchIn(t))
             ingredients += Ingredient(text = if (isHeader) t.trimEnd(':').trim() else t, header = isHeader)
         }
-        val directions = mergeWrapped(sections.getValue("dir").map { l -> Pair(stepNum.replace(bullet.replace(l, ""), "").trim(), bullet.containsMatchIn(l) || stepNum.containsMatchIn(l)) }.filter { it.first.isNotEmpty() })
-            .map { Direction(text = it, timerSeconds = Durations.timerSeconds(it)) }
+        val directions = mergeWrapped(sections.getValue("dir").filter { !loneStepLabel.matches(it) }.map { l -> Pair(stepNum.replace(bullet.replace(l, ""), "").trim(), bullet.containsMatchIn(l) || stepNum.containsMatchIn(l)) }.filter { it.first.isNotEmpty() })
+            .map { if (stepHeading(it)) Direction(text = it.trimEnd(':', ' '), header = true) else Direction(text = Quantities.tidyAmounts(it), timerSeconds = Durations.timerSeconds(it)) }
         val host = pageUrl?.let { runCatching { java.net.URI(it).host?.removePrefix("www.") }.getOrNull() }
         val notes = (listOfNotNull(author?.takeIf { pageUrl != null }?.let { "By $it" }) + extras + sections.getValue("note").map { bullet.replace(it, "").trim() }).joinToString("\n")
         val intro = if (pagePrint) "" else sections.getValue("pre").filter { cleanTitle(it) != title }.let { if (hint == null) sections.getValue("pre").drop(1) else it }.joinToString(" ").trim()
 
         if (title.isEmpty()) warnings += ImportWarning("title", "We couldn't tell what this recipe is called. Please add a title.")
         if (ingredients.none { !it.header }) warnings += ImportWarning("ingredients", "No ingredients were recognised. Check the ingredients list.")
-        if (directions.isEmpty()) warnings += ImportWarning("directions", "No directions were recognised. Check the directions.")
+        if (directions.none { !it.header }) warnings += ImportWarning("directions", "No directions were recognised. Check the directions.")
         warnings += ImportWarning("recipe", if (method == ImportMethod.OCR) "Text was read from a photo or file and may contain mistakes. Please check quantities and steps." else "Recipe text was interpreted automatically. Please check each field.", Severity.INFO)
 
         // numbered steps that skip a number mean a step was lost on the way in
@@ -250,6 +251,13 @@ object TextRecipeParser {
 
     private val terminal = Regex("""[.!?:;]$""")
     private val continuation = Regex("""^[a-z(\[,;)]""")
+    /** A line that is only a step label ("Step 2", "Step 2:") carries no instruction; the next line is that step. */
+    private val loneStepLabel = Regex("""^\W*steps?\s*\d{1,2}\s*[.):\-]?\W*$""", RegexOption.IGNORE_CASE)
+    /** A short line ending in ":" ("Chill the dough:") heads the steps under it; it is not a step itself. */
+    private fun stepHeading(t: String) = t.length < 50 && t.endsWith(":") && t.trim().split(Regex("""\s+""")).size <= 7
+    /** A line that stops on one of these words continues on the next line, even when that line starts with a number. */
+    private val dangling = Regex("""\b(?:at|to|for|in|on|of|and|or|the|a|an|with|until|about|into|than|by|from|over|under|every|each|around|between)$""", RegexOption.IGNORE_CASE)
+    private val numberStart = Regex("""^[\d¼½¾⅐-⅞]""")
 
     /** Joins wrapped lines into steps. A line continues the previous one when that one has no sentence ending and it starts like a
      *  continuation (lowercase, an opening bracket or a comma); lines that carried their own bullet or number always start a new step. */
@@ -257,7 +265,7 @@ object TextRecipeParser {
         val out = mutableListOf<String>()
         for ((text, mark) in items) {
             val prev = out.lastOrNull()
-            if (!mark && prev != null && !terminal.containsMatchIn(prev) && continuation.containsMatchIn(text))
+            if (!mark && prev != null && !terminal.containsMatchIn(prev) && (continuation.containsMatchIn(text) || (numberStart.containsMatchIn(text) && dangling.containsMatchIn(prev))))
                 out[out.lastIndex] = if (prev.endsWith("-") && text.first().isLowerCase()) prev.dropLast(1) + text else "$prev $text"
             else out += text
         }
