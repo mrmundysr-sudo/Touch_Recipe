@@ -35,3 +35,6 @@ Record development branch/HEAD SHA, base branch/SHA, PR, workflow/run result, ar
 
 ## 2026-11-28 Rescue inline editing
 `ccr-rescue-inline-edit` (off `ccr-import-markup-all` @ 156769b) adds tap-to-place-cursor editing and Enter-to-split in Recipe Rescue. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-rescue-inline-edit.md`. Note: CI for `ccr-import-markup-all` @ 156769b later passed on both iOS build check and Android CI (the earlier failure at ee6f4ca was the GitHub billing block).
+
+## 2026-11-28 next update
+`ccr-next-update` (off `ccr-rescue-inline-edit` @ 5a8e006) carries the Cook Mode fix, amount tidy-up, Review & Save page and the in-app iPhone browser. Not merged; nothing released. See `docs/knowledge/reports/2026-11-28-next-update.md`.

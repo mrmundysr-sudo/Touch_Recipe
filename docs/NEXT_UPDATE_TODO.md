@@ -1,6 +1,8 @@
 # Next update to-do list
 
-Owner-reported items waiting for the next update. Nothing here is started or authorized for coding until the owner says go.
+**Status 2026-11-28: all four items below were built on `ccr-next-update` (see `docs/knowledge/reports/2026-11-28-next-update.md`); they await the owner's test on an iPhone.** Still to do: exact page text inside the browser box (DOM text placed on the snapshots, OCR as fallback), an Android in-app browser.
+
+Owner-reported items.
 
 ## 2026-11-28 (from owner screenshots IMG_8501 and IMG_8502)
 
