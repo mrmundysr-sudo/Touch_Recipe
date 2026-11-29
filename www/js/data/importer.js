@@ -339,7 +339,13 @@ export class ImportService {
     let dishFile = null; if (dish && this.originals) { try { dishFile = await this.originals.saveFile(dish.blob, 'jpg'); } catch { /* ignore */ } }
     const out = this.withSource(d, { kind: m.kind, files: m.kind === 'PDF' ? (pdfName ? [pdfName] : []) : kept, cleaned, text, dishPhoto: dishFile, ...(m.markup ? { markup: m.markup } : {}) });
     if (dish) out.dishPhotoBlob = dish.blob;
-    // PDF image extraction is optional. Some PDFs contain very large or malformed embedded images that can terminate the native bridge on iOS.\n    // The rendered page is already retained above, so a failed/disabled embedded-image pass must never prevent the recipe from completing.\n    if (m.kind === 'PDF' && m.pdf && !m.skipEmbeddedImages) {\n      onStatus('Checking for pictures inside the PDF…');\n      try { out.pdfImages = await (this.ocr.extractPdfImages?.(m.pdf) || []); } catch (e) { console.warn('Embedded PDF image extraction skipped', e); out.pdfImages = []; }\n    }\n    return this.withPhotoCandidates(out, onStatus);
+    // PDF image extraction is optional. Some PDFs contain very large or malformed embedded images that can terminate the native bridge on iOS.
+    // The rendered page is already retained above, so a failed/disabled embedded-image pass must never prevent the recipe from completing.
+    if (m.kind === 'PDF' && m.pdf && !m.skipEmbeddedImages) {
+      onStatus('Checking for pictures inside the PDF…');
+      try { out.pdfImages = await (this.ocr.extractPdfImages?.(m.pdf) || []); } catch (e) { console.warn('Embedded PDF image extraction skipped', e); out.pdfImages = []; }
+    }
+    return this.withPhotoCandidates(out, onStatus);
   }
   async fromImages(files, onStatus, markup = null) {
     if (!files || !files.length) throw new ImportFailure('No photos to read.');
