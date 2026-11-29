@@ -47,6 +47,18 @@ Owner-reported items.
    - Needs a new engine action beside `splitLine` (a `joinLines` that mirrors it), unit tests, and Chromium end-to-end checks in both screens.
    - Limit to state in the report: tested only in a desktop browser; the iPhone keyboard's Backspace at position 0 is untested until the owner tries it.
 
+7. **Import page: the orange folder button becomes "Browse for a Recipe", plus a coded "waiting" bar.** Owner agreed to all suggestions (2026-11-29) after seeing a mockup. Nothing is coded yet.
+   - Art: the owner's new button (orange folder tab, tomato sprig, "Browse for a Recipe" and a globe, 2039 x 771 PNG with transparency, ratio 2.645 vs the old 2.618) replaces `www/art/import/cutout_7.webp`. Resize to about 1084 px wide and convert to WebP keeping transparency (target near the old file's 109 KB). Same box and touch area. In `www/art/manifest.json` the target `continue` becomes a browse target with the label "Browse for a Recipe" and a hint such as "Open the in-app browser and box the recipe"; update `docs/VISUAL_ASSET_SPEC.md` (asset name, size, anchors). The label stays baked into the art like the other Import buttons (known limit: a wording, text-size or language change means redrawing the art).
+   - Tap behaviour: opens the in-app browser, starting on a search page. On Android (no in-app browser yet) it opens the Paste Recipe URL sheet instead. The browser entries in the Scan a Recipe and Paste Recipe URL sheets stay.
+   - New coded bar at the bottom of the Import page (real text, app font; the footer sentence "Touch Recipe will organize the recipe for you…" is hidden while the bar shows). It appears only when there is something to continue and updates itself when something is finished or discarded:
+     - an import in progress (`importSession.draft`): "Recipe waiting · Continue to Review", opens Review & Save;
+     - otherwise saved unfinished recipes (DraftStore): "N unfinished recipes · Open" (singular for one), opens the Unfinished list;
+     - both: the in-progress bar shows, with the saved count noted;
+     - neither: no bar and the footer sentence stays.
+   - Ways to reach Review & Save are kept: after an import (result pop-up), the bar, Edit details on a saved recipe.
+   - Check that a recipe that was just saved leaves no stale bar. Acceptance ideas: bar absent on a fresh start; appears after an import is closed without reviewing; shows the saved count after relaunch; disappears after save or discard; the button opens the browser on iPhone and the URL sheet on Android/browser; Chromium end-to-end at 390 px with a screenshot.
+   - The mockup was an image only; the only repository change so far is this to-do.
+
 ## Plan for the next update (all four items in one update, new branch off `ccr-rescue-inline-edit` @ 19d1a7b)
 Order: (a) Cook Mode overlap fix; (b) amount tidy-up at import plus the one-time clean-up with backup and Undo; (c) Review & Save restyle to the open page; (d) the in-app browser box capture. Each is its own commit, with unit tests and a phone-size browser check where possible; iOS and Android CI checked after pushing; one dated report under `docs/knowledge/reports/` with evidence and limitations; DECISIONS and BRANCH_STATUS updated. Nothing is merged or released, and the owner tests on iPhone.
 
