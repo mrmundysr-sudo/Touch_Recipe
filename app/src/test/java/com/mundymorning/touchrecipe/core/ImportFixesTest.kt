@@ -50,7 +50,7 @@ class ImportFixesTest {
     private fun checkPdfText(name: String) {
         val d = TextRecipeParser.parse(fx(name), ImportMethod.OCR); val r = d.recipe
         assertEquals(r.directions.joinToString(" | ") { it.text }, 2, r.directions.size)
-        assertEquals("Heat the oil to 350 °F in a deep pot. Do not fill the pot more than 1/2 full with oil.", r.directions[0].text)
+        assertEquals("Heat the oil to 350 °F in a deep pot. Do not fill the pot more than ½ full with oil.", r.directions[0].text)
         assertTrue(r.directions[1].text.startsWith("In a medium size bowl"))
         assertTrue("wrapped line starting with ( joins the previous line", r.directions[1].text.contains("bright orange (about 1 cup). Season"))
         assertTrue("page-break sentence rejoined", r.directions[1].text.contains("Approximate cooking time is 13 to 14 minutes"))

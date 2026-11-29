@@ -48,7 +48,7 @@ for (const name of ['paula-deen-pdf-reading-order.txt', 'paula-deen-pdf-layout.t
   test(`PDF text (${name}): footers are dropped, the sentence across the page break is rejoined, byline and difficulty go to notes`, () => {
     const d = Text.parse(fx(name), ImportMethod.OCR); const r = d.recipe;
     assert.equal(r.directions.length, 2, r.directions.map((x) => x.text).join(' | '));
-    assert.equal(r.directions[0].text, 'Heat the oil to 350 °F in a deep pot. Do not fill the pot more than 1/2 full with oil.');
+    assert.equal(r.directions[0].text, 'Heat the oil to 350 °F in a deep pot. Do not fill the pot more than ½ full with oil.');
     assert.ok(r.directions[1].text.startsWith('In a medium size bowl'));
     assert.ok(r.directions[1].text.includes('bright orange (about 1 cup). Season'), 'wrapped line starting with "(" joins the previous line');
     assert.ok(r.directions[1].text.includes('Approximate cooking time is 13 to 14 minutes'), 'page break sentence rejoined');
