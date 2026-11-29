@@ -75,6 +75,7 @@ export function importScreen(params, ctx, nav) {
   const dismiss = () => { if (vm.ui.s !== 'done') vm.ui = { s: 'idle' }; };
   const discard = () => { ctx.importSession.clear(); vm.ui = { s: 'idle' }; vm.resultOpen = false; drawResult(); };
 
+  let barRefresh = () => {};
   const art = ArtPage(ctx.art, 'import', { title: 'Import Recipe', prefs: ctx.prefs, onTarget: async (id) => {
     switch (id) {
       case 'back': nav.backOr(Routes.HUB); break;
@@ -83,7 +84,7 @@ export function importScreen(params, ctx, nav) {
       case 'scan': scanSheet(); break;
       case 'file': { const f = await pickFile({ accept: 'application/pdf,image/*,text/plain,text/html,.txt,.html,.htm,.md' }); if (f) begin(f.type === 'application/pdf' || /\.pdf$/i.test(f.name) ? { type: 'pdf', file: f } : f.type.startsWith('image/') ? { type: 'image', file: f } : { type: 'file', file: f, mime: f.type }); break; }
       case 'share': shareHelp(); break;
-      case 'continue': if (ctx.importSession.draft) nav.go(Routes.REVIEW, {}); else say('Add a recipe first: paste a link, type or paste text, scan, or choose a file.'); break;
+      case 'browse': if (markup() && new BrowserNative().available) browseForRecipe(); else urlSheet(); break;   // no in-app browser yet (Android, browser): the link sheet
     }
   } });
 
@@ -133,6 +134,7 @@ export function importScreen(params, ctx, nav) {
   }
 
   function drawResult() {
+    barRefresh();   // the waiting bar follows the import's state
     if (!vm.resultOpen || vm.ui.s === 'idle') { resultSheet?.close(false); resultSheet = null; return; }
     const u = vm.ui;
     const body = (() => {
@@ -159,12 +161,24 @@ export function importScreen(params, ctx, nav) {
     if (resultSheet && resultSheet.body.isConnected) mount(resultSheet.body, body);
     else resultSheet = sheet({ label: 'Import result', tall: true, content: body, onDismiss: () => { vm.resultOpen = false; dismiss(); resultSheet = null; } });
   }
-  // unfinished recipes: drafts waiting in Recipe Rescue
-  const pill = h('button', { type: 'button', class: 'chip', 'data-testid': 'unfinished-pill', style: 'position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:5;display:none', onclick: () => nav.go(Routes.UNFINISHED) });
-  art.el.append(pill);
-  const pillUpdate = async () => { const n = await ctx.drafts.count(); pill.style.display = n ? '' : 'none'; pill.textContent = `Unfinished recipes (${n})`; };
-  pillUpdate(); const unPill = ctx.drafts.subscribe(pillUpdate);
+  // one coded bar at the bottom (real text, so it can be read aloud and resized), shown only when there is something to continue:
+  // an import still waiting for review, or unfinished recipes saved in Recipe Rescue. It covers the footer sentence while it shows.
+  const barMain = h('span', { style: 'font-weight:700' }), barSub = h('span', { style: 'font-size:calc(13px * var(--ts));opacity:.8' });
+  const bar = h('button', { type: 'button', 'data-testid': 'waiting-bar', 'aria-live': 'polite',
+    style: 'position:absolute;left:50%;transform:translateX(-50%);width:min(86%,520px);min-height:48px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:6px 12px;border-radius:16px;border:2px solid var(--forest);background:#FAF5E6;color:var(--forest);font-family:var(--display);font-size:calc(15px * var(--ts));text-align:center;cursor:pointer',
+    onclick: () => { if (ctx.importSession.draft) nav.go(Routes.REVIEW, {}); else nav.go(Routes.UNFINISHED, {}); } }, barMain, barSub);
+  art.el.append(bar);
+  const barUpdate = async () => {
+    const waiting = !!ctx.importSession.draft, n = await ctx.drafts.count();
+    const saved = `${n} unfinished recipe${n === 1 ? '' : 's'}`;
+    bar.style.display = waiting || n ? 'flex' : 'none';
+    barMain.textContent = waiting ? 'Recipe waiting · Continue to Review ›' : `${saved} · Open ›`;
+    barSub.textContent = waiting && n ? `${saved} saved` : '';
+    barSub.style.display = waiting && n ? '' : 'none';
+    bar.setAttribute('aria-label', waiting ? `Recipe waiting. Continue to Review.${n ? ' ' + saved + ' saved.' : ''}` : `${saved}. Open.`);
+  };
+  barRefresh = barUpdate; barUpdate(); const unBar = ctx.drafts.subscribe(barUpdate);
   if (vm.resultOpen) setTimeout(drawResult, 0);
-  art.destroy = () => { resultSheet?.close(false); unPill(); };
+  art.destroy = () => { resultSheet?.close(false); unBar(); };
   return art;
 }

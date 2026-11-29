@@ -723,9 +723,9 @@
      ]
     },
     {
-     "id": "continue",
-     "label": "Continue to Review",
-     "hint": "Review and correct the imported recipe",
+     "id": "browse",
+     "label": "Browse for a Recipe",
+     "hint": "Open the in-app browser and box the recipe",
      "glow": true,
      "layer": "art/import/cutout_7.webp",
      "box": [
