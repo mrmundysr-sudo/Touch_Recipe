@@ -75,7 +75,7 @@ export function detailScreen(params, ctx, nav) {
     const meta = [['Prep', minutesLabel(r.prepMinutes)], ['Cook', minutesLabel(r.cookMinutes)], ['Total', minutesLabel(effectiveTotal(r))]];
     const ingNodes = !r.ingredients.length ? [h('div', { class: 'sp-warn' }, 'No ingredients yet. Tap “Edit ingredients” to add some.')] : r.ingredients.map((ing) => {
       if (ing.header) return h('div', { role: 'heading', 'aria-level': '3', style: 'font-weight:700;color:var(--forest);padding-top:6px' }, ing.text);
-      const shown = Q.scale(ing.text, factor);
+      const shown = Q.tidyAmounts(Q.scale(ing.text, factor));
       return h('div', { role: 'checkbox', tabindex: '0', 'aria-checked': String(ing.checked), 'aria-label': shown, 'data-testid': `ingredient:${ing.id}`, class: 'sp-line', style: 'cursor:pointer',
         onclick: () => ctx.repo.updateIngredients(id, (l) => l.map((x) => (x.id === ing.id ? { ...x, checked: !x.checked } : x))),
         onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.target.click(); } } },

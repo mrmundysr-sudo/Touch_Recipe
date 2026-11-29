@@ -128,3 +128,43 @@ export function factor(baseServings, targetServings) {
   if (baseServings == null || baseServings <= 0 || targetServings == null || targetServings <= 0) return 1;
   return targetServings / baseServings;
 }
+
+// ---- tidy amounts -------------------------------------------------------------------------------------------------------------
+// Decimals and slash fractions become the real fraction characters, set tight against the whole number: 0.33333334326744 cup -> ⅓ cup,
+// 1.75 -> 1¾, 1 1/2 -> 1½, 1 ½ -> 1½. Only amounts are touched: a decimal must start the line or sit before a unit (cups, tbsp, oz ...) or in a
+// range, so oven temperatures (350.5°), pan sizes (9 x 13), dates and times are left alone. Running it twice changes nothing more.
+const SLASH_GLYPH = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' };
+const NICE = [[1 / 8, '⅛'], [1 / 6, '⅙'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'], [5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [5 / 6, '⅚'], [7 / 8, '⅞']];
+const UNIT_AFTER = /^\s*(?:cups?|c|tbsps?|tbs|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|liters?|litres?|quarts?|qt|pints?|pt|gallons?|sticks?|cloves?|cans?|packages?|pkgs?|pinch(?:es)?|dash(?:es)?|slices?|pieces?|heads?|sprigs?|stalks?|bunch(?:es)?|jars?|bottles?)(?![A-Za-z])/i;
+const NEAR = 0.012;
+
+/** A decimal (as a number) as whole + fraction character, or null when it is not close to a common fraction. */
+export function decimalToFraction(v) {
+  if (!Number.isFinite(v) || v < 0 || v >= 100) return null;
+  const w = Math.floor(v), f = v - w;
+  if (f < NEAR) return String(w);
+  if (f > 1 - NEAR) return String(w + 1);
+  for (const [x, g] of NICE) if (Math.abs(f - x) < NEAR) return (w ? String(w) : '') + g;
+  return null;
+}
+
+export function tidyAmounts(text) {
+  let s = String(text ?? '');
+  if (!/[\d¼½¾⅐-⅞]/.test(s)) return s;
+  // 1 1/2 and 1-1/2 -> 1½
+  s = s.replace(/(?<![\d.,/])(\d+)(?:\s+|-)(\d{1,2})\/(\d{1,2})(?![\d/])/g, (m, w, n, d) => (SLASH_GLYPH[`${n}/${d}`] ? w + SLASH_GLYPH[`${n}/${d}`] : m));
+  // 3/4 -> ¾
+  s = s.replace(/(?<![\d.,/])(\d{1,2})\/(\d{1,2})(?![\d/])/g, (m, n, d) => SLASH_GLYPH[`${n}/${d}`] || m);
+  // 1 ½ -> 1½ (tight)
+  s = s.replace(/(\d)[   ]+([¼½¾⅐-⅞])/g, '$1$2');
+  // 0.33333334326744 cup -> ⅓ cup (only where it is an amount)
+  s = s.replace(/(?<![\d.,/$])(\d*)\.(\d+)(?![\d/])/g, (m, whole, dec, offset, str) => {
+    const after = str.slice(offset + m.length), before = str.slice(0, offset);
+    const atStart = /^[\s\-–•*·]*$/.test(before) && !/^\s*[°%]/.test(after);
+    const inRange = /\d\s*(?:-|–|to)\s*$/.test(before) || /^\s*(?:-|–|to)\s*\d/.test(after);
+    if (!(atStart || inRange || UNIT_AFTER.test(after))) return m;
+    const out = decimalToFraction(parseFloat(`${whole || 0}.${dec}`));
+    return out == null ? m : out;
+  });
+  return s;
+}

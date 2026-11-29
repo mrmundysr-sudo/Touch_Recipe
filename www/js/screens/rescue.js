@@ -3,6 +3,7 @@
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { ScrollPage, Section } from '../ui/page.js';
+import { tidyAmounts } from '../engine/quantity.js';
 import { bigButton, textButton, sheet, dialog, confirmDialog, say, undoable, chip, iconBtn, photoImg } from '../ui/widgets.js';
 import * as R from '../engine/rescue.js';
 import { Recipe, newId } from '../engine/models.js';
@@ -155,7 +156,7 @@ export function rescueScreen(params, ctx, nav) {
       const clean = () => ta.value.replace(/\s*\n\s*/g, ' ').trim();
       const close = (text) => { editing = false; textEl.classList.remove('editing'); body.textContent = text || '(empty)'; ta.replaceWith(body); };
       const finish = () => {
-        if (done) return; done = true; const t = clean();
+        if (done) return; done = true; const t = kind === 'ing' ? tidyAmounts(clean()) : clean();   // typing 1/2 or 1.75 becomes ½ / 1¾ when the line is left
         if (!t) { apply(R.remove(st, item.id)); undoable('Line deleted', () => apply(R.undo(st))); return; }   // an emptied or never-filled line goes away
         if (t === item.text) { close(item.text); return; }
         // the row is updated in place (not redrawn) so a tap on a button elsewhere that caused this still lands

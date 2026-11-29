@@ -6,6 +6,7 @@ import * as Web from '../engine/webextract.js';
 import { ImportMethod, Confidence, Severity, warn } from '../engine/models.js';
 import { emptySource, pageText } from '../engine/rescue.js';
 import * as Img from './imagetools.js';
+import { tidyAmounts } from '../engine/quantity.js';
 
 export class ImportFailure extends Error {
   constructor(userMessage, { retryable = false, offline = false, blocked = false } = {}) { super(userMessage); this.userMessage = userMessage; this.retryable = retryable; this.offline = offline; this.blocked = blocked; }
@@ -138,7 +139,12 @@ const socialHosts = ['tiktok.com', 'instagram.com', 'facebook.com', 'fb.watch', 
 export class ImportService {
   constructor({ fetcher = new HttpPageFetcher(), ocr = new VisionOcr(), photos, originals = null, clock = () => Date.now() } = {}) { this.fetcher = fetcher; this.ocr = ocr; this.photos = photos; this.originals = originals; this.clock = clock; }
   /** Keeps the original of an import (the page text, pictures or PDF) so it can be looked at later; never required for the import to work. */
-  withSource(draft, source) { return { ...draft, source: { ...emptySource(), capturedAt: this.clock(), ...source } }; }
+  /** Every import ends here: ingredient amounts are tidied (0.3333 cup -> ⅓ cup) so no screen ever shows raw decimals. */
+  withSource(draft, source) {
+    const r = draft.recipe;
+    const tidy = r && Array.isArray(r.ingredients) ? { ...draft, recipe: { ...r, ingredients: r.ingredients.map((i) => (i.header || !i.text ? i : { ...i, text: tidyAmounts(i.text) })) } } : draft;
+    return { ...tidy, source: { ...emptySource(), capturedAt: this.clock(), ...source } };
+  }
 
   classify(text) {
     const t = text.trim();

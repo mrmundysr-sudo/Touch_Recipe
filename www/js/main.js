@@ -62,6 +62,8 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   initOverlays(root); initSnack(root);
   // originals kept for recipes that no longer exist (deleted earlier, undo window long gone) are removed
   try { const keep = new Set(repo.recipes().map((r) => r.id)); for (const o of await drafts.allLinked()) if (!keep.has(o.recipeId)) await drafts.unlink(o.recipeId); } catch (e) { console.error(e); }
+  // one-time amount clean-up (decimals -> fractions), after a backup, with Undo
+  try { const [{ runAmountTidy }, { undoable, say }] = await Promise.all([import('./data/tidyrun.js'), import('./ui/widgets.js')]); setTimeout(() => runAmountTidy(ctx, { say, undoable }).catch((e) => console.error(e)), 1500); } catch (e) { console.error(e); }
   await registerLateRoutes();
   const nav = new Nav(host, routes, ctx);
   ctx.nav = nav;
