@@ -73,6 +73,37 @@ export async function processRecording(native, videoPath, { onStatus = () => {},
   return { doc, frames, stats, temp };
 }
 
+/**
+ * The in-app browser's pictures of the boxed part of a page, taken top to bottom with some overlap, read and joined like the stills of a
+ * recording. `snaps` is [{ path, width, height }] in page order. Nothing is selected or dropped: every picture is part of the box.
+ * @returns {{ doc, frames, stats, temp }} the same shape as processRecording
+ */
+export async function processSnapshots(native, snaps, { onStatus = () => {}, isCancelled = () => false } = {}) {
+  const check = () => { if (isCancelled()) throw new RecordingCancelled(); };
+  const list = (snaps || []).filter((x) => x && x.path);
+  if (!list.length) throw new RecordingFailure('No pictures were taken of that page.');
+  const temp = { video: null, dir: null, files: list.map((x) => x.path) };
+  const frames = [];
+  let doc, guess;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      check();
+      onStatus(`Reading picture ${i + 1} of ${list.length}…`);
+      let rawRead, claheRead;
+      try { [rawRead, claheRead] = await Promise.all([native.recognize(list[i].path, 'raw'), native.recognize(list[i].path, 'clahe')]); } catch (e) { throw new RecordingFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
+      const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
+      const merged = mergeReads(raw, clahe);
+      frames.push({ id: `f${i}`, t: i, file: list[i].path, uri: native.fileUrl(list[i].path), width: list[i].width || raw.width, height: list[i].height || raw.height, gapBefore: false, lines: merged.lines, mergeStats: merged.stats, reads: { raw, clahe } });
+    }
+    check();
+    onStatus('Joining the pictures…');
+    doc = buildDocument(frames);
+    guess = guessRecipe(doc);
+  } catch (e) { await native.cleanup(temp.files); throw e; }
+  const stats = { candidates: list.length, chosen: list.length, bothReadsEveryFrame: true, guess, seams: doc.seams.map((x) => x.method), mergeTotals: {} };
+  return { doc, frames, stats, temp };
+}
+
 /** Everything the evaluation needs, as plain JSON: both reads of every frame. Exported only when the person asks. */
 export function evaluationBundle(frames, truthText = null) {
   return { version: 1, truth: truthText, frames: frames.map((f) => ({ id: f.id, t: f.t, width: f.width, height: f.height, raw: f.reads.raw, clahe: f.reads.clahe, merged: f.lines.map((l) => ({ text: l.text, source: l.source, flag: l.flag ? l.flag.type : null })) })) };

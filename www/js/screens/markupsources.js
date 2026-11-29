@@ -1,7 +1,7 @@
 // What each import hands to the blue-word review (screens/recording.js): how its pages are made and how the blue words become a draft.
 // Photos, PDFs, links, pasted text and handwriting all end the same way: the parser places the blue text, originals are kept for pictures
 // and PDFs, and a link keeps its address and the page's own details.
-import { RecordingNative } from '../data/recording.js';
+import { RecordingNative, processSnapshots } from '../data/recording.js';
 import { buildPhotoDoc, buildPdfDoc, buildTextDoc, rowsForPage, rowsForText, canvasMeasure, PagesFailure } from '../data/pages.js';
 import { ImportFailure } from '../data/importer.js';
 import { Routes } from '../ui/nav.js';
@@ -38,6 +38,12 @@ export function textSource(ctx, text, { native = new RecordingNative(), measure 
   return { ...common(ctx, native), startMessage: 'Laying out your text…',
     build: async () => buildTextDoc(rowsForText(text), { guess: true, measure: measure || canvasMeasure() }),
     finishDraft: (t, { markup, onStatus }) => ctx.importer.fromMarkup(t, { kind: 'TEXT', markup }, onStatus) };
+}
+/** The in-app browser's pictures of the boxed recipe: read like a recording; the page address and title travel with the draft. */
+export function browserSource(ctx, cap, { native = new RecordingNative() } = {}) {
+  return { ...common(ctx, native), startMessage: 'Reading the pictures…',
+    build: (o) => processSnapshots(native, cap.files, o),
+    finishDraft: (text, { markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'WEB', url: cap.url || null, pageText: text, markup }, onStatus) };
 }
 /** Opens the review for a source. */
 export const openMarkup = (nav, source) => nav.go(Routes.RECORDING, { ...source });

@@ -7,7 +7,8 @@ import { Severity, Confidence } from '../engine/models.js';
 import { ImportFailure } from '../data/importer.js';
 import { pickFile } from '../ui/shared.js';
 import { recordingEntrySheet } from './recording.js';
-import { markupAvailable, photoSource, pdfSource, urlSource, textSource, webSource, openMarkup } from './markupsources.js';
+import { markupAvailable, photoSource, pdfSource, urlSource, textSource, webSource, browserSource, openMarkup } from './markupsources.js';
+import { BrowserNative } from '../data/browser.js';
 
 export function importScreen(params, ctx, nav) {
   const vm = (params.__vm ||= { ui: ctx.importSession.draft ? { s: 'done', draft: ctx.importSession.draft } : { s: 'idle' }, last: null, job: null, resultOpen: false });
@@ -96,7 +97,8 @@ export function importScreen(params, ctx, nav) {
       const go = () => { const n = ctx.importer.normalizeUrl(url.value); if (n) { close(false); begin({ type: 'url', url: n }); } else err.textContent = "That doesn't look like a web address."; };
       return h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Paste Recipe URL'),
         h('p', { class: 'sheet-note' }, 'Touch Recipe will fetch this one page from the internet and look for the recipe. Nothing else is sent.'), url, err,
-        h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { url.value = (await clip()).trim(); err.textContent = ''; }, { primary: false }), bigButton('Import', go, { testid: 'url-import' })));
+        h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { url.value = (await clip()).trim(); err.textContent = ''; }, { primary: false }), bigButton('Import', go, { testid: 'url-import' })),
+        markup() && new BrowserNative().available ? textButton('Open it in the in-app browser and box the recipe', () => { const n = ctx.importer.normalizeUrl(url.value); close(false); browseForRecipe(n || ''); }) : null);
     } });
   }
   function textSheet() {
@@ -108,6 +110,11 @@ export function importScreen(params, ctx, nav) {
         h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { text.value = await clip(); go.disabled = !text.value.trim(); }, { primary: false }), go));
     } });
   }
+  /** The in-app browser: find the recipe, drag a box over it, Capture. The boxed pictures open in the blue-word review. */
+  async function browseForRecipe(url = '') {
+    try { const cap = await new BrowserNative().open(url); if (cap) openMarkup(nav, browserSource(ctx, cap)); }
+    catch { say("The browser couldn't be opened."); }
+  }
   function scanSheet() {
     sheet({ label: 'Scan a recipe', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Scan a recipe'),
       h('p', null, "Take a clear, well-lit photo of a cookbook page or recipe card. Touch Recipe reads the text on this device. The photo isn't uploaded anywhere. Handwriting and busy layouts may need corrections."),
@@ -115,6 +122,7 @@ export function importScreen(params, ctx, nav) {
       bigButton('Choose a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) reviewPhotos([f]); }, { primary: false }),
       bigButton('Choose several pictures', async () => { close(false); const fs = await pickFile({ accept: 'image/*', multiple: true }); if (fs && fs.length) reviewPhotos(fs); }, { primary: false }),
       bigButton('Import a screen recording', () => { close(false); recordingEntrySheet(ctx, nav); }, { primary: false, testid: 'scan-recording' }),
+      markup() && new BrowserNative().available ? bigButton('Browse to a recipe page', async () => { close(false); await browseForRecipe(); }, { primary: false, testid: 'scan-browser' }) : null,
       textButton('Type or paste instead', () => { close(false); textSheet(); })) });
   }
   function shareHelp() {
