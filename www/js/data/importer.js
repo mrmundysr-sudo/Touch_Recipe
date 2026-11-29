@@ -324,8 +324,15 @@ export class ImportService {
       try {
         if (m.kind === 'PDF') {
           onStatus('Keeping the PDF…'); pdfName = await this.originals.saveFile(m.pdf, 'pdf').catch(() => null);
-          const first = (m.pageBlobs || [])[0];
+          const pages = (m.pageBlobs || []).slice(0, 6);
+          const first = pages[0];
           if (first) cleaned.push(await this.originals.saveFile(first, 'jpg'));
+          // The native embedded-image extractor can crash on some PDFs on iOS. Use the already-rendered pages
+          // to find and crop a printed dish photo instead; this also works in the blue-word review path.
+          for (let i = 0; i < pages.length && !dish; i++) {
+            onStatus('Looking for a photo of the dish in the PDF…');
+            dish = await Img.dishPhoto(pages[i]);
+          }
         } else {
           for (let i = 0; i < (m.originals || []).length; i++) {
             const o = m.originals[i]; onStatus(`Keeping photo ${i + 1}…`);
