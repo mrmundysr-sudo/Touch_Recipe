@@ -35,3 +35,7 @@ Touch-Modules registry (empty at 3f4e5ed) has nothing. Cromite was considered fo
 - Ported: `Quantities.tidyAmounts/decimalToFraction`, fraction-aware `Durations.timerSeconds`, parser rules (Step labels, headings, dangling join, tidy), `Rescue.splitLine/joinPrev`, tidy of ingredients on new imports (`ImportService.import`).
 - UI: Import target `continue` renamed `browse` (opens the link sheet, which already can open a page); coded `waiting-bar` replaces `unfinished-chip`; Rescue lines split on Enter, join on Backspace at start (hidden marker character detects the soft-keyboard Backspace), plus a "Join with the line above" menu item with Undo. Tests: new `TidyAndStepsTest.kt`; `tapArt("continue")` tests now tap `waiting-bar`.
 - NOT ported: Review & Save restyle, one-time clean-up of already saved recipes with backup/Undo, the in-app browser box capture (Swift/iOS only), the blue-word review for all imports, Cook Mode overlap check, moving the cursor to the join after Backspace/Enter.
+
+### CI result (verified)
+Commit 4659787 on `ccr-next-update`: iOS build check SUCCESS and Android CI SUCCESS (compile plus unit/UI tests). Earlier failures on the way, all fixed: iOS on 4c2866b (stale "1/2" expectation), Android on 2317f44 and e73b8c0 (draft not collected so the waiting bar never appeared; stale slash-fraction expectations). Android also does not yet tidy lines transferred from the original in Rescue (JS does on finish).
+No APK was produced or attached by me in this session; nothing is merged or released.
