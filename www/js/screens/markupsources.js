@@ -43,7 +43,13 @@ export function textSource(ctx, text, { native = new RecordingNative(), measure 
 export function browserSource(ctx, cap, { native = new RecordingNative() } = {}) {
   return { ...common(ctx, native), startMessage: 'Reading the pictures…',
     build: (o) => processSnapshots(native, cap.files, o),
-    finishDraft: (text, { markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'WEB', url: cap.url || null, pageText: text, markup }, onStatus) };
+    finishDraft: async (text, { markup, onStatus }) => {
+      const pageBlobs = [];
+      for (const snap of (cap.files || []).slice(0, 6)) {
+        try { const response = await fetch(native.fileUrl(snap.path)); if (response.ok) pageBlobs.push(await response.blob()); } catch { /* screenshots are optional for photo selection */ }
+      }
+      return ctx.importer.fromMarkup(text, { kind: 'WEB', url: cap.url || null, pageText: text, originals: pageBlobs, markup }, onStatus);
+    } };
 }
 /** Opens the review for a source. */
 export const openMarkup = (nav, source) => nav.go(Routes.RECORDING, { ...source });
