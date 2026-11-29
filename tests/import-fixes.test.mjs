@@ -42,6 +42,13 @@ test('page without a data block still gets servings and times from visible label
   const d = Web.extract(html, 'https://blog.example/soup'); const r = d.recipe;
   assert.equal(d.method, ImportMethod.HTML); assert.equal(r.servings, 6); assert.equal(r.prepMinutes, 15); assert.equal(r.cookMinutes, 60); assert.equal(r.ingredients.length, 2);
 });
+test('PDF OCR with time labels and values on separate lines fills all three time fields', () => {
+  const text = `Peach Cobbler\nPrep Time\n15 mins\nCook Time\n40 mins\nTotal Time\n55 mins\nServings: 9\nIngredients\n5 peaches\nDirections\nBake for 40 minutes.`;
+  const r = Text.parse(text, ImportMethod.OCR).recipe;
+  assert.equal(r.prepMinutes, 15); assert.equal(r.cookMinutes, 40); assert.equal(r.totalMinutes, 55);
+  assert.equal(r.servings, 9); assert.equal(r.title, 'Peach Cobbler');
+  assert.equal(r.ingredients.length, 1); assert.equal(r.directions.length, 1);
+});
 
 // ---------- 3 + 5 + 6. PDF text ----------
 for (const name of ['paula-deen-pdf-reading-order.txt', 'paula-deen-pdf-layout.txt']) {

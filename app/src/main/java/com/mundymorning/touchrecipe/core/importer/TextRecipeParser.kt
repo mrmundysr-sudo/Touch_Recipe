@@ -77,7 +77,22 @@ object TextRecipeParser {
         val cleaned = cleanPageText(raw.replace('\u00a0', ' '))
         val pageUrl = sourceUrl ?: cleaned.sourceUrl
         val extras = mutableListOf<String>(); var author: String? = null
-        val lines = cleaned.text.lines().map { it.trim() }
+        val lines = cleaned.text.lines().map { it.trim() }.toMutableList()
+        // OCR/blue-word review can return a recipe-card metadata label and its value
+        // on adjacent lines ("Prep Time" / "15 mins"). Fold those pairs before the
+        // normal metadata parser so they populate the recipe fields instead of the
+        // description. Only consume a next line that is unambiguously a duration.
+        val timeLabelOnly = Regex("""^\W*(prep(?:aration)?(?: time)?|cook(?:ing)?(?: time)?|total(?: time)?|ready in)\s*[:\-]?\s*$""", RegexOption.IGNORE_CASE)
+        val timeValueOnly = Regex("""^(?:\d+(?:[.,]\d+)?\s*(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)|\d+)$""", RegexOption.IGNORE_CASE)
+        for (i in 0 until (lines.size - 1)) {
+            if (!timeLabelOnly.matches(lines[i])) continue
+            var next = i + 1
+            while (next < lines.size && lines[next].isEmpty()) next++
+            if (next < lines.size && timeValueOnly.matches(lines[next])) {
+                lines[i] = "${lines[i]}: ${lines[next]}"
+                lines[next] = ""
+            }
+        }
         val nonEmpty = lines.filter { it.isNotEmpty() }
         if (nonEmpty.isEmpty()) {
             return ImportDraft(Recipe(sourceUrl = pageUrl, rawSource = raw), method, Confidence.LOW,
