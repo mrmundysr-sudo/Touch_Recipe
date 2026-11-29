@@ -42,3 +42,7 @@ Record development branch/HEAD SHA, base branch/SHA, PR, workflow/run result, ar
 
 ### Update 2026-11-29
 `ccr-next-update` now also holds to-do items 5 to 7 (iOS/web) and Android parity work (see `docs/knowledge/reports/2026-11-28-next-update.md`, addendum). Still not merged or released. CI results are recorded in the report once verified.
+
+
+## 2026-11-29 iOS PDF positional-reading repair
+The PDF layout correction from `ccr-ios-pdf-layout-fix` is being integrated into the `ccr-next-update` baseline. It adds positioned PDF text pieces, layout-aware ordering, and plain-text fallback. Rescue zoom/pan is intentionally excluded. See `docs/knowledge/reports/2026-11-13-ios-pdf-layout.md` for the original limitations and verification status.
