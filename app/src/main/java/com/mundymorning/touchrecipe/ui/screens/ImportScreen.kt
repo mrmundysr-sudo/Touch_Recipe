@@ -129,7 +129,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
         }
     }) {
         // coded status bar over the baked footer: an import in progress, else saved unfinished recipes; hidden when there is neither
-        val waiting = c.importSession.draft.value != null
+        val waiting = c.importSession.draft.collectAsState().value != null
         if (waiting || draftCount > 0) {
             val label = if (waiting) "Recipe waiting \u00B7 Continue to Review \u203A" else "$draftCount unfinished ${if (draftCount == 1) "recipe" else "recipes"} \u00B7 Open \u203A"
             Box(Modifier.region(com.mundymorning.touchrecipe.ui.art.NRect(0.08f, 0.915f, 0.84f, 0.07f)).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFFFBF4E6))

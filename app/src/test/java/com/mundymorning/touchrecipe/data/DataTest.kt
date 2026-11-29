@@ -153,7 +153,7 @@ class DataTest {
             assertEquals(name, "Brown Sugar Chocolate Chip Cookies", r.title)
             assertEquals("$name ingredients: ${r.ingredients.map { it.text }}", 12, r.ingredients.count { !it.header })
             assertEquals("$name directions: ${r.directions.map { it.text }}", 8, r.directions.count { !it.header })
-            assertEquals(name, "2 1/2 cups all-purpose flour", r.ingredients.first().text)
+            assertEquals(name, "2½ cups all-purpose flour", r.ingredients.first().text)
             assertTrue("$name: a wrapped or two-cell line is one ingredient", r.ingredients.any { it.text == "1 cup (2 sticks) unsalted butter, softened" })
             assertTrue(name, r.directions.last().text.startsWith("Cool on the sheets for 5 minutes"))
             assertEquals(name, 36, r.servings); assertEquals(name, 20, r.prepMinutes); assertEquals(name, 11, r.cookMinutes)
