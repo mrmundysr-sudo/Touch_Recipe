@@ -40,6 +40,13 @@ Owner-reported items.
    - Applies to new imports. Already-saved recipes are not re-parsed or changed; they are fixed by hand in Recipe Rescue. A one-time clean-up for saved recipes is NOT approved; ask first if wanted.
    - Acceptance ideas: the cookie-recipe sample gives 6 steps plus headings; a lone "Step N" never becomes a step; a mid-sentence split is joined; a numbered list that already has real steps ("1. Mix", "2. Bake") is unchanged; "1 1/4 inch" shows 1¼; unit tests for each rule plus the Chromium end-to-end.
 
+6. **Quick fix of a botched import on the same screen: Backspace joins, Enter splits (Recipe Rescue and Review & Save).** Owner agreed (2026-11-29, after the 6-steps-into-18 screenshots). Nothing is coded yet.
+   - Enter anywhere inside a step or ingredient splits it at the cursor into a new line below. Already built in Recipe Rescue (`R.splitLine`, one Undo). Review & Save currently only adds an empty line below on Enter; it gets the same split-at-cursor.
+   - Backspace with the cursor at the very start of a line joins that line onto the end of the line above: one space between the pieces (none if the line above already ends in a space or hyphen), the cursor lands at the join, steps renumber, timers are recomputed for the joined step, and it is a single Undo. Shows "Joined with the step above · Undo". Works for ingredients too.
+   - If the line above is a section heading, nothing happens (use ⋯ to turn a heading back into a normal line first). Backspace at the start of the first line does nothing. Deleting all of a line's text still removes the empty line when leaving it (existing behaviour).
+   - Needs a new engine action beside `splitLine` (a `joinLines` that mirrors it), unit tests, and Chromium end-to-end checks in both screens.
+   - Limit to state in the report: tested only in a desktop browser; the iPhone keyboard's Backspace at position 0 is untested until the owner tries it.
+
 ## Plan for the next update (all four items in one update, new branch off `ccr-rescue-inline-edit` @ 19d1a7b)
 Order: (a) Cook Mode overlap fix; (b) amount tidy-up at import plus the one-time clean-up with backup and Undo; (c) Review & Save restyle to the open page; (d) the in-app browser box capture. Each is its own commit, with unit tests and a phone-size browser check where possible; iOS and Android CI checked after pushing; one dated report under `docs/knowledge/reports/` with evidence and limitations; DECISIONS and BRANCH_STATUS updated. Nothing is merged or released, and the owner tests on iPhone.
 
