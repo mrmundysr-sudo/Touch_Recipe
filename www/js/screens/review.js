@@ -164,8 +164,27 @@ export function reviewScreen(params, ctx, nav) {
     oninput: (e) => edit((x) => ({ ...x, [key]: key === 'sourceUrl' ? (e.target.value || null) : e.target.value })) }));
   const infos = s.warnings.filter((w) => w.severity === Severity.INFO);
 
+  // The picture that was imported (a photo or a PDF page), kept open above the lines while they are corrected. Tap it to make it bigger.
+  const importedSource = !editId ? ctx.importSession.draft?.source : null;
+  const originalName = importedSource && ctx.drafts ? (importedSource.kind === 'IMAGE' ? importedSource.files?.[0] || importedSource.cleaned?.[0] : importedSource.kind === 'PDF' ? importedSource.cleaned?.[0] : null) : null;
+  const originalBox = (() => {
+    if (!originalName) return null;
+    let big = false;
+    const img = h('img', { alt: 'The picture you imported', 'data-testid': 'original-picture', style: 'display:block;width:100%;max-height:34vh;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--outline, #cfc4ae)' });
+    const wrap = h('div', { style: 'position:sticky;top:0;z-index:5;padding:6px 0;background:var(--cream, #f6f1e4);display:none' }, img);
+    img.addEventListener('click', () => { big = !big; img.style.maxHeight = big ? '75vh' : '34vh'; });
+    const btn = bigButton('Show the picture I imported', async () => {
+      const open = wrap.style.display === 'none';
+      if (open && !img.src) { try { const u = await ctx.drafts.url(originalName); if (u) img.src = u; } catch { /* the lines can still be edited */ } }
+      if (open && !img.src) { say('The original picture is not available.'); return; }
+      wrap.style.display = open ? 'block' : 'none'; btn.textContent = open ? 'Hide the picture' : 'Show the picture I imported';
+    }, { primary: false, testid: 'show-original' });
+    return h('div', null, btn, wrap);
+  })();
+
   mount(page.body,
     photoBox,
+    originalBox,
     h('div', { style: 'display:flex;align-items:center;gap:6px' }, title, badge('title', warn('title'))),
     source, cats,
     h('div', { class: 'sheet-row', 'data-art-slot': 'times' }, numField('Prep', 'prep', 'prep-field'), numField('Cook', 'cook', 'cook-field'), numField('Total', 'total', 'total-field')),

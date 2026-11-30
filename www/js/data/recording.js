@@ -31,6 +31,19 @@ export function normalizeRead(r) {
   return { width: r.width, height: r.height, lines: (r.lines || []).map((l) => ({ text: l.text, conf: l.conf, box: box(l), words: (l.words || []).map((w) => ({ text: w.text, box: box(w) })) })) };
 }
 
+/** How much trustworthy text a read found: each line counts its length times the reader's confidence. */
+export const readScore = (read) => (read.lines || []).reduce((n, l) => n + (l.text || '').replace(/\s/g, '').length * (l.conf ?? 0.5), 0);
+
+/**
+ * The second read of a picture for the merge: the contrast-enhanced copy, or the evened-out copy (uneven light and pale ruled lines removed,
+ * which helps photos of handwritten cards) when that one found more trustworthy text. A failed evened-out read is simply not used.
+ */
+export async function readSecond(native, path) {
+  const [clahe, flat] = await Promise.all([native.recognize(path, 'clahe'), native.recognize(path, 'flat').catch(() => null)]);
+  if (flat && readScore(normalizeRead(flat)) > readScore(normalizeRead(clahe)) * 1.05) return flat;
+  return clahe;
+}
+
 /**
  * @returns {{ doc, frames, stats, temp }} doc is ready for the review screen; temp lists every temporary file to delete afterwards
  */
@@ -90,7 +103,7 @@ export async function processSnapshots(native, snaps, { onStatus = () => {}, isC
       check();
       onStatus(`Reading picture ${i + 1} of ${list.length}…`);
       let rawRead, claheRead;
-      try { [rawRead, claheRead] = await Promise.all([native.recognize(list[i].path, 'raw'), native.recognize(list[i].path, 'clahe')]); } catch (e) { throw new RecordingFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
+      try { [rawRead, claheRead] = await Promise.all([native.recognize(list[i].path, 'raw'), readSecond(native, list[i].path)]); } catch (e) { throw new RecordingFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
       const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
       const merged = mergeReads(raw, clahe);
       frames.push({ id: `f${i}`, t: i, file: list[i].path, uri: native.fileUrl(list[i].path), width: list[i].width || raw.width, height: list[i].height || raw.height, gapBefore: false, lines: merged.lines, mergeStats: merged.stats, reads: { raw, clahe } });

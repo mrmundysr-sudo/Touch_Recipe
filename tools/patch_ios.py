@@ -89,8 +89,7 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Recognised lines with their boxes (Vision's normalised box: origin bottom-left).
     private func observations(_ image: CGImage) -> [(text: String, box: CGRect)] {
         let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
+        trConfigure(request)
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         do { try handler.perform([request]) } catch { return [] }
         var found: [(text: String, box: CGRect)] = []
@@ -275,6 +274,58 @@ private func trGrayImage(_ px: [UInt8], _ w: Int, _ h: Int) -> CGImage? {
     }
 }
 
+/// Words a recipe is likely to hold. Apple's reader prefers these when it is unsure what a (hand)written word is (it only uses them with language correction on).
+private let trRecipeWords: [String] = [
+    "cup", "cups", "tablespoon", "tablespoons", "teaspoon", "teaspoons", "tbsp", "tsp", "Tbl", "Tbsp", "ounce", "ounces", "oz", "pound", "pounds", "lb", "lbs",
+    "pinch", "dash", "quart", "pint", "gallon", "stick", "clove", "cloves", "can", "package", "pkg", "slice", "slices",
+    "flour", "sugar", "brown sugar", "powdered sugar", "butter", "margarine", "shortening", "oil", "salt", "pepper", "baking powder", "baking soda", "vanilla",
+    "egg", "eggs", "yolk", "yolks", "egg whites", "milk", "cream", "sour cream", "buttermilk", "cheese", "water", "yeast", "cinnamon", "nutmeg", "ginger",
+    "lemon", "lemon juice", "lemon rind", "orange", "apple", "apples", "banana", "bananas", "chocolate", "cocoa", "raisins", "nuts", "walnuts", "pecans", "honey",
+    "onion", "onions", "garlic", "celery", "carrots", "potatoes", "tomato", "tomatoes", "chicken", "beef", "pork", "ham", "bacon", "rice", "pasta", "noodles", "bread", "crumbs",
+    "meringue", "pudding", "cake", "cookies", "pie", "crust", "frosting", "sauce", "soup", "salad", "casserole", "dressing", "filling",
+    "mix", "stir", "beat", "blend", "fold", "cream", "whisk", "knead", "chop", "dice", "slice", "grate", "melt", "boil", "simmer", "fry", "saute", "roast", "grill",
+    "bake", "baked", "preheat", "oven", "degrees", "minutes", "hour", "hours", "cool", "chill", "cover", "covered", "greased", "casserole", "pan", "skillet", "bowl",
+    "soak", "soaked", "pour", "add", "combine", "serve", "serves", "yield", "makes", "until", "golden", "tender", "ingredients", "directions", "instructions"
+]
+
+/// The settings shared by every reading of a picture: the most accurate mode, language correction and the recipe word list.
+private func trConfigure(_ request: VNRecognizeTextRequest) {
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = true
+    request.customWords = trRecipeWords
+    request.recognitionLanguages = ["en-US"]
+}
+
+/// Evens out the lighting and fades pale lines: every pixel is compared with the average of the area around it (a box blur made with a running-sum table).
+/// Paper becomes white, pale ruled lines fade to white, pen strokes stay dark. Meant for photos of handwritten or printed cards and pages.
+private func trFlatten(_ src: [UInt8], _ w: Int, _ h: Int) -> [UInt8] {
+    guard w > 8, h > 8, src.count == w * h else { return src }
+    let sw = w + 1
+    var sum = [UInt32](repeating: 0, count: sw * (h + 1))
+    for y in 0..<h {
+        var row: UInt32 = 0
+        for x in 0..<w {
+            row += UInt32(src[y * w + x])
+            sum[(y + 1) * sw + (x + 1)] = sum[y * sw + (x + 1)] &+ row
+        }
+    }
+    let r = max(8, max(w, h) / 14)
+    var out = [UInt8](repeating: 255, count: w * h)
+    for y in 0..<h {
+        let y0 = max(0, y - r), y1 = min(h, y + r + 1)
+        for x in 0..<w {
+            let x0 = max(0, x - r), x1 = min(w, x + r + 1)
+            let area = UInt32((x1 - x0) * (y1 - y0))
+            let total = sum[y1 * sw + x1] &- sum[y0 * sw + x1] &- sum[y1 * sw + x0] &+ sum[y0 * sw + x0]
+            let bg = max(1.0, Double(total) / Double(area))
+            let ratio = Double(src[y * w + x]) / bg
+            let v = (ratio - 0.55) / (0.92 - 0.55)
+            out[y * w + x] = UInt8(max(0.0, min(1.0, v)) * 255.0)
+        }
+    }
+    return out
+}
+
 /// Variance of the Laplacian on a 480-wide copy: higher is sharper.
 private func trSharpness(_ cg: CGImage) -> Double {
     let w = 480
@@ -447,15 +498,18 @@ public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCo
             guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
                   let original = CGImageSourceCreateImageAtIndex(src, 0, nil) else { call.reject("That picture could not be opened."); return }
             var image = original
-            if variant == "clahe" {
+            if variant == "flat" {
+                let w = original.width, h = original.height
+                guard let g = trGrayImage(trFlatten(trGray(original, w, h), w, h), w, h) else { call.reject("The picture could not be cleaned."); return }
+                image = g
+            } else if variant == "clahe" {
                 let w = original.width, h = original.height
                 let enhanced = trClahe(trGray(original, w, h), w, h, clip: clip, tiles: tiles)
                 guard let g = trGrayImage(enhanced, w, h) else { call.reject("The picture could not be enhanced."); return }
                 image = g
             }
             let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
+            trConfigure(request)
             let handler = VNImageRequestHandler(cgImage: image, options: [:])
             do { try handler.perform([request]) } catch { call.reject("Text recognition failed."); return }
             var lines: [[String: Any]] = []
