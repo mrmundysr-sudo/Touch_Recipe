@@ -166,7 +166,7 @@ export function reviewScreen(params, ctx, nav) {
 
   // The picture that was imported (a photo or a PDF page), kept open above the lines while they are corrected. Tap it to make it bigger.
   const importedSource = !editId ? ctx.importSession.draft?.source : null;
-  const originalName = importedSource && ctx.drafts ? (importedSource.kind === 'IMAGE' ? importedSource.files?.[0] || importedSource.cleaned?.[0] : importedSource.kind === 'PDF' ? importedSource.cleaned?.[0] : null) : null;
+  const originalName = importedSource && ctx.drafts ? (importedSource.kind === 'IMAGE' || importedSource.kind === 'TEXT' ? importedSource.files?.[0] || importedSource.cleaned?.[0] : importedSource.kind === 'PDF' ? importedSource.cleaned?.[0] : null) : null;
   const originalBox = (() => {
     if (!originalName) return null;
     let big = false;

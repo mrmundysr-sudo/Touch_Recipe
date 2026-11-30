@@ -34,10 +34,11 @@ export function webSource(ctx, getDraft, { native = new RecordingNative(), measu
     finishDraft: (text, { markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'WEB', url: (base.source && base.source.url) || base.recipe.sourceUrl || null, pageText: base.source && base.source.text, base, markup }, onStatus) };
 }
 export const urlSource = (ctx, url, opts) => webSource(ctx, (onStatus) => ctx.importer.fromUrl(url, onStatus), opts);
-export function textSource(ctx, text, { native = new RecordingNative(), measure = null } = {}) {
+/** `card`: the photo of a handwritten card the text was typed from (by an assistant the person used); it is kept and shown beside the lines. */
+export function textSource(ctx, text, { native = new RecordingNative(), measure = null, card = null } = {}) {
   return { ...common(ctx, native), startMessage: 'Laying out your text…',
     build: async () => buildTextDoc(rowsForText(text), { guess: true, measure: measure || canvasMeasure() }),
-    finishDraft: (t, { markup, onStatus }) => ctx.importer.fromMarkup(t, { kind: 'TEXT', markup }, onStatus) };
+    finishDraft: (t, { markup, onStatus }) => ctx.importer.fromMarkup(t, { kind: 'TEXT', markup, ...(card ? { card } : {}) }, onStatus) };
 }
 /** The in-app browser's pictures of the boxed recipe: read like a recording; the page address and title travel with the draft. */
 export function browserSource(ctx, cap, { native = new RecordingNative() } = {}) {

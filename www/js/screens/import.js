@@ -7,6 +7,7 @@ import { Severity, Confidence } from '../engine/models.js';
 import { ImportFailure } from '../data/importer.js';
 import { pickFile } from '../ui/shared.js';
 import { recordingEntrySheet } from './recording.js';
+import { assistantSheet } from './assistant.js';
 import { markupAvailable, photoSource, pdfSource, urlSource, textSource, webSource, browserSource, openMarkup } from './markupsources.js';
 import { BrowserNative } from '../data/browser.js';
 
@@ -30,7 +31,7 @@ export function importScreen(params, ctx, nav) {
     if (!markup()) return start(input);
     switch (input.type) {
       case 'url': return openMarkup(nav, urlSource(ctx, input.url));
-      case 'text': return openMarkup(nav, textSource(ctx, input.text));
+      case 'text': return openMarkup(nav, textSource(ctx, input.text, { card: input.card }));
       case 'pdf': return openMarkup(nav, pdfSource(ctx, input.file));
       case 'image': return openMarkup(nav, photoSource(ctx, [input.file]));
       case 'file': {
@@ -123,6 +124,7 @@ export function importScreen(params, ctx, nav) {
       bigButton('Choose several pictures', async () => { close(false); const fs = await pickFile({ accept: 'image/*', multiple: true }); if (fs && fs.length) reviewPhotos(fs); }, { primary: false }),
       bigButton('Import a screen recording', () => { close(false); recordingEntrySheet(ctx, nav); }, { primary: false, testid: 'scan-recording' }),
       markup() && new BrowserNative().available ? bigButton('Browse to a recipe page', async () => { close(false); await browseForRecipe(); }, { primary: false, testid: 'scan-browser' }) : null,
+      bigButton('Handwritten card? Get help from your own assistant', () => { close(false); assistantSheet({ onText: (text, card) => begin({ type: 'text', text, card }) }); }, { primary: false, testid: 'scan-assistant' }),
       textButton('Type or paste instead', () => { close(false); textSheet(); })) });
   }
   function shareHelp() {

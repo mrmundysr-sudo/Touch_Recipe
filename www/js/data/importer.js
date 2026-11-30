@@ -9,6 +9,7 @@ import { ImportMethod, Confidence, Severity, warn } from '../engine/models.js';
 import { emptySource, pageText } from '../engine/rescue.js';
 import * as Img from './imagetools.js';
 import { tidyAmounts } from '../engine/quantity.js';
+import { hasUnsureWords } from '../engine/assistant.js';
 
 export class ImportFailure extends Error {
   constructor(userMessage, { retryable = false, offline = false, blocked = false } = {}) { super(userMessage); this.userMessage = userMessage; this.retryable = retryable; this.offline = offline; this.blocked = blocked; }
@@ -321,7 +322,12 @@ export class ImportService {
       for (const k of Object.keys(b.recipe)) if (!['title', 'ingredients', 'directions', 'notes', 'id'].includes(k) && empty(recipe[k]) && !empty(b.recipe[k])) recipe[k] = b.recipe[k];
       d = { ...d, recipe: { ...recipe, sourceUrl: b.recipe.sourceUrl ?? m.url ?? recipe.sourceUrl }, imageCandidates: b.imageCandidates || [] };
     }
-    if (m.kind === 'TEXT') return this.withSource(d, { kind: 'TEXT', text: text || '', ...(m.markup ? { markup: m.markup } : {}) });
+    if (m.kind === 'TEXT') {
+      let files = [];
+      if (m.card && this.originals) { try { files = [await this.originals.saveFile(m.card, 'jpg')]; } catch { /* keeping the card photo is best effort */ } }
+      const out = this.withSource(d, { kind: 'TEXT', files, text: text || '', ...(m.markup ? { markup: m.markup } : {}) });
+      return m.card && hasUnsureWords(text) ? { ...out, warnings: [...out.warnings, warn('recipe', 'Some words are marked [?]: the assistant was unsure. Check them against your card, then delete the marks.', Severity.WARNING)] } : out;
+    }
     if (web) {
       const out = this.withSource(d, { kind: 'WEB', url: m.url || null, text: m.pageText || text, ...(m.markup ? { markup: m.markup } : {}) });
       // Browser imports include screenshots of the recipe page. Try to crop its printed dish photo as an extra candidate.
