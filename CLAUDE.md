@@ -12,7 +12,7 @@ This repository is currently in product discovery. A brainstorm, screenshot, gen
 ## Non-negotiable workflow
 - GitHub is the single source of truth. Verify repository, branch, commit, workflows, open PRs and existing behavior before editing.
 - Keep brainstorming and approved decisions distinct. Do not start implementation until the owner approves the product scope and development plan.
-- Work on an isolated development branch. Never merge to main, publish, or release without explicit owner approval.
+- Never create a new branch in any repo without asking the owner and getting explicit agreement first. By default, work directly on the existing branch (normally `main`). Committing and pushing to `main` is approved by the owner. Never publish or release without explicit owner approval.
 - Do not reset, force-push, delete branches, or discard work.
 - Before substantial functionality, inspect the Touch-Modules registry and relevant source; document why reuse is or is not appropriate.
 - Respect source-site terms and technical restrictions. Do not bypass access controls. Treat recipe-page importing as user-directed capture; preserve the source URL and attribution data when available. Make failures recoverable with user editing and manual entry.
@@ -43,7 +43,7 @@ This repository is currently in product discovery. A brainstorm, screenshot, gen
 - Read `docs/BRANCH_STATUS.md`, then verify live GitHub branches, PRs, commits, workflows and artifacts. The handoff file is only a hint.
 - Identify current source branch separately from latest successful APK branch.
 - Report the verified base and commit before implementation.
-- Never merge, reset, force-push, delete branches or release without explicit approval.
+- Never reset, force-push, delete branches or release without explicit approval. Merging to `main` is approved; creating a new branch is not (ask first).
 
 ## APK delivery
 When Android implementation is authorized, follow the shared Touch AutoBuild and APK delivery standards in the touch-development hub. An assignment is not complete until the verified APK is attached to chat and repository, branch, commit, CI run, validation and limitations are reported. Do not claim an artifact the delivery tool did not confirm.
