@@ -73,13 +73,17 @@ private func pdfImage(_ stream: CGPDFStreamRef, _ dict: CGPDFDictionaryRef, widt
 
 private func collect(_ xobjects: CGPDFDictionaryRef, page: Int, depth: Int, limit: Int, bytes: inout Int, into out: inout [[String: Any]]) {
     var found: [(CGPDFStreamRef, CGPDFDictionaryRef)] = []
-    CGPDFDictionaryApplyBlock(xobjects, { _, object, info in
-        var stream: CGPDFStreamRef? = nil
-        if CGPDFObjectGetValue(object, .stream, &stream), let st = stream, let d = CGPDFStreamGetDictionary(st) {
-            info!.assumingMemoryBound(to: [(CGPDFStreamRef, CGPDFDictionaryRef)].self).pointee.append((st, d))
-        }
-        return true
-    }, &found)
+    // `&found` alone would hand the C callback a pointer to the array's storage, not to the array itself, and appending through it corrupts memory
+    // (a crash). A pointer to the variable itself is what the callback expects.
+    withUnsafeMutablePointer(to: &found) { box in
+        CGPDFDictionaryApplyBlock(xobjects, { _, object, info in
+            var stream: CGPDFStreamRef? = nil
+            if CGPDFObjectGetValue(object, .stream, &stream), let st = stream, let d = CGPDFStreamGetDictionary(st) {
+                info!.assumingMemoryBound(to: [(CGPDFStreamRef, CGPDFDictionaryRef)].self).pointee.append((st, d))
+            }
+            return true
+        }, UnsafeMutableRawPointer(box))
+    }
     for (stream, dict) in found {
         if out.count >= limit || bytes >= maxTotalBytes { return }
         let subtype = pdfName(dict, "Subtype")
