@@ -48,3 +48,6 @@ Record development branch/HEAD SHA, base branch/SHA, PR, workflow/run result, ar
 
 ## 2026-11-29 iOS PDF positional-reading repair
 The PDF layout correction from `ccr-ios-pdf-layout-fix` is being integrated into the `ccr-next-update` baseline. It adds positioned PDF text pieces, layout-aware ordering, and plain-text fallback. Rescue zoom/pan is intentionally excluded. See `docs/knowledge/reports/2026-11-13-ios-pdf-layout.md` for the original limitations and verification status.
+
+## 2026-12-01 Cook Mode read-aloud and voice control
+Committed directly to `main` (started from `94de08c`). Optional read-aloud with word highlighting, time amounts marked, and an off-by-default microphone toggle with a "Recipe" wake word, iOS only. Not tested on a device. See `docs/knowledge/reports/2026-12-01-cook-mode-read-aloud-voice.md`.
