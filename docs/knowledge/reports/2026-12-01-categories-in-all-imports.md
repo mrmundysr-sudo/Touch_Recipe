@@ -1,6 +1,6 @@
 # Work Report — 2026-12-01 — Categories on every import, and no review step for recipe data
 
-**Status:** Awaiting review (JavaScript and browser end-to-end verified here; Swift/CI evidence below; not yet tried on a device)
+**Status:** Awaiting review (JavaScript and browser end-to-end verified here; iOS build check passed on `main`; not yet tried on a device)
 **Repository / branch / commit:** `mrmundysr-sudo/touch_recipe` / `main` (owner merged `claude/ios-live-page-selection` at `35ce299` and asked for this work on `main`) / commit: see `git log`
 **Scope authorized by owner:** (1) when a pasted link's page has JSON-LD recipe data, skip the word-selection screen and just fill the recipe in (owner: it is almost always right, and there is an edit button); (2) bring the box select, floating category picker and category colours from the live page to all the other input methods, reusing `livesel.js`; (3) work on `main`.
 **Related issue / PR:** none
@@ -32,7 +32,7 @@
 | `tools/e2e-reviewcats.cjs` (new): guess arrives in 5 colours; box → guess shown first; picker loops both ways; swipe uses the latest category; 9-step undo to the exact first guess and redo; result reaches Rescue with title, prep 15, cook 45 (times printed on one line), ingredients and steps | real Chromium, phone viewport | pass | local |
 | `tools/e2e-recording.py`, `tools/e2e-import-markup.py` (existing: recording, two photos, handwriting, typed text, pasted text, PDF) | real Chromium, Python Playwright | 0 failed checks, 0 console errors | local |
 | `tools/e2e-liveurl.cjs` (updated: recipe-data page now opens Review & Save with no selection step), `e2e-livepage.cjs`, `e2e.cjs`, `e2e-import-bar`, `e2e-rescue`, `e2e-rescue-edit`, `e2e-review`, `e2e-share` | real Chromium | pass | local |
-| Swift compile of the patched app with the new embedded script | macOS runner, `iOS build check` | see below | see below |
+| Swift compile of the patched app with the new embedded script | macOS runner, `iOS build check` run 46590626746 on `main` @ `8b84276` | `BUILD SUCCEEDED` (unsigned, iOS Simulator); JS tests in that run: 263 pass, 0 fail (the real-page benchmark ran there) | `gh run view 46590626746 --log` |
 | Device, real photos/PDFs/sites | iPhone | **not tested** | — |
 
 ## Owner punch list
