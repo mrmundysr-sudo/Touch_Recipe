@@ -1,0 +1,102 @@
+// Developer-only check of Cook Mode read-aloud + voice control in a browser with a FAKE native plugin (no real speech or microphone).
+//   npm install && npx playwright install chromium (or use an installed Chromium) && node tools/e2e-cook-audio.cjs
+const { chromium } = require('playwright');
+const assert = require('assert');
+(async () => {
+  const { serve } = await import('./serve.mjs'); const srv = await serve(0); const port = srv.address().port;
+  const browser = await chromium.launch();
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  await c.addInitScript(() => {
+    const L = {}; const log = []; window.__log = log;
+    const emit = (ev, d) => (L[ev] || []).forEach((f) => f(d));
+    window.__emit = emit;
+    let perm = 'prompt', id = 0; window.__perm = (v) => { perm = v; };
+    const fake = {
+      addListener: async (ev, fn) => { (L[ev] = L[ev] || []).push(fn); return { remove: () => {} }; },
+      speak: async ({ text, id: i }) => { id = i; log.push('speak:' + text.slice(0, 18)); setTimeout(() => emit('speechState', { id, state: 'speaking' }), 0); return {}; },
+      pauseSpeaking: async () => { log.push('pause'); }, resumeSpeaking: async () => { log.push('resume'); }, stopSpeaking: async () => { log.push('stopSpeaking'); },
+      voiceStatus: async () => ({ available: true, permission: perm, onDevice: true }),
+      requestVoicePermissions: async () => { log.push('requestPermissions'); perm = window.__grant === false ? 'denied' : 'granted'; return { permission: perm }; },
+      startListening: async () => { log.push('startListening'); emit('listenState', { listening: true, onDevice: true, session: 1 }); return { onDevice: true }; },
+      stopListening: async () => { log.push('stopListening'); }, openSettings: async () => { log.push('openSettings'); },
+    };
+    window.Capacitor = { Plugins: { TouchRecipeSpeech: fake } };
+  });
+  const page = await c.newPage(); const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__app, null, { timeout: 15000 });
+  await page.evaluate(() => { window.__app.ctx.prefs.welcomeSeen = true; }); await page.waitForFunction(() => window.__app.nav.current && window.__app.nav.current.name === 'hub', null, { timeout: 20000 });
+  await page.evaluate(async () => {
+    const { ctx, nav } = window.__app; const m = await import('/js/engine/models.js');
+    for (const [id, t] of [['r1', 'Meatballs'], ['r2', 'Soup']]) await ctx.repo.saveRecipe(m.Recipe({ id, title: t, servings: 4, ingredients: [m.Ingredient({ text: '1 cup flour' })],
+      directions: ['Soften for 5 minutes. Set aside and let cool.', 'Chill for 15 minutes, or up to overnight.', 'Brown the meatballs in batches.'].map((x) => m.Direction({ text: x })) }));
+    nav.go('detail', { id: 'r1' });
+  });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.__app.nav.go('cook', { id: 'r1' })); await page.waitForSelector('[data-testid=cook-card]'); await page.waitForTimeout(400);
+  const log = () => page.evaluate(() => window.__log.slice());
+  const stepText = () => page.textContent('[data-testid=step-text]');
+  const ok = (m) => console.log('ok  - ' + m);
+
+  assert.deepEqual(await log(), []); ok('nothing is spoken or listened to when Cook Mode opens');
+  assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'false'); assert.equal(await page.locator('[data-testid=voice-indicator]').count(), 0); ok('voice control is off by default, no indicator');
+  assert.equal(await stepText(), 'Soften for 5 minutes. Set aside and let cool.'); assert.equal(await page.textContent('.tr-time'), '5 minutes'); ok('text unchanged; "5 minutes" is marked');
+
+  await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(150);
+  assert.ok((await log()).includes('speak:Soften for 5 minut')); ok('play reads the selected step');
+  await page.evaluate(() => { const l = window.__log; window.__emit('speechRange', { id: l.length ? 1 : 1, location: 22, length: 3 }); });
+  await page.waitForTimeout(100);
+  assert.equal(await page.textContent('.tr-spoken'), 'Set'); assert.equal(await stepText(), 'Soften for 5 minutes. Set aside and let cool.'); assert.ok(await page.locator('.tr-reading').count()); ok('spoken word highlighted, text unchanged, step highlighted');
+  await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(100); assert.ok((await log()).includes('pause')); await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(100); assert.ok((await log()).includes('resume')); ok('pause / resume');
+  await page.click('[data-testid=cook-next]'); await page.waitForTimeout(250);
+  assert.ok((await log()).some((x) => x.startsWith('speak:Chill for 15'))); assert.equal(await page.textContent('.tr-time'), '15 minutes'); ok('Next step reads the new step (reading was on)');
+  await page.click('[data-testid=read-repeat]'); await page.waitForTimeout(150); assert.equal((await log()).filter((x) => x.startsWith('speak:Chill')).length, 2); ok('repeat reads the step again');
+
+  // microphone: explanation first, then permission, then listening
+  await page.click('[data-testid=voice-toggle]'); await page.waitForSelector('.dialog');
+  assert.ok((await page.textContent('.dialog')).includes('Voice control lets you say ‘Recipe’ to give cooking commands such as ‘next step’ or ‘repeat that.’ Touch Recipe listens only while Cook Mode is open and voice control is enabled. You can turn it off at any time.'));
+  assert.ok(!(await log()).includes('requestPermissions')); ok('explanation shown before any permission request');
+  await page.click('.dialog .text-btn:first-child'); await page.waitForTimeout(100); assert.ok(!(await log()).includes('requestPermissions')); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'false'); ok('"Not now" leaves voice control off and requests nothing');
+  await page.click('[data-testid=voice-toggle]'); await page.waitForSelector('.dialog'); await page.click('[data-testid=dialog-confirm]'); await page.waitForSelector('[data-testid=voice-indicator]');
+  assert.ok((await log()).includes('requestPermissions') && (await log()).includes('startListening')); assert.ok((await page.textContent('[data-testid=voice-indicator]')).includes('Listening')); ok('Continue requests permission and shows the listening indicator');
+
+  const say = async (t) => { await page.evaluate((x) => window.__emit('transcript', { text: x, session: 1, final: false }), t); await page.waitForTimeout(250); };
+  await say('next step'); assert.equal(await page.textContent('[data-testid=step-number]'), '2'); ok('no wake word: ignored');
+  await say('next step Recipe next step'); assert.equal(await page.textContent('[data-testid=step-number]'), '3'); assert.ok((await log()).some((x) => x.startsWith('speak:Brown the')));  ok('"Recipe next step" advances and reads');
+  await say('next step Recipe next step Recipe previous step'); assert.equal(await page.textContent('[data-testid=step-number]'), '2'); ok('"Recipe previous step"');
+  const n = (await log()).filter((x) => x.startsWith('speak:')).length;
+  await say('next step Recipe next step Recipe previous step Recipe repeat that'); assert.equal((await log()).filter((x) => x.startsWith('speak:')).length, n + 1); ok('"Recipe repeat that" reads the displayed step again');
+  await say('next step Recipe next step Recipe previous step Recipe repeat that Recipe stop'); await page.waitForTimeout(100);
+  assert.ok((await log()).slice(-3).includes('stopSpeaking')); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'true'); ok('"Recipe stop" stops speech, voice control stays on');
+  await page.click('[data-testid=cook-prev]'); await page.waitForTimeout(250); const sp = (await log()).filter((x) => x.startsWith('speak:')).length; await page.waitForTimeout(100); assert.equal(sp, (await log()).filter((x) => x.startsWith('speak:')).length); ok('after stop, buttons move without reading until Play');
+
+  // interruption + error
+  await page.evaluate(() => window.__emit('listenState', { listening: false, reason: 'interrupted' })); await page.waitForTimeout(150);
+  assert.ok((await page.textContent('[data-testid=voice-indicator]')).includes('paused')); ok('interruption shows paused');
+  await page.evaluate(() => window.__emit('listenState', { listening: true })); await page.waitForTimeout(100); assert.ok((await page.textContent('[data-testid=voice-indicator]')).includes('Listening'));
+  await page.evaluate(() => window.__emit('listenState', { listening: false, reason: 'error', message: 'Speech recognition stopped.' })); await page.waitForTimeout(150);
+  assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'false'); assert.ok(await page.locator('[data-testid=voice-message]').count()); ok('recognition error turns voice control off with a message');
+
+  // toggle off / remember / exit
+  await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(200); assert.equal(await page.locator('.dialog').count(), 0); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'true'); ok('explanation is not shown a second time');
+  await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(150); assert.ok((await log()).slice(-1)[0] === 'stopListening'); assert.equal(await page.locator('[data-testid=voice-indicator]').count(), 0); ok('toggling off stops listening');
+  await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(150);
+  await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(100);
+  await page.evaluate(() => window.__app.nav.go('cook', { id: 'r2' })); await page.waitForTimeout(500);
+  const tail = (await log()).slice(-6); assert.ok(tail.includes('stopListening') && tail.includes('stopSpeaking')); ok('selecting another recipe stops speech and the microphone');
+  await page.waitForSelector('[data-testid=cook-card]'); await page.waitForTimeout(400);
+  assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'true'); assert.ok((await page.textContent('[data-testid=voice-indicator]')).includes('Listening')); ok('voice setting remembered for the next Cook Mode');
+  await page.evaluate(() => window.__app.nav.go('hub', {}, { root: true })); await page.waitForTimeout(500);
+  const l2 = await log(); assert.equal(l2[l2.length - 1] === 'stopListening' || l2.slice(-3).includes('stopListening'), true); ok('leaving Cook Mode releases the microphone');
+
+  // permission denied path
+  await page.evaluate(() => { window.__app.ctx.prefs.voiceEnabled = false; window.__app.ctx.prefs.voiceIntroSeen = true; window.__perm('denied'); });
+  await page.evaluate(() => window.__app.nav.go('cook', { id: 'r1' })); await page.waitForSelector('[data-testid=cook-card]'); await page.waitForTimeout(300);
+  await page.evaluate(() => { window.__log.length = 0; });
+  await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(300);
+  assert.ok((await page.textContent('.dialog')).includes('Open Settings') && (await page.textContent('.dialog')).includes('Settings > Touch Recipe')); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'false'); ok('denied permission: voice stays off and offers Settings');
+  await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(100); assert.ok((await log()).includes('openSettings'));
+  await page.screenshot({ path: (process.env.SHOTS || '/tmp') + '/cook-audio.png' });
+  assert.deepEqual(errors, [], errors.join('\n'));
+  await browser.close(); srv.close(); console.log('cook audio e2e passed');
+})().catch((e) => { console.error('FAILED', e.message || e); process.exit(1); });

@@ -29,6 +29,9 @@ pl["CFBundleDisplayName"] = "Touch Recipe"
 pl["NSCameraUsageDescription"] = "Touch Recipe uses the camera to photograph a recipe or add a photo to one."
 pl["NSPhotoLibraryUsageDescription"] = "Touch Recipe lets you choose a photo or scan for a recipe from your library."
 pl["NSPhotoLibraryAddUsageDescription"] = "Touch Recipe can save recipe photos you take."
+# Cook Mode voice control (optional, off by default): the microphone and Apple speech recognition, used only while Cook Mode is open and the microphone toggle is on
+pl["NSMicrophoneUsageDescription"] = "Touch Recipe listens through the microphone only while Cook Mode is open and voice control is turned on, so you can say \u2018Recipe\u2019 followed by a command such as \u2018next step\u2019 with messy hands."
+pl["NSSpeechRecognitionUsageDescription"] = "Touch Recipe uses speech recognition to hear the wake word \u2018Recipe\u2019 and cooking commands such as \u2018next step\u2019 or \u2018repeat that\u2019 while voice control is on in Cook Mode. Recognition runs on the device when your iPhone supports it for this language."
 # .touchrecipe files (recipes sent from another Touch Recipe user) open in this app: a registered file type; Capacitor delivers the opened URL as `appUrlOpen`
 pl["UTExportedTypeDeclarations"] = [{"UTTypeIdentifier": "com.mundymorning.touchrecipe.share", "UTTypeDescription": "Touch Recipe shared recipes",
     "UTTypeConformsTo": ["public.data", "public.archive"], "UTTypeTagSpecification": {"public.filename-extension": ["touchrecipe"], "public.mime-type": "application/x-touchrecipe"}}]
@@ -74,6 +77,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(TouchRecipeOcrPlugin())
         bridge?.registerPluginInstance(TouchRecipeVideoPlugin())
         bridge?.registerPluginInstance(TouchRecipeBrowserPlugin())
+        bridge?.registerPluginInstance(TouchRecipeSpeechPlugin())
     }
 }
 
@@ -1006,15 +1010,329 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
 }
 '''
 
+SWIFT_SPEECH = r'''
+
+// ===== Touch Recipe Cook Mode read-aloud and voice control (added by tools/patch_ios.py) =====
+/// Text-to-speech (AVSpeechSynthesizer, on device, reports the word being spoken) and optional voice control (SFSpeechRecognizer
+/// listening for the wake word "Recipe"). The microphone is only started by startListening() and is stopped by stopListening(), when the
+/// app goes to the background, and when the recognizer keeps failing. Recognition is on the device when iOS supports that for the language;
+/// otherwise Apple's speech servers are used (the web app tells the person). Nothing is recorded or stored by Touch Recipe.
+@objc(TouchRecipeSpeechPlugin)
+public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDelegate {
+    public let identifier = "TouchRecipeSpeechPlugin"
+    public let jsName = "TouchRecipeSpeech"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "speak", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pauseSpeaking", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resumeSpeaking", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopSpeaking", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "voiceStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestVoicePermissions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startListening", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopListening", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+    ]
+
+    private let synth = AVSpeechSynthesizer()
+    private var utterance: AVSpeechUtterance?
+    private var utteranceId = 0
+
+    private let engine = AVAudioEngine()
+    private var recognizer: SFSpeechRecognizer?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var wantListening = false      // the web app asked for listening and has not asked to stop
+    private var suspended = false          // listening is paused by an interruption and resumes when it ends
+    private var session = 0
+    private var failures: [Date] = []
+    private var tapInstalled = false
+
+    public override func load() {
+        synth.delegate = self
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(appBackgrounded), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        nc.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        nc.addObserver(self, selector: #selector(routeChanged), name: .AVAudioEngineConfigurationChange, object: engine)
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    // MARK: audio session
+    /// Listening needs record+play (voice chat mode also cancels the phone's own speech out of the microphone signal, so the app does not hear itself);
+    /// reading alone only needs playback, ducking other audio.
+    private func configureSession() {
+        let s = AVAudioSession.sharedInstance()
+        do {
+            if wantListening {
+                try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+            } else {
+                try s.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            }
+            try s.setActive(true)
+        } catch { }
+    }
+
+    private func releaseSessionIfIdle() {
+        if wantListening { return }
+        if synth.isSpeaking { configureSession(); return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    // MARK: text to speech
+    @objc func speak(_ call: CAPPluginCall) {
+        let text = call.getString("text") ?? ""
+        let id = call.getInt("id") ?? 0
+        DispatchQueue.main.async {
+            self.utterance = nil
+            if self.synth.isSpeaking || self.synth.isPaused { self.synth.stopSpeaking(at: .immediate) }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { call.resolve(); return }
+            self.configureSession()
+            let u = AVSpeechUtterance(string: text)
+            u.rate = AVSpeechUtteranceDefaultSpeechRate
+            self.utterance = u
+            self.utteranceId = id
+            self.synth.speak(u)
+            call.resolve()
+        }
+    }
+
+    @objc func pauseSpeaking(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { _ = self.synth.pauseSpeaking(at: .word); call.resolve() }
+    }
+
+    @objc func resumeSpeaking(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { _ = self.synth.continueSpeaking(); call.resolve() }
+    }
+
+    @objc func stopSpeaking(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { self.stopSpeechNow(); self.releaseSessionIfIdle(); call.resolve() }
+    }
+
+    private func stopSpeechNow() {
+        utterance = nil
+        if synth.isSpeaking || synth.isPaused { synth.stopSpeaking(at: .immediate) }
+    }
+
+    private func speechEvent(_ u: AVSpeechUtterance, _ state: String) {
+        DispatchQueue.main.async {
+            guard u === self.utterance else { return }
+            self.notifyListeners("speechState", data: ["id": self.utteranceId, "state": state])
+            if state == "idle" { self.utterance = nil; self.releaseSessionIfIdle() }
+        }
+    }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) { speechEvent(utterance, "speaking") }
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didContinue utterance: AVSpeechUtterance) { speechEvent(utterance, "speaking") }
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didPause utterance: AVSpeechUtterance) { speechEvent(utterance, "paused") }
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { speechEvent(utterance, "idle") }
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { speechEvent(utterance, "idle") }
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async {
+            guard utterance === self.utterance else { return }
+            self.notifyListeners("speechRange", data: ["id": self.utteranceId, "location": characterRange.location, "length": characterRange.length])
+        }
+    }
+
+    // MARK: permissions
+    private func micState() -> String {
+        if #available(iOS 17.0, *) {
+            switch AVAudioApplication.shared.recordPermission {
+            case .granted: return "granted"
+            case .denied: return "denied"
+            default: return "prompt"
+            }
+        }
+        switch AVAudioSession.sharedInstance().recordPermission {
+        case .granted: return "granted"
+        case .denied: return "denied"
+        default: return "prompt"
+        }
+    }
+
+    private func speechState() -> String {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: return "granted"
+        case .denied, .restricted: return "denied"
+        default: return "prompt"
+        }
+    }
+
+    private func makeRecognizer() -> SFSpeechRecognizer? {
+        if recognizer == nil { recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")) }
+        return recognizer
+    }
+
+    private func statusPayload() -> [String: Any] {
+        let r = makeRecognizer()
+        let m = micState(), sp = speechState()
+        let permission = (m == "granted" && sp == "granted") ? "granted" : ((m == "denied" || sp == "denied") ? "denied" : "prompt")
+        return ["available": r != nil && (r?.isAvailable ?? false), "permission": permission, "mic": m, "speech": sp, "onDevice": r?.supportsOnDeviceRecognition ?? false]
+    }
+
+    @objc func voiceStatus(_ call: CAPPluginCall) { DispatchQueue.main.async { call.resolve(self.statusPayload()) } }
+
+    @objc func requestVoicePermissions(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let askSpeech = {
+                SFSpeechRecognizer.requestAuthorization { _ in DispatchQueue.main.async { call.resolve(self.statusPayload()) } }
+            }
+            if self.micState() != "prompt" { askSpeech(); return }
+            let done: (Bool) -> Void = { _ in DispatchQueue.main.async { if self.micState() == "granted" { askSpeech() } else { call.resolve(self.statusPayload()) } } }
+            if #available(iOS 17.0, *) { AVAudioApplication.requestRecordPermission(completionHandler: done) }
+            else { AVAudioSession.sharedInstance().requestRecordPermission(done) }
+        }
+    }
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { call.reject("Settings could not be opened."); return }
+            UIApplication.shared.open(url) { ok in if ok { call.resolve() } else { call.reject("Settings could not be opened.") } }
+        }
+    }
+
+    // MARK: listening
+    @objc func startListening(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.micState() == "granted", self.speechState() == "granted" else { call.reject("Microphone and speech recognition access are needed for voice control."); return }
+            guard let r = self.makeRecognizer(), r.isAvailable else { call.reject("Speech recognition is not available right now. Check your connection and try again."); return }
+            self.wantListening = true
+            self.suspended = false
+            self.failures.removeAll()
+            do {
+                try self.beginRecognition()
+                call.resolve(["onDevice": r.supportsOnDeviceRecognition])
+            } catch {
+                self.wantListening = false
+                self.teardown()
+                self.releaseSessionIfIdle()
+                call.reject("The microphone could not be started. Another app or call may be using it.")
+            }
+        }
+    }
+
+    @objc func stopListening(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { self.endListening(reason: "stopped", message: nil); call.resolve() }
+    }
+
+    private func beginRecognition() throws {
+        teardown()
+        guard let r = recognizer else { throw NSError(domain: "TouchRecipe", code: 1) }
+        configureSession()
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        req.taskHint = .confirmation
+        req.contextualStrings = ["Recipe", "next step", "previous step", "repeat that", "repeat the step", "stop"]
+        if r.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }   // never leaves the phone when the device supports it
+        request = req
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "TouchRecipe", code: 2) }
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in req.append(buffer) }
+        tapInstalled = true
+        engine.prepare()
+        try engine.start()
+        let mine = session
+        task = r.recognitionTask(with: req) { [weak self] result, error in
+            DispatchQueue.main.async { self?.recognized(result, error, mine) }
+        }
+        notifyListeners("listenState", data: ["listening": true, "onDevice": req.requiresOnDeviceRecognition, "session": mine])
+    }
+
+    private func recognized(_ result: SFSpeechRecognitionResult?, _ error: Error?, _ mine: Int) {
+        guard mine == session, wantListening else { return }
+        if let result = result {
+            notifyListeners("transcript", data: ["text": result.bestTranscription.formattedString, "final": result.isFinal, "session": mine])
+        }
+        if error == nil && !(result?.isFinal ?? false) { return }
+        // The request ended (silence timeout, the recognizer's time limit, or an error): start a new one while listening is wanted.
+        if error != nil {
+            let code = (error! as NSError).code
+            let benign = code == 1110 || code == 1101 || code == 203 || code == 216       // no speech detected / request finished
+            if !benign { failures.append(Date()) }
+            failures = failures.filter { Date().timeIntervalSince($0) < 30 }
+            if failures.count >= 4 {
+                endListening(reason: "error", message: "Voice control stopped because speech recognition keeps failing. Tap the microphone to try again.")
+                return
+            }
+        }
+        teardown()
+        if suspended { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self = self, self.wantListening, !self.suspended else { return }
+            do { try self.beginRecognition() } catch {
+                self.endListening(reason: "error", message: "Voice control stopped because the microphone could not restart.")
+            }
+        }
+    }
+
+    /// Releases the microphone and the recognizer. Safe to call repeatedly.
+    private func teardown() {
+        session += 1
+        task?.cancel(); task = nil
+        request?.endAudio(); request = nil
+        if engine.isRunning { engine.stop() }
+        if tapInstalled { engine.inputNode.removeTap(onBus: 0); tapInstalled = false }
+    }
+
+    private func endListening(reason: String, message: String?) {
+        let was = wantListening
+        wantListening = false
+        suspended = false
+        teardown()
+        releaseSessionIfIdle()
+        if was || reason != "stopped" {
+            var d: [String: Any] = ["listening": false, "reason": reason]
+            if let m = message { d["message"] = m }
+            notifyListeners("listenState", data: d)
+        }
+    }
+
+    // MARK: lifecycle
+    @objc private func appBackgrounded() {
+        DispatchQueue.main.async {
+            self.stopSpeechNow()
+            self.notifyListeners("speechState", data: ["id": self.utteranceId, "state": "idle"])
+            if self.wantListening { self.endListening(reason: "background", message: nil) } else { self.releaseSessionIfIdle() }
+        }
+    }
+
+    @objc private func audioInterrupted(_ note: Notification) {
+        DispatchQueue.main.async {
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            if type == .began {
+                if self.wantListening {
+                    self.suspended = true
+                    self.teardown()
+                    self.notifyListeners("listenState", data: ["listening": false, "reason": "interrupted"])
+                }
+            } else if self.wantListening && self.suspended {
+                let opts = AVAudioSession.InterruptionOptions(rawValue: (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0)
+                guard opts.contains(.shouldResume), UIApplication.shared.applicationState == .active else { return }
+                self.suspended = false
+                do { try self.beginRecognition() } catch { self.endListening(reason: "error", message: "Voice control stopped because the microphone could not restart.") }
+            }
+        }
+    }
+
+    @objc private func routeChanged() {
+        DispatchQueue.main.async {
+            guard self.wantListening, !self.suspended, !self.engine.isRunning else { return }
+            do { try self.beginRecognition() } catch { self.endListening(reason: "error", message: "Voice control stopped because the microphone changed and could not restart.") }
+        }
+    }
+}
+'''
+
 delegate = APP / "AppDelegate.swift"
 src = delegate.read_text()
 if "TouchRecipeOcrPlugin" not in src:
     if "import Vision" not in src:
-        src = src.replace("import Capacitor", "import Capacitor\nimport Vision\nimport PDFKit\nimport AVFoundation\nimport PhotosUI\nimport UniformTypeIdentifiers\nimport ImageIO\nimport CoreGraphics\nimport WebKit", 1)
+        src = src.replace("import Capacitor", "import Capacitor\nimport Speech\nimport Vision\nimport PDFKit\nimport AVFoundation\nimport PhotosUI\nimport UniformTypeIdentifiers\nimport ImageIO\nimport CoreGraphics\nimport WebKit", 1)
     pdf_images = "\n".join(l for l in (ROOT / "tools" / "swift" / "PdfImages.swift").read_text().split("\n") if not l.startswith("import "))
     live_js = live_bundle()
     swift_live = '\n// ===== Live page word selection script (built by tools/livebundle.py from www/js/engine/livesel.js + tools/swift/livepage.js) =====\nlet trLiveScript = #\"\"\"\n' + live_js + '\"\"\"#\n'
-    delegate.write_text(src.rstrip() + "\n" + SWIFT + "\n" + pdf_images + "\n" + SWIFT_BROWSER + "\n" + swift_live)
+    delegate.write_text(src.rstrip() + "\n" + SWIFT + "\n" + pdf_images + "\n" + SWIFT_BROWSER + "\n" + SWIFT_SPEECH + "\n" + swift_live)
 story = APP / "Base.lproj" / "Main.storyboard"
 t = story.read_text()
 if 'customClass="CAPBridgeViewController" customModule="Capacitor"' in t:
@@ -1022,6 +1340,7 @@ if 'customClass="CAPBridgeViewController" customModule="Capacitor"' in t:
     story.write_text(t)
 assert "MainViewController" in story.read_text(), "Main.storyboard was not pointed at MainViewController"
 assert "TouchRecipeOcrPlugin" in delegate.read_text() and "TouchRecipeVideoPlugin" in delegate.read_text() and "TouchRecipeBrowserPlugin" in delegate.read_text() and "touchRecipeExtractPdfImages" in delegate.read_text(), "AppDelegate.swift was not patched"
+assert "TouchRecipeSpeechPlugin" in delegate.read_text() and "NSSpeechRecognitionUsageDescription" in pl_path.read_text(), "the read-aloud / voice control bridge was not installed"
 assert "trLiveScript" in delegate.read_text() and "openLive" in delegate.read_text(), "the live page word selection was not installed"
 
 print("iOS project patched; AppIcon is opaque RGB 1024x1024; text-recognition bridge installed.")

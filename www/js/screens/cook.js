@@ -6,6 +6,8 @@ import { dialog, photoImg, bigButton } from '../ui/widgets.js';
 import * as Q from '../engine/quantity.js';
 import * as T from '../engine/timer.js';
 import { notifier, keepAwake } from '../data/notify.js';
+import { segments } from '../engine/voicecmd.js';
+import { createCookAudio } from './cookaudio.js';
 
 export function cookScreen(params, ctx, nav) {
   const id = params.id;
@@ -50,7 +52,24 @@ export function cookScreen(params, ctx, nav) {
 
   const page = ScrollPage({ title: 'Cook Mode', slot: 'page_13', testid: 'cook', onBack: () => { if (!ui) nav.backOr(Routes.HUB); else nav.backOr(Routes.DETAIL, { id }); } });
   const art = { el: page.el, destroy: null, stage: { parentElement: page.el } };
-  const goNext = () => { if (vm.next()) dialog({ title: 'All steps done', text: 'Nice cooking! Finish this session, or stay and review the steps.', confirm: 'Finish', cancel: 'Keep reviewing', onConfirm: () => { vm.finish(); notifier.cancel(id); nav.backOr(Routes.DETAIL, { id }); } }); };
+  // Navigation returns 'moved' | 'same' | 'finish'; when the step changes the old step is silenced and, while reading is on, the new one is read aloud.
+  const goNext = () => {
+    if (!ui) return 'same';
+    const before = ui.index;
+    if (vm.next()) { dialog({ title: 'All steps done', text: 'Nice cooking! Finish this session, or stay and review the steps.', confirm: 'Finish', cancel: 'Keep reviewing', onConfirm: () => { vm.finish(); notifier.cancel(id); nav.backOr(Routes.DETAIL, { id }); } }); return 'finish'; }
+    if (ui.index !== before) { audio.stepChanged(); return 'moved'; }
+    return 'same';
+  };
+  const goPrev = () => { if (!ui) return 'same'; const before = ui.index; vm.prev(); if (ui.index !== before) { audio.stepChanged(); return 'moved'; } return 'same'; };
+  const goJump = (i) => { if (!ui) return; const before = ui.index; vm.jump(i); if (ui.index !== before) audio.stepChanged(); };
+  const curStep = () => ui.steps[Math.min(Math.max(ui.index, 0), ui.steps.length - 1)];
+  // Direction text is never rewritten: it is only cut into pieces so time amounts (and the word being read) can be styled.
+  const textNodes = (text, hl = null) => segments(text, hl).map((p) => (p.time || p.spoken ? h('span', { class: `${p.time ? 'tr-time' : ''}${p.spoken ? ' tr-spoken' : ''}`.trim() }, p.text) : p.text));
+  const audio = createCookAudio({ prefs: ctx.prefs, stepText: () => curStep().text, actions: { next: goNext, previous: goPrev },
+    onChange: () => { if (alive && ui) render(); },
+    onRange: () => { const el = page.body.querySelector('[data-testid=step-text]'); if (alive && ui && el) el.replaceChildren(...textNodes(curStep().text, audio.wordRange)); } });
+  const onRoute = () => audio.destroy();   // any later route change means this screen is being left: silence and release the microphone now
+  setTimeout(() => { if (alive) document.addEventListener('route', onRoute); }, 0);
   const live = { clock: null, timerText: null, label: null };
 
   function durationDialog() {
@@ -80,6 +99,26 @@ export function cookScreen(params, ctx, nav) {
   }
   const drawIngredients = () => { if (!ui || !alive) return; const old = page.body.querySelector('[data-testid=cook-ingredients]'); if (old) old.replaceWith(ingredientsSection(ui)); };
 
+  const ICONS = {
+    play: '<path d="M8 5v14l11-7z" fill="currentColor"/>', pause: '<path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/>',
+    repeat: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    mic: '<rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    micOff: '<rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.5 3.5l17 17" stroke="var(--surface,#FBF4E6)" stroke-width="5" stroke-linecap="round"/><path d="M3.5 3.5l17 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  };
+  const icon = (n) => h('span', { class: 'tr-icon', 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="24" height="24" focusable="false">${ICONS[n]}</svg>` });
+  const audioBtn = (name, label, onclick, testid, pressed = null) => h('button', { type: 'button', class: 'tr-audio-btn', 'aria-label': label, 'aria-pressed': pressed, 'data-testid': testid, onclick }, icon(name));
+  /** Read-aloud controls (play/pause, repeat, microphone toggle) and the live listening indicator. */
+  function audioRow() {
+    const st = audio.state, speaking = st.speech === 'speaking';
+    return h('div', { class: 'tr-audio', 'data-testid': 'cook-audio' },
+      h('div', { class: 'tr-audio-row' },
+        audio.supported ? audioBtn(speaking ? 'pause' : 'play', speaking ? 'Pause reading' : st.speech === 'paused' ? 'Resume reading' : 'Read this step aloud', () => audio.playPause(), 'read-playpause') : null,
+        audio.supported ? audioBtn('repeat', 'Repeat this step', () => audio.repeat(), 'read-repeat') : null,
+        audioBtn(st.voiceOn ? 'mic' : 'micOff', st.voiceOn ? 'Voice control on. Double tap to turn off' : 'Voice control off. Double tap to turn on', () => audio.toggleVoice(), 'voice-toggle', String(st.voiceOn)),
+        st.voiceOn ? h('div', { class: `tr-listen${st.listening ? ' on' : ''}`, role: 'status', 'aria-live': 'polite', 'data-testid': 'voice-indicator' }, h('span', { class: 'tr-dot', 'aria-hidden': 'true' }), st.listening ? 'Listening for “Recipe”' : 'Voice control paused') : null),
+      st.message ? h('div', { class: 'tr-msg', role: 'status', 'data-testid': 'voice-message' }, st.message, h('button', { class: 'text-btn', type: 'button', onclick: () => audio.dismissMessage() }, 'OK')) : null);
+  }
+
   function render() {
     live.clock = live.label = null;
     if (missing) { mount(page.body, h('div', { class: 'sp-warn' }, h('strong', null, 'Nothing to cook yet. '), 'This recipe has no directions. Add some in the recipe, then Cook Mode can guide you step by step.')); return; }
@@ -102,18 +141,18 @@ export function cookScreen(params, ctx, nav) {
       h('div', { role: 'text', 'aria-label': `Step ${u.index + 1} of ${u.steps.length}`, style: 'font-weight:700;color:var(--forest)' }, `Step ${u.index + 1} of ${u.steps.length}`),
       h('div', { class: 'row-line', style: 'gap:0;align-items:center' }, h('div', { 'data-testid': 'step-number', style: 'font-family:var(--display);font-weight:700;font-size:48px;color:var(--tomato);line-height:1.1' }, String(u.index + 1)),
         u.completed.has(u.index) ? h('div', { 'data-testid': 'step-done', style: 'margin-left:8px;color:var(--forest);font-weight:700' }, '✓ done') : null),
-      h('div', { 'data-testid': 'step-text', style: 'font-size:calc(24px * var(--ts));line-height:1.35' }, step.text), timerRow,
+      h('div', { 'data-testid': 'step-text', class: audio.stepHighlighted ? 'tr-reading' : '', style: 'font-size:calc(24px * var(--ts));line-height:1.35' }, ...textNodes(step.text, audio.wordRange)), audioRow(), timerRow,
       h('div', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(progress * 100)), 'aria-label': `${u.completed.size} of ${u.steps.length} steps completed`, 'data-testid': 'cook-progress', style: 'height:8px;border-radius:4px;background:var(--cream-deep);overflow:hidden;width:100%' }, h('div', { style: `height:100%;width:${progress * 100}%;background:var(--tomato)` })),
-      h('div', { class: 'sheet-row', style: 'width:100%' }, bigButton('Previous', () => vm.prev(), { primary: false, disabled: u.index === 0, testid: 'cook-prev' }), bigButton(last ? 'Finish cooking' : 'Next step', goNext, { testid: 'cook-next' })));
-    for (const [k, fn] of [['prev', () => vm.prev()], ['next', goNext]]) { const b = card.querySelector(k === 'prev' ? '[data-testid=cook-prev]' : '[data-testid=cook-next]'); b.dataset.art = k; }
+      h('div', { class: 'sheet-row', style: 'width:100%' }, bigButton('Previous', () => goPrev(), { primary: false, disabled: u.index === 0, testid: 'cook-prev' }), bigButton(last ? 'Finish cooking' : 'Next step', goNext, { testid: 'cook-next' })));
+    for (const [k] of [['prev'], ['next']]) { const b = card.querySelector(k === 'prev' ? '[data-testid=cook-prev]' : '[data-testid=cook-next]'); b.dataset.art = k; }
     // every step is listed so the whole method can be read by scrolling; tap one to jump to it
     let n = 0;
     const steps = h('section', { class: 'sp-sec', 'data-art-slot': 'cook_steps', 'data-testid': 'step-list' }, h('h2', { class: 'sp-h2' }, 'All steps'),
       ...ctx.repo.getRecipe(id).directions.map((d) => {
         if (d.header) return h('div', { role: 'heading', 'aria-level': '3', style: 'font-weight:700;color:var(--forest);padding-top:6px' }, d.text);
         const i = n++;
-        return h('button', { type: 'button', class: `sp-line${i === u.index ? ' selected' : ''}`, style: 'text-align:left;width:100%;cursor:pointer', 'aria-current': i === u.index ? 'step' : null, 'data-testid': `jump:${i}`, onclick: () => vm.jump(i) },
-          h('strong', { style: 'flex:none;min-width:2ch' }, `${i + 1}.`), h('span', null, d.text), u.completed.has(i) ? h('span', { 'aria-label': 'done', style: 'margin-left:auto;color:var(--forest)' }, '✓') : null);
+        return h('button', { type: 'button', class: `sp-line${i === u.index ? ' selected' : ''}`, style: 'text-align:left;width:100%;cursor:pointer', 'aria-current': i === u.index ? 'step' : null, 'data-testid': `jump:${i}`, onclick: () => goJump(i) },
+          h('strong', { style: 'flex:none;min-width:2ch' }, `${i + 1}.`), h('span', null, ...textNodes(d.text)), u.completed.has(i) ? h('span', { 'aria-label': 'done', style: 'margin-left:auto;color:var(--forest)' }, '✓') : null);
       }));
     const keep = page.body.scrollTop;
     mount(page.body, card, ingredientsSection(u), steps);
@@ -143,12 +182,13 @@ export function cookScreen(params, ctx, nav) {
     if (s && !s.finished) ui = { recipe: r, steps, index: Math.min(Math.max(s.stepIndex, 0), steps.length - 1), completed: new Set((s.completed || []).filter((i) => i < steps.length)), timer: s.timer, timerStep: s.timerStep, finished: false };
     else { ui = { recipe: r, steps, index: 0, completed: new Set(), timer: T.withDuration(steps[0].timerSeconds), timerStep: 0, finished: false }; persist(ui); }
     render();
+    audio.resumeIfEnabled();
     // a timer that ran out while the app was away shows as finished right away
     tick();
   })();
   ticker = setInterval(() => { if (alive) tick(); }, 250);
   stopAwake = ctx.prefs.keepAwake ? keepAwake(true) : null;
   const unRepo = ctx.repo.subscribe(() => { if (alive && art.el.isConnected && ui) drawIngredients(); });
-  art.destroy = () => { alive = false; clearInterval(ticker); stopAwake && stopAwake(); unRepo(); };
+  art.destroy = () => { alive = false; document.removeEventListener('route', onRoute); audio.destroy(); clearInterval(ticker); stopAwake && stopAwake(); unRepo(); };
   return art;
 }

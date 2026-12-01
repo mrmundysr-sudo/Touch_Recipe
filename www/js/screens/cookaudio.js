@@ -1,0 +1,144 @@
+// Cook Mode read-aloud + optional voice control. Owns the speech/voice state; cook.js draws it and supplies the step navigation.
+// Nothing here runs until the person taps Play or the microphone, and the microphone is only ever on while this screen is alive,
+// the app is in the foreground and the toggle is on.
+import { dialog } from '../ui/widgets.js';
+import { createReader, createVoice } from '../data/speech.js';
+import { createCommandParser } from '../engine/voicecmd.js';
+
+export const VOICE_INTRO = 'Voice control lets you say ‘Recipe’ to give cooking commands such as ‘next step’ or ‘repeat that.’ Touch Recipe listens only while Cook Mode is open and voice control is enabled. You can turn it off at any time.';
+const NETWORK_NOTE = 'On this iPhone, Apple may send what you say to Apple to be recognised, because on-device recognition is not available for this language.';
+
+/**
+ * @param prefs     voiceIntroSeen / voiceEnabled
+ * @param stepText  () => the displayed text of the current step (read exactly as shown)
+ * @param actions   { next(), previous() } the screen's own navigation; each returns 'moved' | 'same' | 'finish' and calls stepChanged() itself when it moved
+ * @param onChange  () => redraw the controls;  @param onRange () => repaint just the step text
+ */
+export function createCookAudio({ prefs, stepText, actions, onChange, onRange, reader = createReader(), voice = createVoice(), doc = globalThis.document, now = () => Date.now() }) {
+  const parser = createCommandParser();
+  const s = { reading: false, speech: 'idle', range: null, voiceOn: false, listening: false, onDevice: null, message: null, alive: true, wantResume: false };
+  const change = () => { if (s.alive) onChange(); };
+  let rangeTimer = null;
+
+  const offReader = reader.on((e) => {
+    if (!s.alive) return;
+    if (e.type === 'state') { s.speech = e.state; if (e.state === 'idle') s.range = null; change(); }
+    else if (e.type === 'range') { s.range = { start: e.start, length: e.length }; onRange(); }
+  });
+
+  async function read() {
+    s.reading = true; s.range = null; s.message = null;
+    if (!reader.supported) { s.reading = false; s.message = 'Reading aloud is not available on this device.'; return change(); }
+    const ok = await reader.speak(stepText());
+    if (!ok && s.alive) { s.message = 'Could not read this step aloud.'; change(); }
+  }
+  const api = {
+    get state() { return s; },
+    get supported() { return reader.supported; },
+    get voiceSupported() { return voice.supported; },
+    /** The word range to highlight, or null; the whole step is highlighted while speaking when the voice reports no words. */
+    get wordRange() { return s.speech === 'speaking' || s.speech === 'paused' ? s.range : null; },
+    get stepHighlighted() { return s.speech !== 'idle'; },
+    playPause() {
+      if (s.speech === 'speaking') return reader.pause();
+      if (s.speech === 'paused') return reader.resume();
+      return read();
+    },
+    repeat() { return read(); },
+    /** Stop speaking and stop reading steps on navigation until Play/Repeat or a voice command starts it again. */
+    async stop() { s.reading = false; await reader.stop(); },
+    /** The screen moved to another step: silence the old one, read the new one if reading is on. */
+    stepChanged() { reader.stop().then(() => { if (s.alive && s.reading) read(); }); },
+
+    // ----- voice control -----
+    async toggleVoice() {
+      if (s.voiceOn) return disableVoice();
+      s.message = null;
+      if (!voice.supported) return info('Voice control needs the Touch Recipe app on iPhone.');
+      const st = await voice.status();
+      if (!st.available) return info('Speech recognition is not available on this device right now. You can still use every button on this screen.');
+      s.onDevice = st.onDevice;
+      if (st.permission === 'denied') return denied();
+      if (st.permission === 'granted') return startVoice();
+      if (prefs.voiceIntroSeen) return askPermission();
+      dialog({ title: 'Voice control', text: VOICE_INTRO + (st.onDevice ? '' : `\n${NETWORK_NOTE}`), confirm: 'Continue', cancel: 'Not now',
+        onConfirm: () => { prefs.voiceIntroSeen = true; askPermission(); }, onCancel: () => { /* stays off */ } });
+    },
+    /** On entering Cook Mode: if the person left voice control on, quietly turn it back on (never prompts). */
+    async resumeIfEnabled() {
+      if (!prefs.voiceEnabled || !voice.supported) return;
+      const st = await voice.status();
+      if (!s.alive) return;
+      if (st.available && st.permission === 'granted') await startVoice(true); else prefs.voiceEnabled = false;
+    },
+    dismissMessage() { s.message = null; change(); },
+    /** Leaving Cook Mode: silence everything and release the microphone. */
+    destroy() {
+      s.alive = false; s.voiceOn = false; s.listening = false;
+      clearInterval(rangeTimer); doc?.removeEventListener?.('visibilitychange', onVisibility);
+      offReader(); offVoice();
+      reader.stop().finally(() => reader.dispose?.());
+      voice.stop().finally(() => voice.dispose?.());
+    },
+  };
+
+  function info(text) { dialog({ title: 'Voice control', text, confirm: 'OK', noCancel: true }); }
+  function denied() {
+    dialog({ title: 'Voice control is blocked', text: 'Touch Recipe needs access to the microphone and to speech recognition for voice control. You can allow both in Settings > Touch Recipe. The buttons on this screen keep working.', confirm: 'Open Settings', cancel: 'Not now', onConfirm: () => { voice.openSettings().catch(() => {}); } });
+  }
+  async function askPermission() {
+    let r; try { r = await voice.request(); } catch (e) { return info(e.message || 'Permission could not be requested.'); }
+    if (!s.alive) return;
+    if (r?.permission === 'granted') return startVoice();
+    if (r?.permission === 'denied') return denied();
+    change();
+  }
+  async function startVoice(quiet = false) {
+    try {
+      parser.reset(); const r = await voice.start();
+      if (!s.alive) { voice.stop(); return; }
+      s.voiceOn = true; s.listening = true; s.onDevice = r?.onDevice ?? s.onDevice; prefs.voiceEnabled = true; s.message = null;
+      clearInterval(rangeTimer); rangeTimer = setInterval(() => parser.tick(now()), 500);
+      doc?.addEventListener?.('visibilitychange', onVisibility);
+      change();
+    } catch (e) {
+      s.voiceOn = false; s.listening = false; prefs.voiceEnabled = false; change();
+      if (!quiet) info(e?.message || 'Voice control could not start.');
+    }
+  }
+  async function disableVoice() {
+    s.voiceOn = false; s.listening = false; prefs.voiceEnabled = false; s.wantResume = false;
+    clearInterval(rangeTimer); doc?.removeEventListener?.('visibilitychange', onVisibility);
+    await voice.stop(); change();
+  }
+  // App sent to the background: the native side already stops the microphone; do the same here and come back when visible.
+  function onVisibility() {
+    if (!s.alive || !s.voiceOn) return;
+    if (doc.visibilityState === 'hidden') { s.listening = false; s.wantResume = true; voice.stop(); change(); }
+    else if (s.wantResume) { s.wantResume = false; parser.reset(); voice.start().then(() => { if (s.alive && s.voiceOn) { s.listening = true; change(); } }).catch(() => { disableVoice(); s.message = 'Voice control turned off because the microphone could not restart.'; change(); }); }
+  }
+  const offVoice = voice.on((e) => {
+    if (!s.alive) return;
+    if (e.type === 'listening') {
+      if (e.listening) { s.listening = true; s.message = null; if (e.onDevice != null) s.onDevice = e.onDevice; parser.reset(); }
+      else {
+        s.listening = false;
+        if (e.reason === 'error') { s.voiceOn = false; prefs.voiceEnabled = false; s.message = e.message || 'Voice control stopped because speech recognition failed. Tap the microphone to try again.'; }
+        else if (e.reason === 'background') s.wantResume = s.voiceOn;
+        else if (e.reason === 'interrupted') s.message = 'Voice control paused (another app or call is using the microphone). It resumes automatically when that ends.';
+      }
+      change();
+    } else if (e.type === 'transcript' && s.voiceOn) {
+      const cmd = parser.feed(e.text, now());
+      if (cmd) command(cmd);
+    }
+  });
+  function command(cmd) {
+    if (cmd === 'stop') return api.stop();
+    if (cmd === 'repeat') return read();
+    s.reading = true;                                 // a voice command always reads the step it lands on
+    const r = cmd === 'next' ? actions.next() : actions.previous();   // 'moved' (the screen reads it), 'same' (already first step) or 'finish' (last step: the finish prompt)
+    if (r === 'same') read();
+  }
+  return api;
+}

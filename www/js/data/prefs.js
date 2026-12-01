@@ -46,6 +46,11 @@ export class Prefs {
   set welcomeSeen(v) { this._set('welcome_seen', v); }
   get notifAsked() { return this._bool('notif_asked', false); }
   set notifAsked(v) { this._set('notif_asked', v); }
+  // Cook Mode voice control: off until the person turns it on; the explanation is shown once, before iOS asks for permission
+  get voiceIntroSeen() { return this._bool('voice_intro_seen', false); }
+  set voiceIntroSeen(v) { this._set('voice_intro_seen', v); }
+  get voiceEnabled() { return this._bool('voice_enabled', false); }
+  set voiceEnabled(v) { this._set('voice_enabled', v); }
   get sortOrder() { return this._str('sort', 'RECENT'); }
   set sortOrder(v) { this._set('sort', v); }
 
