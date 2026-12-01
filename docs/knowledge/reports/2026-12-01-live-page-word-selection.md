@@ -1,6 +1,6 @@
 # Work Report — 2026-12-01 — Paste Recipe URL: live, colour-coded word selection on the real page
 
-**Status:** Awaiting review (JavaScript verified here; the Swift side compiles only on the macOS runner and has not been tried on a device)
+**Status:** Awaiting review (JavaScript verified here; Swift compiles on the macOS runner; not yet tried on a device)
 **Repository / branch / commit:** `mrmundysr-sudo/touch_recipe` / `claude/ios-live-page-selection` / started from `main` @ `cf94f9b` (see the branch for the final commit)
 **Scope authorized by owner:** Owner asked for a separate branch from `main` @ `cf94f9b` for a significant update to the Paste Recipe URL path only, and pasted the specification (live word selection, categories, colours, picker, undo/redo, downstream screens unchanged). The branch is for testing; merge/delete is the owner's call later.
 **Related issue / PR:** none (no PR opened)
@@ -44,11 +44,11 @@ Behaviour implemented, mapped to the specification:
 ## Tests and evidence
 | Check | Environment | Result | Evidence |
 |---|---|---|---|
-| `npm test` (all JS tests, incl. 18 new) | Node 22, this container | 248 pass / 0 fail / 1 skipped (before the last additions: 248; the skip is the real-page benchmark, which needs a corpus) | local run |
+| `npm test` (all JS tests, incl. 18 new) | Node 22, this container | 257 pass / 0 fail / 1 skipped (the skip is the real-page benchmark, which needs a corpus); CI run also 258 tests, 0 fail | local run + iOS build check log |
 | `node tools/e2e-livepage.cjs` (real Chromium, mobile viewport, touch via CDP) | this container | all checks pass: box highlight while sizing, tool ends on release, guess shown first, picker loops both ways, swipe add/remove, newest box wins, undo/redo through the whole history, vertical finger drag scrolls, overlay stays on words after scroll, no page errors | local run |
 | `node tools/e2e-liveurl.cjs` (the real Paste Recipe URL screen, fake native bridge) | this container | no-data page → live browser → Recipe Rescue with the right title/ingredients/directions/source URL; closing the browser leaves nothing waiting; JSON-LD page → existing structured flow, live browser not opened | local run |
 | Existing `tools/e2e.cjs`, `e2e-import-bar.cjs`, `e2e-rescue.cjs`, `e2e-review.cjs` | this container | pass | local run |
-| Swift compile of the patched `AppDelegate.swift` | macOS runner (`iOS build check`) | see the run linked in the branch status below | pending when this was written |
+| Swift compile of the patched `AppDelegate.swift` (live browser mode, `openLive`, embedded script) | macOS runner, `iOS build check` run 46576545049 on `24ffd2f` | `BUILD SUCCEEDED` (unsigned, iOS Simulator); JS tests in that run: 258 pass, 0 fail | `gh run view 46576545049 --log` |
 | On a real iPhone, on real recipe sites | device | **not tested** | — |
 
 ## Owner punch list
