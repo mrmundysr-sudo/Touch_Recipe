@@ -13,7 +13,7 @@ function listen(p, event, fn, removers) {
  * in UTF-16 units of the exact string passed to speak()). `rangeSupported` flips to true once a word range really arrives, so the screen can
  * fall back to highlighting the whole step when the voice does not report words.
  */
-export function createReader({ p = plugin(NAME), synth = globalThis.speechSynthesis, Utter = globalThis.SpeechSynthesisUtterance } = {}) {
+export function createReader({ p = plugin(NAME), synth = globalThis.speechSynthesis, Utter = globalThis.SpeechSynthesisUtterance, getVoice = () => '' } = {}) {
   const subs = new Set(), removers = [];
   let token = 0, state = 'idle', ranged = false;
   const emit = (e) => subs.forEach((f) => { try { f(e); } catch (err) { console.error(err); } });
@@ -29,13 +29,17 @@ export function createReader({ p = plugin(NAME), synth = globalThis.speechSynthe
     get state() { return state; },
     get rangeSupported() { return ranged; },
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
+    /** The voices on this iPhone that suit reading a recipe: { voices:[{id,name,language,quality}], best, hasEnhanced }. */
+    async voices() { try { return p?.listVoices ? await p.listVoices() : { voices: [], best: '', hasEnhanced: false }; } catch { return { voices: [], best: '', hasEnhanced: false }; } },
+    /** Plays a short sample in a voice without touching the step highlight (id -1 is ignored by the event listeners). */
+    async preview(text, voice) { try { if (p) { await p.speak({ text, id: -1, voice: voice || '' }); } } catch { /* ignore */ } },
     async speak(text) {
       const my = ++token; ranged = false;
       const t = String(text ?? '');
       if (!t.trim()) { set('idle'); return false; }
       set('speaking');
       try {
-        if (p) { await p.speak({ text: t, id: my }); return true; }
+        if (p) { await p.speak({ text: t, id: my, voice: getVoice() || '' }); return true; }
         if (!webOk) { set('idle'); return false; }
         synth.cancel();
         const u = new Utter(t);
@@ -62,6 +66,8 @@ export function createVoice({ p = plugin(NAME) } = {}) {
   if (p) {
     listen(p, 'listenState', (e) => emit({ type: 'listening', listening: !!e?.listening, reason: e?.reason, onDevice: e?.onDevice, message: e?.message }), removers);
     listen(p, 'transcript', (e) => emit({ type: 'transcript', text: String(e?.text ?? ''), session: e?.session, final: !!e?.final }), removers);
+    listen(p, 'inputLevel', (e) => emit({ type: 'level', level: Number(e?.level) || 0 }), removers);
+    listen(p, 'recognizerNote', (e) => emit({ type: 'note', code: e?.code, domain: e?.domain, message: e?.message, benign: !!e?.benign, onDevice: !!e?.onDevice }), removers);
   }
   const call = async (m, arg) => { if (!p?.[m]) throw new Error('Voice control needs the Touch Recipe app on iPhone.'); return arg === undefined ? p[m]() : p[m](arg); };
   return {

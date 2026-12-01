@@ -51,3 +51,6 @@ The PDF layout correction from `ccr-ios-pdf-layout-fix` is being integrated into
 
 ## 2026-12-01 Cook Mode read-aloud and voice control
 Committed directly to `main` (started from `94de08c`). Optional read-aloud with word highlighting, time amounts marked, and an off-by-default microphone toggle with a "Recipe" wake word, iOS only. Not tested on a device. See `docs/knowledge/reports/2026-12-01-cook-mode-read-aloud-voice.md`.
+
+## 2026-12-01 Cook Mode voice fix
+Follow-up on `main` (from `42316d2`): wake word survives recognition restarts, tolerant command matching, on-screen voice feedback, native recognizer errors surfaced, voice chooser with previews. Not tested on a device. See the follow-up section of `docs/knowledge/reports/2026-12-01-cook-mode-read-aloud-voice.md`.

@@ -224,3 +224,22 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .tr-time { font-weight: 700; color: #1B5FB3; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
 .tr-reading { background: rgba(207,74,39,.10); border-radius: 8px; box-shadow: -4px 0 0 var(--tomato); padding-left: 6px; }
 .tr-spoken { background: rgba(207,74,39,.38); border-radius: 4px; }
+
+/* voice feedback (what was heard, command status, mic level) and the voice chooser */
+.tr-diag { display: flex; flex-direction: column; gap: 3px; font-size: calc(14px * var(--ts)); color: var(--forest); }
+.tr-status { font-weight: 700; min-height: 1.3em; }
+.tr-status.armed { color: var(--tomato); }
+.tr-status.ok { color: #1F7A3E; }
+.tr-status.warn { color: #9A5B00; }
+.tr-heard { opacity: .85; overflow-wrap: anywhere; }
+.tr-meter-row { display: flex; align-items: center; gap: 8px; }
+.tr-meter-label { font-size: calc(12px * var(--ts)); opacity: .75; }
+.tr-meter { flex: 0 0 90px; height: 8px; border-radius: 4px; background: var(--cream-deep); overflow: hidden; }
+.tr-meter > div { height: 100%; background: var(--tomato); transition: width .2s; }
+.tr-note { color: #9A5B00; font-size: calc(12px * var(--ts)); overflow-wrap: anywhere; }
+.tr-voice-btn { color: var(--forest); font-weight: 700; }
+.tr-voice-row { display: flex; align-items: center; gap: 6px; }
+.tr-voice-pick { flex: 1; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--outline, #cfc4ae); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.tr-voice-pick span { font-size: .85em; opacity: .75; }
+.tr-voice-pick.on { border-color: var(--forest); background: rgba(31,77,58,.10); }
+.tr-voice-hint { font-size: .9em; opacity: .85; }

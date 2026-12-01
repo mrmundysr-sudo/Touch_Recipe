@@ -13,7 +13,8 @@ const assert = require('assert');
     let perm = 'prompt', id = 0; window.__perm = (v) => { perm = v; };
     const fake = {
       addListener: async (ev, fn) => { (L[ev] = L[ev] || []).push(fn); return { remove: () => {} }; },
-      speak: async ({ text, id: i }) => { id = i; log.push('speak:' + text.slice(0, 18)); setTimeout(() => emit('speechState', { id, state: 'speaking' }), 0); return {}; },
+      speak: async ({ text, id: i, voice }) => { id = i; if (i === -1) { log.push('preview:' + voice); return {}; } log.push('speak:' + text.slice(0, 18)); log.push('voice:' + (voice || '')); setTimeout(() => emit('speechState', { id, state: 'speaking' }), 0); return {}; },
+      listVoices: async () => ({ voices: [{ id: 'v.enh', name: 'Ava', language: 'en-US', quality: 'enhanced' }, { id: 'v.std', name: 'Nora', language: 'en-US', quality: 'standard' }], best: 'v.enh', hasEnhanced: true }),
       pauseSpeaking: async () => { log.push('pause'); }, resumeSpeaking: async () => { log.push('resume'); }, stopSpeaking: async () => { log.push('stopSpeaking'); },
       voiceStatus: async () => ({ available: true, permission: perm, onDevice: true }),
       requestVoicePermissions: async () => { log.push('requestPermissions'); perm = window.__grant === false ? 'denied' : 'granted'; return { permission: perm }; },
@@ -60,15 +61,37 @@ const assert = require('assert');
   await page.click('[data-testid=voice-toggle]'); await page.waitForSelector('.dialog'); await page.click('[data-testid=dialog-confirm]'); await page.waitForSelector('[data-testid=voice-indicator]');
   assert.ok((await log()).includes('requestPermissions') && (await log()).includes('startListening')); assert.ok((await page.textContent('[data-testid=voice-indicator]')).includes('Listening')); ok('Continue requests permission and shows the listening indicator');
 
-  const say = async (t) => { await page.evaluate((x) => window.__emit('transcript', { text: x, session: 1, final: false }), t); await page.waitForTimeout(250); };
-  await say('next step'); assert.equal(await page.textContent('[data-testid=step-number]'), '2'); ok('no wake word: ignored');
+  const say = async (t, session = 1) => { await page.evaluate(([x, n]) => window.__emit('transcript', { text: x, session: n, final: false }), [t, session]); await page.waitForTimeout(250); };
+  const stepNo = () => page.textContent('[data-testid=step-number]');
+  const status = () => page.textContent('[data-testid=voice-status]');
+  assert.ok((await page.textContent('[data-testid=voice-status]')).includes('Say “Recipe”')); ok('hint shown while listening');
+  await page.evaluate(() => window.__emit('inputLevel', { level: 0.6 })); await page.waitForTimeout(100); assert.ok((await page.getAttribute('[data-testid=voice-level] > div', 'style')).includes('60%')); ok('microphone level meter moves');
+  await say('next step', 1); assert.equal(await stepNo(), '2'); assert.equal(await page.textContent('[data-testid=voice-heard]'), 'Heard: “next step”'); ok('no wake word: ignored, and what was heard is shown');
   await say('next step Recipe next step'); assert.equal(await page.textContent('[data-testid=step-number]'), '3'); assert.ok((await log()).some((x) => x.startsWith('speak:Brown the')));  ok('"Recipe next step" advances and reads');
   await say('next step Recipe next step Recipe previous step'); assert.equal(await page.textContent('[data-testid=step-number]'), '2'); ok('"Recipe previous step"');
+  assert.ok((await status()).includes('Previous step')); ok('accepted command is confirmed on screen');
+  // the wake word alone, then the command after a recognition restart (new session)
+  await say('Recipe', 2); assert.ok((await status()).includes('Heard “Recipe”')); ok('"Recipe" alone: waiting for a command is shown');
+  assert.ok(!(await page.textContent('[data-testid=voice-diag]')).includes('null')); ok('no stray text in the feedback line');
+  await page.screenshot({ path: (process.env.SHOTS || '/tmp') + '/cook-voice-armed.png' });
+  await page.evaluate(() => window.__emit('listenState', { listening: true, onDevice: true, session: 3 })); await say('next step', 3);
+  assert.equal(await stepNo(), '3'); ok('wake word and command as separate phrases, across a recognition restart');
+  await say('recipes previous steps', 4); assert.equal(await stepNo(), '2'); ok('"recipes previous steps" (common mis-hearing) works');
+  await say('Recipe dance now', 5); assert.ok((await status()).includes('Didn’t understand')); assert.equal(await stepNo(), '2'); ok('an unknown command is reported and does nothing');
+  await say('Recipe next step', 6); assert.equal(await stepNo(), '3');
+  await say('Recipe previous step', 7); assert.equal(await stepNo(), '2');
   const n = (await log()).filter((x) => x.startsWith('speak:')).length;
   await say('next step Recipe next step Recipe previous step Recipe repeat that'); assert.equal((await log()).filter((x) => x.startsWith('speak:')).length, n + 1); ok('"Recipe repeat that" reads the displayed step again');
   await say('next step Recipe next step Recipe previous step Recipe repeat that Recipe stop'); await page.waitForTimeout(100);
   assert.ok((await log()).slice(-3).includes('stopSpeaking')); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'true'); ok('"Recipe stop" stops speech, voice control stays on');
   await page.click('[data-testid=cook-prev]'); await page.waitForTimeout(250); const sp = (await log()).filter((x) => x.startsWith('speak:')).length; await page.waitForTimeout(100); assert.equal(sp, (await log()).filter((x) => x.startsWith('speak:')).length); ok('after stop, buttons move without reading until Play');
+
+  // choosing a voice
+  await page.click('[data-testid=voice-choose]'); await page.waitForSelector('[data-testid=voice-list]');
+  await page.click('[data-testid="voice-preview:v.enh"]'); await page.waitForTimeout(100); assert.ok((await log()).includes('preview:v.enh')); ok('voice preview plays the sample');
+  await page.click('[data-testid="voice-pick:v.enh"]'); await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(150);
+  await page.click('[data-testid=read-repeat]'); await page.waitForTimeout(200); assert.equal((await log()).filter((x) => x.startsWith('voice:')).pop(), 'voice:v.enh'); ok('the chosen voice is used and remembered');
+  assert.equal(await page.evaluate(() => window.__app.ctx.prefs.ttsVoice), 'v.enh');
 
   // interruption + error
   await page.evaluate(() => window.__emit('listenState', { listening: false, reason: 'interrupted' })); await page.waitForTimeout(150);

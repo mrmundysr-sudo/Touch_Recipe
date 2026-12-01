@@ -67,6 +67,7 @@ export function cookScreen(params, ctx, nav) {
   const textNodes = (text, hl = null) => segments(text, hl).map((p) => (p.time || p.spoken ? h('span', { class: `${p.time ? 'tr-time' : ''}${p.spoken ? ' tr-spoken' : ''}`.trim() }, p.text) : p.text));
   const audio = createCookAudio({ prefs: ctx.prefs, stepText: () => curStep().text, actions: { next: goNext, previous: goPrev },
     onChange: () => { if (alive && ui) render(); },
+    onDiag: () => { const el = page.body.querySelector('[data-testid=voice-diag]'); if (alive && ui && el) el.replaceChildren(...diagNodes().filter(Boolean)); },
     onRange: () => { const el = page.body.querySelector('[data-testid=step-text]'); if (alive && ui && el) el.replaceChildren(...textNodes(curStep().text, audio.wordRange)); } });
   const onRoute = () => audio.destroy();   // any later route change means this screen is being left: silence and release the microphone now
   setTimeout(() => { if (alive) document.addEventListener('route', onRoute); }, 0);
@@ -107,6 +108,17 @@ export function cookScreen(params, ctx, nav) {
   };
   const icon = (n) => h('span', { class: 'tr-icon', 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="24" height="24" focusable="false">${ICONS[n]}</svg>` });
   const audioBtn = (name, label, onclick, testid, pressed = null) => h('button', { type: 'button', class: 'tr-audio-btn', 'aria-label': label, 'aria-pressed': pressed, 'data-testid': testid, onclick }, icon(name));
+  /** What voice control is doing right now: the status, what was heard (shown here only, never stored), the microphone level and the recognizer mode. */
+  function diagNodes() {
+    const st = audio.state;
+    return [
+      h('div', { class: `tr-status ${st.statusKind}`, role: 'status', 'aria-live': 'polite', 'data-testid': 'voice-status' }, st.status || (st.listening ? 'Say “Recipe”, then “next step”, “repeat that” or “previous step”' : '')),
+      h('div', { class: 'tr-heard', 'data-testid': 'voice-heard' }, st.heard ? `Heard: “${st.heard}”` : 'Heard: nothing yet'),
+      h('div', { class: 'tr-meter-row' }, h('span', { class: 'tr-meter-label' }, 'Mic'), h('div', { class: 'tr-meter', role: 'img', 'aria-label': `Microphone level ${Math.round(st.level * 100)} percent`, 'data-testid': 'voice-level' }, h('div', { style: `width:${Math.round(Math.min(1, st.level) * 100)}%` })),
+        h('span', { class: 'tr-meter-label' }, st.onDevice === false ? 'Apple’s speech servers' : st.onDevice ? 'On this iPhone' : '')),
+      st.note ? h('div', { class: 'tr-note', 'data-testid': 'voice-note' }, st.note) : null,
+    ];
+  }
   /** Read-aloud controls (play/pause, repeat, microphone toggle) and the live listening indicator. */
   function audioRow() {
     const st = audio.state, speaking = st.speech === 'speaking';
@@ -115,7 +127,9 @@ export function cookScreen(params, ctx, nav) {
         audio.supported ? audioBtn(speaking ? 'pause' : 'play', speaking ? 'Pause reading' : st.speech === 'paused' ? 'Resume reading' : 'Read this step aloud', () => audio.playPause(), 'read-playpause') : null,
         audio.supported ? audioBtn('repeat', 'Repeat this step', () => audio.repeat(), 'read-repeat') : null,
         audioBtn(st.voiceOn ? 'mic' : 'micOff', st.voiceOn ? 'Voice control on. Double tap to turn off' : 'Voice control off. Double tap to turn on', () => audio.toggleVoice(), 'voice-toggle', String(st.voiceOn)),
+        audio.canChooseVoice ? h('button', { class: 'text-btn tr-voice-btn', type: 'button', 'data-testid': 'voice-choose', onclick: () => audio.chooseVoice() }, 'Voice') : null,
         st.voiceOn ? h('div', { class: `tr-listen${st.listening ? ' on' : ''}`, role: 'status', 'aria-live': 'polite', 'data-testid': 'voice-indicator' }, h('span', { class: 'tr-dot', 'aria-hidden': 'true' }), st.listening ? 'Listening for “Recipe”' : 'Voice control paused') : null),
+      st.voiceOn ? h('div', { class: 'tr-diag', 'data-testid': 'voice-diag' }, ...diagNodes()) : null,
       st.message ? h('div', { class: 'tr-msg', role: 'status', 'data-testid': 'voice-message' }, st.message, h('button', { class: 'text-btn', type: 'button', onclick: () => audio.dismissMessage() }, 'OK')) : null);
   }
 

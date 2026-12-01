@@ -57,3 +57,58 @@
 ## Outstanding work and approvals
 - Device test needed first (reading, highlight sync, wake word in a noisy kitchen, interruption by a call/timer notification, route changes with AirPods).
 - Merge/release authorized: committed to `main` as the owner approved; nothing released or published.
+
+---
+
+# Follow-up fix — 2026-12-01 — Voice commands not working, robotic voice (found on device)
+
+**Status:** Awaiting device retest. JavaScript, browser end-to-end (fake plugin) and the iOS compile check; **speech recognition, the chosen voice, audio routing and command recognition are NOT verified on a device.**
+**Starting commit:** `42316d268a084ec6888ccf883e9b097554d6e28d` on `main` (clean tree, no branch created). iOS Cook Mode only; Android and unrelated recipe behaviour untouched.
+
+## What the owner saw
+1. The read-aloud voice sounded robotic compared with Paprika.
+2. After enabling the microphone and saying "Recipe" + a command (together, or as two phrases), nothing happened although the screen said "Listening for ‘Recipe’."
+
+## Trace of the command path and the failure points found
+Path: mic toggle → permissions → `SFSpeechRecognizer` availability → audio capture → `transcript` events → wake-word parser → command dispatch → step navigation / read aloud. Found by reading the code (not yet confirmed on the device, which is why diagnostics were added):
+1. **Armed wake word lost on every recognition restart.** Native sends `listenState` each time it starts a new recognition request; the web layer called `parser.reset()` on it. iOS ends a request after a pause, so "Recipe … (pause) … next step" never matched. **Fixed**: the parser now has `newSession()`, which keeps an armed "Recipe" (and any command words after it) across a restart; the reset on `listenState` is gone. The window is 8 s.
+2. **Silent failure loop.** Native treated error codes 1101, 203 and 216 as harmless and restarted forever without counting them. If on-device recognition could not run (Dictation off, language model missing) the UI still said "Listening" while nothing arrived. **Fixed**: only 1110 (no speech), 216 and 301 are benign; every other error is reported to the screen ("Recognizer: … (code)"), counted, and after two on-device failures the next request uses Apple's speech servers (the screen then shows "Apple's speech servers"); Dictation-off errors (201, 1101, 1107) stop voice control with a message pointing to Settings > General > Keyboard > Enable Dictation.
+3. **Exact-word matching.** On-device recognisers often write "recipes", "receipe", "recipie", "receipt", "steps". **Fixed**: tolerant matching (edit distance ≤ 1 for the wake word plus aliases for the command words); a command still never runs without a recognised wake word.
+4. **`taskHint = .confirmation`** biased recognition toward yes/no answers. **Removed**; punctuation off.
+5. **Stale audio engine.** One `AVAudioEngine` was reused and its input format cached across audio-session and route changes. **Fixed**: a new engine per recognition request; route-change handler restarts the request.
+6. **No visibility.** **Added** a feedback line (memory only, never stored or sent): status ("Heard “Recipe” — say a command…", "✓ Next step", "Didn’t understand “…”", "“Recipe” timed out"), "Heard: “last words”", a microphone level meter, whether recognition is on this iPhone or Apple's servers, and the last recognizer error. If the level meter never moves, audio capture is the problem; if it moves but "Heard" stays empty, recognition is; if "Heard" shows the words but nothing happens, the parser/dispatch is.
+7. **Voice processing.** `.voiceChat` mode (chosen earlier for echo cancellation) runs playback through call-style processing, which makes speech sound thin and robotic while listening. **Changed** to the default mode; see limitations.
+
+## Voice quality
+- Native `listVoices` and voice selection: voices for the device language (else English), without novelty/legacy voices, ranked Premium > Enhanced > Standard, then device region, then a short list of well-liked names (Ava, Evan, Zoe, Samantha, Allison, Nicky, …). The best is used automatically; rate 0.48 (default is 0.5) for clearer instruction reading.
+- **Voice** button next to the mic: lists the voices on this iPhone with quality, a **Preview** for each, "Automatic", and remembers the choice (`ttsVoice` preference). If no Enhanced/Premium voice is installed, it says how to download one (Settings > Accessibility > Spoken Content > Voices). Voices differ between devices; none is promised. No cloud speech and no voice cloning.
+
+## Files changed
+`tools/patch_ios.py` (Swift plugin), `www/js/engine/voicecmd.js`, `www/js/data/speech.js`, `www/js/data/prefs.js`, `www/js/screens/cookaudio.js`, `www/js/screens/cook.js`, `www/css/app.css`, `tests/voicecmd.test.mjs`, `tools/e2e-cook-audio.cjs`, this report.
+
+## Tests and evidence
+| Check | Environment | Result |
+|---|---|---|
+| `tests/voicecmd.test.mjs` (now 11: variants, punctuation, separate phrases, restart, revisions, expiry, feedback events) | Node | pass |
+| `tools/e2e-cook-audio.cjs` (now 31 checks incl. separate phrases across a restart, mis-hearing, rejected command, feedback line, voice chooser/preview/remembered voice) | Chromium + fake plugin | pass |
+| `npm test` | Node | 195 tests, 188 pass; the same 7 importer tests fail without `linkedom` as on a clean checkout |
+| `tools/e2e-cook-layout.cjs` | Chromium | pass |
+| Swift compile | macOS runner | see the CI row below |
+| Recognition, voice, routing on iPhone | iPhone | **not tested** |
+
+## Remaining limitations
+- Still continuous recognition, **not** an iOS always-on wake-word API; foreground only, extra battery, English (en-US) only.
+- The default audio mode means no acoustic echo cancellation: while the phone is reading, it may hear itself and mis-hear you. Saying "Recipe, stop" mid-sentence may need a louder voice or a closer phone. If that proves unreliable on the device, the option is voice-chat mode (better echo cancellation, worse playback quality) or pausing recognition while reading.
+- Automatic fallback to Apple's speech servers after on-device recognition fails twice is a privacy-relevant default I chose; it is visible on screen and in the explanation text. Easy to remove if you prefer on-device only.
+
+## Device retest steps (iPhone)
+1. Install the new build. Settings > General > Keyboard: make sure **Enable Dictation** is on. Optional: Settings > Accessibility > Spoken Content > Voices > English: download an Enhanced or Premium voice (e.g. Ava, Zoe).
+2. Open a recipe > Cook Mode. Tap **Voice**: pick a voice, tap **Preview** on a few, **Use this voice**; tap Play and compare with Paprika. Try Automatic.
+3. Tap the mic (first time: explanation > Continue > allow Microphone and Speech Recognition). Expect "Listening for “Recipe”", the feedback line and the Mic meter.
+4. Say anything: the meter should move and "Heard: …" should show your words. Note which of the three (meter, Heard, status) fails if nothing works, plus any "Recognizer: … (code)" line; "On this iPhone" vs "Apple's speech servers" should show.
+5. Say, each as one phrase: "Recipe, next step", "Recipe, repeat that", "Recipe, previous step". Expect "✓ …" and the step to change and be read.
+6. Say "Recipe" … pause 2–3 s … "next step". Expect "Heard “Recipe” — say a command…" then "✓ Next step". Wait 10 s after "Recipe" alone: expect "“Recipe” timed out".
+7. Say "Recipe, dance": expect "Didn’t understand". Say "next step" without "Recipe": nothing happens.
+8. While it reads, say "Recipe, stop". Try with the screen at normal volume and with AirPods.
+9. Turn the mic off, leave Cook Mode, switch recipes and background the app: the orange mic dot must disappear each time; foregrounding should resume only if the toggle was on. Call/Siri interruption: "Voice control paused", then it resumes.
+10. Report whether the Mic meter moved, what "Heard" showed, any Recognizer code, and whether step 8 (stop while reading) works.

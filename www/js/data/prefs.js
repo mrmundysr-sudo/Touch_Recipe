@@ -49,6 +49,8 @@ export class Prefs {
   // Cook Mode voice control: off until the person turns it on; the explanation is shown once, before iOS asks for permission
   get voiceIntroSeen() { return this._bool('voice_intro_seen', false); }
   set voiceIntroSeen(v) { this._set('voice_intro_seen', v); }
+  get ttsVoice() { return this._str('tts_voice', ''); }   // identifier of the iPhone voice chosen for reading; '' = best available
+  set ttsVoice(v) { this._set('tts_voice', v || ''); }
   get voiceEnabled() { return this._bool('voice_enabled', false); }
   set voiceEnabled(v) { this._set('voice_enabled', v); }
   get sortOrder() { return this._str('sort', 'RECENT'); }

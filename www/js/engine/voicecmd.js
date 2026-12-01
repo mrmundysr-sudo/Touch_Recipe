@@ -36,46 +36,77 @@ export function segments(text, hl = null) {
 
 // ---------- wake word + commands ----------
 export const WAKE_WORD = 'recipe';
+// Each command is a phrase; every word may be heard a few ways (recognizers write "steps", "recipes", ...).
+const ALIASES = {
+  next: ['next', 'nex'], step: ['step', 'steps', 'stepp', 'stap'], previous: ['previous', 'previews', 'preview', 'prior'],
+  repeat: ['repeat', 'repeated', 'repeats', 'repeating'], that: ['that', 'it'], the: ['the', 'this'], stop: ['stop', 'stopped', 'stops'],
+};
 export const COMMANDS = [
-  { say: ['next', 'step'], cmd: 'next' },
-  { say: ['previous', 'step'], cmd: 'previous' },
-  { say: ['repeat', 'that'], cmd: 'repeat' },
-  { say: ['repeat', 'the', 'step'], cmd: 'repeat' },
-  { say: ['stop'], cmd: 'stop' },
+  { say: ['next', 'step'], cmd: 'next', label: 'Next step' },
+  { say: ['previous', 'step'], cmd: 'previous', label: 'Previous step' },
+  { say: ['repeat', 'that'], cmd: 'repeat', label: 'Repeat' },
+  { say: ['repeat', 'the', 'step'], cmd: 'repeat', label: 'Repeat' },
+  { say: ['stop'], cmd: 'stop', label: 'Stop' },
 ];
+export const commandLabel = (cmd) => COMMANDS.find((c) => c.cmd === cmd)?.label ?? cmd;
 export const words = (s) => String(s ?? '').toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+/** "Recipe", plus the ways speech recognition commonly writes it: recipes, receipe, recipie, resipe, receipt. */
+export const isWake = (w) => w === WAKE_WORD || w === 'receipt' || (w.length >= 5 && w.length <= 8 && lev(w, WAKE_WORD) <= 1);
+const same = (heard, want) => heard === want || (ALIASES[want] ?? []).includes(heard);
+const matchWords = (rest, c) => c.say.length <= rest.length && c.say.every((w, k) => same(rest[k], w));
+const isPrefix = (rest, c) => rest.length < c.say.length && rest.every((w, k) => same(w, c.say[k]));
 
 /**
- * Reads the recognizer's running transcript (it grows and is sometimes revised) and returns a command only when "Recipe" was said
- * followed by one of the known phrases. Speech without the wake word is ignored. A wake word that is never followed by a command
- * expires after `windowMs`. Call reset() whenever a new recognition session starts.
+ * Reads the recognizer's running transcript (it grows and is sometimes revised) and finds "Recipe" followed by a command.
+ *  - A command is never returned unless the wake word came first.
+ *  - "Recipe" heard alone (or with the start of a phrase) is *armed*: the next words, even in a new recognition session after a
+ *    pause, complete it. An armed wake word that gets no command expires after `windowMs`.
+ *  - newSession() is called when native starts a fresh recognition request; an armed wake word survives it.
+ * feed() returns { command, event, heard }: event is 'command' | 'armed' | 'rejected' | null (only on a change, so feedback is shown once).
  */
-export function createCommandParser({ windowMs = 6000 } = {}) {
-  let consumed = 0, armedAt = null;
-  const prefixOfAny = (rest) => COMMANDS.some((c) => rest.length < c.say.length && rest.every((w, i) => w === c.say[i]));
-  const fullMatch = (rest) => COMMANDS.filter((c) => c.say.length <= rest.length && c.say.every((w, i) => w === rest[i])).sort((a, b) => b.say.length - a.say.length)[0] ?? null;
+export function createCommandParser({ windowMs = 8000 } = {}) {
+  let base = [], floor = 0, armedAt = null, armKey = null, rejectedKey = null, lastWords = [], armIdx = null;
+  const out = (command, event, heard = '') => ({ command, event, heard });
   return {
-    reset() { consumed = 0; armedAt = null; },
-    /** @returns {string|null} 'next' | 'previous' | 'repeat' | 'stop' */
-    feed(transcript, now = Date.now()) {
-      const w = words(transcript);
-      if (w.length < consumed) consumed = w.length;
-      let i = consumed;
-      while (i < w.length) {
-        if (w[i] !== WAKE_WORD) { armedAt = null; i++; consumed = i; continue; }
-        if (armedAt != null && now - armedAt > windowMs) { armedAt = null; i++; consumed = i; continue; }   // waited too long: not a command
-        const rest = w.slice(i + 1), hit = fullMatch(rest);
-        if (hit) { consumed = i + 1 + hit.say.length; armedAt = null; return hit.cmd; }
-        if (prefixOfAny(rest) || rest.length === 0) {                       // "Recipe" (maybe + the start of a phrase): wait for the rest
-          if (armedAt == null) armedAt = now;
-          consumed = i; return null;
-        }
-        armedAt = null; i++; consumed = i;                                  // "Recipe" followed by something else: ignore it
-      }
-      return null;
+    reset() { base = []; floor = 0; armedAt = null; armKey = null; rejectedKey = null; lastWords = []; armIdx = null; },
+    /** A new recognition request started: keep an armed "Recipe" (and anything said after it), forget everything else. */
+    newSession() {
+      base = armIdx != null && armedAt != null ? lastWords.slice(armIdx) : [];
+      floor = 0; armIdx = base.length ? 0 : null; rejectedKey = null; lastWords = base.slice();
+      if (base.length) armKey = '0'; else { armedAt = null; armKey = null; }   // same arm: its timer keeps running and it is not announced twice
     },
-    /** Drops a wake word that has waited too long (call from a timer while listening). */
-    tick(now = Date.now()) { if (armedAt != null && now - armedAt > windowMs) { armedAt = null; consumed += 1; } },
+    feed(transcript, now = Date.now()) {
+      const w = base.concat(words(transcript));
+      lastWords = w;
+      if (floor > w.length) floor = w.length;
+      let pending = null, rejected = null;
+      for (let i = floor; i < w.length; i++) {
+        if (!isWake(w[i])) continue;
+        const rest = w.slice(i + 1);
+        if (armedAt != null && armIdx === i && now - armedAt > windowMs) { floor = i + 1; armedAt = null; armKey = null; armIdx = null; continue; }   // this "Recipe" waited too long
+        const hit = COMMANDS.filter((c) => matchWords(rest, c)).sort((a, b) => b.say.length - a.say.length)[0];
+        if (hit) { floor = i + 1 + hit.say.length; armedAt = null; armKey = null; armIdx = null; rejectedKey = null; return out(hit.cmd, 'command', w.slice(i, floor).join(' ')); }
+        if (rest.length === 0 || COMMANDS.some((c) => isPrefix(rest, c))) { if (pending == null) pending = i; }
+        else if (rejected == null) rejected = { i, key: rest[0] };
+        // anything else after "Recipe": not for us; keep looking for a later wake word
+      }
+      if (pending != null) {
+        const key = String(pending);
+        if (armKey !== key) { armKey = key; armedAt = now; armIdx = pending; rejectedKey = null; armedAt = now; return out(null, 'armed', w.slice(pending).join(' ')); }
+        if (now - armedAt > windowMs) { floor = pending + 1; armedAt = null; armKey = null; armIdx = null; }
+        armIdx = pending;
+        return out(null, null, w.slice(pending).join(' '));
+      }
+      armedAt = null; armKey = null; armIdx = null;
+      if (rejected && rejected.key !== rejectedKey) { rejectedKey = rejected.key; return out(null, 'rejected', 'recipe ' + rejected.key); }
+      return out(null, null, '');
+    },
+    /** Drops a wake word that has waited too long. Returns true when it just expired (so the screen can say so). */
+    tick(now = Date.now()) {
+      if (armedAt != null && now - armedAt > windowMs) { floor = (armIdx ?? floor) + 1; armedAt = null; armKey = null; armIdx = null; return true; }
+      return false;
+    },
     get armed() { return armedAt != null; },
   };
 }

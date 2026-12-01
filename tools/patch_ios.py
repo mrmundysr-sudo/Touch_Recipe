@@ -1013,10 +1013,25 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
 SWIFT_SPEECH = r'''
 
 // ===== Touch Recipe Cook Mode read-aloud and voice control (added by tools/patch_ios.py) =====
-/// Text-to-speech (AVSpeechSynthesizer, on device, reports the word being spoken) and optional voice control (SFSpeechRecognizer
-/// listening for the wake word "Recipe"). The microphone is only started by startListening() and is stopped by stopListening(), when the
-/// app goes to the background, and when the recognizer keeps failing. Recognition is on the device when iOS supports that for the language;
-/// otherwise Apple's speech servers are used (the web app tells the person). Nothing is recorded or stored by Touch Recipe.
+/// Text-to-speech (AVSpeechSynthesizer, on device, best installed voice or the one the person chose, reports the word being spoken) and
+/// optional voice control (SFSpeechRecognizer listening for the wake word "Recipe"). The microphone is only started by startListening() and is
+/// stopped by stopListening(), when the app goes to the background, and when the recognizer keeps failing. Recognition is on the device when
+/// iOS supports it for the language; if that fails twice the plugin says so and falls back to Apple's speech servers (reported in listenState).
+/// Nothing is recorded or stored by Touch Recipe. Diagnostics (input level, recognizer errors) are sent to the screen only.
+private final class TRLevelMeter {
+    private var last = Date.distantPast
+    private var peak: Float = 0
+    func feed(_ buffer: AVAudioPCMBuffer, emit: (Double) -> Void) {
+        let n = Int(buffer.frameLength)
+        var m: Float = 0
+        if let ch = buffer.floatChannelData?[0] { for i in 0..<n { m = max(m, abs(ch[i])) } }
+        else if let ch = buffer.int16ChannelData?[0] { for i in 0..<n { m = max(m, Float(abs(Int(ch[i]))) / 32768) } }
+        peak = max(peak, m)
+        let now = Date()
+        if now.timeIntervalSince(last) >= 0.25 { last = now; let p = peak; peak = 0; emit(Double(min(1, p * 4))) }
+    }
+}
+
 @objc(TouchRecipeSpeechPlugin)
 public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDelegate {
     public let identifier = "TouchRecipeSpeechPlugin"
@@ -1026,6 +1041,7 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         CAPPluginMethod(name: "pauseSpeaking", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "resumeSpeaking", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopSpeaking", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listVoices", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "voiceStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestVoicePermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startListening", returnType: CAPPluginReturnPromise),
@@ -1037,7 +1053,7 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
     private var utterance: AVSpeechUtterance?
     private var utteranceId = 0
 
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()           // a new engine for every recognition request: an old one keeps the input format of the previous audio route
     private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -1046,27 +1062,30 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
     private var session = 0
     private var failures: [Date] = []
     private var tapInstalled = false
+    private var serverFallback = false     // on-device recognition failed; Apple's speech servers are used instead (and the screen says so)
+    private var onDeviceFailures = 0
+    private var gotTranscript = false
 
     public override func load() {
         synth.delegate = self
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(appBackgrounded), name: UIApplication.didEnterBackgroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
-        nc.addObserver(self, selector: #selector(routeChanged), name: .AVAudioEngineConfigurationChange, object: engine)
+        nc.addObserver(self, selector: #selector(routeChanged(_:)), name: .AVAudioEngineConfigurationChange, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
     // MARK: audio session
-    /// Listening needs record+play (voice chat mode also cancels the phone's own speech out of the microphone signal, so the app does not hear itself);
-    /// reading alone only needs playback, ducking other audio.
+    /// Listening needs record+play; reading alone only needs playback and ducks other audio. The default mode is kept while listening so the
+    /// voice is not run through the phone-call (voice chat) processing, which makes speech sound thin and robotic.
     private func configureSession() {
         let s = AVAudioSession.sharedInstance()
         do {
             if wantListening {
-                try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+                if s.category != .playAndRecord || s.mode != .default { try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP, .duckOthers]) }
             } else {
-                try s.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+                if s.category != .playback || s.mode != .spokenAudio { try s.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers]) }
             }
             try s.setActive(true)
         } catch { }
@@ -1078,17 +1097,64 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
+    // MARK: voices
+    private func rank(_ v: AVSpeechSynthesisVoice) -> Int {
+        if #available(iOS 16.0, *), v.quality == .premium { return 2 }
+        return v.quality == .enhanced ? 1 : 0
+    }
+
+    /// Voices fit for reading a recipe: the device language (or English), without the novelty and legacy voices.
+    private func usableVoices() -> [AVSpeechSynthesisVoice] {
+        let all = AVSpeechSynthesisVoice.speechVoices().filter { v in
+            let id = v.identifier.lowercased()
+            return !id.contains("speech.synthesis.voice") && !id.contains("eloquence") && !id.contains("ttsbundle.siri_novelty")
+        }
+        let lang = String(AVSpeechSynthesisVoice.currentLanguageCode().prefix(2))
+        let mine = all.filter { $0.language.hasPrefix(lang) }
+        return mine.isEmpty ? all.filter { $0.language.hasPrefix("en") } : mine
+    }
+
+    private static let preferred = ["ava", "evan", "zoe", "samantha", "allison", "nicky", "joelle", "tom", "daniel", "serena", "kate", "oliver", "karen", "moira", "tessa", "lee", "fiona"]
+
+    private func bestVoice() -> AVSpeechSynthesisVoice? {
+        let current = AVSpeechSynthesisVoice.currentLanguageCode()
+        func score(_ v: AVSpeechSynthesisVoice) -> Int {
+            let name = v.name.lowercased()
+            let pref = TouchRecipeSpeechPlugin.preferred.firstIndex(where: { name.hasPrefix($0) }).map { 40 - $0 } ?? 0
+            return rank(v) * 1000 + (v.language == current ? 200 : 0) + pref
+        }
+        return usableVoices().max { score($0) < score($1) } ?? AVSpeechSynthesisVoice(language: current)
+    }
+
+    @objc func listVoices(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let best = self.bestVoice()
+            let voices = self.usableVoices().sorted { a, b in
+                if self.rank(a) != self.rank(b) { return self.rank(a) > self.rank(b) }
+                return a.name < b.name
+            }.map { v -> [String: Any] in
+                let q = self.rank(v) == 2 ? "premium" : (self.rank(v) == 1 ? "enhanced" : "standard")
+                return ["id": v.identifier, "name": v.name, "language": v.language, "quality": q]
+            }
+            call.resolve(["voices": voices, "best": best?.identifier ?? "", "hasEnhanced": voices.contains { ($0["quality"] as? String) != "standard" }])
+        }
+    }
+
     // MARK: text to speech
     @objc func speak(_ call: CAPPluginCall) {
         let text = call.getString("text") ?? ""
         let id = call.getInt("id") ?? 0
+        let voiceId = call.getString("voice") ?? ""
         DispatchQueue.main.async {
             self.utterance = nil
             if self.synth.isSpeaking || self.synth.isPaused { self.synth.stopSpeaking(at: .immediate) }
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { call.resolve(); return }
             self.configureSession()
             let u = AVSpeechUtterance(string: text)
-            u.rate = AVSpeechUtteranceDefaultSpeechRate
+            u.voice = (voiceId.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: voiceId)) ?? self.bestVoice()
+            u.rate = 0.48                      // a little under the default: clear and conversational for instructions
+            u.pitchMultiplier = 1.0
+            u.preUtteranceDelay = 0.05
             self.utterance = u
             self.utteranceId = id
             self.synth.speak(u)
@@ -1198,6 +1264,8 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
             self.wantListening = true
             self.suspended = false
             self.failures.removeAll()
+            self.serverFallback = false
+            self.onDeviceFailures = 0
             do {
                 try self.beginRecognition()
                 call.resolve(["onDevice": r.supportsOnDeviceRecognition])
@@ -1216,49 +1284,68 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
 
     private func beginRecognition() throws {
         teardown()
-        guard let r = recognizer else { throw NSError(domain: "TouchRecipe", code: 1) }
+        guard let r = makeRecognizer() else { throw NSError(domain: "TouchRecipe", code: 1) }
         configureSession()
+        engine = AVAudioEngine()
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
-        req.taskHint = .confirmation
         req.contextualStrings = ["Recipe", "next step", "previous step", "repeat that", "repeat the step", "stop"]
-        if r.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }   // never leaves the phone when the device supports it
+        if #available(iOS 16.0, *) { req.addsPunctuation = false }
+        let onDevice = r.supportsOnDeviceRecognition && !serverFallback
+        req.requiresOnDeviceRecognition = onDevice                  // never leaves the phone unless this failed and the screen has said so
         request = req
+        gotTranscript = false
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "TouchRecipe", code: 2) }
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in req.append(buffer) }
+        let meter = TRLevelMeter()
+        input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
+            req.append(buffer)
+            meter.feed(buffer) { level in DispatchQueue.main.async { self?.notifyListeners("inputLevel", data: ["level": level]) } }
+        }
         tapInstalled = true
         engine.prepare()
         try engine.start()
         let mine = session
         task = r.recognitionTask(with: req) { [weak self] result, error in
-            DispatchQueue.main.async { self?.recognized(result, error, mine) }
+            DispatchQueue.main.async { self?.recognized(result, error, mine, onDevice) }
         }
-        notifyListeners("listenState", data: ["listening": true, "onDevice": req.requiresOnDeviceRecognition, "session": mine])
+        notifyListeners("listenState", data: ["listening": true, "onDevice": onDevice, "session": mine])
     }
 
-    private func recognized(_ result: SFSpeechRecognitionResult?, _ error: Error?, _ mine: Int) {
+    private func recognized(_ result: SFSpeechRecognitionResult?, _ error: Error?, _ mine: Int, _ onDevice: Bool) {
         guard mine == session, wantListening else { return }
         if let result = result {
+            gotTranscript = true
+            onDeviceFailures = 0
             notifyListeners("transcript", data: ["text": result.bestTranscription.formattedString, "final": result.isFinal, "session": mine])
         }
         if error == nil && !(result?.isFinal ?? false) { return }
         // The request ended (silence timeout, the recognizer's time limit, or an error): start a new one while listening is wanted.
-        if error != nil {
-            let code = (error! as NSError).code
-            let benign = code == 1110 || code == 1101 || code == 203 || code == 216       // no speech detected / request finished
-            if !benign { failures.append(Date()) }
-            failures = failures.filter { Date().timeIntervalSince($0) < 30 }
-            if failures.count >= 4 {
-                endListening(reason: "error", message: "Voice control stopped because speech recognition keeps failing. Tap the microphone to try again.")
-                return
+        if let err = error as NSError? {
+            let benign = err.code == 1110 || err.code == 216 || err.code == 301     // no speech detected / request finished / cancelled
+            notifyListeners("recognizerNote", data: ["code": err.code, "domain": err.domain, "message": err.localizedDescription, "benign": benign, "onDevice": onDevice])
+            if !benign {
+                let dictationOff = err.code == 201 || err.code == 1101 || err.code == 1107
+                if dictationOff {
+                    endListening(reason: "error", message: "Voice control needs Dictation. Turn it on in Settings > General > Keyboard > Enable Dictation, then try again.")
+                    return
+                }
+                failures.append(Date())
+                failures = failures.filter { Date().timeIntervalSince($0) < 30 }
+                if onDevice {
+                    onDeviceFailures += 1
+                    if onDeviceFailures >= 2 { serverFallback = true }   // the next request uses Apple's speech servers; listenState says onDevice:false
+                }
+                if failures.count >= 4 {
+                    endListening(reason: "error", message: "Voice control stopped because speech recognition keeps failing (\(err.domain) \(err.code)). Tap the microphone to try again.")
+                    return
+                }
             }
         }
         teardown()
         if suspended { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self = self, self.wantListening, !self.suspended else { return }
             do { try self.beginRecognition() } catch {
                 self.endListening(reason: "error", message: "Voice control stopped because the microphone could not restart.")
@@ -1315,9 +1402,10 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         }
     }
 
-    @objc private func routeChanged() {
+    /// Headphones plugged in or out, Bluetooth connected: the engine stops itself; start a fresh request on the new route.
+    @objc private func routeChanged(_ note: Notification) {
         DispatchQueue.main.async {
-            guard self.wantListening, !self.suspended, !self.engine.isRunning else { return }
+            guard note.object as AnyObject? === self.engine, self.wantListening, !self.suspended else { return }
             do { try self.beginRecognition() } catch { self.endListening(reason: "error", message: "Voice control stopped because the microphone changed and could not restart.") }
         }
     }
