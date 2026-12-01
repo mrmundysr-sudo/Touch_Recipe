@@ -5,11 +5,14 @@ Portrait-only iPhone, hidden status bar (the artwork is full-bleed), export comp
 Scan a Recipe and PDF import, and the screen-recording import bridge (video picker, still extraction, two reads per still). The shared www/ folder is NOT edited; only the generated copy in ios/ is patched."""
 import json
 import plistlib
+import sys
 from pathlib import Path
 
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from livebundle import bundle as live_bundle  # noqa: E402  (the live-page word-selection script, embedded below)
 APP = ROOT / "ios" / "App" / "App"
 BG = (0x1F, 0x4D, 0x3A)
 
@@ -573,7 +576,8 @@ public class TouchRecipeBrowserPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "TouchRecipeBrowserPlugin"
     public let jsName = "TouchRecipeBrowser"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openLive", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func open(_ call: CAPPluginCall) {
@@ -585,6 +589,25 @@ public class TouchRecipeBrowserPlugin: CAPPlugin, CAPBridgedPlugin {
             host.present(vc, animated: true)
         }
     }
+
+    /// Paste Recipe URL when the page has no recipe data: the same browser, but the person selects the page's own words on the live page
+    /// (colour-coded by category) instead of capturing pictures. Nothing is photographed or uploaded.
+    @objc func openLive(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController else { call.reject("The browser could not be shown."); return }
+            let vc = TRBrowserViewController(startURL: call.getString("url") ?? "", live: true)
+            vc.modalPresentationStyle = .fullScreen
+            vc.onFinish = { result in call.resolve(result) }
+            host.present(vc, animated: true)
+        }
+    }
+}
+
+/// Receives what the live page script says (state for the toolbar, short messages for the status line). Weak, so the web view never keeps the screen alive.
+final class TRLiveMessageProxy: NSObject, WKScriptMessageHandler {
+    weak var owner: TRBrowserViewController?
+    init(_ owner: TRBrowserViewController) { self.owner = owner }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) { owner?.liveMessage(message.body) }
 }
 
 /// Draws the capture box on top of the page. It only takes touches while box mode is on, so the page stays usable otherwise.
@@ -633,7 +656,15 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     private let green = UIColor(red: 0.122, green: 0.302, blue: 0.227, alpha: 1)
     private let tomato = UIColor(red: 0.81, green: 0.29, blue: 0.15, alpha: 1)
 
-    init(startURL: String) { self.startURL = startURL; super.init(nibName: nil, bundle: nil) }
+    private let live: Bool                 // live page word selection instead of picture capture
+    private let undoButton = UIButton(type: .system)
+    private let redoButton = UIButton(type: .system)
+    private let doneButton = UIButton(type: .system)
+    private var liveProxy: TRLiveMessageProxy?
+    private var liveSelected = 0
+    private let cream = UIColor(red: 0.98, green: 0.96, blue: 0.9, alpha: 1)
+
+    init(startURL: String, live: Bool = false) { self.startURL = startURL; self.live = live; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override var prefersStatusBarHidden: Bool { return false }
 
@@ -641,9 +672,15 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
         super.viewDidLoad()
         view.backgroundColor = green
         let config = WKWebViewConfiguration()
+        if live {
+            // the page script runs in its own world (the page's scripts cannot see or change it) and talks to us through one message handler
+            let proxy = TRLiveMessageProxy(self); liveProxy = proxy
+            config.userContentController.add(proxy, contentWorld: .defaultClient, name: "trLive")
+            config.userContentController.addUserScript(WKUserScript(source: trLiveScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        }
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
-        webView.allowsBackForwardNavigationGestures = true
+        webView.allowsBackForwardNavigationGestures = !live        // a sideways swipe on the live page selects words; it must not go back
         webView.translatesAutoresizingMaskIntoConstraints = false
         overlay.translatesAutoresizingMaskIntoConstraints = false
 
@@ -687,7 +724,26 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
         status.textAlignment = .center
         status.numberOfLines = 2
         status.text = "Open the recipe page, tap Box, then drag a box over the whole recipe."
-        let bottom = UIStackView(arrangedSubviews: [boxButton, captureButton, stopButton]); bottom.axis = .horizontal; bottom.spacing = 8; bottom.distribution = .fillEqually
+        var bottomButtons: [UIView] = [boxButton, captureButton, stopButton]
+        if live {
+            // the live toolbar: the box icon, undo, redo and Done (icons, with spoken labels)
+            func icon(_ b: UIButton, _ name: String, _ fallback: String, _ label: String, filled: Bool = false) {
+                style(b, fallback, filled: filled)
+                if let img = UIImage(systemName: name) { b.setTitle(nil, for: .normal); b.setImage(img, for: .normal); b.tintColor = filled ? .white : green }
+                b.accessibilityLabel = label
+            }
+            icon(boxButton, "rectangle.dashed", "Box", "Box tool")
+            icon(undoButton, "arrow.uturn.backward", "Undo", "Undo")
+            icon(redoButton, "arrow.uturn.forward", "Redo", "Redo")
+            icon(doneButton, "checkmark", "Done", "Done: make a recipe from the selected words", filled: true)
+            undoButton.addTarget(self, action: #selector(undoTapped), for: .touchUpInside)
+            redoButton.addTarget(self, action: #selector(redoTapped), for: .touchUpInside)
+            doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
+            undoButton.isEnabled = false; undoButton.alpha = 0.4; redoButton.isEnabled = false; redoButton.alpha = 0.4
+            status.text = "Tap the box icon and drag a box over the recipe, then choose what it is. Swipe right on words to add them, left to remove."
+            bottomButtons = [boxButton, undoButton, redoButton, doneButton]
+        }
+        let bottom = UIStackView(arrangedSubviews: bottomButtons); bottom.axis = .horizontal; bottom.spacing = 8; bottom.distribution = .fillEqually
         bottom.translatesAutoresizingMaskIntoConstraints = false
         status.translatesAutoresizingMaskIntoConstraints = false
 
@@ -703,6 +759,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
         ])
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         overlay.addGestureRecognizer(pan)
+        if live { overlay.isHidden = true }       // the live page draws its own box and colours inside the page
         offsetObserver = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in self?.refreshBox() }
 
         // ads and trackers: WebKit's content blocker, compiled once, then the first page loads
@@ -751,10 +808,61 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { if !urlField.isFirstResponder { urlField.text = webView.url?.absoluteString } }
 
     @objc private func backTapped() { if webView.canGoBack { webView.goBack() } }
-    @objc private func closeTapped() { if capturing { stopRequested = true }; finish(["cancelled": true], delete: true) }
+    @objc private func closeTapped() {
+        if live && liveSelected > 0 {
+            let a = UIAlertController(title: "Leave without making a recipe?", message: "The words you selected will be lost.", preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: "Keep selecting", style: .cancel))
+            a.addAction(UIAlertAction(title: "Leave", style: .destructive) { [weak self] _ in self?.finish(["cancelled": true], delete: true) })
+            present(a, animated: true); return
+        }
+        if capturing { stopRequested = true }; finish(["cancelled": true], delete: true)
+    }
+
+    // ---- live page word selection (the page script is tools/swift/livepage.js; its rules are www/js/engine/livesel.js)
+    private func liveRun(_ js: String, _ done: ((Any?) -> Void)? = nil) {
+        webView.evaluateJavaScript(js, in: nil, in: .defaultClient) { result in
+            if case .success(let v) = result { done?(v) } else { done?(nil) }
+        }
+    }
+    @objc private func undoTapped() { liveRun("window.__trLive && window.__trLive.undo()") }
+    @objc private func redoTapped() { liveRun("window.__trLive && window.__trLive.redo()") }
+    @objc private func doneTapped() {
+        liveRun("JSON.stringify(window.__trLive ? window.__trLive.result() : null)") { [weak self] v in
+            guard let self = self else { return }
+            guard let s = v as? String, let data = s.data(using: .utf8),
+                  let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let lines = obj["lines"] as? [[String: Any]], !lines.isEmpty else {
+                self.status.text = "Nothing is selected yet. Tap the box icon, drag over the recipe, then choose what it is."
+                return
+            }
+            self.finish(["lines": lines, "url": obj["url"] ?? "", "title": obj["title"] ?? "", "count": obj["count"] ?? 0], delete: false)
+        }
+    }
+    /// What the page script reports: the toolbar's state, and short messages for the status line.
+    func liveMessage(_ body: Any) {
+        guard let m = body as? [String: Any], let t = m["type"] as? String else { return }
+        if t == "say", let text = m["text"] as? String { status.text = text }
+        if t == "state" {
+            let canUndo = (m["canUndo"] as? Bool) ?? false, canRedo = (m["canRedo"] as? Bool) ?? false, boxOn = (m["boxMode"] as? Bool) ?? false
+            undoButton.isEnabled = canUndo; undoButton.alpha = canUndo ? 1 : 0.4
+            redoButton.isEnabled = canRedo; redoButton.alpha = canRedo ? 1 : 0.4
+            boxButton.backgroundColor = boxOn ? tomato : cream
+            boxButton.tintColor = boxOn ? .white : green; boxButton.setTitleColor(boxOn ? .white : green, for: .normal)
+            liveSelected = (m["selected"] as? Int) ?? 0
+        }
+    }
+    /// Following a link on the live page starts that page afresh, so ask first when words are selected.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard live, liveSelected > 0, navigationAction.navigationType == .linkActivated, navigationAction.targetFrame?.isMainFrame ?? true else { decisionHandler(.allow); return }
+        let a = UIAlertController(title: "Leave this page?", message: "The words you selected on this page will be lost.", preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Stay", style: .cancel) { _ in decisionHandler(.cancel) })
+        a.addAction(UIAlertAction(title: "Leave", style: .destructive) { _ in decisionHandler(.allow) })
+        present(a, animated: true)
+    }
 
     // ---- the box ----
     @objc private func boxTapped() {
+        if live { liveRun("window.__trLive && window.__trLive.setBox(!window.__trLive.boxMode)"); return }
         if capturing { return }
         boxMode.toggle()
         overlay.interactive = boxMode
@@ -890,6 +998,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
         if finished { return }
         finished = true
         stopAutoScroll(); offsetObserver = nil
+        if live { webView.configuration.userContentController.removeScriptMessageHandler(forName: "trLive", contentWorld: .defaultClient); liveProxy = nil }
         if delete { for p in shotPaths { try? FileManager.default.removeItem(atPath: p) } }
         let cb = onFinish; onFinish = nil
         dismiss(animated: true) { cb?(result) }
@@ -903,7 +1012,9 @@ if "TouchRecipeOcrPlugin" not in src:
     if "import Vision" not in src:
         src = src.replace("import Capacitor", "import Capacitor\nimport Vision\nimport PDFKit\nimport AVFoundation\nimport PhotosUI\nimport UniformTypeIdentifiers\nimport ImageIO\nimport CoreGraphics\nimport WebKit", 1)
     pdf_images = "\n".join(l for l in (ROOT / "tools" / "swift" / "PdfImages.swift").read_text().split("\n") if not l.startswith("import "))
-    delegate.write_text(src.rstrip() + "\n" + SWIFT + "\n" + pdf_images + "\n" + SWIFT_BROWSER)
+    live_js = live_bundle()
+    swift_live = '\n// ===== Live page word selection script (built by tools/livebundle.py from www/js/engine/livesel.js + tools/swift/livepage.js) =====\nlet trLiveScript = #\"\"\"\n' + live_js + '\"\"\"#\n'
+    delegate.write_text(src.rstrip() + "\n" + SWIFT + "\n" + pdf_images + "\n" + SWIFT_BROWSER + "\n" + swift_live)
 story = APP / "Base.lproj" / "Main.storyboard"
 t = story.read_text()
 if 'customClass="CAPBridgeViewController" customModule="Capacitor"' in t:
@@ -911,5 +1022,6 @@ if 'customClass="CAPBridgeViewController" customModule="Capacitor"' in t:
     story.write_text(t)
 assert "MainViewController" in story.read_text(), "Main.storyboard was not pointed at MainViewController"
 assert "TouchRecipeOcrPlugin" in delegate.read_text() and "TouchRecipeVideoPlugin" in delegate.read_text() and "TouchRecipeBrowserPlugin" in delegate.read_text() and "touchRecipeExtractPdfImages" in delegate.read_text(), "AppDelegate.swift was not patched"
+assert "trLiveScript" in delegate.read_text() and "openLive" in delegate.read_text(), "the live page word selection was not installed"
 
 print("iOS project patched; AppIcon is opaque RGB 1024x1024; text-recognition bridge installed.")

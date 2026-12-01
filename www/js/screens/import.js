@@ -10,6 +10,7 @@ import { recordingEntrySheet } from './recording.js';
 import { assistantSheet } from './assistant.js';
 import { markupAvailable, photoSource, pdfSource, urlSource, textSource, webSource, browserSource, openMarkup } from './markupsources.js';
 import { BrowserNative } from '../data/browser.js';
+import { liveImport } from './liveimport.js';
 
 export function importScreen(params, ctx, nav) {
   const vm = (params.__vm ||= { ui: ctx.importSession.draft ? { s: 'done', draft: ctx.importSession.draft } : { s: 'idle' }, last: null, job: null, resultOpen: false });
@@ -95,11 +96,12 @@ export function importScreen(params, ctx, nav) {
       const err = h('div', { style: 'color:var(--error);font-size:14px;min-height:1.2em' });
       const url = h('input', { class: 'field', type: 'url', inputmode: 'url', autocapitalize: 'none', autocorrect: 'off', 'data-testid': 'url-field', 'aria-label': 'Recipe web address', placeholder: 'Recipe web address', enterkeyhint: 'go',
         oninput: () => { err.textContent = ''; }, onkeydown: (e) => { if (e.key === 'Enter') go(); } });
-      const go = () => { const n = ctx.importer.normalizeUrl(url.value); if (n) { close(false); begin({ type: 'url', url: n }); } else err.textContent = "That doesn't look like a web address."; };
+      const go = () => { const n = ctx.importer.normalizeUrl(url.value); if (n) { close(false); urlEntry(n); } else err.textContent = "That doesn't look like a web address."; };
       return h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, h('h2', { class: 'sheet-title' }, 'Paste Recipe URL'),
         h('p', { class: 'sheet-note' }, 'Touch Recipe will fetch this one page from the internet and look for the recipe. Nothing else is sent.'), url, err,
         h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { url.value = (await clip()).trim(); err.textContent = ''; }, { primary: false }), bigButton('Import', go, { testid: 'url-import' })),
-        markup() && new BrowserNative().available ? textButton('Open it in the in-app browser and box the recipe', () => { const n = ctx.importer.normalizeUrl(url.value); close(false); browseForRecipe(n || ''); }) : null);
+        markup() && new BrowserNative().liveAvailable ? textButton('Skip the check and select the recipe words on the page', () => { const n = ctx.importer.normalizeUrl(url.value); close(false); liveBrowse(n || '', null); })
+          : markup() && new BrowserNative().available ? textButton('Open it in the in-app browser and box the recipe', () => { const n = ctx.importer.normalizeUrl(url.value); close(false); browseForRecipe(n || ''); }) : null);
     } });
   }
   function textSheet() {
@@ -110,6 +112,32 @@ export function importScreen(params, ctx, nav) {
         h('p', { class: 'sheet-note' }, 'Paste a recipe from anywhere, or type one in. Headings such as Ingredients and Directions help; you can fix everything on the next screen.'), text,
         h('div', { class: 'sheet-row' }, bigButton('Paste from clipboard', async () => { text.value = await clip(); go.disabled = !text.value.trim(); }, { primary: false }), go));
     } });
+  }
+  /**
+   * Paste Recipe URL. 1) Look for the page's own recipe data (JSON-LD). 2) Found: the existing structured-data flow. 3) Not found: open the
+   * real page in the in-app browser and let the person select its words (live). Without the live browser (Android, a desktop browser, an
+   * older iPhone build) the earlier link import runs as before.
+   */
+  async function urlEntry(n) {
+    const native = new BrowserNative();
+    if (!markup() || !native.liveAvailable) return begin({ type: 'url', url: n });
+    vm.last = { type: 'url', url: n }; if (vm.job) vm.job.cancelled = true; ctx.importSession.clear();
+    const job = (vm.job = { cancelled: false });
+    setUi({ s: 'working', message: 'Looking for recipe data on the page…' });
+    let probe;
+    try { probe = await ctx.importer.probeUrl(n, (m) => { if (!job.cancelled) setUi({ s: 'working', message: m }); }); }
+    catch (e) { if (job.cancelled) return; console.error('Page check failed', e); probe = { structured: false, draft: null }; }
+    if (job.cancelled) return;
+    vm.ui = { s: 'idle' }; vm.resultOpen = false; drawResult();
+    if (probe.structured) return openMarkup(nav, webSource(ctx, async () => probe.draft));
+    return liveBrowse(n, probe.draft, job);
+  }
+  async function liveBrowse(url, base, job = { cancelled: false }) {
+    const ui = { status: (message) => { if (!job.cancelled) setUi({ s: 'working', message }); },
+      done: () => { vm.ui = { s: 'idle' }; vm.resultOpen = false; drawResult(); },
+      fail: (message) => setUi({ s: 'failed', message, retryable: false, offline: false, blocked: false }) };
+    try { await liveImport(ctx, nav, { url, base, ui, job }); }
+    catch (e) { console.error('Live page import failed', e); ui.done(); say((e && e.userMessage) || "The page couldn't be opened. Try again, or use Paste or Type Recipe."); }
   }
   /** The in-app browser: find the recipe, drag a box over it, Capture. The boxed pictures open in the blue-word review. */
   async function browseForRecipe(url = '') {

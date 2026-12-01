@@ -59,7 +59,7 @@ Ported to `www/` and verified by `npm test` (126 tests; the real-page benchmark 
 
 ### Known limits on iOS
 - `LayoutReader` (column-aware reading order) is now fed for **PDFs** (2026-11-13): the native bridge sends each piece of text with its position, and the app reads them in layout order (`docs/knowledge/reports/2026-11-13-ios-pdf-layout.md`). Photos and scans are still read in Vision's order, so two-column cookbook scans may read in page order; Rescue's Original tab is the remedy.
-- No in-app live browsing of a recipe page (cross-origin frames cannot be read in a WKWebView); use Share/Copy, then paste, or open the page in Safari.
+- Live selection on a recipe page (Paste Recipe URL, branch `claude/ios-live-page-selection`) reads the page's own top-level text; words inside cross-origin frames, canvas or images of text cannot be selected, and following a link restarts the selection (see `docs/knowledge/reports/2026-12-01-live-page-word-selection.md`). Use Share/Copy and paste, or Paste or Type Recipe, for those.
 - "Open the PDF" uses a blob link and may not open in the web view; the cleaned page picture is shown instead.
 - Drafts and originals are not part of the backup ZIP yet (same as Android).
 - Recipe Rescue is portrait (the app is portrait-only on iPhone).

@@ -263,6 +263,22 @@ export class ImportService {
     if (r.kind === 'blocked') throw new ImportFailure(`${r.message} Open the page in your browser, copy the recipe text, and use Paste or Type Recipe — your original link will be kept if you paste it in the source field.`, { blocked: true });
     throw new ImportFailure(r.message, { retryable: true, offline: !!r.offline });
   }
+  /**
+   * Paste Recipe URL, step one: does the page carry usable recipe data (schema.org JSON-LD with ingredients and directions)?
+   * `draft` is whatever was found (the live page selection reuses its page details and pictures); null when the page could not be fetched,
+   * in which case `failure` says why. A blocked or failed fetch is not the end: the live page can still be opened and read by the person.
+   * @returns {Promise<{ structured: boolean, draft: object|null, failure?: ImportFailure }>}
+   */
+  async probeUrl(raw, onStatus = () => {}) {
+    try {
+      const draft = await this.fromUrl(raw, onStatus), r = draft.recipe;
+      const structured = draft.method === ImportMethod.JSON_LD && r.ingredients.some((i) => !i.header) && r.directions.some((d) => !d.header);
+      return { structured, draft };
+    } catch (e) {
+      if (e instanceof ImportFailure) return { structured: false, draft: null, failure: e };
+      throw e;
+    }
+  }
   /** Downloads the first usable image candidate into private storage; returns the stored file name. */
   async fetchPhoto(candidates) {
     for (const c of candidates.slice(0, 3)) { const b = await this.fetcher.fetchBytes(c); if (b) { const n = await this.photos.saveBlob(b); if (n) return n; } }
