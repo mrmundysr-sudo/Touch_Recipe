@@ -114,7 +114,7 @@ export function importScreen(params, ctx, nav) {
     } });
   }
   /**
-   * Paste Recipe URL. 1) Look for the page's own recipe data (JSON-LD). 2) Found: the existing structured-data flow. 3) Not found: open the
+   * Paste Recipe URL. 1) Look for the page's own recipe data (JSON-LD). 2) Found: the recipe is filled in and opens in Review & Save. 3) Not found: open the
    * real page in the in-app browser and let the person select its words (live). Without the live browser (Android, a desktop browser, an
    * older iPhone build) the earlier link import runs as before.
    */
@@ -129,8 +129,18 @@ export function importScreen(params, ctx, nav) {
     catch (e) { if (job.cancelled) return; console.error('Page check failed', e); probe = { structured: false, draft: null }; }
     if (job.cancelled) return;
     vm.ui = { s: 'idle' }; vm.resultOpen = false; drawResult();
-    if (probe.structured) return openMarkup(nav, webSource(ctx, async () => probe.draft));
+    if (probe.structured) return openStructured(probe.draft);
     return liveBrowse(n, probe.draft, job);
+  }
+  /** The page's own recipe data is almost always right, so there is no word-selection step: the recipe is filled in and Review & Save opens (it can be edited there). */
+  async function openStructured(draft) {
+    ctx.importSession.clear();
+    ctx.importSession.photos = draft.photos || null;
+    const selectedPhoto = draft.photos?.candidates?.find((c) => c.id === draft.photos.selectedId);
+    const sourcePhoto = selectedPhoto?.blob || draft.dishPhotoBlob;
+    if (sourcePhoto) { try { ctx.importSession.photoFile = await ctx.photos.saveBlob(sourcePhoto); } catch { /* the recipe still opens; a picture can be added there */ } }
+    ctx.importSession.draft = draft;
+    nav.go(Routes.REVIEW, {});
   }
   async function liveBrowse(url, base, job = { cancelled: false }) {
     const ui = { status: (message) => { if (!job.cancelled) setUi({ s: 'working', message }); },

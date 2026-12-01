@@ -1,18 +1,23 @@
 // Screen-recording import: the review screen and its entry sheet.
 // The recording becomes one continuous scroll of the stills with a clear cut between pages. The app's first pass turns the lines it
-// thinks are the recipe blue (blue text in a black bubble); the finger fine-tunes it (see engine/recstate.js for the rules).
-// Up and down scrolls the page. A drag to the right turns the words it touches blue; a drag to the left turns them plain. A drag only
-// touches the line it started on. The box tool turns every word inside one rectangle blue (and switches itself off again). The eraser
-// and the page delete act on the page that is most in view; the other pages are dimmed. Only blue text becomes the recipe. Where two
+// thinks are the recipe, already sorted into categories (white text on that category's colour); the finger fine-tunes it (see engine/recstate.js for the rules).
+// Up and down scrolls the page. A drag to the right keeps the words it touches in the active category; a drag to the left turns them plain. A drag
+// only touches the line it started on. The box tool gives every word inside one rectangle a category (and switches itself off again). The eraser
+// and the page delete act on the page that is most in view; the other pages are dimmed. Only coloured text becomes the recipe. Where two
 // pages meet, repeated words are kept once and a line the person marked only the end of carries on from the page above.
+// Words are sorted by what they are (title, notes, time, ingredients, steps), each category in its own colour: the box tool draws one box,
+// a floating picker shows the app's guess for it (swipe it to change, tap to accept), and later swipes add words in the latest category.
 // The same screen serves every import (photos, PDFs, links, pasted text, handwriting): params.build makes the pages, params.finishDraft
-// turns the blue words into a draft. A page can be moved up or down, and text can be typed onto a page (for handwriting).
+// turns the kept words into a draft. A page can be moved up or down, and text can be typed onto a page (for handwriting).
 // Nothing leaves the device.
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { bigButton, textButton, sheet, confirmDialog, say, iconBtn, backChip } from '../ui/widgets.js';
 import { RecordingNative, processRecording, RecordingCancelled, RecordingFailure, evaluationBundle } from '../data/recording.js';
-import { resolve, finalize, wordLook, assemble, strokeJson, signals, swipeMode } from '../engine/recstate.js';
+import { resolve, finalize, wordLook, assembleLines, linesOfIds, strokeJson, signals, swipeMode } from '../engine/recstate.js';
+import { categoryOf, cycle, linesToText } from '../engine/livesel.js';
+import { createPicker } from '../engine/catpicker.js';
+import { guessBoxCategory } from '../engine/recipeguess.js';
 import { newId } from '../engine/models.js';
 import { shareText } from '../ui/shared.js';
 
@@ -55,6 +60,7 @@ export function recordingScreen(params, ctx, nav) {
   let model = params.preloaded || null;          // { doc, frames, temp }
   let actions = [], redo = [], W = 320, res = null, shown = null;
   let boxMode = false;                            // the box tool is on: no scrolling, one drag draws one box
+  let boxSeq = 0, pickerBox = null;               // the box whose category picker is showing
   const wordEls = new Map();                      // wordId -> { el, span, word, line, wr }
   const lineEls = new Map();                      // lineId -> { line, fr, lf, lr, runs, sig }
   const frameEls = [];                            // [{ fi, el }] in page order
@@ -64,7 +70,7 @@ export function recordingScreen(params, ctx, nav) {
   // ---- frame
   const backBtn = backChip(() => leave());
   const boxBtn = iconBtn('Box tool', icon(ICON_BOX), () => setBox(!boxMode), 'rec-tool'); boxBtn.dataset.testid = 'rec-box'; boxBtn.setAttribute('aria-pressed', 'false');
-  const eraseBtn = iconBtn('Erase everything blue on this page', icon(ICON_ERASE), () => eraseTarget(), 'rec-tool'); eraseBtn.dataset.testid = 'rec-erase';
+  const eraseBtn = iconBtn('Erase everything selected on this page', icon(ICON_ERASE), () => eraseTarget(), 'rec-tool'); eraseBtn.dataset.testid = 'rec-erase';
   const pageBtn = iconBtn('Delete this page', icon(ICON_PAGE), () => deleteTarget(), 'rec-tool'); pageBtn.dataset.testid = 'rec-delpage';
   const undoBtn = iconBtn('Undo', '↶', () => undo()); const redoBtn = iconBtn('Redo', '↷', () => redoIt());
   undoBtn.dataset.testid = 'rec-undo'; redoBtn.dataset.testid = 'rec-redo';
@@ -78,12 +84,14 @@ export function recordingScreen(params, ctx, nav) {
   const trail = h('canvas', { class: 'rec-trail' });
   const scrollEl = h('div', { class: 'rec-scroll', 'data-testid': 'rec-scroll' }, docEl);
   const thumb = h('i'); const scrub = h('div', { class: 'rec-scrub', 'aria-hidden': 'true' }, thumb);
-  // the check only shows once the last page is on screen: it accepts everything that is blue and makes the recipe
+  // the check only shows once the last page is on screen: it accepts everything that is kept and makes the recipe
   const check = h('button', { type: 'button', class: 'rec-check', 'aria-label': 'Accept and make my recipe', 'data-testid': 'rec-check', onclick: () => onDone() }, '✓');
   const bar = h('div', { class: 'rec-bar', 'data-testid': 'rec-bar' }, check, h('span', { class: 'rec-cap' }, 'Accept and make my recipe'));
   bar.style.display = 'none';
   const busy = h('div', { class: 'rec-busy', 'data-testid': 'rec-busy' });
-  const el = h('div', { class: 'rec', role: 'main', 'aria-label': params.build ? 'Review your import' : 'Screen recording', 'data-testid': 'rec' }, head, scrollEl, trail, scrub, pager, bar, busy);
+  const picker = createPicker({ categoryOf, onStep: (dir) => stepCategory(dir), onAccept: () => hidePicker() });
+  picker.el.style.bottom = 'calc(104px + env(safe-area-inset-bottom, 0px))'; picker.el.dataset.testid = 'rec-picker';   // above the check
+  const el = h('div', { class: 'rec', role: 'main', 'aria-label': params.build ? 'Review your import' : 'Screen recording', 'data-testid': 'rec' }, head, scrollEl, trail, scrub, pager, bar, picker.el, busy);
 
   // ---- computing and drawing
   const compute = (extra = null) => resolve(model.doc, extra ? [...actions, extra] : actions, W);
@@ -117,7 +125,7 @@ export function recordingScreen(params, ctx, nav) {
     [...wordEls.values()].forEach((o, i) => { const n = natural[i] || 1; o.span.style.transform = `scaleX(${Math.max(0.45, Math.min(1.8, o.wr.w / n)).toFixed(3)})`; });
     paint(res); applyTarget();
   }
-  /** The cut between two pages. When both pages have blue words it says how they were joined, and a tap flips that. */
+  /** The cut between two pages. When both pages have kept words it says how they were joined, and a tap flips that. */
   function seamChip(s, idx, top) {
     const info = res.stitches.get(s.key);
     const say_ = info ? (info.kind === 'repeat' ? 'repeated text kept once' : info.kind === 'continue' ? 'line continues' : 'new line') : null;
@@ -129,19 +137,19 @@ export function recordingScreen(params, ctx, nav) {
     } else chip = h('span', { class: 'chip', 'data-testid': `rec-seam-${idx}` }, label);
     return h('div', { class: 'rec-seam', style: { top: `${top}px` } }, chip);
   }
-  /** One black bubble behind each unbroken run of blue words on a line, so the kept part of a line reads as one piece. */
+  /** One bubble behind each unbroken run of kept words of one category on a line, so the kept part of a line reads as one piece. */
   function paintRuns(r) {
     for (const L of lineEls.values()) {
-      const flags = L.line.words.map((w) => (!w.dim && wordEls.has(w.id) && r.kept(w)) ? 1 : 0);
-      const sig = flags.join('');
+      const cats = L.line.words.map((w) => (!w.dim && wordEls.has(w.id) && r.kept(w)) ? r.state.get(w.id).cat : '');
+      const sig = cats.join(',');
       if (sig === L.sig) continue;
       L.sig = sig; for (const e of L.runs) e.remove(); L.runs = [];
       let i = 0;
-      while (i < flags.length) {
-        if (!flags[i]) { i++; continue; }
-        let j = i; while (j + 1 < flags.length && flags[j + 1]) j++;
+      while (i < cats.length) {
+        if (!cats[i]) { i++; continue; }
+        let j = i; while (j + 1 < cats.length && cats[j + 1] === cats[i]) j++;
         const a = wordEls.get(L.line.words[i].id).wr, b = wordEls.get(L.line.words[j].id).wr;
-        const run = h('div', { class: 'rec-run', style: { left: `${a.x - 4}px`, top: `${L.lr.y - L.lf.top - 3}px`, width: `${b.x + b.w - a.x + 8}px`, height: `${L.lr.h + 6}px` } });
+        const run = h('div', { class: 'rec-run', 'data-cat': cats[i], style: { left: `${a.x - 4}px`, top: `${L.lr.y - L.lf.top - 3}px`, width: `${b.x + b.w - a.x + 8}px`, height: `${L.lr.h + 6}px`, background: categoryOf(cats[i]).color } });
         L.fr.append(run); L.runs.push(run); i = j + 1;
       }
     }
@@ -150,7 +158,7 @@ export function recordingScreen(params, ctx, nav) {
     shown = r;
     for (const [id, o] of wordEls) {
       const look = wordLook(r, o.word);
-      const cls = `rec-w k-${look.kind}${look.anchor ? ' anchor' : ''}`;
+      const cls = `rec-w k-${look.kind}${look.cat ? ` c-${look.cat}` : ''}${look.anchor ? ' anchor' : ''}`;
       if (lastCls.get(id) !== cls) { o.el.className = cls; lastCls.set(id, cls); }
     }
     paintRuns(r);
@@ -202,15 +210,34 @@ export function recordingScreen(params, ctx, nav) {
 
   // ---- actions: every one is a single undo step
   function push(a) { actions.push(a); redo = []; rerender(); }
-  function undo() { if (!actions.length) return; redo.push(actions.pop()); rerender(); }
-  function redoIt() { if (!redo.length) return; actions.push(redo.pop()); rerender(); }
+  function undo() { if (!actions.length) return; redo.push(actions.pop()); rerender(); syncPicker(); }
+  function redoIt() { if (!redo.length) return; actions.push(redo.pop()); rerender(); syncPicker(); }
   function onDone() {
-    if (!res || res.keptWords === 0) { say('Nothing is blue yet. Drag to the right along the recipe words.'); return; }
+    if (!res || res.keptWords === 0) { say('Nothing is selected yet. Drag to the right along the recipe words, or use the box tool.'); return; }
     finish();
+  }
+  // ---- the category picker: it belongs to the latest box; a swipe on it (or an arrow) is one step each (a `cat` action); tapping the label accepts
+  const boxCatNow = (id) => { let c = null; for (const a of actions) { if (a.type === 'box' && a.id === id) c = a.cat; else if (a.type === 'cat' && a.boxId === id) c = a.cat; } return c; };
+  function showPicker(id) { pickerBox = id; picker.show(boxCatNow(id)); }
+  function hidePicker() { pickerBox = null; picker.hide(); }
+  function syncPicker() { if (!pickerBox) return; const c = boxCatNow(pickerBox); if (!c) hidePicker(); else picker.set(c); }   // after undo or redo
+  function stepCategory(dir) {
+    if (!pickerBox) return;
+    const next = cycle(boxCatNow(pickerBox), dir);
+    push({ type: 'cat', boxId: pickerBox, cat: next }); picker.set(next); say(categoryOf(next).label, { ms: 1500 });
+  }
+  /** A mark or box as it is being drawn, with the category it would take (the app's guess until the person has chosen one). */
+  function previewOf(d) {
+    const m = markOf(d);
+    if (m.mode === 'remove') return m;
+    const f = finalize(m, res); if (!f.ids.length) return f;
+    const cat = d.kind === 'box' || !res.chosen ? guessBoxCategory(linesOfIds(res, f.ids), d.kind === 'box' && res.chosen ? res.active : null, { medianH: res.medianH }).id : res.active;
+    return { ...f, cat };
   }
   function setBox(on) {
     boxMode = !!on && !!model;
     if (drag) abortDrag();
+    if (boxMode) hidePicker();
     el.classList.toggle('boxing', boxMode); boxBtn.classList.toggle('on', boxMode); boxBtn.setAttribute('aria-pressed', String(boxMode));
     if (boxMode) say('Draw a box around the words you want.', { ms: 3500 });
   }
@@ -218,7 +245,7 @@ export function recordingScreen(params, ctx, nav) {
     const lf = targetFrame(); if (!lf) return;
     const any = [...res.view.words.values()].some((w) => w.fi === lf.fi && !w.dim && res.state.has(w.id));
     if (boxMode) setBox(false);
-    if (!any) { say('Nothing is blue on this page.'); return; }
+    if (!any) { say('Nothing is selected on this page.'); return; }
     push({ type: 'eraseFrame', fi: lf.fi });
   }
   function movePage(dir) {
@@ -242,7 +269,7 @@ export function recordingScreen(params, ctx, nav) {
         reveal = fi; push({ type: 'typed', id: `t${newId()}`, fi, y, text, replace: mode === 'replace' ? vis.map((l) => l.id) : [] });
       };
       return h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, mode === 'replace' ? 'Type this page' : 'Type text onto this page'),
-        h('p', { class: 'sheet-note' }, mode === 'replace' ? "Type what this page says. It replaces the text the app found on this page, and it starts out blue." : 'Typed text goes below the words on this page and starts out blue.'), f,
+        h('p', { class: 'sheet-note' }, mode === 'replace' ? "Type what this page says. It replaces the text the app found on this page, and it starts out selected." : 'Typed text goes below the words on this page and starts out selected.'), f,
         h('div', { class: 'sheet-row' }, bigButton('Cancel', () => close(), { primary: false }), bigButton('Done', go, { testid: 'rec-type-done' })));
     } });
   }
@@ -256,7 +283,7 @@ export function recordingScreen(params, ctx, nav) {
 
   // ---- touch
   // Up and down is the page scrolling (the browser does it: touch-action is pan-y, so a vertical drag never reaches us). A mostly
-  // horizontal drag is a mark: to the right turns the words it touches blue, to the left turns them plain. With the box tool on the
+  // horizontal drag is a mark: to the right keeps the words it touches (in the active category), to the left turns them plain. With the box tool on the
   // page does not scroll at all and one drag draws one box.
   let drag = null, raf = 0;
   const toDoc = (cx, cy) => { const r = docEl.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; };
@@ -266,7 +293,7 @@ export function recordingScreen(params, ctx, nav) {
   function frame() {
     raf = 0; if (!alive || !drag) return;
     if (drag.kind !== 'box' && drag.axis !== 'h') return;
-    paint(compute(markOf(drag))); drawTrail();
+    paint(compute(previewOf(drag))); drawTrail();
   }
   function drawTrail() {
     const dpr = window.devicePixelRatio || 1; const hr = el.getBoundingClientRect();
@@ -292,18 +319,24 @@ export function recordingScreen(params, ctx, nav) {
       const r = boxRect(d);
       if (r.w < MIN_BOX_PX || r.h < MIN_BOX_PX) { paint(res); return; }   // a tap: the tool stays on
       const a = finalize({ ...markOf(d), t0: d.t0, t1: Date.now() }, res);
-      const probe = resolve(model.doc, [...actions, a], W);
       setBox(false);                                                       // one box, then back to normal
-      if (probe.state.size === res.state.size) { paint(res); return; }     // it held nothing new
-      push(a); return;
+      if (!a.ids.length) { paint(res); say('No words in that box.'); return; }
+      const g = guessBoxCategory(linesOfIds(res, a.ids), res.chosen ? res.active : null, { medianH: res.medianH });
+      const id = `b${++boxSeq}`;
+      push({ ...a, id, cat: g.id }); showPicker(id);                       // the guess is shown first; swipe the label to change it
+      say(g.confident ? `${categoryOf(g.id).label}?` : `${categoryOf(g.id).label}? Swipe the label to change it.`, { ms: 3500 });
+      return;
     }
     if (d.moved < TAP_PX) { paint(res); return; }
     const first = d.path[0], last = d.path[d.path.length - 1];
     if (d.axis !== 'h' || Math.abs(last.x - first.x) < MIN_MARK_PX) { paint(res); return; }
-    const a = finalize({ ...markOf(d), t0: d.t0, t1: Date.now() }, res);
+    const a0 = finalize({ ...markOf(d), t0: d.t0, t1: Date.now() }, res);
+    if (!a0.ids.length) { paint(res); return; }                            // it touched nothing
+    const a = a0.mode === 'remove' ? a0 : { ...a0, cat: res.chosen ? res.active : guessBoxCategory(linesOfIds(res, a0.ids), null, { medianH: res.medianH }).id };
     const probe = resolve(model.doc, [...actions, a], W);
-    if (!a.ids.length || probe.state.size === res.state.size) { paint(res); return; } // it touched nothing, or nothing changed
-    push(a);
+    const changed = a.mode === 'remove' ? a.ids.some((id) => res.state.has(id)) : a.ids.some((id) => (res.state.get(id) || {}).cat !== (probe.state.get(id) || {}).cat);
+    if (!changed) { paint(res); return; }                                  // nothing would change
+    hidePicker(); push(a);
   }
 
   scrollEl.addEventListener('pointerdown', (e) => {
@@ -346,7 +379,7 @@ export function recordingScreen(params, ctx, nav) {
   // ---- menus, leaving, finishing
   function moreSheet() {
     sheet({ label: 'More', content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'More'),
-      h('p', { class: 'sheet-note' }, 'Drag to the right along words to make them blue. Drag to the left to take the blue off. Scroll up and down as usual. The box tool blue-marks everything inside one box. The eraser clears the blue from the page most in view, and the page icon deletes it. Only blue words become the recipe.'),
+      h('p', { class: 'sheet-note' }, 'Drag to the right along words to add them to the recipe. Drag to the left to take them out. Scroll up and down as usual. The box tool draws one box; then choose what it holds (Title, Notes, Time, Ingredients or Steps) by swiping the label, and tap it to accept. Words you add afterwards take the category you chose last. The eraser clears the page most in view, and the page icon deletes it. Only coloured words become the recipe.'),
       model ? bigButton('Type text onto this page', () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'add'); }, { primary: false, testid: 'rec-more-type' }) : null,
       model ? bigButton("Retype this page's text", () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'replace'); }, { primary: false, testid: 'rec-more-retype' }) : null,
       model && model.frames[0] && model.frames[0].reads ? bigButton('Share how it read my recording (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reads', JSON.stringify(evaluationBundle(model.frames, null))); if (!ok) say('Sharing is not available here.'); }, { primary: false }) : null,
@@ -359,12 +392,12 @@ export function recordingScreen(params, ctx, nav) {
   }
   async function finish() {
     if (finished) return; finished = true;
-    const text = assemble(res);
-    if (!text.trim()) { finished = false; say('Nothing is blue yet.'); return; }
+    const lines = assembleLines(res), text = linesToText(lines);
+    if (!text.trim()) { finished = false; say('Nothing is selected yet.'); return; }
     busyShow('Making your recipe…', { cancel: false });
     try {
       const sig = signals(res);
-      const markup = { strokes: strokeJson(res), signals: sig, pages: res.view.frames.length, deletedPages: res.deleted, stats: model.stats || null };
+      const markup = { strokes: strokeJson(res), signals: sig, categories: [...new Set(lines.map((l) => l.cat))], pages: res.view.frames.length, deletedPages: res.deleted, stats: model.stats || null };
       let draft;
       if (params.finishDraft) draft = await params.finishDraft(text, { res, model, markup, onStatus: busyMsg });
       else {
@@ -418,7 +451,7 @@ export function recordingScreen(params, ctx, nav) {
       const out = params.build ? await params.build(o) : await processRecording(native, params.videoPath, o);
       if (!alive) { await native.cleanup([...(out.temp.files || []), out.temp.video]); return; }
       model = out; model.stats = out.stats; measure(); rerender(); busyHide();
-      say('Blue words become your recipe. Drag right to add words, left to remove them.', { ms: 6500 });
+      say('Coloured words become your recipe. Tap the box icon to say what a group of words is; drag right to add words, left to remove them.', { ms: 8000 });
     } catch (e) {
       if (!alive || e instanceof RecordingCancelled || (e && e.name === 'PagesCancelled')) return;
       if (params.videoPath) await native.cleanup([params.videoPath]);

@@ -1,5 +1,5 @@
-/* Screen-recording import: the review screen. Two looks only: blue text in a black bubble is kept (the recipe); the original picture
-   is not. Everything here is real text and real buttons; no artwork is baked in. The join word where two pages meet is underlined,
+/* Screen-recording import: the review screen. Two looks only: white text on a bubble in its category's colour (title, notes, time,
+   ingredients, steps) is kept (the recipe); the original picture is not. Everything here is real text and real buttons; no artwork is baked in. The join word where two pages meet is underlined,
    never a different colour. */
 .rec { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--surface, #FBF4E6); color: var(--on-surface, #2A2118); padding-top: env(safe-area-inset-top); --rec-black: #141414; --rec-blue: #7CC4FF; --rec-green: #5BE08A; --rec-circle: #FF9F1C; }
 .rec-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px; flex: none; }
@@ -14,7 +14,7 @@
 .rec-frame > img { position: absolute; left: 0; display: block; max-width: none; pointer-events: none; -webkit-user-drag: none; }
 .rec-run { position: absolute; z-index: 0; background: var(--rec-black); border-radius: 7px; pointer-events: none; }
 .rec-w { position: absolute; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; border-radius: 6px; }
-.rec-w > span { display: inline-block; white-space: nowrap; transform-origin: center; font-family: var(--body); font-weight: 600; line-height: 1; color: var(--rec-blue); }
+.rec-w > span { display: inline-block; white-space: nowrap; transform-origin: center; font-family: var(--body); font-weight: 600; line-height: 1; color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, .35); }
 .rec-w.k-plain > span { visibility: hidden; }
 .rec-w.anchor > span { text-decoration: underline var(--rec-green) 2px; text-underline-offset: 3px; }
 .rec-w.anchor.k-plain { box-shadow: inset 0 -3px 0 var(--rec-green); }

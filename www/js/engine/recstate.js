@@ -3,23 +3,28 @@
 // list. Pure logic: no DOM.
 //
 // Actions (each one is one undo step):
-//   mark ........ a drag to the right (turns the words it touches blue) or to the left (turns them plain), on the line it started on
-//   box ......... a rectangle drawn with the box tool: every word inside it, on the page it started on, turns blue
-//   eraseFrame .. every blue word on one page turns plain
+//   mark ........ a drag to the right (the words it touches take the active category) or to the left (they become plain), on the line it started on
+//   box ......... a rectangle drawn with the box tool: every word inside it, on the page it started on, takes the box's category (guessed
+//                 when the box is made)
+//   cat ......... the person picked another category for a box; the words that box still owns follow (rules: engine/livesel.js)
+//   eraseFrame .. every kept word on one page turns plain
 //   deleteFrame . a page is removed; the pages either side of it are joined to each other
 //   movePage .... a page moves one place up or down (dir -1 / +1); the joins are worked out again for the new neighbours
 //   typed ....... text the person typed onto a page (a handwritten page, or a line the readers missed); it replaces any lines named
-//                 in `replace` and starts out blue
+//                 in `replace` and starts out kept
 //   seam ........ the person flipped what the app decided at a page join (see stitch below)
 // A mark or box is turned into the ids of the words it touches when it is made (finalize), so a later page delete cannot move it.
 //
-// Two states only: blue (kept: the recipe) and plain (the original picture). The app's guess starts out blue.
+// A word is kept (it has a category: title, notes, time, ingredients or steps, shown in that category's colour) or plain (the original
+// picture). The app's guess starts out kept, already sorted into categories.
 //
 // The stitch: the recipe is the blue words of each page in page order. Where the end of one page's blue words repeats at the start of
 // the next page's (a word, a phrase, a sentence) the repeat is kept once. Where the next page's first blue word sits in the middle of
 // its line (the person marked only the new part of a line), the text continues the line above instead of starting a new one.
 import { splitWords, levenshtein } from './readmerge.js';
 import { findOverlap } from './framejoin.js';
+import { resolve as resolveCats } from './livesel.js';
+import { catsForLines } from './recipeguess.js';
 
 const SEAM_GAP = 26;
 const MAX_REPEAT_WORDS = 30;
@@ -240,36 +245,59 @@ export function resolve(doc, actions, width) {
   const structural = structuralOf(actions, doc.frames.length);
   const view = buildView(doc, structural);
   const lay = layoutView(view, width);
-  const state = new Map(); // wordId -> { color: 'blue' }
   const marks = [];
   const linked = (id) => { const w = view.words.get(id); return w && w.link ? w.link : null; };
-  const keep = (id) => { for (const k of [id, linked(id)]) if (k) state.set(k, { color: 'blue' }); };
-  const drop = (id) => { for (const k of [id, linked(id)]) if (k) state.delete(k); };
-  // the app's guess is where the person starts: it is already kept
-  for (const l of view.lines.values()) if (l.bubbled && !l.hidden) for (const w of l.words) if (!w.dim) keep(w.id);
+  const withLinks = (ids) => { const out = []; for (const id of ids) for (const k of [id, linked(id)]) if (k) out.push(k); return out; };
+  // the app's guess is where the person starts: it is already kept, and already sorted into categories
+  const guessed = [];
+  for (const F of view.frames) for (const l of F.lines) if (l.bubbled && !l.hidden) guessed.push(l);
+  const guessCats = catsForLines(guessed.map((l) => l.text));
+  const initial = new Map();
+  guessed.forEach((l, i) => { for (const w of l.words) if (!w.dim) for (const k of withLinks([w.id])) initial.set(k, guessCats[i]); });
+  // the person's actions, in the shape the category rules read (ids filtered to words that are on screen, join words kept together)
+  const steps = [];
   for (const a of actions) {
     if (a.type === 'mark' || a.type === 'box') {
       const mode = a.type === 'box' || a.mode !== 'remove' ? 'add' : 'remove';
       const ids = (a.ids || (a.type === 'box' ? boxWords(a, view, lay) : hitWords(a.path, view, lay))).filter((id) => view.words.has(id));
       if (!ids.length) continue;
-      for (const id of ids) (mode === 'add' ? keep : drop)(id);
+      steps.push(a.type === 'box' ? { type: 'box', id: a.id, ids: withLinks(ids), cat: a.cat } : { type: 'mark', mode, ids: withLinks(ids), cat: a.cat });
       const path = a.type === 'box' ? [{ x: a.rect.x, y: a.rect.y }, { x: a.rect.x + a.rect.w, y: a.rect.y + a.rect.h }] : a.path;
       marks.push({ ids, mode, kind: a.type === 'box' ? 'box' : 'swipe', t0: a.t0 ?? 0, t1: a.t1 ?? 0, path });
+    } else if (a.type === 'cat') {
+      steps.push({ type: 'cat', boxId: a.boxId, cat: a.cat });
     } else if (a.type === 'eraseFrame') {
-      // this page only: a join word shown on the neighbouring page stays blue there
-      for (const w of view.words.values()) if (w.fi === a.fi) state.delete(w.id);
+      // this page only: a join word shown on the neighbouring page stays kept there
+      steps.push({ type: 'mark', mode: 'remove', ids: [...view.words.values()].filter((w) => w.fi === a.fi).map((w) => w.id) });
     }
   }
+  const r = resolveCats(steps, { initial, active: 'ingredients' });
+  const state = new Map(); for (const [id, cat] of r.cats) state.set(id, { cat });
   const keptOf = (w) => state.has(w.id);
   let keptWords = 0; for (const w of view.words.values()) if (!w.dim && keptOf(w)) keptWords++;
-  const res = { view, layout: lay, state, marks, keptWords, kept: keptOf, seamModes: structural.seamModes, deleted: structural.deleted.size, stitches: new Map() };
+  const heights = []; for (const F of view.frames) for (const l of F.lines) if (!l.hidden && l.words.length) heights.push(l.box.h);
+  heights.sort((x, y) => x - y);
+  const res = { view, layout: lay, state, marks, keptWords, kept: keptOf, seamModes: structural.seamModes, deleted: structural.deleted.size, stitches: new Map(),
+    active: r.active, chosen: r.chosen, medianH: heights.length ? heights[Math.floor(heights.length / 2)] : 0 };
   res.stitches = stitchAll(res).stitches;
   return res;
 }
 
-/** What to draw for one word: 'kept' (blue) or 'plain' (leave the original picture), and whether it is a join word. */
+/** The lines the given words sit on, as [{ text, h }] in reading order (what the category guess for a box reads). */
+export function linesOfIds(res, ids) {
+  const want = new Set(ids), out = [];
+  for (const F of res.view.frames) for (const l of F.lines) {
+    if (l.hidden) continue;
+    const ws = l.words.filter((w) => want.has(w.id)); if (!ws.length) continue;
+    out.push({ text: ws.map((w) => w.text).join(' '), h: l.box.h });
+  }
+  return out;
+}
+
+/** What to draw for one word: 'kept' (in its category's colour) or 'plain' (leave the original picture), its category, and whether it is a join word. */
 export function wordLook(res, word) {
-  return { kind: !word.dim && res.state.has(word.id) ? 'kept' : 'plain', anchor: !!word.anchor };
+  const st = !word.dim ? res.state.get(word.id) : null;
+  return { kind: st ? 'kept' : 'plain', cat: st ? st.cat : null, anchor: !!word.anchor };
 }
 
 // ---------------------------------------------------------------------------------------------------- the stitch
@@ -317,7 +345,7 @@ function stitchAll(res) {
         sawKept = true;
         if (seen.has(w.id) || (w.link && seen.has(w.link))) return; // a join word is written once
         seen.add(w.id);
-        const t = { text: w.text, norm: norm(w.text), id: w.id, ln: l.id, mid: first && l.words.slice(0, wi).some((x) => !x.dim), gap: false, cont: false };
+        const t = { text: w.text, norm: norm(w.text), id: w.id, ln: l.id, cat: res.state.get(w.id).cat, mid: first && l.words.slice(0, wi).some((x) => !x.dim), gap: false, cont: false };
         if (first) { t.gap = skipped && acc.length + T.length > 0; skipped = false; first = false; }
         T.push(t);
       });
@@ -349,6 +377,18 @@ export function assemble(res) {
   }
   flush();
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** The kept words as lines of one category each, in reading order, with the stitches applied: [{ cat, text }]. engine/livesel.js turns them into text. */
+export function assembleLines(res) {
+  const { acc } = stitchAll(res);
+  const out = []; let cur = null, lastLn = null;
+  for (const t of acc) {
+    if (cur && (t.ln === lastLn || t.cont) && t.cat === cur.cat) cur.words.push(t.text);
+    else { cur = { cat: t.cat, words: [t.text] }; out.push(cur); }
+    lastLn = t.ln;
+  }
+  return out.map((l) => ({ cat: l.cat, text: l.words.join(' ') }));
 }
 
 /** The person's drags and boxes as JSON (path, bounding box, time, direction), for reuse and for learning where the app's guess differs from theirs. */

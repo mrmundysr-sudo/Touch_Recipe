@@ -98,28 +98,32 @@ export function guessCategory(words, previous = null) {
 
 // ---------------------------------------------------------------------------------------------------- the action list
 /**
- * Replays the actions. Returns { cats: Map(wordId -> categoryId), active, lastBox }.
+ * Replays the actions. Returns { cats: Map(wordId -> categoryId), active, lastBox, chosen }.
  * The newest box wins: a word inside two boxes belongs to the one made later; words outside it keep what they had. Picking another
  * category for a box only changes the words that box still owns (a newer box, or a swipe, may have taken some).
+ * `initial` (wordId -> categoryId) is where the person starts (the app's own guess in the review screens); `active` is the category a
+ * swipe uses before any box or choice was made. `chosen` says whether the person has made a box or picked a category yet.
  */
-export function resolve(actions) {
-  const cats = new Map(), owner = new Map(), boxCat = new Map();
-  let active = SEQUENCE[0], lastBox = null;
+export function resolve(actions, { initial = null, active: startActive = SEQUENCE[0] } = {}) {
+  const cats = new Map(initial || []), owner = new Map(), boxCat = new Map();
+  let active = startActive, lastBox = null, chosen = false;
   actions.forEach((a, i) => {
     if (a.type === 'box') {
-      boxCat.set(a.id, a.cat); lastBox = a.id; active = a.cat;
-      for (const id of a.ids) { cats.set(id, a.cat); owner.set(id, a.id); }
+      const cat = a.cat || active; chosen = true;
+      boxCat.set(a.id, cat); lastBox = a.id; active = cat;
+      for (const id of a.ids) { cats.set(id, cat); owner.set(id, a.id); }
     } else if (a.type === 'cat') {
       if (!boxCat.has(a.boxId)) return;
+      chosen = true;
       boxCat.set(a.boxId, a.cat);
       if (a.boxId === lastBox) active = a.cat;
       for (const [id, o] of owner) if (o === a.boxId) cats.set(id, a.cat);
     } else if (a.type === 'mark') {
       if (a.mode === 'remove') { for (const id of a.ids) { cats.delete(id); owner.delete(id); } }
-      else for (const id of a.ids) { cats.set(id, a.cat); owner.set(id, `m${i}`); }
+      else { const cat = a.cat || active; for (const id of a.ids) { cats.set(id, cat); owner.set(id, `m${i}`); } }
     }
   });
-  return { cats, active, lastBox };
+  return { cats, active, lastBox, chosen };
 }
 
 // ---------------------------------------------------------------------------------------------------- the result
@@ -135,12 +139,18 @@ export function assemble(words, cats) {
   return lines.map((l) => ({ cat: l.cat, text: l.words.join(' ').replace(/\s+/g, ' ').trim() })).filter((l) => l.text);
 }
 
+/** A line that is only a section heading ("Ingredients"): the text below puts its own headings in, so a selected one is not repeated. */
+const HEADING_ONLY = /^\W*(ingredients?|directions?|instructions?|method|steps?|preparation|notes?|tips?)\W*$/i;
+/** Times printed on one line ("Prep Time: 5 minutes Bake Time: 60 minutes") are cut before each label, one per line, so each is read on its own. */
+const TIME_SPLIT = /\s+(?=(?:prep(?:aration)?|cook(?:ing)?|bake|baking|total|cool(?:ing)?|chill(?:ing)?|rest(?:ing)?|marinat(?:e|ing)|active|yield|serves|makes)\b)/i;
+
 /**
- * The plain text the importer reads (the same text the blue-word review hands over): the title, the times, then Ingredients, Directions
- * and Notes under headings the parser knows. Order within each part is the page's order.
+ * The plain text the importer reads (the same text the blue-word review used to hand over): the title, the times, then Ingredients,
+ * Directions and Notes under headings the parser knows. Order within each part is the page's order.
  */
 export function linesToText(lines) {
-  const of = (c) => lines.filter((l) => l.cat === c).map((l) => l.text);
+  const of = (c) => lines.filter((l) => l.cat === c).flatMap((l) => (c === 'time' ? l.text.split(TIME_SPLIT) : [l.text]))
+    .map((t) => t.trim()).filter((t) => t && !(c !== 'title' && c !== 'time' && HEADING_ONLY.test(t)));
   const out = [];
   const title = of('title'); if (title.length) out.push(title.join(' '));
   const time = of('time'); if (time.length) out.push(time.join('\n'));

@@ -1,4 +1,4 @@
-// Paste Recipe URL, end to end in the app (a fake native bridge): recipe data found -> the existing structured flow (blue-word review);
+// Paste Recipe URL, end to end in the app (a fake native bridge): recipe data found -> the recipe is filled in and Review & Save opens;
 // not found -> the live in-app browser opens on the page, and what the person selects goes to Recipe Rescue.
 // Run: node tools/e2e-liveurl.cjs
 const { chromium } = require('playwright'); const assert = require('assert');
@@ -44,12 +44,15 @@ const plain = '<html><head><title>Smoky Chili</title></head><body><h1>Smoky Chil
   assert.strictEqual(await route(), 'import'); assert.strictEqual(await page.evaluate(() => window.__app.ctx.importSession.draft), null);
   console.log('ok  closing the live page leaves Import with nothing waiting');
 
-  // 3) a page WITH recipe data: the existing structured flow (blue-word review); the live browser never opens
-  await setPage(ld); await page.evaluate(() => { window.__liveCalls.length = 0; });
+  // 3) a page WITH recipe data: no word selection at all; the recipe is filled in and Review & Save opens; the live browser never opens
+  await setPage(ld); await page.evaluate(() => { window.__liveCalls.length = 0; window.__app.ctx.importSession.clear(); });
   await openUrlSheet(); await page.fill('[data-testid=url-field]', 'https://example.com/pasta'); await page.locator('[data-testid=url-import]').click();
-  await page.waitForFunction(() => window.__app.nav.current?.name === 'recording', null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__app.nav.current?.name === 'review', null, { timeout: 15000 });
   assert.strictEqual(await page.evaluate(() => window.__liveCalls.length), 0);
-  console.log('ok  page with recipe data -> existing structured flow, no live browser');
+  const r = await page.evaluate(() => { const x = window.__app.ctx.importSession.draft.recipe; return { title: x.title, ing: x.ingredients.length, dir: x.directions.length }; });
+  assert.deepStrictEqual(r, { title: 'Best Pasta', ing: 2, dir: 2 });
+  await page.waitForSelector('[data-testid=title-field]'); assert.strictEqual(await page.inputValue('[data-testid=title-field]'), 'Best Pasta', 'Review & Save shows the recipe');
+  console.log('ok  page with recipe data -> filled in and Review & Save, no word selection, no live browser', JSON.stringify(r));
   assert.deepStrictEqual(errors, [], 'no console errors: ' + errors.join(' | '));
   await browser.close(); srv.close(); console.log('live URL e2e passed');
 })().catch((e) => { console.error(e); process.exit(1); });

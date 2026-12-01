@@ -6,7 +6,7 @@
 // Touch: up and down is the page scrolling (touch-action is pan-y, so the browser keeps vertical drags and we never see them). A mostly
 // horizontal drag is a mark: to the right adds the words it touches in the active category, to the left takes them away. With the box
 // tool on the page does not scroll and one drag draws one box; letting go ends the tool and shows the category picker for that box.
-/* global CATEGORIES, SEQUENCE, categoryOf, cycle, wordsInRect, swipeWords, swipeMode, guessCategory, resolve, assemble */
+/* global CATEGORIES, SEQUENCE, categoryOf, cycle, wordsInRect, swipeWords, swipeMode, guessCategory, resolve, assemble, createPicker */
 
 const AXIS_PX = 10, AXIS_RATIO = 1.4, TAP_PX = 8, MIN_MARK_PX = 14, MIN_BOX_PX = 12, EDGE_PX = 70;
 const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'SELECT', 'OPTION', 'BUTTON', 'SVG', 'IFRAME', 'CANVAS', 'HEAD', 'TITLE']);
@@ -108,25 +108,12 @@ function drawTrail() {
   trail.appendChild(d);
 }
 
-// ---- the category picker: a small floating label with arrows; swipe it (or tap an arrow) to change the category, tap the label to accept
-const pickerEl = document.createElement('div'); pickerEl.setAttribute('data-tr-live', ''); pickerEl.setAttribute('role', 'group'); pickerEl.setAttribute('aria-label', 'What is the boxed text?');
-Object.assign(pickerEl.style, { position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))', zIndex: '2147483647', display: 'none', alignItems: 'center', gap: '6px', padding: '6px', borderRadius: '30px', background: 'rgba(255,255,255,.96)', boxShadow: '0 2px 14px rgba(0,0,0,.35)', font: '600 17px -apple-system, system-ui, sans-serif', touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none' });
-function pill(label, onTap, extra) {
-  const b = document.createElement('div'); b.setAttribute('role', 'button'); b.setAttribute('aria-label', label); b.tabIndex = 0;
-  Object.assign(b.style, Object.assign({ minWidth: '48px', height: '48px', borderRadius: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', cursor: 'pointer', boxSizing: 'border-box' }, extra || {}));
-  b.addEventListener('click', (e) => { e.stopPropagation(); onTap(); }); return b;
-}
-const prevBtn = pill('Previous category', () => pickCategory(-1), { background: '#555', fontSize: '22px' }); prevBtn.textContent = '‹';
-const nextBtn = pill('Next category', () => pickCategory(1), { background: '#555', fontSize: '22px' }); nextBtn.textContent = '›';
-const labelBtn = pill('Accept category', () => hidePicker(), { padding: '0 22px', minWidth: '130px', fontSize: '19px' });
-pickerEl.append(prevBtn, labelBtn, nextBtn);
-function showPicker(boxId) { picker = { boxId }; pickerEl.style.display = 'flex'; syncPicker(); report(); }
-function hidePicker() { if (!picker) return; picker = null; pickerEl.style.display = 'none'; report(); }
-function syncPicker() {
-  const cat = catOfBox.get(picker.boxId) || state.active, c = categoryOf(cat);
-  labelBtn.style.background = c.color; labelBtn.textContent = c.label;
-  labelBtn.setAttribute('aria-label', `${c.label}. Tap to accept. Swipe or use the arrows to change.`); pickerEl.setAttribute('aria-live', 'polite');
-}
+// ---- the category picker (engine/catpicker.js): a small floating label with arrows; swipe it (or tap an arrow) to change the category, tap the label to accept
+const pickerUi = createPicker({ categoryOf, onStep: (dir) => pickCategory(dir), onAccept: () => hidePicker() });
+const pickerEl = pickerUi.el;
+function showPicker(boxId) { picker = { boxId }; pickerUi.show(catOfBox.get(boxId) || state.active); report(); }
+function hidePicker() { if (!picker) return; picker = null; pickerUi.hide(); report(); }
+function syncPicker() { pickerUi.set(catOfBox.get(picker.boxId) || state.active); }
 function currentBoxCat() { const a = actions.filter((x) => x.type === 'cat' && x.boxId === picker.boxId).pop(), b = actions.find((x) => x.type === 'box' && x.id === picker.boxId); return a ? a.cat : (b ? b.cat : state.active); }
 function pickCategory(dir) {
   if (!picker) return;
@@ -135,15 +122,6 @@ function pickCategory(dir) {
   push({ type: 'cat', boxId: picker.boxId, cat: next });
   say(`${categoryOf(next).label}`);
 }
-// swipe on the label: left goes to the next category, right to the previous; both loop
-(function wirePicker() {
-  let p = null;
-  pickerEl.addEventListener('pointerdown', (e) => { pickerEl._swallow = false; p = { id: e.pointerId, x: e.clientX, moved: false }; });
-  pickerEl.addEventListener('pointermove', (e) => { if (!p || e.pointerId !== p.id || p.moved) return; const dx = e.clientX - p.x; if (Math.abs(dx) >= 28) { p.moved = true; p.suppress = true; pickCategory(dx < 0 ? 1 : -1); } });
-  const end = (e) => { if (p && e.pointerId === p.id) { const s = p.suppress; p = null; if (s) pickerEl._swallow = true; } };
-  pickerEl.addEventListener('pointerup', end); pickerEl.addEventListener('pointercancel', end);
-  pickerEl.addEventListener('click', (e) => { if (pickerEl._swallow) { pickerEl._swallow = false; e.stopPropagation(); e.stopImmediatePropagation(); } }, true);
-})();
 
 // ---- touch
 const boxRect = (d) => { const a = d.path[0], b = d.path[d.path.length - 1]; return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) }; };
