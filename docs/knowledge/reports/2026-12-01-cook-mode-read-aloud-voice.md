@@ -1,6 +1,6 @@
 # Work Report — 2026-12-01 — Cook Mode read-aloud and optional voice control (iOS)
 
-**Status:** Awaiting review (JavaScript, browser end-to-end with a fake native plugin, and the iOS compile check; **not tested on a device**: speech, microphone and recognition accuracy are unverified)
+**Status:** Awaiting review (JavaScript, browser end-to-end with a fake native plugin, and the iOS compile check passed; **not tested on a device**: speech, microphone and recognition accuracy are unverified)
 **Repository / branch / commit:** `mrmundysr-sudo/touch_recipe` / `main`, no new branch / starting commit `94de08c7496a045283ae051c313898fb979c44c7`; feature commit `3b863e5`
 **Scope authorized by owner:** read the current direction aloud (play/pause, repeat, read on step change), highlight spoken words and time amounts, optional microphone toggle with first-use explanation, wake word "Recipe" with commands next step / repeat that / repeat the step / previous step / stop. iOS Cook Mode only; Android untouched; work on `main`.
 **Related issue / PR:** none
@@ -40,7 +40,7 @@
 | `npm test` | Node, this container | 191 tests: 184 pass, 7 fail. The same 7 fail on a clean checkout of `94de08c` in this container (importer tests that need `linkedom`, not installed here); the 7 new tests pass | local |
 | `tools/e2e-cook-audio.cjs` (new) | Chromium, fake plugin | 25 checks pass, 0 console errors | local |
 | `tools/e2e-cook-layout.cjs`, `tools/e2e.cjs` | Chromium | pass | local |
-| Swift compile with the new plugin | macOS runner, iOS build check run 46737570111 on `main` @ `3b863e5` | PENDING at time of writing; update this row from the run log | `gh run view 46737570111` |
+| Swift compile with the new plugin | macOS runner, iOS build check run 46737570111 on `main` @ `3b863e5` | `BUILD SUCCEEDED` (unsigned, iOS Simulator); JS tests in that run 270 pass, 0 fail (the 7 local failures need `linkedom`, installed on the runner) | `gh run view 46737570111` |
 | Speech, microphone, recognition accuracy, interruptions | iPhone | **not tested** | — |
 
 ## Owner punch list
