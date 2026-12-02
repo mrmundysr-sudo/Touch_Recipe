@@ -46,14 +46,14 @@ fun StepTextArea(text: String, range: Spoken.Range?, wholeStep: Boolean, modifie
         fun styleFor(sp: Int) = TextStyle(fontSize = sp.sp, lineHeight = (sp * StepFit.LINE_HEIGHT).sp)
         fun fits(sp: Int) = measurer.measure(plain, styleFor(sp), constraints = Constraints(maxWidth = availW), density = density).size.height <= availH
         // recomputed whenever something that changes the fit changes: the step, the area, the Text size setting
-        val size = remember(text, availW, availH, density.fontScale, density.density) { StepFit.largest(fits = ::fits) }
+        val fitSp = remember(text, availW, availH, density.fontScale, density.density) { StepFit.largest(fits = ::fits) }
         val overflow = remember(text, availW, availH, density.fontScale, density.density) { !fits(StepFit.MIN_SP) }
         val shown = highlightedStep(text, range, wholeStep)
         Box(Modifier.fillMaxSize(), contentAlignment = if (overflow) Alignment.TopStart else Alignment.CenterStart) {
             Text(shown, Modifier.fillMaxWidth()
                 .then(if (overflow) Modifier.fadeBottomWhenMore(scroll).verticalScroll(scroll) else Modifier)
                 .padding(10.dp).testTag("step-text"),
-                color = Palette.Ink, style = styleFor(size), onTextLayout = { layout = it })
+                color = Palette.Ink, style = styleFor(fitSp), onTextLayout = { layout = it })
             if (overflow && scroll.maxValue > 0) {
                 val barColor = Palette.Forest.copy(alpha = 0.55f)
                 Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(5.dp).drawBehind {
