@@ -118,7 +118,7 @@ Path: mic toggle → permissions → `SFSpeechRecognizer` availability → audio
 # Follow-up 2 — 2026-12-02 — Voice commands stall until a touch (device report)
 
 **Starting commit:** `bf65bd1` on `main` (clean; no branch). iOS Cook Mode only.
-**Status:** Awaiting device retest. JavaScript unit tests, browser end-to-end (fake plugin) pass; Swift compile check: see the CI row. **Not tested on a device.**
+**Status:** Awaiting device retest. JavaScript unit tests, browser end-to-end (fake plugin) pass; Swift compile check passed (iOS build check run 46791997131 on `main` @ `b9fcf0d`: `BUILD SUCCEEDED`, unsigned iOS Simulator; JS tests in that run 278 pass, 0 fail). **Not tested on a device.**
 
 ## Report from the device
 Voice commands were better, but sometimes stopped working while the screen kept listing what was said ("Heard: …" kept updating); pressing a button reset it. Recognition was therefore alive; the failure was in how heard words were turned into commands.
