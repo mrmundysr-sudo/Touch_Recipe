@@ -112,3 +112,37 @@ test('a wake word that is never followed by a command expires, including across 
   r.feed('Recipe', 0);
   assert.equal(r.feed('Recipe next step', 1500).command, null);   // waited longer than the window
 });
+
+// ---- word timings (what iOS supplies): positions are audio time, so they survive the recogniser trimming or rewriting the transcript ----
+const seg = (ws, t0 = 0) => ws.split(' ').map((t, i) => ({ t, ts: +(t0 + i * 0.4).toFixed(2) }));
+const fed = (p, segs, now) => p.feed(segs.map((x) => x.t).join(' '), now, segs);
+
+test('with word timings: a long transcript that loses its first words still accepts new commands, once each', () => {
+  const p = createCommandParser();
+  const filler = Array.from({ length: 40 }, (_, i) => 'blah' + i).join(' ');
+  assert.equal(fed(p, seg(filler + ' recipe next step'), 1000).command, 'next');
+  const grown = seg(filler + ' recipe next step recipe previous step');
+  assert.equal(fed(p, grown.slice(6), 5000).command, 'previous');           // 6 words trimmed from the front
+  assert.equal(fed(p, grown.slice(9), 5100).command, null);                  // trimmed again, nothing new said
+  assert.equal(fed(p, seg(filler + ' recipe next step recipe previous step recipe repeat that').slice(12), 9000).command, 'repeat');
+});
+
+test('with word timings: a partial revised shorter and regrown does not fire the same command twice', () => {
+  const p = createCommandParser();
+  assert.equal(fed(p, seg('one two three recipe next step'), 100).command, 'next');
+  assert.equal(fed(p, seg('one two recipe'), 300).command, null);
+  assert.equal(fed(p, seg('one two three recipe next step'), 500).command, null);
+  assert.equal(fed(p, seg('one two three recipe next step recipe stop'), 700).command, 'stop');
+});
+
+test('with word timings: a wake word armed in one session is completed in the next', () => {
+  const p = createCommandParser();
+  assert.equal(fed(p, seg('hello Recipe', 0), 100).event, 'armed');
+  p.newSession();
+  assert.equal(fed(p, seg('next step', 0.2), 2500).command, 'next');          // the new request restarts its clock at 0
+  assert.equal(fed(p, seg('next step recipe stop', 0.2), 4000).command, 'stop');
+});
+
+test('size reports how many words are being read', () => {
+  const p = createCommandParser(); p.feed('one two three four', 0); assert.equal(p.size, 4);
+});

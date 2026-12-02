@@ -1046,6 +1046,7 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         CAPPluginMethod(name: "requestVoicePermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startListening", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopListening", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restartListening", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
     ]
 
@@ -1282,6 +1283,18 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         DispatchQueue.main.async { self.endListening(reason: "stopped", message: nil); call.resolve() }
     }
 
+    /// Starts a fresh recognition request right away (new transcript, new audio engine). The web app calls this after each accepted command,
+    /// when the transcript has grown long, and when the microphone looks stalled, so one long request can never get stuck.
+    @objc func restartListening(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.wantListening, !self.suspended else { call.resolve(); return }
+            do { try self.beginRecognition(); call.resolve() } catch {
+                self.endListening(reason: "error", message: "Voice control stopped because the microphone could not restart.")
+                call.reject("The microphone could not restart.")
+            }
+        }
+    }
+
     private func beginRecognition() throws {
         teardown()
         guard let r = makeRecognizer() else { throw NSError(domain: "TouchRecipe", code: 1) }
@@ -1318,7 +1331,9 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         if let result = result {
             gotTranscript = true
             onDeviceFailures = 0
-            notifyListeners("transcript", data: ["text": result.bestTranscription.formattedString, "final": result.isFinal, "session": mine])
+            // segments carry each word's time in the audio, which stays put when iOS rewrites or trims the running text
+            let segs: [[String: Any]] = result.bestTranscription.segments.map { ["t": $0.substring, "ts": $0.timestamp, "d": $0.duration] }
+            notifyListeners("transcript", data: ["text": result.bestTranscription.formattedString, "final": result.isFinal, "session": mine, "segments": segs])
         }
         if error == nil && !(result?.isFinal ?? false) { return }
         // The request ended (silence timeout, the recognizer's time limit, or an error): start a new one while listening is wanted.

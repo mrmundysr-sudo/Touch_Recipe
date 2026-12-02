@@ -54,3 +54,6 @@ Committed directly to `main` (started from `94de08c`). Optional read-aloud with 
 
 ## 2026-12-01 Cook Mode voice fix
 Follow-up on `main` (from `42316d2`): wake word survives recognition restarts, tolerant command matching, on-screen voice feedback, native recognizer errors surfaced, voice chooser with previews. Not tested on a device. See the follow-up section of `docs/knowledge/reports/2026-12-01-cook-mode-read-aloud-voice.md`.
+
+## 2026-12-02 Cook Mode voice stall fix
+On `main` (from `bf65bd1`): command parser positions by audio time, recognition restarts after each command and when a transcript gets long, stall watchdog, repeat-command cooldown. Not tested on a device. See the second follow-up in `docs/knowledge/reports/2026-12-01-cook-mode-read-aloud-voice.md`.

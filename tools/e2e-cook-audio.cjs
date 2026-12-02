@@ -19,7 +19,7 @@ const assert = require('assert');
       voiceStatus: async () => ({ available: true, permission: perm, onDevice: true }),
       requestVoicePermissions: async () => { log.push('requestPermissions'); perm = window.__grant === false ? 'denied' : 'granted'; return { permission: perm }; },
       startListening: async () => { log.push('startListening'); emit('listenState', { listening: true, onDevice: true, session: 1 }); return { onDevice: true }; },
-      stopListening: async () => { log.push('stopListening'); }, openSettings: async () => { log.push('openSettings'); },
+      stopListening: async () => { log.push('stopListening'); }, restartListening: async () => { log.push('restartListening'); }, openSettings: async () => { log.push('openSettings'); },
     };
     window.Capacitor = { Plugins: { TouchRecipeSpeech: fake } };
   });
@@ -61,7 +61,7 @@ const assert = require('assert');
   await page.click('[data-testid=voice-toggle]'); await page.waitForSelector('.dialog'); await page.click('[data-testid=dialog-confirm]'); await page.waitForSelector('[data-testid=voice-indicator]');
   assert.ok((await log()).includes('requestPermissions') && (await log()).includes('startListening')); assert.ok((await page.textContent('[data-testid=voice-indicator]')).includes('Listening')); ok('Continue requests permission and shows the listening indicator');
 
-  const say = async (t, session = 1) => { await page.evaluate(([x, n]) => window.__emit('transcript', { text: x, session: n, final: false }), [t, session]); await page.waitForTimeout(250); };
+  const say = async (t, session = 1, wait = 1150) => { await page.evaluate(([x, n]) => window.__emit('transcript', { text: x, session: n, final: false }), [t, session]); await page.waitForTimeout(wait); };
   const stepNo = () => page.textContent('[data-testid=step-number]');
   const status = () => page.textContent('[data-testid=voice-status]');
   assert.ok((await page.textContent('[data-testid=voice-status]')).includes('Say “Recipe”')); ok('hint shown while listening');
@@ -83,8 +83,19 @@ const assert = require('assert');
   const n = (await log()).filter((x) => x.startsWith('speak:')).length;
   await say('next step Recipe next step Recipe previous step Recipe repeat that'); assert.equal((await log()).filter((x) => x.startsWith('speak:')).length, n + 1); ok('"Recipe repeat that" reads the displayed step again');
   await say('next step Recipe next step Recipe previous step Recipe repeat that Recipe stop'); await page.waitForTimeout(100);
-  assert.ok((await log()).slice(-3).includes('stopSpeaking')); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'true'); ok('"Recipe stop" stops speech, voice control stays on');
+  assert.ok((await log()).slice(-6).includes('stopSpeaking')); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'true'); ok('"Recipe stop" stops speech, voice control stays on');
   await page.click('[data-testid=cook-prev]'); await page.waitForTimeout(250); const sp = (await log()).filter((x) => x.startsWith('speak:')).length; await page.waitForTimeout(100); assert.equal(sp, (await log()).filter((x) => x.startsWith('speak:')).length); ok('after stop, buttons move without reading until Play');
+
+  // restart after a command, cooldown, stall watchdog
+  assert.ok((await log()).includes('restartListening')); ok('recognition restarts after an accepted command');
+  assert.ok((await page.textContent('[data-testid=voice-stats]')).includes('commands')); ok('feedback line shows commands / words / restarts');
+  const before = await stepNo();
+  await say('Recipe next step', 20, 50); await say('Recipe next step Recipe previous step', 20, 50); await page.waitForTimeout(1200);
+  assert.notEqual(await stepNo(), before); ok('a second command inside one second is ignored (cannot chain)');
+  await page.evaluate(() => window.__emit('inputLevel', { level: 0.3 })); const r0 = (await log()).filter((x) => x === 'restartListening').length;
+  await page.waitForTimeout(4600); assert.ok((await log()).filter((x) => x === 'restartListening').length > r0); ok('stalled microphone (no audio levels for 3.5 s) restarts recognition');
+  assert.ok((await page.textContent('[data-testid=voice-note]')).includes('stalled')); ok('and says so');
+  await page.evaluate(() => window.__emit('inputLevel', { level: 0.3 }));
 
   // choosing a voice
   await page.click('[data-testid=voice-choose]'); await page.waitForSelector('[data-testid=voice-list]');

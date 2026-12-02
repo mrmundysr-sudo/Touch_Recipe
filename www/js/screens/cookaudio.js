@@ -20,7 +20,9 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
   const parser = createCommandParser();
   const s = { reading: false, speech: 'idle', range: null, voiceOn: false, listening: false, onDevice: null, message: null, alive: true, wantResume: false,
     // voice feedback (memory only): what was heard, what the app is doing with it, input level, the last recognizer problem
-    heard: '', status: null, statusKind: 'idle', level: 0, note: null, session: null };
+    heard: '', status: null, statusKind: 'idle', level: 0, note: null, session: null, words: 0, restarts: 0, commands: 0 };
+  let lastCmdAt = 0, lastLevelAt = 0, stallTries = 0, restarting = false;   // lastLevelAt: 0 until the microphone reports a level
+  const COOLDOWN_MS = 1000, MAX_WORDS = 40, STALL_MS = 3500;
   const change = () => { if (s.alive) onChange(); };
   let tickTimer = null, statusTimer = null;
 
@@ -128,7 +130,8 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
       if (!s.alive) { voice.stop(); return; }
       s.voiceOn = true; s.listening = true; s.onDevice = r?.onDevice ?? s.onDevice; prefs.voiceEnabled = true; s.message = null;
       s.status = null; s.statusKind = 'idle';
-      clearInterval(tickTimer); tickTimer = setInterval(() => { if (parser.tick(now())) setStatus('“Recipe” timed out — say it again', 'warn', 3000); }, 500);
+      lastLevelAt = 0; stallTries = 0; lastCmdAt = 0; s.words = 0; s.restarts = 0; s.commands = 0;
+      clearInterval(tickTimer); tickTimer = setInterval(watch, 500);
       doc?.addEventListener?.('visibilitychange', onVisibility);
       change();
     } catch (e) {
@@ -162,14 +165,31 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
       if (e.session !== s.session) { s.session = e.session; parser.newSession(); }
       const words = e.text.trim().split(/\s+/).filter(Boolean);
       s.heard = words.slice(-9).join(' ');
-      const r = parser.feed(e.text, now());
-      if (r.event === 'command') { setStatus(`✓ ${commandLabel(r.command)}`, 'ok', 2500); command(r.command); }
+      const r = parser.feed(e.text, now(), e.segments);
+      s.words = parser.size;
+      if (r.event === 'command') {
+        if (now() - lastCmdAt < COOLDOWN_MS) setStatus('Ignored a repeat command', 'warn', 1500);   // one spoken command can never run twice in a row
+        else { lastCmdAt = now(); s.commands++; setStatus(`✓ ${commandLabel(r.command)}`, 'ok', 2500); command(r.command); recycle('command'); }
+      }
       else if (r.event === 'armed') setStatus('Heard “Recipe” — say a command…', 'armed');
       else if (r.event === 'rejected') setStatus(`Didn’t understand “${r.heard}” — try “Recipe, next step”`, 'warn', 3500);
-      else onDiag();
-    } else if (e.type === 'level') { s.level = e.level; onDiag(); }
+      else { if (parser.size > MAX_WORDS) recycle('long'); onDiag(); }   // a long transcript is restarted (never while "Recipe" is waiting for its command)
+    } else if (e.type === 'level') { s.level = e.level; lastLevelAt = now(); stallTries = 0; onDiag(); }
     else if (e.type === 'note') { if (!e.benign) { s.note = `Recognizer: ${e.message || e.domain} (${e.code})`; onDiag(); } }
   });
+  /** Starts a new recognition request (empty transcript). Never while a wake word is waiting for its command, unless forced. */
+  async function recycle(why, force = false) {
+    if (restarting || !s.alive || !s.voiceOn || !s.listening) return;
+    if (parser.armed && !force) return;
+    restarting = true;
+    try { const ok = await voice.restart(); if (ok) { s.restarts++; s.words = 0; if (why === 'stalled') { s.note = 'Microphone stalled; recognition was restarted.'; lastLevelAt = stallTries < 3 ? now() : 0; stallTries++; } } } finally { restarting = false; }
+    onDiag();
+  }
+  // every half second: expire an unanswered "Recipe", and restart recognition if the microphone stopped delivering audio
+  function watch() {
+    if (parser.tick(now())) setStatus('“Recipe” timed out — say it again', 'warn', 3000);
+    if (s.listening && lastLevelAt && now() - lastLevelAt > STALL_MS) { lastLevelAt = now(); recycle('stalled', true); }   // audio levels arrive 4 times a second; silence here means the engine stopped
+  }
   function command(cmd) {
     if (cmd === 'stop') return api.stop();
     if (cmd === 'repeat') return read();

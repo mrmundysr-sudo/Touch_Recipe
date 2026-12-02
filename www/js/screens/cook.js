@@ -116,6 +116,7 @@ export function cookScreen(params, ctx, nav) {
       h('div', { class: 'tr-heard', 'data-testid': 'voice-heard' }, st.heard ? `Heard: “${st.heard}”` : 'Heard: nothing yet'),
       h('div', { class: 'tr-meter-row' }, h('span', { class: 'tr-meter-label' }, 'Mic'), h('div', { class: 'tr-meter', role: 'img', 'aria-label': `Microphone level ${Math.round(st.level * 100)} percent`, 'data-testid': 'voice-level' }, h('div', { style: `width:${Math.round(Math.min(1, st.level) * 100)}%` })),
         h('span', { class: 'tr-meter-label' }, st.onDevice === false ? 'Apple’s speech servers' : st.onDevice ? 'On this iPhone' : '')),
+      h('div', { class: 'tr-meter-label', 'data-testid': 'voice-stats' }, `${st.commands} command${st.commands === 1 ? '' : 's'} · ${st.words} words in this pass · ${st.restarts} restart${st.restarts === 1 ? '' : 's'}`),
       st.note ? h('div', { class: 'tr-note', 'data-testid': 'voice-note' }, st.note) : null,
     ];
   }

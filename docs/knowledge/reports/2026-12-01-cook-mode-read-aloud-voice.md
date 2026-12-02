@@ -112,3 +112,40 @@ Path: mic toggle → permissions → `SFSpeechRecognizer` availability → audio
 8. While it reads, say "Recipe, stop". Try with the screen at normal volume and with AirPods.
 9. Turn the mic off, leave Cook Mode, switch recipes and background the app: the orange mic dot must disappear each time; foregrounding should resume only if the toggle was on. Call/Siri interruption: "Voice control paused", then it resumes.
 10. Report whether the Mic meter moved, what "Heard" showed, any Recognizer code, and whether step 8 (stop while reading) works.
+
+---
+
+# Follow-up 2 — 2026-12-02 — Voice commands stall until a touch (device report)
+
+**Starting commit:** `bf65bd1` on `main` (clean; no branch). iOS Cook Mode only.
+**Status:** Awaiting device retest. JavaScript unit tests, browser end-to-end (fake plugin) pass; Swift compile check: see the CI row. **Not tested on a device.**
+
+## Report from the device
+Voice commands were better, but sometimes stopped working while the screen kept listing what was said ("Heard: …" kept updating); pressing a button reset it. Recognition was therefore alive; the failure was in how heard words were turned into commands.
+
+## Cause found (reproduced in a test, not yet on a device)
+The parser remembered what it had already handled as a **word count** into the running transcript. iOS can trim words from the front of a long transcript or rewrite earlier words. After that, the remembered count pointed past the new words, so a new "Recipe, next step" was treated as already handled and ignored. A new recognition request starts counting from zero, which is why a touch seemed to reset it (pressing Next starts the voice, and starting playback can restart the microphone). The same mechanism can also re-run an old command when a partial result shrinks and regrows (the earlier "step 1 to step 5").
+
+Reproduction: a 40-word transcript, 6 words trimmed from the front, then a new command → ignored (now fixed, tests in `tests/voicecmd.test.mjs`).
+
+## Fix (three layers, so no single one has to be right)
+1. **Position by audio time, not word count.** Native now sends each word's time in the audio (`segments`); the parser remembers the audio time of the last handled command word, which does not move when text is trimmed or rewritten. (When no timings are supplied it falls back to word numbers, as before.)
+2. **Never let a transcript get stale.** Recognition is restarted (fresh request, empty transcript) right after every accepted command, and whenever the transcript grows beyond 40 words. It is never restarted while "Recipe" is waiting for its command; an armed "Recipe" is still carried over any restart.
+3. **Watchdog.** The microphone reports its level four times a second; if those stop for 3.5 s while listening, recognition restarts (up to 3 tries) and the screen says so.
+- A 1-second cooldown means one spoken command can never run twice in a row ("Ignored a repeat command").
+- Feedback line now also shows "N commands · N words in this pass · N restarts", so the next device test shows whether the restarts are happening.
+- New native method `restartListening`; `transcript` events carry `segments`.
+
+## Files
+`www/js/engine/voicecmd.js`, `www/js/screens/cookaudio.js`, `www/js/screens/cook.js`, `www/js/data/speech.js`, `tools/patch_ios.py`, `tests/voicecmd.test.mjs` (15 tests), `tools/e2e-cook-audio.cjs` (36 checks).
+
+## Remaining limitations
+- A restart leaves a gap of roughly 0.1–0.3 s with no recognition (after each command, and about every 40 words). A word spoken exactly then can be missed.
+- While the phone reads aloud, its own voice is still picked up (no echo cancellation), which is why transcripts grow quickly and recognition restarts often during reading.
+- Not verified that iOS supplies word timings in every case; if it does not, the word-number fallback (with the earlier weakness) applies, and the 40-word restart limits how far it can drift.
+
+## Device retest
+1. Install the new build, open Cook Mode, tap the mic. Note the line "0 commands · 0 words in this pass · 0 restarts".
+2. Say "Recipe, next step", wait for it to finish reading, and again; repeat 10–15 times over a few minutes without touching the screen. Each should work; "commands" and "restarts" should count up together.
+3. Talk for about a minute (or let a step read aloud twice), then give a command. It should still work.
+4. If it ever stalls again, note the three numbers, the status line, the "Heard:" text and whether the Mic bar was moving, then touch Next and note whether it recovers.
