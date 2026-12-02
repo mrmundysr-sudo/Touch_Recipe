@@ -63,7 +63,9 @@ class ManifestTest {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val perms = ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!.toSet()
         assertTrue(perms.containsAll(setOf("android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS")))
-        val forbidden = listOf("CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "READ_CONTACTS", "MANAGE_EXTERNAL_STORAGE")
+        // RECORD_AUDIO is declared for optional Cook Mode voice control (DEC-021): it is only requested at runtime, after an explanation, when the person turns voice control on.
+        assertTrue(perms.contains("android.permission.RECORD_AUDIO"))
+        val forbidden = listOf("CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA", "ACCESS_FINE_LOCATION", "READ_CONTACTS", "MANAGE_EXTERNAL_STORAGE")
         assertTrue("unexpected permissions: $perms", perms.none { p -> forbidden.any { p.contains(it) } })
     }
 }

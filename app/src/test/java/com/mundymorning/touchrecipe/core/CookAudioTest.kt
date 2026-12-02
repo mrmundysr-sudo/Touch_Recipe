@@ -44,7 +44,7 @@ class CookAudioTest {
     @Test fun pauseResumesFromTheWordItWasOn() {
         val r = Rig("Soften the onions for five minutes, then set them aside.")
         r.audio.playPause(); val id = r.out.lastId; r.out.listener!!.onState(id, "speaking")
-        r.out.listener!!.onRange(id, 21, 4)   // "five"
+        r.out.listener!!.onRange(id, r.step.indexOf("five"), 4)
         r.audio.playPause(); assertEquals("paused", r.audio.state.speech)
         r.out.listener!!.onState(id, "idle")   // the stopped utterance reports back: ignored
         assertEquals("paused", r.audio.state.speech)
@@ -99,8 +99,8 @@ class CookAudioTest {
     @Test fun recognitionIsRestartedEveryTenSecondsOfQuietAndNeverWhileRecipeIsWaiting() {
         val r = Rig(); r.audio.startVoice(); r.t += 5_000; r.audio.tick(); assertEquals(0, r.inn.restarts)
         r.t += 6_000; r.audio.tick(); assertEquals(1, r.inn.restarts)
-        r.say("recipe", 2); r.t += 11_000; r.audio.tick(); assertEquals("armed wake word is kept", 1, r.inn.restarts)
         r.audio.disableVoice(); assertFalse(r.prefs.voiceEnabled); assertEquals(1, r.inn.stops)
+        val q = Rig(); q.audio.startVoice(); q.t += 4_000; q.say("recipe", 2); q.t += 6_500; q.audio.tick(); assertEquals("a waiting wake word is never restarted away", 0, q.inn.restarts)
     }
 
     @Test fun aStalledMicrophoneIsRestartedAndAGiveUpTurnsVoiceControlOff() {
