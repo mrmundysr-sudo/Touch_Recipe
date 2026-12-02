@@ -167,7 +167,8 @@ fun RecipeCard(c: AppContainer, r: Recipe, cats: List<Category>, onOpen: () -> U
             .clickable(onClickLabel = "Open recipe", onClick = onOpen).testTag("recipe-card:${r.id}")
             .semantics(mergeDescendants = true) { contentDescription = "${r.title.ifBlank { "Untitled recipe" }}. ${metaLine(r)}. ${if (names.isNotEmpty()) names.joinToString() else ""}${if (r.favorite) ". Favorite" else ""}${if (r.rating > 0) ". Rated ${r.rating} of 5" else ""}" },
     ) {
-        PhotoImage(c.photos, r.photo, Modifier.width(112.dp).heightIn(min = 112.dp).fillMaxHeight(), r.title)
+        // matchParentSize: the picture fills the box but never decides its height, so a tall photo cannot stretch the card
+        Box(Modifier.width(112.dp).heightIn(min = 112.dp).fillMaxHeight()) { PhotoImage(c.photos, r.photo, Modifier.matchParentSize(), r.title) }
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(r.title.ifBlank { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             StarsMini(r.rating)
