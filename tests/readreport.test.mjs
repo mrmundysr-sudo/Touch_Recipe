@@ -27,3 +27,12 @@ test('the report names the picture size, the winner of each line, the other read
   assert.match(rep, /1179 x 2556 px, file 793 KB/); assert.match(rep, /1 lobster tails/); assert.match(rep, /other read \(plain/); assert.match(rep, /also considered: "1 lobster tails"/);
   assert.match(rep, /Required salt/);
 });
+
+test('lines the phone cut out of a tall block keep that fact, and the report says so', () => {
+  const tall = (text, y) => ({ text, conf: 1, x: 0.1, y, w: 0.4, h: 0.012, words: text.split(' ').map((t, i) => ({ text: t, x: 0.1 + i * 0.05, y, w: 0.04, h: 0.012 })), split: 2, tallText: '2 tablespons mope unsated butter' });
+  const raw = normalizeRead({ width: 1015, height: 2200, bytes: 1, lines: [tall('4 tablespoons melted unsalted butter', 0.3), tall('2 tablespoons chopped garlic', 0.312), line('Required salt', 0.33, [wd('Required', 0.1), wd('salt', 0.3)])] });
+  assert.equal(raw.lines[0].split, 2); assert.equal(raw.lines[0].tallText, '2 tablespons mope unsated butter'); assert.equal(raw.lines[2].split, undefined);
+  const m = mergeReads(raw, raw);
+  const rep = readingReport([{ width: 1015, height: 2200, lines: m.lines, reads: { raw, clahe: raw }, mergeStats: m.stats }]);
+  assert.match(rep, /tall blocks cut back into lines and re-read: 4/); assert.match(rep, /apple returned 2 lines as one tall block "2 tablespons mope unsated butter"; re-read as "2 tablespoons chopped garlic"/);
+});

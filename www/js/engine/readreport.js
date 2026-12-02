@@ -16,6 +16,9 @@ export function readingReport(frames, { label = 'picture' } = {}) {
     const rebuilt = [raw, enh].filter(Boolean).reduce((n, r) => n + r.lines.filter((l) => l.rebuilt).length, 0);
     out.push(`reads used: plain, enhanced${f.reads && f.reads.pad ? ', padded' : ''}${f.reads && f.reads.up2pad ? ', enlarged+padded' : ''}; lines changed by the vote: ${st.voteReplaced || 0}, lines added by the vote: ${st.voteAdded || 0}`);
     out.push(`spelling repairs: ${(st.spelled || []).length ? st.spelled.map((x) => `${x.from} -> ${x.to}`).join(', ') : 'none'}; columns found and reordered: ${st.columns ? 'yes' : 'no'}`);
+    const splitLines = [raw, enh].filter(Boolean).flatMap((r, ri) => r.lines.filter((l) => l.split).map((l) => `${ri ? 'enhanced' : 'plain'}: apple returned ${l.split} lines as one tall block "${l.tallText}"; re-read as "${l.text}"`));
+    out.push(`tall blocks cut back into lines and re-read: ${splitLines.length ? `${splitLines.length}` : 'none'}`);
+    splitLines.slice(0, 12).forEach((x) => out.push('  ' + x));
     out.push(`words whose position was estimated: ${est}; lines whose words were rebuilt from the text: ${rebuilt}`);
     out.push('');
     out.push('lines, top to bottom   (source: both | plain | enhanced; confidence; text)');

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 SRC = (Path(__file__).resolve().parent.parent / "patch_ios.py").read_text().split("\n")
-NEED = [r"private func trGray\(", r"private func trGrayImage\(", r"private let trRecipeWords", r"private func trConfigure\(", r"private func trFlatten\(", r"private func trClahe\(", r"private func trPadScale\(", r"private func trMapBack\(", r"private func trReadLines\("]
+NEED = [r"private func trGray\(", r"private func trGrayImage\(", r"private let trRecipeWords", r"private func trConfigure\(", r"private func trFlatten\(", r"private func trClahe\(", r"private func trPadScale\(", r"private func trMapBack\(", r"private func trSplitTall\(", r"private func trCutLines\(", r"private func trReadStrip\(", r"private func trReadLines\("]
 
 def block(pattern):
     start = next(i for i, l in enumerate(SRC) if re.match(pattern, l))
@@ -59,6 +59,21 @@ if let p = padded(original, 150) { put("s_pad", p) }
 if let u = resized(original, 2.0) { put("s_up2", u); if let up = padded(u, 200) { put("s_up2_pad", up) } }
 if let u = resized(original, 1.5), let up = padded(u, 150) { put("s_up15_pad", up) }
 put("s_nocorrection", original)
+// what the reader returns WITHOUT cutting tall observations apart (to compare with the plain read, which now does)
+if let l0 = trReadLines(original, split: false) { result["s_nosplit"] = ["lines": l0, "width": original.width, "height": original.height, "variant": "s_nosplit", "bytes": size] }
+// a test of the cutting itself: take two neighbouring ingredient lines from a read, replace them by ONE tall observation with garbled text, and let the splitter put them right
+if var base = trReadLines(original, split: false) {
+    func txt(_ d: [String: Any]) -> String { (d["text"] as? String) ?? "" }
+    if let i = base.firstIndex(where: { txt($0).contains("melted unsalted") || txt($0).contains("melted salted") }), i + 1 < base.count {
+        let a = base[i], b = base[i + 1]
+        let ay = a["y"] as? Double ?? 0, by = b["y"] as? Double ?? 0, ah = a["h"] as? Double ?? 0, bh = b["h"] as? Double ?? 0
+        let ax = min(a["x"] as? Double ?? 0, b["x"] as? Double ?? 0)
+        let aw = max((a["x"] as? Double ?? 0) + (a["w"] as? Double ?? 0), (b["x"] as? Double ?? 0) + (b["w"] as? Double ?? 0)) - ax
+        let merged: [String: Any] = ["text": "2 tablespons mope unsated butter", "conf": 1.0, "x": ax, "y": min(ay, by), "w": aw, "h": max(ay + ah, by + bh) - min(ay, by), "words": [[String: Any]](), "alts": [[String: Any]]()]
+        base.replaceSubrange(i...(i + 1), with: [merged])
+        result["s_split_test"] = ["lines": trSplitTall(base, original), "width": original.width, "height": original.height, "variant": "s_split_test", "bytes": size]
+    }
+}
 if let u = resized(original, 2.0), let up = padded(u, 200) { put("s_nocorr_up2_pad", up, correction: false) }
 let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
 print(String(data: data, encoding: .utf8)!)

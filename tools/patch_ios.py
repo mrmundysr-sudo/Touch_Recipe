@@ -394,10 +394,99 @@ private func trMapBack(_ lines: [[String: Any]], scale: Double, pad: Double, ori
     }
 }
 
+/// Apple's reader sometimes returns two or three tightly stacked lines as ONE observation about twice (three times) as tall as a normal line, with the text of
+/// the block garbled and words lost (seen on a phone: "2 tablespons mope unsated butter" for two ingredient lines, the second line gone). Such an observation is cut
+/// back into its lines, but only where the picture really has a blank band between them (so a large single-line title is never cut through), and each line is
+/// enlarged and read on its own, at three sizes, taking the text most of them agree on. Lines come back with boxes in the original picture's 0-1 coordinates.
+private func trSplitTall(_ lines: [[String: Any]], _ image: CGImage) -> [[String: Any]] {
+    let hs = lines.compactMap { l -> Double? in ((l["text"] as? String) ?? "").count >= 6 ? (l["h"] as? Double) : nil }.sorted()
+    guard hs.count >= 4 else { return lines }
+    let med = hs[hs.count / 2]
+    guard med > 0 else { return lines }
+    var gray: [UInt8]? = nil
+    var out: [[String: Any]] = []
+    for l in lines {
+        let h = l["h"] as? Double ?? 0
+        let n = min(6, max(2, Int((h / med).rounded())))
+        guard h >= 1.75 * med else { out.append(l); continue }
+        if gray == nil { gray = trGray(image, image.width, image.height) }
+        guard let g = gray, let rects = trCutLines(l, n, g, image.width, image.height) else { out.append(l); continue }
+        var fresh: [[String: Any]] = []
+        for r in rects { fresh.append(contentsOf: trReadStrip(image, r)) }
+        if fresh.count < 2 { out.append(l); continue }
+        let tall = (l["text"] as? String) ?? ""
+        out.append(contentsOf: fresh.map { var m = $0; m["split"] = n; m["tallText"] = tall; return m })
+    }
+    return out
+}
+
+/// The pixel rectangles of the n lines inside a tall observation, cut at the quietest rows near the expected places; nil unless every cut is a clear blank band.
+private func trCutLines(_ l: [String: Any], _ n: Int, _ gray: [UInt8], _ w: Int, _ h: Int) -> [CGRect]? {
+    let x = l["x"] as? Double ?? 0, y = l["y"] as? Double ?? 0, lw = l["w"] as? Double ?? 0, lh = l["h"] as? Double ?? 0
+    let x0 = max(0, Int((x - 0.01) * Double(w))), x1 = min(w, Int((x + lw + 0.01) * Double(w)))
+    let y0 = max(0, Int(y * Double(h)) - 2), y1 = min(h, Int((y + lh) * Double(h)) + 2)
+    guard x1 - x0 > 8, y1 - y0 > 8 * n else { return nil }
+    var sample: [UInt8] = []
+    for yy in stride(from: y0, to: y1, by: 2) { for xx in stride(from: x0, to: x1, by: 3) { sample.append(gray[yy * w + xx]) } }
+    guard !sample.isEmpty else { return nil }
+    let bg = Int(sample.sorted()[sample.count / 2])                      // the page colour: the commonest brightness in the block
+    var ink = [Double](repeating: 0, count: y1 - y0)
+    for yy in y0..<y1 { var c = 0; for xx in x0..<x1 where abs(Int(gray[yy * w + xx]) - bg) > 60 { c += 1 }; ink[yy - y0] = Double(c) }
+    guard let mx = ink.max(), mx > 0 else { return nil }
+    let band = Double(y1 - y0) / Double(n)
+    var cuts: [Int] = [0]
+    for k in 1..<n {
+        let expect = Int(Double(k) * band), win = max(2, Int(band * 0.3))
+        var best = max(1, expect - win), bestInk = Double.greatestFiniteMagnitude
+        let lo = max(1, expect - win), hi = min(y1 - y0 - 2, expect + win)
+        guard lo <= hi else { return nil }
+        for r in lo...hi where ink[r] < bestInk { bestInk = ink[r]; best = r }
+        if bestInk > 0.12 * mx { return nil }                            // no clear gap between these lines: this is one tall line, leave it alone
+        cuts.append(best)
+    }
+    cuts.append(y1 - y0)
+    var rects: [CGRect] = []
+    for i in 0..<n where cuts[i + 1] - cuts[i] > 6 { rects.append(CGRect(x: x0, y: y0 + cuts[i], width: x1 - x0, height: cuts[i + 1] - cuts[i])) }
+    return rects.count == n ? rects : nil
+}
+
+/// Reads one cut-out line at three enlargements and returns the lines of the version whose text most of the three agree on (a tie goes to the longest).
+private func trReadStrip(_ image: CGImage, _ rect: CGRect) -> [[String: Any]] {
+    guard let crop = image.cropping(to: rect) else { return [] }
+    let W = Double(image.width), H = Double(image.height)
+    var tries: [(text: String, lines: [[String: Any]])] = []
+    for scale in [1.5, 2.0, 3.0] {
+        let pad = 40
+        guard let big = trPadScale(crop, scale: scale, pad: pad), let ls = trReadLines(big, split: false), !ls.isEmpty else { continue }
+        let rw = Double(big.width), rh = Double(big.height)
+        func mapped(_ d: [String: Any]) -> [String: Any] {
+            var o = d
+            o["x"] = (Double(rect.minX) + ((d["x"] as? Double ?? 0) * rw - Double(pad)) / scale) / W
+            o["y"] = (Double(rect.minY) + ((d["y"] as? Double ?? 0) * rh - Double(pad)) / scale) / H
+            o["w"] = ((d["w"] as? Double ?? 0) * rw / scale) / W
+            o["h"] = ((d["h"] as? Double ?? 0) * rh / scale) / H
+            return o
+        }
+        let ml = ls.map { l -> [String: Any] in
+            var m = mapped(l)
+            if let ws = l["words"] as? [[String: Any]] { m["words"] = ws.map { mapped($0) } }
+            return m
+        }.sorted { ($0["x"] as? Double ?? 0) < ($1["x"] as? Double ?? 0) }
+        tries.append((ml.compactMap { $0["text"] as? String }.joined(separator: " "), ml))
+    }
+    guard !tries.isEmpty else { return [] }
+    var best = tries[0]; var bestVotes = 0
+    for t in tries {
+        let votes = tries.filter { $0.text.lowercased() == t.text.lowercased() }.count
+        if votes > bestVotes || (votes == bestVotes && t.text.count > best.text.count) { best = t; bestVotes = votes }
+    }
+    return best.lines
+}
+
 /// One reading of a picture: every line Vision found, with its words and their boxes (0-1, origin top-left), and the other readings Vision considered
 /// for the line ("alts"). A word whose position Vision cannot measure is NEVER dropped: its box is estimated from where it sits in the line and it is
 /// marked "est", so a quantity or the last word of a line cannot silently disappear from the review.
-private func trReadLines(_ image: CGImage, correction: Bool = true) -> [[String: Any]]? {
+private func trReadLines(_ image: CGImage, correction: Bool = true, split: Bool = true) -> [[String: Any]]? {
     let request = VNRecognizeTextRequest()
     trConfigure(request)
     if !correction { request.usesLanguageCorrection = false; request.customWords = [] }   // probe/diagnostic option; the app reads with correction on
@@ -431,7 +520,7 @@ private func trReadLines(_ image: CGImage, correction: Bool = true) -> [[String:
         let alts: [[String: Any]] = cands.dropFirst().map { ["t": $0.string, "c": Double($0.confidence)] }
         lines.append(["text": s, "conf": Double(top.confidence), "x": Double(ob.minX), "y": Double(1.0 - ob.maxY), "w": Double(ob.width), "h": Double(ob.height), "words": words, "alts": alts])
     }
-    return lines
+    return split ? trSplitTall(lines, image) : lines
 }
 
 /// Contrast-limited adaptive histogram equalisation on a grey image: local contrast is lifted tile by tile (so faint or white text on a

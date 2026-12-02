@@ -39,7 +39,7 @@ export function normalizeRead(r) {
     let words = (l.words || []).map((w) => ({ text: w.text, box: box(w), ...(w.est ? { est: true } : {}) }));
     let rebuilt = false;
     if (words.length !== tokens.length || words.some((w, i) => w.text !== tokens[i])) { words = splitWords({ text, box: box(l) }).map((w) => ({ ...w, est: true })); rebuilt = true; }
-    return { text, conf: l.conf, box: box(l), words, ...(Array.isArray(l.alts) && l.alts.length ? { alts: l.alts } : {}), ...(rebuilt ? { rebuilt: true } : {}) };
+    return { text, conf: l.conf, box: box(l), words, ...(Array.isArray(l.alts) && l.alts.length ? { alts: l.alts } : {}), ...(rebuilt ? { rebuilt: true } : {}), ...(l.split ? { split: l.split, tallText: l.tallText || '' } : {}) };
   });
   return { width: r.width, height: r.height, bytes: r.bytes || 0, lines };
 }
