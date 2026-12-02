@@ -14,11 +14,13 @@ const assert = require('assert');
     const fake = {
       addListener: async (ev, fn) => { (L[ev] = L[ev] || []).push(fn); return { remove: () => {} }; },
       speak: async ({ text, id: i, voice }) => { id = i; if (i === -1) { log.push('preview:' + voice); return {}; } log.push('speak:' + text.slice(0, 18)); log.push('voice:' + (voice || '')); setTimeout(() => emit('speechState', { id, state: 'speaking' }), 0); return {}; },
-      listVoices: async () => ({ voices: [{ id: 'v.enh', name: 'Ava', language: 'en-US', quality: 'enhanced' }, { id: 'v.std', name: 'Nora', language: 'en-US', quality: 'standard' }], best: 'v.enh', hasEnhanced: true }),
+      personalVoiceStatus: async () => ({ status: window.__pv || 'notDetermined' }),
+      requestPersonalVoice: async () => { log.push('requestPersonalVoice'); window.__pv = 'authorized'; return { status: 'authorized' }; },
+      listVoices: async () => ({ voices: [...(window.__pv === 'authorized' ? [{ id: 'v.me', name: 'My Voice', language: 'en-US', quality: 'personal' }] : []), { id: 'v.enh', name: 'Ava', language: 'en-US', quality: 'enhanced' }, { id: 'v.std', name: 'Nora', language: 'en-US', quality: 'standard' }], best: 'v.enh', hasEnhanced: true }),
       pauseSpeaking: async () => { log.push('pause'); }, resumeSpeaking: async () => { log.push('resume'); }, stopSpeaking: async () => { log.push('stopSpeaking'); },
       voiceStatus: async () => ({ available: true, permission: perm, onDevice: true }),
       requestVoicePermissions: async () => { log.push('requestPermissions'); perm = window.__grant === false ? 'denied' : 'granted'; return { permission: perm }; },
-      startListening: async (o) => { log.push('startListening'); window.__startOpts = o; emit('listenState', { listening: true, onDevice: true, session: 1, echoCancel: o && o.echoCancel !== false }); return { onDevice: true, echoCancel: !(o && o.echoCancel === false) }; },
+      startListening: async (o) => { log.push('startListening'); window.__startOpts = o; emit('listenState', { listening: true, onDevice: true, session: 1, echoCancel: o && o.echoCancel !== false }); return { onDevice: true, echoCancel: !(o && o.echoCancel === false) && !window.__hp, headphones: !!window.__hp }; },
       stopListening: async () => { log.push('stopListening'); }, restartListening: async () => { log.push('restartListening'); }, openSettings: async () => { log.push('openSettings'); },
     };
     window.Capacitor = { Plugins: { TouchRecipeSpeech: fake } };
@@ -152,6 +154,29 @@ const assert = require('assert');
   assert.ok((await page.textContent('.dialog')).includes('Open Settings') && (await page.textContent('.dialog')).includes('Settings > Touch Recipe')); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'false'); ok('denied permission: voice stays off and offers Settings');
   await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(100); assert.ok((await log()).includes('openSettings'));
   await page.screenshot({ path: (process.env.SHOTS || '/tmp') + '/cook-audio.png' });
+  // spoken text is cleaned, the highlight lands on the shown words, the phone does not hear itself, Personal Voice
+  await page.evaluate(async () => { const { ctx } = window.__app; const m = await import('/js/engine/models.js'); window.__perm('granted'); ctx.prefs.voiceEnabled = true;
+    await ctx.repo.saveRecipe(m.Recipe({ id: 'r3', title: 'Pie', servings: 4, ingredients: [m.Ingredient({ text: '1 cup flour' })], directions: [m.Direction({ text: 'Add ½ cup flour and bake at 350°F for 15-20 min.' }), m.Direction({ text: 'Serve warm.' })] })); window.__app.nav.go('cook', { id: 'r3' }); });
+  await page.waitForSelector('[data-testid=cook-card]'); await page.waitForSelector('[data-testid=voice-indicator]'); await page.waitForTimeout(400);
+  await page.evaluate(() => { window.__log.length = 0; });
+  await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(300);
+  const said = (await log()).find((x) => x.startsWith('speak:')); assert.ok(said.includes('Add half a cup flo'), said); ok('the voice is given the cleaned text ("half a cup", not "½ cup")');
+  assert.equal(await page.textContent('[data-testid=step-text]'), 'Add ½ cup flour and bake at 350°F for 15-20 min.'); ok('the text on screen is exactly as written');
+  const spoken = 'Add half a cup flour and bake at 350 degrees Fahrenheit for 15 to 20 minutes.';
+  await page.evaluate(([t]) => window.__emit('speechRange', { id: 1, location: t.indexOf('half'), length: 4 }), [spoken]); await page.waitForTimeout(150);
+  assert.equal(await page.textContent('.tr-spoken'), '½ cup'); ok('the highlight is drawn on "½ cup" for the spoken "half a cup"');
+  await page.evaluate(([t]) => window.__emit('speechRange', { id: 1, location: t.indexOf('Fahrenheit'), length: 10 }), [spoken]); await page.waitForTimeout(150);
+  assert.equal(await page.textContent('.tr-spoken'), '350°F'); ok('and on "350°F" for "350 degrees Fahrenheit"');
+  const sayT = async (t, n = 40) => { await page.evaluate(([x, k]) => window.__emit('transcript', { text: x, session: k, final: false }), [t, n]); await page.waitForTimeout(200); };
+  await sayT('add half a cup flour and bake at 350 degrees'); assert.equal(await page.textContent('[data-testid=voice-heard]'), 'Heard: “(the phone’s own voice)”'); ok('while it reads, its own voice is not shown as what you said');
+  await sayT('add half a cup flour and bake at 350 degrees recipe stop'); await page.waitForTimeout(250);
+  assert.equal(await page.textContent('[data-testid=voice-heard]'), 'Heard: “recipe stop”'); assert.ok((await log()).slice(-8).includes('stopSpeaking')); ok('"Recipe, stop" is still heard in the middle of the phone\'s own voice');
+  await page.click('[data-testid=voice-choose]'); await page.waitForSelector('[data-testid=personal-use]'); ok('the Voice picker offers Personal Voice when iOS has not been asked yet');
+  await page.click('[data-testid=personal-use]'); await page.waitForFunction(() => document.querySelectorAll('.dialog').length >= 2); assert.ok((await page.locator('.dialog').last().textContent()).includes('Personal Voice lets Touch Recipe')); await page.locator('.dialog [data-testid=dialog-confirm]').last().click(); await page.waitForSelector('[data-testid="voice-pick:v.me"]');
+  assert.ok((await log()).includes('requestPersonalVoice')); assert.ok((await page.textContent('[data-testid="voice-pick:v.me"]')).includes('Your Personal Voice')); ok('after allowing it, the Personal Voice is listed first and can be previewed and chosen');
+  await page.click('[data-testid="voice-pick:v.me"]'); await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(200); assert.equal(await page.evaluate(() => window.__app.ctx.prefs.ttsVoice), 'v.me');
+  await page.evaluate(() => { window.__hp = true; }); await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(200); await page.click('[data-testid=voice-toggle]'); await page.waitForSelector('[data-testid=voice-diag]'); await page.waitForTimeout(300);
+  assert.ok((await page.textContent('[data-testid=voice-diag]')).includes('headphones (no echo)')); ok('with headphones the feedback line says no echo cancellation is needed');
   assert.deepEqual(errors, [], errors.join('\n'));
   await browser.close(); srv.close(); console.log('cook audio e2e passed');
 })().catch((e) => { console.error('FAILED', e.message || e); process.exit(1); });

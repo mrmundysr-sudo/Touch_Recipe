@@ -5,6 +5,7 @@ import { dialog } from '../ui/widgets.js';
 import { h } from '../ui/dom.js';
 import { createReader, createVoice } from '../data/speech.js';
 import { createCommandParser, commandLabel } from '../engine/voicecmd.js';
+import { speakable, stripEcho } from '../engine/speakable.js';
 
 export const VOICE_INTRO = 'Voice control lets you say ‘Recipe’ to give cooking commands such as ‘next step’ or ‘repeat that.’ Touch Recipe listens only while Cook Mode is open and voice control is enabled. You can turn it off at any time.';
 const NETWORK_NOTE = 'If on-device recognition is not available on this iPhone, Apple may send what you say to Apple’s speech service to be recognised; the screen shows when that is happening.';
@@ -20,8 +21,8 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
   const parser = createCommandParser();
   const s = { reading: false, speech: 'idle', range: null, voiceOn: false, listening: false, onDevice: null, message: null, alive: true, wantResume: false,
     // voice feedback (memory only): what was heard, what the app is doing with it, input level, the last recognizer problem
-    heard: '', status: null, statusKind: 'idle', level: 0, note: null, session: null, words: 0, restarts: 0, commands: 0, echo: null };
-  let lastCmdAt = 0, lastLevelAt = 0, stallTries = 0, restarting = false, lastResetAt = 0, lastSpeechAt = 0, lastText = '';   // lastLevelAt: 0 until the microphone reports a level
+    heard: '', status: null, statusKind: 'idle', level: 0, note: null, session: null, words: 0, restarts: 0, commands: 0, echo: null, headphones: false, spoken: null, echoRemoved: 0 };
+  let lastCmdAt = 0, lastLevelAt = 0, stallTries = 0, restarting = false, lastResetAt = 0, lastSpeechAt = 0, lastText = '', speechEndedAt = 0;   // lastLevelAt: 0 until the microphone reports a level
   const COOLDOWN_MS = 1000, MAX_WORDS = 40, STALL_MS = 3500, QUIET_MS = 1000;
   // recognition is swapped for a fresh request every 10 s while quiet (no gap: the new request is already hearing before the old one closes);
   // if someone keeps talking, or the phone keeps reading aloud, it waits for a quiet moment but never longer than twice the interval
@@ -37,14 +38,16 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
 
   const offReader = reader.on((e) => {
     if (!s.alive) return;
-    if (e.type === 'state') { s.speech = e.state; if (e.state === 'idle') s.range = null; change(); }
-    else if (e.type === 'range') { s.range = { start: e.start, length: e.length }; onRange(); }
+    if (e.type === 'state') { s.speech = e.state; if (e.state === 'idle') { s.range = null; speechEndedAt = now(); } change(); }
+    else if (e.type === 'range') { s.range = s.spoken ? s.spoken.toOriginal(e.start, e.length) : { start: e.start, length: e.length }; onRange(); }   // the voice reports positions in what it says; the highlight is drawn on what is shown
   });
 
   async function read() {
     s.reading = true; s.range = null; s.message = null;
     if (!reader.supported) { s.reading = false; s.message = 'Reading aloud is not available on this device.'; return change(); }
-    const ok = await reader.speak(stepText());
+    // the voice is given the text cleaned for speaking (1/2 cup -> half a cup, 350°F -> 350 degrees Fahrenheit); the screen keeps the text as written
+    s.spoken = speakable(stepText());
+    const ok = await reader.speak(s.spoken.text);
     if (!ok && s.alive) { s.message = 'Could not read this step aloud.'; change(); }
   }
   const api = {
@@ -68,11 +71,13 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
 
     // ----- voice choice -----
     async chooseVoice() {
-      const info = await reader.voices();
+      const info = await reader.voices(); const pv = await reader.personal();
       if (!s.alive) return;
       if (!info.voices.length) return dialog({ title: 'Reading voice', text: 'No other voices are available to choose on this device.', confirm: 'OK', noCancel: true });
+      let chooser = null;
       let picked = prefs.ttsVoice || '';
-      const rows = [{ id: '', name: 'Automatic', detail: 'Best voice installed on this iPhone' }, ...info.voices.map((v) => ({ id: v.id, name: v.name, detail: `${v.quality === 'standard' ? 'Standard' : v.quality === 'enhanced' ? 'Enhanced' : 'Premium'} · ${v.language}` }))];
+      const QUALITY = { standard: 'Standard', enhanced: 'Enhanced', premium: 'Premium', personal: 'Your Personal Voice' };
+      const rows = [{ id: '', name: 'Automatic', detail: 'Best voice installed on this iPhone' }, ...info.voices.map((v) => ({ id: v.id, name: v.name, detail: `${QUALITY[v.quality] || 'Standard'} · ${v.language}` }))];
       const list = h('div', { role: 'radiogroup', 'aria-label': 'Reading voice', 'data-testid': 'voice-list', style: 'display:flex;flex-direction:column;gap:6px;max-height:48vh;overflow:auto' });
       const draw = () => list.replaceChildren(...rows.map((r) => h('div', { class: 'tr-voice-row' },
         h('button', { type: 'button', class: `tr-voice-pick${picked === r.id ? ' on' : ''}`, role: 'radio', 'aria-checked': String(picked === r.id), 'data-testid': `voice-pick:${r.id || 'auto'}`, onclick: () => { picked = r.id; draw(); } },
@@ -82,8 +87,14 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
       let echo = prefs.echoCancel; const echoBtn = h('button', { type: 'button', class: 'tr-voice-pick', role: 'switch', 'data-testid': 'echo-toggle', onclick: () => { echo = !echo; drawEcho(); } });
       const drawEcho = () => { echoBtn.className = `tr-voice-pick${echo ? ' on' : ''}`; echoBtn.setAttribute('aria-checked', String(echo)); echoBtn.replaceChildren(h('strong', null, `Cancel echo while listening (experimental): ${echo ? 'on' : 'off'}`), h('span', null, 'Plays the voice through the app so the microphone can ignore it. The voice may sound a little processed. Only applies while voice control is on.')); };
       drawEcho();
-      const content = h('div', null, list, echoBtn, !info.hasEnhanced ? h('p', { class: 'tr-voice-hint' }, 'For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. It will appear here. Available voices differ between iPhones.') : null);
-      dialog({ title: 'Reading voice', content, confirm: 'Use this voice', cancel: 'Cancel', onConfirm: () => { reader.stop(); prefs.ttsVoice = picked; const changed = echo !== prefs.echoCancel; prefs.echoCancel = echo; change(); if (changed && s.voiceOn) { voice.stop().then(() => startVoice(true, echo)); } }, onCancel: () => { reader.stop(); } });
+      // Personal Voice (iOS 17): a voice made in Settings > Accessibility > Personal Voice; iOS asks permission before an app can use it
+      const havePersonal = info.voices.some((v) => v.quality === 'personal');
+      const personalBlock = pv === 'notDetermined'
+        ? h('button', { type: 'button', class: 'text-btn tr-voice-btn', 'data-testid': 'personal-use', onclick: () => dialog({ title: 'Personal Voice', text: 'Personal Voice lets Touch Recipe read recipes in a voice you made in iPhone Settings. iOS will ask for your permission. The voice stays on this iPhone.', confirm: 'Continue', cancel: 'Not now', onConfirm: async () => { if (chooser) chooser.close(); await reader.requestPersonal(); api.chooseVoice(); } }) }, 'Use my Personal Voice…')
+        : pv === 'denied' ? h('p', { class: 'tr-voice-hint' }, 'Personal Voice access is off for Touch Recipe. You can allow it in Settings > Touch Recipe.')
+        : pv === 'authorized' && !havePersonal ? h('p', { class: 'tr-voice-hint' }, 'No Personal Voice found yet. Create one in Settings > Accessibility > Personal Voice.') : null;
+      const content = h('div', null, list, personalBlock, echoBtn, !info.hasEnhanced ? h('p', { class: 'tr-voice-hint' }, 'For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. It will appear here. Available voices differ between iPhones.') : null);
+      chooser = dialog({ title: 'Reading voice', content, confirm: 'Use this voice', cancel: 'Cancel', onConfirm: () => { reader.stop(); prefs.ttsVoice = picked; const changed = echo !== prefs.echoCancel; prefs.echoCancel = echo; change(); if (changed && s.voiceOn) { voice.stop().then(() => startVoice(true, echo)); } }, onCancel: () => { reader.stop(); } });
     },
 
     // ----- voice control -----
@@ -134,7 +145,7 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
     try {
       parser.reset(); s.heard = ''; s.note = null; s.session = null; const r = await voice.start({ echoCancel: prefs.echoCancel, retryEcho: !!retry });
       if (!s.alive) { voice.stop(); return; }
-      s.voiceOn = true; s.listening = true; s.onDevice = r?.onDevice ?? s.onDevice; s.echo = r?.echoCancel ?? null; prefs.voiceEnabled = true; s.message = null;
+      s.voiceOn = true; s.listening = true; s.onDevice = r?.onDevice ?? s.onDevice; s.echo = r?.echoCancel ?? null; s.headphones = !!r?.headphones; prefs.voiceEnabled = true; s.message = null;
       if (r?.echoCrashed && prefs.echoCancel) { prefs.echoCancel = false; s.note = 'Echo cancellation was switched off after the app stopped during it. You can try it again under Voice.'; }
       s.status = null; s.statusKind = 'idle';
       lastLevelAt = 0; stallTries = 0; lastCmdAt = 0; lastResetAt = now(); lastSpeechAt = 0; lastText = ''; s.words = 0; s.restarts = 0; s.commands = 0;
@@ -160,7 +171,7 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
   const offVoice = voice.on((e) => {
     if (!s.alive) return;
     if (e.type === 'listening') {
-      if (e.listening) { s.listening = true; s.message = null; if (e.onDevice != null) s.onDevice = e.onDevice; if (e.echoCancel != null) s.echo = e.echoCancel; }   // NOT reset here: an armed "Recipe" survives a recognition restart
+      if (e.listening) { s.listening = true; s.message = null; if (e.onDevice != null) s.onDevice = e.onDevice; if (e.echoCancel != null) s.echo = e.echoCancel; if (e.headphones != null) s.headphones = !!e.headphones; }   // NOT reset here: an armed "Recipe" survives a recognition restart
       else {
         s.listening = false;
         if (e.reason === 'error') { s.voiceOn = false; prefs.voiceEnabled = false; s.message = e.message || 'Voice control stopped because speech recognition failed. Tap the microphone to try again.'; }
@@ -170,10 +181,17 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
       change();
     } else if (e.type === 'transcript' && s.voiceOn) {
       if (e.session !== s.session) { s.session = e.session; parser.newSession(); }
-      if (e.text !== lastText) { lastText = e.text; lastSpeechAt = now(); }
-      const words = e.text.trim().split(/\s+/).filter(Boolean);
-      s.heard = words.slice(-9).join(' ');
-      const r = parser.feed(e.text, now(), e.segments);
+      // while the phone is reading, its own voice reaches the microphone: runs of the words it is saying are not the person
+      let text = e.text, segs = e.segments;
+      if (s.spoken && (s.speech !== 'idle' || now() - speechEndedAt < 2500)) {
+        const toks = Array.isArray(segs) && segs.length ? segs : text.trim().split(/\s+/).filter(Boolean).map((t) => ({ t }));
+        const r0 = stripEcho(toks, s.spoken.text);
+        if (r0.removed) { s.echoRemoved += r0.removed; if (Array.isArray(segs) && segs.length) segs = r0.kept; text = r0.kept.map((x) => x.t).join(' '); }
+      }
+      if (text !== lastText) { lastText = text; lastSpeechAt = now(); }
+      const words = text.trim().split(/\s+/).filter(Boolean);
+      s.heard = words.length ? words.slice(-9).join(' ') : (e.text.trim() ? '(the phone’s own voice)' : '');
+      const r = parser.feed(text, now(), segs);
       s.words = parser.size;
       if (r.event === 'command') {
         if (now() - lastCmdAt < COOLDOWN_MS) setStatus('Ignored a repeat command', 'warn', 1500);   // one spoken command can never run twice in a row

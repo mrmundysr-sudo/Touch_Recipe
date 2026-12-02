@@ -31,6 +31,9 @@ export function createReader({ p = plugin(NAME), synth = globalThis.speechSynthe
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
     /** The voices on this iPhone that suit reading a recipe: { voices:[{id,name,language,quality}], best, hasEnhanced }. */
     async voices() { try { return p?.listVoices ? await p.listVoices() : { voices: [], best: '', hasEnhanced: false }; } catch { return { voices: [], best: '', hasEnhanced: false }; } },
+    /** Personal Voice (iOS 17): 'unsupported' | 'notDetermined' | 'authorized' | 'denied'. */
+    async personal() { try { return p?.personalVoiceStatus ? ((await p.personalVoiceStatus()).status || 'unsupported') : 'unsupported'; } catch { return 'unsupported'; } },
+    async requestPersonal() { try { return p?.requestPersonalVoice ? ((await p.requestPersonalVoice()).status || 'unsupported') : 'unsupported'; } catch { return 'unsupported'; } },
     /** Plays a short sample in a voice without touching the step highlight (id -1 is ignored by the event listeners). */
     async preview(text, voice) { try { if (p) { await p.speak({ text, id: -1, voice: voice || '' }); } } catch { /* ignore */ } },
     async speak(text) {
@@ -64,7 +67,7 @@ export function createVoice({ p = plugin(NAME) } = {}) {
   const subs = new Set(), removers = [];
   const emit = (e) => subs.forEach((f) => { try { f(e); } catch (err) { console.error(err); } });
   if (p) {
-    listen(p, 'listenState', (e) => emit({ type: 'listening', listening: !!e?.listening, reason: e?.reason, onDevice: e?.onDevice, echoCancel: e?.echoCancel, message: e?.message }), removers);
+    listen(p, 'listenState', (e) => emit({ type: 'listening', listening: !!e?.listening, reason: e?.reason, onDevice: e?.onDevice, echoCancel: e?.echoCancel, headphones: e?.headphones, message: e?.message }), removers);
     listen(p, 'transcript', (e) => emit({ type: 'transcript', text: String(e?.text ?? ''), session: e?.session, final: !!e?.final, segments: Array.isArray(e?.segments) ? e.segments : null }), removers);
     listen(p, 'inputLevel', (e) => emit({ type: 'level', level: Number(e?.level) || 0 }), removers);
     listen(p, 'recognizerNote', (e) => emit({ type: 'note', code: e?.code, domain: e?.domain, message: e?.message, benign: !!e?.benign, onDevice: !!e?.onDevice }), removers);

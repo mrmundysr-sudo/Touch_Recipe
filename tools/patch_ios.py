@@ -31,6 +31,7 @@ pl["NSPhotoLibraryUsageDescription"] = "Touch Recipe lets you choose a photo or 
 pl["NSPhotoLibraryAddUsageDescription"] = "Touch Recipe can save recipe photos you take."
 # Cook Mode voice control (optional, off by default): the microphone and Apple speech recognition, used only while Cook Mode is open and the microphone toggle is on
 pl["NSMicrophoneUsageDescription"] = "Touch Recipe listens through the microphone only while Cook Mode is open and voice control is turned on, so you can say \u2018Recipe\u2019 followed by a command such as \u2018next step\u2019 with messy hands."
+pl["NSPersonalVoiceUsageDescription"] = "Touch Recipe can read recipes aloud in the Personal Voice you made in Settings, if you choose it in Cook Mode. The voice stays on this iPhone."
 pl["NSSpeechRecognitionUsageDescription"] = "Touch Recipe uses speech recognition to hear the wake word \u2018Recipe\u2019 and cooking commands such as \u2018next step\u2019 or \u2018repeat that\u2019 while voice control is on in Cook Mode. Recognition runs on the device when your iPhone supports it for this language."
 # .touchrecipe files (recipes sent from another Touch Recipe user) open in this app: a registered file type; Capacitor delivers the opened URL as `appUrlOpen`
 pl["UTExportedTypeDeclarations"] = [{"UTTypeIdentifier": "com.mundymorning.touchrecipe.share", "UTTypeDescription": "Touch Recipe shared recipes",
@@ -1128,6 +1129,8 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         CAPPluginMethod(name: "resumeSpeaking", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopSpeaking", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "listVoices", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "personalVoiceStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestPersonalVoice", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "voiceStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestVoicePermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startListening", returnType: CAPPluginReturnPromise),
@@ -1215,7 +1218,12 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         return v.quality == .enhanced ? 1 : 0
     }
 
-    /// Voices fit for reading a recipe: the device language (or English), without the novelty and legacy voices.
+    private func isPersonal(_ v: AVSpeechSynthesisVoice) -> Bool {
+        if #available(iOS 17.0, *) { return v.voiceTraits.contains(.isPersonalVoice) }
+        return false
+    }
+
+    /// Voices fit for reading a recipe: the device language (or English), without the novelty and legacy voices; plus the person's own Personal Voices (iOS 17, once allowed).
     private func usableVoices() -> [AVSpeechSynthesisVoice] {
         let all = AVSpeechSynthesisVoice.speechVoices().filter { v in
             let id = v.identifier.lowercased()
@@ -1223,7 +1231,9 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         }
         let lang = String(AVSpeechSynthesisVoice.currentLanguageCode().prefix(2))
         let mine = all.filter { $0.language.hasPrefix(lang) }
-        return mine.isEmpty ? all.filter { $0.language.hasPrefix("en") } : mine
+        let base = mine.isEmpty ? all.filter { $0.language.hasPrefix("en") } : mine
+        let personal = AVSpeechSynthesisVoice.speechVoices().filter { isPersonal($0) && !base.contains { b in b.identifier == $0.identifier } }
+        return base + personal
     }
 
     private static let preferred = ["ava", "evan", "zoe", "samantha", "allison", "nicky", "joelle", "tom", "daniel", "serena", "kate", "oliver", "karen", "moira", "tessa", "lee", "fiona"]
@@ -1235,20 +1245,47 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
             let pref = TouchRecipeSpeechPlugin.preferred.firstIndex(where: { name.hasPrefix($0) }).map { 40 - $0 } ?? 0
             return rank(v) * 1000 + (v.language == current ? 200 : 0) + pref
         }
-        return usableVoices().max { score($0) < score($1) } ?? AVSpeechSynthesisVoice(language: current)
+        return usableVoices().filter { !isPersonal($0) }.max { score($0) < score($1) } ?? AVSpeechSynthesisVoice(language: current)   // a Personal Voice is only used when the person picks it
     }
 
     @objc func listVoices(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             let best = self.bestVoice()
             let voices = self.usableVoices().sorted { a, b in
+                if self.isPersonal(a) != self.isPersonal(b) { return self.isPersonal(a) }
                 if self.rank(a) != self.rank(b) { return self.rank(a) > self.rank(b) }
                 return a.name < b.name
             }.map { v -> [String: Any] in
-                let q = self.rank(v) == 2 ? "premium" : (self.rank(v) == 1 ? "enhanced" : "standard")
+                let q = self.isPersonal(v) ? "personal" : (self.rank(v) == 2 ? "premium" : (self.rank(v) == 1 ? "enhanced" : "standard"))
                 return ["id": v.identifier, "name": v.name, "language": v.language, "quality": q]
             }
             call.resolve(["voices": voices, "best": best?.identifier ?? "", "hasEnhanced": voices.contains { ($0["quality"] as? String) != "standard" }])
+        }
+    }
+
+    @available(iOS 17.0, *)
+    private func personalName(_ s: AVSpeechSynthesizer.PersonalVoiceAuthorizationStatus) -> String {
+        switch s {
+        case .authorized: return "authorized"
+        case .denied: return "denied"
+        case .notDetermined: return "notDetermined"
+        default: return "unsupported"
+        }
+    }
+
+    /// Personal Voice (iOS 17): the status of the app's permission to read in a voice the person made in Settings.
+    @objc func personalVoiceStatus(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if #available(iOS 17.0, *) { call.resolve(["status": self.personalName(AVSpeechSynthesizer.personalVoiceAuthorizationStatus)]) }
+            else { call.resolve(["status": "unsupported"]) }
+        }
+    }
+
+    @objc func requestPersonalVoice(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if #available(iOS 17.0, *) {
+                AVSpeechSynthesizer.requestPersonalVoiceAuthorization { status in DispatchQueue.main.async { call.resolve(["status": self.personalName(status)]) } }
+            } else { call.resolve(["status": "unsupported"]) }
         }
     }
 
@@ -1491,6 +1528,18 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
     }
 
     // MARK: the shared engine
+    /// Headphones or earbuds on the output: the phone's voice cannot reach the microphone, so no echo cancellation (and its processed sound) is needed.
+    /// A Bluetooth speaker looks like headphones to iOS, so only wired headphones and Bluetooth devices named like earphones count.
+    private func headphonesConnected() -> Bool {
+        let outs = AVAudioSession.sharedInstance().currentRoute.outputs
+        return outs.contains { o in
+            if o.portType == .headphones { return true }
+            guard o.portType == .bluetoothA2DP || o.portType == .bluetoothHFP || o.portType == .bluetoothLE else { return false }
+            let n = o.portName.lowercased()
+            return ["airpods", "beats", "buds", "headphone", "headset", "earphone", "earbud", "pods"].contains { n.contains($0) }
+        }
+    }
+    private var headphonesNow = false
     /// Feeds each microphone buffer to every live recognition request (called on the audio thread).
     private func route(_ buffer: AVAudioPCMBuffer) {
         var b = buffer
@@ -1528,7 +1577,8 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         if ud.bool(forKey: flagStart) || ud.bool(forKey: flagPlay) {           // the previous echo-cancelling attempt never finished: the app was killed or crashed
             ud.set(true, forKey: flagCrashed); ud.set(false, forKey: flagStart); ud.set(false, forKey: flagPlay)
         }
-        if echoWanted && !ud.bool(forKey: flagCrashed) {
+        headphonesNow = headphonesConnected()
+        if echoWanted && !headphonesNow && !ud.bool(forKey: flagCrashed) {
             ud.set(true, forKey: flagStart); ud.synchronize()
             do { try buildEngine(voiceProcessing: true); return } catch { ud.set(false, forKey: flagStart); teardownEngine() }
         }
@@ -1561,7 +1611,7 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
             self.echoPlaybackBroken = false
             do {
                 try self.swapSlot()
-                call.resolve(["onDevice": r.supportsOnDeviceRecognition, "echoCancel": self.echoActive, "echoCrashed": UserDefaults.standard.bool(forKey: self.flagCrashed)])
+                call.resolve(["onDevice": r.supportsOnDeviceRecognition, "echoCancel": self.echoActive, "headphones": self.headphonesNow, "echoCrashed": UserDefaults.standard.bool(forKey: self.flagCrashed)])
             } catch {
                 self.wantListening = false
                 self.dropListening()
@@ -1617,7 +1667,7 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         let new = try makeSlot()
         active = new
         if let o = old { stopSlot(o) }
-        notifyListeners("listenState", data: ["listening": true, "onDevice": new.onDevice, "session": new.id, "echoCancel": echoActive])
+        notifyListeners("listenState", data: ["listening": true, "onDevice": new.onDevice, "session": new.id, "echoCancel": echoActive, "headphones": headphonesNow])
     }
 
     private func recognized(_ result: SFSpeechRecognitionResult?, _ error: Error?, _ slot: TRSlot) {
