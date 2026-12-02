@@ -1,6 +1,6 @@
 # Work Report — 2026-12-02 — The next-update to-do list (items 8-17)
 
-**Status:** Awaiting device test (JavaScript, browser end-to-end and the iOS build check; nothing here is tested on an iPhone by me).
+**Status:** Awaiting device test (JavaScript, browser end-to-end and the iOS build check passed; nothing here is tested on an iPhone by me).
 **Repository / branch / commit:** `mrmundysr-sudo/touch_recipe` / `main`, no new branch / started from `0109f2d`
 **Scope authorized by owner:** "let's do an update now addressing the entire to do list" (2026-12-02), including the star rating decisions (Top rated sort chip, no Lowest rated chip, rating on collection cards, rating in shared files, iOS first). Android untouched.
 **Related issue / PR:** none
@@ -33,7 +33,7 @@
 | New unit tests | Node | `tests/rating.test.mjs` (9), `tests/guess-picture.test.mjs` (5), `tests/speakable.test.mjs` (4) |
 | `tools/e2e-rating.cjs`, `tools/e2e-pinned-bar.cjs`, `tools/e2e-cook-audio.cjs` (now 49 checks) | Chromium, 390 px | pass (the pinned-bar check failed before the fix: the bar ended 24 px above the bottom) |
 | `tools/e2e.cjs`, `e2e-rescue`, `e2e-rescue-edit`, `e2e-reviewcats`, `e2e-cook-layout`, `e2e-import-bar` | Chromium | pass |
-| iOS build check (Swift compile of Personal Voice, headphones) | macOS runner | see below |
+| iOS build check (Swift compile of Personal Voice, headphones) | macOS runner | first run on `69ad839` FAILED to compile (a closure shorthand inside a nested closure in the Personal Voice list); fixed in `1b76d61`; run 46827372500 on `1b76d61`: `BUILD SUCCEEDED`, JS tests on the runner 319 pass, 0 fail |
 | Device | iPhone | **not tested** |
 
 ## Limitations
