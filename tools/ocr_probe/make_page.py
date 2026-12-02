@@ -21,7 +21,7 @@ def font(paths, size):
 
 W, H = 1179, 2556
 
-def render(SZ, GAP):
+def render(SZ, GAP, ing1=None, ing2=None, title=None, meta=None):
     """SZ = text size (27 is about 12 pt text on a fit-to-width phone view of a letter-size PDF page), GAP = line pitch."""
     pg = Image.new("RGB", (W, H), "#FAFAFA"); d = ImageDraw.Draw(pg)
     f, fb = font(FONTS, SZ), font(BOLD, SZ + 3)
@@ -37,14 +37,14 @@ def render(SZ, GAP):
     for t in ["Total Carbohydrate 0.3g   0%", "Dietary Fiber 0g   0%", "Total Sugars 0.1g", "Protein 38.2g"]:
         line(y, t); y += GAP
     y += 160
-    line(y, "Garlic Butter Shrimp", True, "title"); y += 65
-    line(y, "Prep: 10 Minutes | Cook Time:6 Minutes | Makes: 2 Servings", False, "meta"); y += 55
+    line(y, title or "Garlic Butter Shrimp", True, "title"); y += 65
+    line(y, meta or "Prep: 10 Minutes | Cook Time:6 Minutes | Makes: 2 Servings", False, "meta"); y += 55
     line(y, "Ingredients"); y += 55
-    for t in ["12 large shrimp", "3 tablespoons melted salted butter", "2 tablespoons minced garlic", "Required pepper"]:
+    for t in (ing1 or ["12 large shrimp", "3 tablespoons melted salted butter", "2 tablespoons minced garlic", "Required pepper"]):
         line(y, t, False, "ingredients"); y += GAP
     y += 380
     d.rectangle([0, y, W, y + 28], fill="#D8D8DC"); y += 28 + 200      # the gap between two PDF pages
-    for t in ["2 teaspoons chopped parsley", "1 teaspoon orange juice"]:
+    for t in (ing2 or ["2 teaspoons chopped parsley", "1 teaspoon orange juice"]):
         line(y, t, False, "ingredients"); y += GAP
     y += 22
     line(y, "Directions"); y += 52
@@ -79,4 +79,9 @@ dn, _ = render(23, 28)                                                    # dens
 dn.save(OUT / "page_dense_full.png"); app_path(dn).save(OUT / "page_dense_app.jpg", quality=90)
 dn.resize((int(dn.width * 1.5), int(dn.height * 1.5)), Image.LANCZOS).save(OUT / "page_dense_up15.png")
 (OUT / "truth.json").write_text(json.dumps(truth, indent=1))
+# the ingredient block the owner's import got wrong (short, factual ingredient lines; everything else on the page is the original text above)
+lb, lbt = render(27, 33, ["4 lobster tails", "4 tablespoons melted unsalted butter", "2 tablespoons chopped garlic", "Required salt"], ["2 teaspoons chopped chives", "2 teaspoons lemon juice"], "Lobster Tails", "Prep: 15 Minutes | Cook Time:8 Minutes | Makes: 2 Servings")
+lb.save(OUT / "page_lobster_full.png"); app_path(lb).save(OUT / "page_lobster_app.jpg", quality=90)
+lb.resize((int(lb.width * 1.5), int(lb.height * 1.5)), Image.LANCZOS).save(OUT / "page_lobster_up15.png")
+(OUT / "truth_lobster.json").write_text(json.dumps(lbt, indent=1))
 print("wrote", OUT)

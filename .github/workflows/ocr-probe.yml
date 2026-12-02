@@ -33,5 +33,6 @@ jobs:
           for f in page_*.png page_*.jpg; do
             name="${f%.*}"
             "$RUNNER_TEMP/probe/probe" "$f" > "$name.json"
-            node "$GITHUB_WORKSPACE/tools/ocr_probe/judge.mjs" "$name.json" truth.json "$name" | tee -a report.txt
+            truth=truth.json; case "$name" in page_lobster*) truth=truth_lobster.json;; esac
+            node "$GITHUB_WORKSPACE/tools/ocr_probe/judge.mjs" "$name.json" "$truth" "$name" | tee -a report.txt
           done
