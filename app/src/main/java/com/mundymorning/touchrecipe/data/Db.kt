@@ -19,6 +19,7 @@ data class RecipeEntity(
     val ingredientsJson: String, val directionsJson: String, val categoryIdsJson: String,
     val favorite: Boolean, val rawSource: String?, val createdAt: Long, val updatedAt: Long,
     val searchText: String,
+    @ColumnInfo(defaultValue = "0") val rating: Int = 0,
 )
 
 @Entity(tableName = "categories")
@@ -48,7 +49,7 @@ fun Recipe.toEntity() = RecipeEntity(
     dbJson.encodeToString(ListSerializer(Ingredient.serializer()), ingredients),
     dbJson.encodeToString(ListSerializer(Direction.serializer()), directions),
     dbJson.encodeToString(ListSerializer(String.serializer()), categoryIds),
-    favorite, rawSource, createdAt, updatedAt, searchText,
+    favorite, rawSource, createdAt, updatedAt, searchText, normalizeRating(rating),
 )
 
 fun RecipeEntity.toModel() = Recipe(
@@ -56,7 +57,7 @@ fun RecipeEntity.toModel() = Recipe(
     runCatching { dbJson.decodeFromString(ListSerializer(Ingredient.serializer()), ingredientsJson) }.getOrDefault(emptyList()),
     runCatching { dbJson.decodeFromString(ListSerializer(Direction.serializer()), directionsJson) }.getOrDefault(emptyList()),
     runCatching { dbJson.decodeFromString(ListSerializer(String.serializer()), categoryIdsJson) }.getOrDefault(emptyList()),
-    favorite, rawSource, createdAt, updatedAt,
+    favorite, rawSource, createdAt, updatedAt, rating = normalizeRating(rating),
 )
 
 fun CategoryEntity.toModel() = Category(id, name, groupName, builtIn, enabled, sortOrder)
@@ -80,6 +81,7 @@ interface RecipeDao {
     @Query("DELETE FROM recipes WHERE id = :id") suspend fun delete(id: String)
     @Query("DELETE FROM recipes") suspend fun clear()
     @Query("UPDATE recipes SET favorite = :fav WHERE id = :id") suspend fun setFavorite(id: String, fav: Boolean)
+    @Query("UPDATE recipes SET rating = :rating WHERE id = :id") suspend fun setRating(id: String, rating: Int)
 }
 
 @Dao
@@ -134,7 +136,7 @@ interface CookDao {
 
 @Database(
     entities = [RecipeEntity::class, CategoryEntity::class, MealEntity::class, GroceryEntity::class, AisleEntity::class, CookStateEntity::class],
-    version = 1, exportSchema = true,
+    version = 2, exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun recipes(): RecipeDao
@@ -144,8 +146,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun cook(): CookDao
 
     companion object {
+        /** v2: star rating on recipes (0 = not rated). Existing recipes keep everything and start unrated. */
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("ALTER TABLE recipes ADD COLUMN rating INTEGER NOT NULL DEFAULT 0") }
+        }
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "touch_recipe.db").build()
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "touch_recipe.db").addMigrations(MIGRATION_1_2).build()
         fun inMemory(context: Context): AppDatabase =
             Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
     }

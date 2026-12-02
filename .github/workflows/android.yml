@@ -70,6 +70,7 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             app/build/outputs/mapping/release/mapping.txt
+            app/schemas
 
       - name: Summarize failed tests (kept last so it is the end of the log)
         if: always()

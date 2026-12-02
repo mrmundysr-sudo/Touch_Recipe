@@ -4,7 +4,7 @@ import com.mundymorning.touchrecipe.core.model.Category
 import com.mundymorning.touchrecipe.core.model.Recipe
 
 enum class Sort(val label: String) {
-    RECENT("Recently added"), TITLE("Title A–Z"), QUICKEST("Quickest first"), FAVORITES("Favorites first"), OLDEST("Oldest first")
+    RECENT("Recently added"), TITLE("Title A–Z"), QUICKEST("Quickest first"), FAVORITES("Favorites first"), OLDEST("Oldest first"), TOP_RATED("Top rated")
 }
 
 object RecipeSearch {
@@ -24,6 +24,7 @@ object RecipeSearch {
             Sort.OLDEST -> filtered.sortedBy { it.createdAt }
             Sort.TITLE -> filtered.sortedBy { it.title.lowercase() }
             Sort.QUICKEST -> filtered.sortedWith(compareBy<Recipe> { it.effectiveTotal ?: Int.MAX_VALUE }.thenBy { it.title.lowercase() })
+            Sort.TOP_RATED -> filtered.sortedWith(compareByDescending<Recipe> { it.rating }.thenBy { it.title.lowercase() })
             Sort.FAVORITES -> filtered.sortedWith(compareByDescending<Recipe> { it.favorite }.thenBy { it.title.lowercase() })
         }
     }

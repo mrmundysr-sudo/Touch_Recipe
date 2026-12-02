@@ -63,6 +63,7 @@ class DetailViewModel(private val c: AppContainer, val id: String) : ViewModel()
         c.repo.saveRecipe(r.copy(directions = rows.map { x -> Direction(x.id, x.text.trim(), if (x.header) null else (old[x.id]?.takeIf { it.text == x.text.trim() }?.timerSeconds ?: Durations.timerSeconds(x.text)), x.header) }))
     }
     private suspend fun touch() { recipe.value?.let { c.repo.saveRecipe(it) } }
+    fun setRating(n: Int) = viewModelScope.launch { recipe.value?.let { c.repo.setRating(it.id, n) } }
     fun toggleFavorite() = viewModelScope.launch { recipe.value?.let { c.repo.setFavorite(it.id, !it.favorite) } }
     fun setPhoto(name: String?) = viewModelScope.launch { recipe.value?.let { c.repo.saveRecipe(it.copy(photo = name)) } }
 }
@@ -162,6 +163,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                 Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                     // the whole title is always shown; a long one simply takes more lines
                     Text(r.title.ifBlank { "Untitled recipe" }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, color = Palette.Ink), modifier = Modifier.semantics { heading() })
+                    StarRating(r.rating, { vm.setRating(it) }, Modifier.padding(top = 2.dp))
                     val names = r.categoryIds.mapNotNull { id -> cats.firstOrNull { it.id == id }?.name }
                     if (names.isNotEmpty()) Text(names.joinToString(" · "), color = Palette.Forest, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     if (r.description.isNotBlank()) Text(r.description, style = bodyStyle, modifier = Modifier.padding(top = 4.dp))

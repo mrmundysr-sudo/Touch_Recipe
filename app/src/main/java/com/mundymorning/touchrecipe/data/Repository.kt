@@ -39,6 +39,7 @@ class Repository(val db: AppDatabase, private val clock: () -> Long = System::cu
     suspend fun restoreRecipe(r: Recipe) { db.recipes().upsert(r.toEntity()) }
 
     suspend fun setFavorite(id: String, fav: Boolean) = db.recipes().setFavorite(id, fav)
+    suspend fun setRating(id: String, rating: Int) = db.recipes().setRating(id, normalizeRating(rating))
 
     suspend fun updateIngredients(id: String, f: (List<Ingredient>) -> List<Ingredient>) {
         val r = getRecipe(id) ?: return

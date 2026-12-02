@@ -241,3 +241,27 @@ fun BackChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) { Text("←", fontSize = 24.sp, color = Palette.Ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
 }
+
+/**
+ * Five tappable stars. [rating] 0 = not rated; tapping the star that is already the rating clears it ([onRate] gets 0).
+ * Each star is a 48dp touch target.
+ */
+@Composable
+fun StarRating(rating: Int, onRate: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.semantics { contentDescription = if (rating > 0) "Rating: $rating of 5 stars" else "Not rated" }.testTag("star-rating"), verticalAlignment = Alignment.CenterVertically) {
+        for (n in 1..5) {
+            Box(
+                Modifier.size(48.dp).clickable(onClickLabel = if (n == rating) "Clear the rating" else "Rate $n of 5 stars", role = Role.Button) { onRate(com.mundymorning.touchrecipe.core.model.nextRating(rating, n)) }
+                    .semantics { contentDescription = "$n star${if (n > 1) "s" else ""}"; selected = n <= rating }.testTag("star:$n"),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (n <= rating) "\u2605" else "\u2606", color = com.mundymorning.touchrecipe.ui.theme.Palette.Tomato, fontSize = 30.sp) }
+        }
+    }
+}
+
+/** Small read-only stars for recipe cards (nothing is drawn when unrated). */
+@Composable
+fun StarsMini(rating: Int, modifier: Modifier = Modifier) {
+    if (rating <= 0) return
+    Text("\u2605".repeat(rating) + "\u2606".repeat(5 - rating), color = com.mundymorning.touchrecipe.ui.theme.Palette.Tomato, fontSize = 15.sp, modifier = modifier.clearAndSetSemantics { }.testTag("stars-mini"))
+}

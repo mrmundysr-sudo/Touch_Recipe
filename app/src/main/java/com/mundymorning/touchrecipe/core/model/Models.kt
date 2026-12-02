@@ -48,6 +48,8 @@ data class Recipe(
     val rawSource: String? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
+    /** Star rating 1..5; 0 = not rated (the default). Optional in backups, so older backups and apps that lack it still load. */
+    val rating: Int = 0,
 ) {
     val effectiveTotal: Int? get() = totalMinutes ?: if (prepMinutes != null || cookMinutes != null) (prepMinutes ?: 0) + (cookMinutes ?: 0) else null
     val searchText: String
@@ -139,3 +141,9 @@ data class GroceryItem(
     val edited: Boolean = false,
     val sources: List<SourceRef> = emptyList(),
 )
+
+/** Keeps a star rating to a whole number 0..5 (0 = no rating). */
+fun normalizeRating(v: Int?): Int = (v ?: 0).coerceIn(0, 5)
+
+/** Tapping star [tapped] sets that rating; tapping the star that is already the rating clears it. */
+fun nextRating(current: Int, tapped: Int): Int = if (tapped == current) 0 else normalizeRating(tapped)

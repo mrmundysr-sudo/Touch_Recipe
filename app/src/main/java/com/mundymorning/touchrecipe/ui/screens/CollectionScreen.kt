@@ -165,11 +165,12 @@ fun RecipeCard(c: AppContainer, r: Recipe, cats: List<Category>, onOpen: () -> U
     Row(
         Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).heightIn(min = 112.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFBF4E6)).border(1.dp, Palette.Brass.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
             .clickable(onClickLabel = "Open recipe", onClick = onOpen).testTag("recipe-card:${r.id}")
-            .semantics(mergeDescendants = true) { contentDescription = "${r.title.ifBlank { "Untitled recipe" }}. ${metaLine(r)}. ${if (names.isNotEmpty()) names.joinToString() else ""}${if (r.favorite) ". Favorite" else ""}" },
+            .semantics(mergeDescendants = true) { contentDescription = "${r.title.ifBlank { "Untitled recipe" }}. ${metaLine(r)}. ${if (names.isNotEmpty()) names.joinToString() else ""}${if (r.favorite) ". Favorite" else ""}${if (r.rating > 0) ". Rated ${r.rating} of 5" else ""}" },
     ) {
         PhotoImage(c.photos, r.photo, Modifier.width(112.dp).heightIn(min = 112.dp).fillMaxHeight(), r.title)
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(r.title.ifBlank { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            StarsMini(r.rating)
             if (names.isNotEmpty()) Text(names.joinToString(" · "), color = Palette.Forest, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val meta = metaLine(r)
             if (meta.isNotEmpty()) Text(meta, color = Palette.Ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

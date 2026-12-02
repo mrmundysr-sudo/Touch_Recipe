@@ -51,7 +51,7 @@ data class ReviewState(
     val prep: String = "", val cook: String = "", val total: String = "", val servings: String = "",
     val categories: Set<String> = emptySet(), val rawSource: String? = null,
     val warnings: List<ImportWarning> = emptyList(), val confidence: Confidence? = null, val candidates: List<String> = emptyList(), val candidateIndex: Int = 0,
-    val showErrors: Boolean = false, val editingId: String? = null, val favorite: Boolean = false, val dirty: Boolean = false,
+    val showErrors: Boolean = false, val editingId: String? = null, val favorite: Boolean = false, val rating: Int = 0, val dirty: Boolean = false,
     val timers: Map<String, Int?> = emptyMap(), val createdAt: Long = 0,
 )
 
@@ -77,7 +77,7 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
         ingredients = r.ingredients.map { EditRow(it.id, it.text, it.header) }, directions = r.directions.map { EditRow(it.id, it.text, it.header) },
         prep = r.prepMinutes?.toString().orEmpty(), cook = r.cookMinutes?.toString().orEmpty(), total = r.totalMinutes?.toString().orEmpty(), servings = r.servings?.toString().orEmpty(),
         categories = r.categoryIds.toSet(), rawSource = r.rawSource, warnings = w, confidence = conf, candidates = cands, editingId = if (editId != null) r.id else null,
-        favorite = r.favorite, timers = r.directions.associate { it.id to it.timerSeconds }, createdAt = r.createdAt,
+        favorite = r.favorite, rating = r.rating, timers = r.directions.associate { it.id to it.timerSeconds }, createdAt = r.createdAt,
     ).also { _ ->
         if (editId != null) originalPhoto = r.photo
     }
@@ -106,7 +106,7 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
             prepMinutes = s.prep.toIntOrNull(), cookMinutes = s.cook.toIntOrNull(), totalMinutes = s.total.toIntOrNull(), servings = s.servings.toIntOrNull(),
             ingredients = s.ingredients.filter { it.text.isNotBlank() }.map { Ingredient(it.id, it.text.trim(), it.header) },
             directions = s.directions.filter { it.text.isNotBlank() }.map { Direction(it.id, it.text.trim(), if (it.header) null else (s.timers[it.id] ?: Durations.timerSeconds(it.text)), it.header) },
-            categoryIds = s.categories.toList(), favorite = s.favorite, rawSource = s.rawSource, createdAt = s.createdAt,
+            categoryIds = s.categories.toList(), favorite = s.favorite, rawSource = s.rawSource, createdAt = s.createdAt, rating = s.rating,
         )
     }
 
