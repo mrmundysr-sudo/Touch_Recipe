@@ -305,6 +305,8 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
     val recipes by remember { c.repo.recipes() }.collectAsState(initial = emptyList())
     val week by c.selectedWeek.collectAsState()
     var chosen by remember { mutableStateOf<String?>(null) }
+    var sendSheet by remember { mutableStateOf(false) }
+    val openShared = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) c.pendingRecipeFile.value = u }
     suspend fun planText(): String { val meals = c.repo.mealsFor(week, week.plusDays(6)).associateBy { it.date }
         return buildString { appendLine("Meal plan: ${Planner.rangeLabel(week)}"); Planner.days(week).forEach { d -> val m = meals[d.toString()]; val r = m?.let { x -> recipes.firstOrNull { it.id == x.recipeId } }; appendLine("${Planner.dayLabel(d)} ${Planner.dateLabel(d)}: ${r?.title ?: "—"}${m?.servings?.let { " ($it servings)" } ?: ""}") } } }
     suspend fun groceryText(): String { val items = c.db.grocery().week(week.toString()).map { it.toModel() }
@@ -322,6 +324,13 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
             BigButton("Print grocery list", { scope.launch { print("Grocery list", groceryText()) } }, Modifier.weight(1f), primary = false)
         }
         HorizontalDivider()
+        Text("To another Touch Recipe user", style = MaterialTheme.typography.titleMedium)
+        Text("Send recipes exactly as they are, with photos, to a friend who also has Touch Recipe (iPhone or Android). They choose what to add.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("Send recipes…", { sendSheet = true }, Modifier.weight(1f).testTag("send-recipes"), primary = false)
+            BigButton("Open a shared recipe file", { openShared.launch(arrayOf("*/*")) }, Modifier.weight(1f).testTag("open-shared"), primary = false)
+        }
+        HorizontalDivider()
         Text("A recipe", style = MaterialTheme.typography.titleMedium)
         if (recipes.isEmpty()) Text("Save a recipe first, then you can share or print it here.")
         recipes.sortedBy { it.title.lowercase() }.forEach { r ->
@@ -332,6 +341,7 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
             }
         }
     }
+    if (sendSheet) SendRecipesSheet(c, recipes, onDismiss = { sendSheet = false })
 }
 
 /** Prints plain recipe/plan text through Android's print framework (also offers "Save as PDF"). */

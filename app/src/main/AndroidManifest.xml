@@ -45,6 +45,22 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A ".touchrecipe" file opened from Messages, email, Drive or Files (iPhone or Android sender). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" /><data android:scheme="file" />
+                <data android:mimeType="application/x-touchrecipe" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" /><data android:scheme="file" /><data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.touchrecipe" />
+                <data android:pathPattern=".*\\..*\\.touchrecipe" />
+                <data android:pathPattern=".*\\..*\\..*\\.touchrecipe" />
+            </intent-filter>
         </activity>
 
         <!-- Shows as "Import to Touch Recipe" in Android's Share sheet. -->
@@ -64,6 +80,12 @@
                 <data android:mimeType="image/*" />
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="text/html" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/x-touchrecipe" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity-alias>
 

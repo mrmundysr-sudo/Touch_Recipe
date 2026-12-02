@@ -31,6 +31,13 @@ class MainActivity : ComponentActivity() {
     /** "Import to Touch Recipe" (Android Share): text/links, images and PDFs go to the Import screen, never straight to the library. */
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // a Touch Recipe share file (from Messages, email, Drive, ...) opens the add-recipes preview, never the web/photo importer
+        val fileUri: Uri? = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+            else -> null
+        }
+        if (fileUri != null && isRecipeShare(fileUri, intent.type)) { container.pendingRecipeFile.value = fileUri; intent.action = null; return }
         val input: ImportInput? = when (intent.action) {
             Intent.ACTION_SEND -> {
                 val type = intent.type.orEmpty()
@@ -48,5 +55,13 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (input != null) { container.pendingShare.value = input; intent.action = null }
+    }
+
+    private fun isRecipeShare(uri: Uri, type: String?): Boolean {
+        if (type == com.mundymorning.touchrecipe.core.share.RecipeShare.MIME) return true
+        val ext = ".${com.mundymorning.touchrecipe.core.share.RecipeShare.EXT}"
+        if (uri.lastPathSegment?.lowercase()?.endsWith(ext) == true) return true
+        if (uri.scheme != "content") return false
+        return runCatching { contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.lowercase()?.endsWith(ext) else false } }.getOrNull() == true
     }
 }
