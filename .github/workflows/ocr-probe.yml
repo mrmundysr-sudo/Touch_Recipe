@@ -29,7 +29,9 @@ jobs:
           swiftc -O "$RUNNER_TEMP/probe/probe.swift" -o "$RUNNER_TEMP/probe/probe"
       - name: Read the pages and compare with the truth
         run: |
-          for page in page_full page_small; do
-            "$RUNNER_TEMP/probe/probe" "$RUNNER_TEMP/probe/$page.png" > "$RUNNER_TEMP/probe/$page.json"
-            node tools/ocr_probe/judge.mjs "$RUNNER_TEMP/probe/$page.json" "$RUNNER_TEMP/probe/truth.json" "$page" | tee -a "$RUNNER_TEMP/probe/report.txt"
+          cd "$RUNNER_TEMP/probe"
+          for f in page_*.png page_*.jpg; do
+            name="${f%.*}"
+            "$RUNNER_TEMP/probe/probe" "$f" > "$name.json"
+            node "$GITHUB_WORKSPACE/tools/ocr_probe/judge.mjs" "$name.json" truth.json "$name" | tee -a report.txt
           done
