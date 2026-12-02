@@ -22,15 +22,38 @@ let args = CommandLine.arguments
 guard args.count > 1, let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: args[1]) as CFURL, nil),
       let original = CGImageSourceCreateImageAtIndex(src, 0, nil) else { FileHandle.standardError.write("cannot open the picture\n".data(using: .utf8)!); exit(1) }
 let size = ((try? FileManager.default.attributesOfItem(atPath: args[1]))?[.size] as? Int) ?? 0
+func resized(_ cg: CGImage, _ factor: Double) -> CGImage? {
+    let w = Int(Double(cg.width) * factor), h = Int(Double(cg.height) * factor)
+    guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    ctx.interpolationQuality = .high
+    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+    return ctx.makeImage()
+}
+func padded(_ cg: CGImage, _ pad: Int) -> CGImage? {
+    let w = cg.width + 2 * pad, h = cg.height + 2 * pad
+    guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    ctx.setFillColor(CGColor(red: 0.98, green: 0.98, blue: 0.98, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    ctx.draw(cg, in: CGRect(x: pad, y: pad, width: cg.width, height: cg.height))
+    return ctx.makeImage()
+}
 var result: [String: Any] = [:]
+func put(_ key: String, _ image: CGImage, correction: Bool = true) {
+    guard let lines = trReadLines(image, correction: correction) else { return }
+    result[key] = ["lines": lines, "width": image.width, "height": image.height, "variant": key, "bytes": size]
+}
 for variant in ["raw", "clahe", "flat"] {
     var image = original
     let w = original.width, h = original.height
     if variant == "clahe", let g = trGrayImage(trClahe(trGray(original, w, h), w, h, clip: 2.0, tiles: 8), w, h) { image = g }
     if variant == "flat", let g = trGrayImage(trFlatten(trGray(original, w, h), w, h), w, h) { image = g }
-    guard let lines = trReadLines(image) else { continue }
-    result[variant] = ["lines": lines, "width": w, "height": h, "variant": variant, "bytes": size]
+    put(variant, image)
 }
+// remedies tried on the plain picture (keys start with s_)
+if let p = padded(original, 150) { put("s_pad", p) }
+if let u = resized(original, 2.0) { put("s_up2", u); if let up = padded(u, 200) { put("s_up2_pad", up) } }
+if let u = resized(original, 1.5), let up = padded(u, 150) { put("s_up15_pad", up) }
+put("s_nocorrection", original)
+if let u = resized(original, 2.0), let up = padded(u, 200) { put("s_nocorr_up2_pad", up, correction: false) }
 let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
 print(String(data: data, encoding: .utf8)!)
 '''

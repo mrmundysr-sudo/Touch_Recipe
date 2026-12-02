@@ -365,9 +365,10 @@ private func trWriteJpeg(_ cg: CGImage, _ url: URL, quality: Double = 0.85) -> B
 /// One reading of a picture: every line Vision found, with its words and their boxes (0-1, origin top-left), and the other readings Vision considered
 /// for the line ("alts"). A word whose position Vision cannot measure is NEVER dropped: its box is estimated from where it sits in the line and it is
 /// marked "est", so a quantity or the last word of a line cannot silently disappear from the review.
-private func trReadLines(_ image: CGImage) -> [[String: Any]]? {
+private func trReadLines(_ image: CGImage, correction: Bool = true) -> [[String: Any]]? {
     let request = VNRecognizeTextRequest()
     trConfigure(request)
+    if !correction { request.usesLanguageCorrection = false; request.customWords = [] }   // probe/diagnostic option; the app reads with correction on
     let handler = VNImageRequestHandler(cgImage: image, options: [:])
     do { try handler.perform([request]) } catch { return nil }
     var lines: [[String: Any]] = []
