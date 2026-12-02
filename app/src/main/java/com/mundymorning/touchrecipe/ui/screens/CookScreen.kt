@@ -40,6 +40,9 @@ import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.Direction
 import com.mundymorning.touchrecipe.core.model.Recipe
 import com.mundymorning.touchrecipe.core.timer.CookTimer
+import com.mundymorning.touchrecipe.core.speech.*
+import com.mundymorning.touchrecipe.data.AndroidSpeechIn
+import com.mundymorning.touchrecipe.data.AndroidSpeechOut
 import com.mundymorning.touchrecipe.data.Repository.CookSession
 import com.mundymorning.touchrecipe.data.TimerAlarm
 import com.mundymorning.touchrecipe.ui.Routes
@@ -113,6 +116,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
     val missing by vm.missing.collectAsState()
     val context = LocalContext.current
     val view = LocalView.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val keepAwake by c.prefs.keepAwake.collectAsState()
     val vibrate by c.prefs.timerVibrate.collectAsState()
     val snack = LocalSnack.current
@@ -121,6 +125,43 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
     var finishDialog by remember { mutableStateOf(false) }
     var notifExplain by remember { mutableStateOf(false) }
     var timeUp by remember { mutableStateOf(false) }
+    var voiceIntro by remember { mutableStateOf(false) }
+    var micBlocked by remember { mutableStateOf(false) }
+    var chooser by remember { mutableStateOf<List<VoiceInfo>?>(null) }
+    var audioTick by remember { mutableIntStateOf(0) }
+    val stepTextNow by rememberUpdatedState(ui?.step?.text.orEmpty())
+    val vmNow by rememberUpdatedState(vm)
+    val audio = remember(id) {
+        CookAudio(
+            prefs = object : AudioPrefs {
+                override var ttsVoice: String get() = c.prefs.ttsVoice; set(v) { c.prefs.ttsVoice = v }
+                override var voiceEnabled: Boolean get() = c.prefs.voiceEnabled; set(v) { c.prefs.voiceEnabled = v }
+                override var voiceIntroSeen: Boolean get() = c.prefs.voiceIntroSeen; set(v) { c.prefs.voiceIntroSeen = v }
+            },
+            stepText = { stepTextNow },
+            next = { if (vmNow.next()) { finishDialog = true; "finish" } else "moved" },
+            previous = { if ((vmNow.ui.value?.index ?: 0) == 0) "same" else { vmNow.prev(); "moved" } },
+            makeOut = { AndroidSpeechOut(context) }, inAvailable = { AndroidSpeechIn.available(context) }, makeIn = { AndroidSpeechIn(context) },
+            headphones = { AndroidSpeechIn.hasHeadphones(context) },
+        )
+    }
+    audio.onChange = { audioTick++ }
+    val au = run { audioTick; audio.state }   // reading audioTick makes the screen redraw whenever the audio state changes
+    fun micGranted() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) audio.startVoice() else micBlocked = true }
+    DisposableEffect(audio) {
+        val owner = lifecycleOwner
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) audio.background() else if (e == androidx.lifecycle.Lifecycle.Event.ON_START) audio.foreground() }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); audio.destroy() }
+    }
+    LaunchedEffect(audio) { audio.resumeIfEnabled(micGranted()); while (true) { kotlinx.coroutines.delay(500); audio.tick() } }
+    fun toggleVoice() {
+        if (audio.state.voiceOn) { audio.disableVoice(); return }
+        if (!audio.voiceSupported) { audio.startVoice(); return }   // shows the "not available" message
+        if (micGranted()) { audio.startVoice(); return }
+        if (!c.prefs.voiceIntroSeen) voiceIntro = true else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
     DisposableEffect(keepAwake) { view.keepScreenOn = keepAwake; onDispose { view.keepScreenOn = false } }
 
@@ -185,6 +226,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
     LaunchedEffect(u.index) {
         // moving to another step brings it into view; opening the page never moves it, so the reading position is kept
         if (shownIndex != -1 && shownIndex != u.index) runCatching { listState.animateScrollToItem(firstStepRow + u.index) }
+        if (shownIndex != -1 && shownIndex != u.index) audio.stepChanged()
         shownIndex = u.index
     }
 
@@ -219,6 +261,8 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
                     }
                     if (u.timerStep != u.index) Text("(timer from step ${u.timerStep + 1})", color = Palette.Forest, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 } else TextButton({ durationDialog = true }, Modifier.testTag("timer-add")) { Text("\u23F1 Add a timer", color = Palette.Forest, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                CookAudioBar(au, onPlayPause = { audio.playPause() }, onRepeat = { audio.repeat() },
+                    onVoices = { chooser = audio.voices() }, onToggleVoice = { toggleVoice() }, onDismiss = { audio.dismissMessage() })
             }
         },
         bottomBar = {
@@ -264,7 +308,8 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         if (current) Text("Current step", color = Palette.Tomato, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(d.text, color = Palette.Ink, fontSize = if (current) 22.sp else 18.sp, lineHeight = if (current) 30.sp else 25.sp, modifier = if (current) Modifier.testTag("step-text") else Modifier)
+                        if (current) Text(highlightedStep(d.text, au.range, au.speech != "idle" && !au.rangeSupported), color = Palette.Ink, fontSize = 22.sp, lineHeight = 30.sp, modifier = Modifier.testTag("step-text"))
+                        else Text(d.text, color = Palette.Ink, fontSize = 18.sp, lineHeight = 25.sp)
                         val img = d.image
                         if (img != null) PhotoImage(c.photos, img, Modifier.fillMaxWidth().height(140.dp).padding(top = 6.dp).clip(RoundedCornerShape(12.dp)), description = "Photo for step ${i + 1}")
                     }
@@ -274,6 +319,17 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
         }
     }
 
+    chooser?.let { vs ->
+        VoiceChooserDialog(vs, c.prefs.ttsVoice, onPreview = { audio.preview(it) }, onUse = { audio.chooseVoice(it); chooser = null }, onDismiss = { audio.stop(); chooser = null })
+    }
+    if (voiceIntro) AlertDialog(onDismissRequest = { voiceIntro = false }, title = { Text("Voice control") },
+        text = { Text(CookAudio.VOICE_INTRO + "\n\n" + CookAudio.NETWORK_NOTE) },
+        confirmButton = { TextButton({ voiceIntro = false; c.prefs.voiceIntroSeen = true; micPermission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Continue") } },
+        dismissButton = { TextButton({ voiceIntro = false }) { Text("Not now") } })
+    if (micBlocked) AlertDialog(onDismissRequest = { micBlocked = false }, title = { Text("Voice control is blocked") },
+        text = { Text("Touch Recipe needs the microphone for voice control. You can allow it in the phone’s Settings > Apps > Touch Recipe > Permissions. The buttons on this screen keep working.") },
+        confirmButton = { TextButton({ micBlocked = false; runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))) } }) { Text("Open Settings") } },
+        dismissButton = { TextButton({ micBlocked = false }) { Text("Not now") } })
     if (durationDialog) TimerDurationDialog(u.timer.totalMs / 1000, onSet = { vm.setDuration(it); TimerAlarm.cancel(context, id); durationDialog = false }, onReset = { vm.reset(); TimerAlarm.cancel(context, id); durationDialog = false }, onDismiss = { durationDialog = false })
     if (timeUp) AlertDialog(onDismissRequest = { timeUp = false }, title = { Text("Time's up!") }, text = { Text("The timer for step ${u.timerStep + 1} has finished.") },
         confirmButton = { TextButton({ timeUp = false; vm.reset() }) { Text("Reset timer") } }, dismissButton = { TextButton({ timeUp = false }) { Text("OK") } })
