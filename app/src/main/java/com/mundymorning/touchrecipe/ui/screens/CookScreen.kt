@@ -259,11 +259,15 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
         // two equal halves under the title bar: the step being read on top, the whole recipe below; each scrolls on its own
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth()) {
-                StepTextArea(u.step.text, au.range, au.speech != "idle" && !au.rangeSupported, Modifier.weight(1f).fillMaxWidth())
-                // the controls stay pinned at the bottom of this half
+                // the step and the read-aloud row share what is left; the timer and Previous / Next are measured first, so they can never be pushed out of this half
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    StepTextArea(u.step.text, au.range, au.speech != "idle" && !au.rangeSupported, Modifier.weight(1f).fillMaxWidth())
+                    Column(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.7f)).padding(horizontal = 6.dp)) {
+                        CookAudioBar(au, onPlayPause = { audio.playPause() }, onRepeat = { audio.repeat() },
+                            onVoices = { chooser = audio.voices() }, onToggleVoice = { toggleVoice() }, onDismiss = { audio.dismissMessage() }, compact = compact)
+                    }
+                }
                 Column(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    CookAudioBar(au, onPlayPause = { audio.playPause() }, onRepeat = { audio.repeat() },
-                        onVoices = { chooser = audio.voices() }, onToggleVoice = { toggleVoice() }, onDismiss = { audio.dismissMessage() }, compact = compact)
                     if (u.timer.configured) {
                         val shown = CookTimer.format(remaining.takeIf { u.timer.running || u.timer.remainingMs > 0 } ?: u.timer.totalMs)
                         Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
