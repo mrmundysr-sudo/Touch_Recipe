@@ -6,7 +6,7 @@
 **Related issue / PR:** none
 
 ## Baseline and knowledge reviewed
-`CLAUDE.md`, `docs/NEXT_UPDATE_TODO.md` (all items), `docs/BACKUP_FORMAT.md`, the earlier 2026-12-01 and 2026-12-02 reports. Items 1-7 were checked against `main` and are present (see the to-do file).
+`CLAUDE.md`, `docs/knowledge/archive/2026-12-02-next-update-todo.md` (all items), `docs/BACKUP_FORMAT.md`, the earlier 2026-12-01 and 2026-12-02 reports. Items 1-7 were checked against `main` and are present (see the to-do file).
 
 ## Changes made
 | Item | What | Where |
