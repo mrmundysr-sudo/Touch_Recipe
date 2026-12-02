@@ -148,8 +148,13 @@ export function decimalToFraction(v) {
   return null;
 }
 
+const MISREAD_ONE_UNITS = 'cups?|tablespoons?|teaspoons?|tbsp|tbs|tsp|pounds?|lbs?|lb|ounces?|oz|cloves?|cans?|sticks?|pinch(?:es)?|dash(?:es)?|large|medium|small|slices?|packages?|pkgs?|quarts?|pints?|gallons?|grams?|kg|ml|liters?|litres?|heads?|bunch(?:es)?|stalks?|sprigs?|whole|egg|eggs';
+const MISREAD_ONE = new RegExp(`^(\\s*[-–•*·]?\\s*)[Il|!](?=\\s+(?:${MISREAD_ONE_UNITS})\\b|\\s*[¼½¾⅐-⅞]|\\s+\\d+/\\d+)`, 'i');
+/** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. */
+export function fixMisreadOne(text) { return String(text ?? '').replace(MISREAD_ONE, (m, lead) => `${lead}1`); }
+
 export function tidyAmounts(text) {
-  let s = String(text ?? '');
+  let s = fixMisreadOne(text);
   if (!/[\d¼½¾⅐-⅞]/.test(s)) return s;
   // 1 1/2 and 1-1/2 -> 1½
   s = s.replace(/(?<![\d.,/])(\d+)(?:\s+|-)(\d{1,2})\/(\d{1,2})(?![\d/])/g, (m, w, n, d) => (SLASH_GLYPH[`${n}/${d}`] ? w + SLASH_GLYPH[`${n}/${d}`] : m));

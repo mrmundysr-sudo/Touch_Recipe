@@ -28,3 +28,14 @@ test('the quantity reader still understands the tidied text', () => {
   assert.equal(scale('1½ cups flour', 2), '3 cups flour');
 });
 test('decimalToFraction', () => { assert.equal(decimalToFraction(1 / 3), '⅓'); assert.equal(decimalToFraction(0.37), '⅜'); assert.equal(decimalToFraction(0.4), null); assert.equal(decimalToFraction(2.9999), '3'); });
+
+import { fixMisreadOne } from '../www/js/engine/quantity.js';
+test('a scanned 1 read as the letter I, l or | is put right only before a unit or a fraction', () => {
+  assert.equal(fixMisreadOne('I teaspoon baking powder'), '1 teaspoon baking powder');
+  assert.equal(fixMisreadOne('l cup thick applesauce'), '1 cup thick applesauce');
+  assert.equal(fixMisreadOne('| tablespoon white syrup'), '1 tablespoon white syrup');
+  assert.equal(fixMisreadOne('I ½ cups sugar'), '1 ½ cups sugar'); assert.equal(fixMisreadOne('I 1/2 cups sugar'), '1 1/2 cups sugar');
+  assert.equal(fixMisreadOne('- I large onion, diced'), '- 1 large onion, diced');
+  assert.equal(t('I teaspoon salt'), '1 teaspoon salt'); assert.equal(t('I ½ cups sugar'), '1½ cups sugar');
+  for (const x of ['I used two eggs', 'Icing (see below)', 'Lemon juice', 'lime wedges', 'I', '1 teaspoon baking powder', 'Required salt', 'Ice cubes']) assert.equal(fixMisreadOne(x), x, x);
+});

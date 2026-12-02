@@ -1,7 +1,7 @@
 // Port of core/importer/TextRecipeParser.kt: pasted / typed / OCR / caption text -> draft recipe.
 import { Recipe, Ingredient, Direction, Confidence, ImportMethod, Severity, warn } from './models.js';
 import { looseMinutes, timerSeconds } from './durations.js';
-import { tidyAmounts } from './quantity.js';
+import { tidyAmounts, fixMisreadOne } from './quantity.js';
 import { ingredientLike, stepLike } from './pagescan.js';
 import { validate } from './validator.js';
 
@@ -255,7 +255,7 @@ export function parse(raw, method = ImportMethod.TEXT, sourceUrl = null, titleHi
       ingredients[ingredients.length - 1] = { ...prevIng, text: `${prevIng.text} ${t}` }; continue;
     }
     const isHeader = t.endsWith(':') || (t.length < 40 && /^for /i.test(t) && t.split(' ').length <= 4 && !/[\d,]/.test(t)) || (t.length < 40 && t === t.toUpperCase() && [...t].some(isLetter) && !qtyStart.test(t));
-    ingredients.push(Ingredient({ text: isHeader ? trimSet(t, [':']).trim() : t, header: isHeader }));
+    ingredients.push(Ingredient({ text: isHeader ? trimSet(t, [':']).trim() : fixMisreadOne(t), header: isHeader }));
   }
   const directions = mergeWrapped(sections.dir.filter((l) => !LONE_STEP_LABEL.test(l)).map((l) => ({ text: l.replace(bullet, '').replace(stepNum, '').trim(), mark: bullet.test(l) || stepNum.test(l) })).filter((x) => x.text))
     .map((t) => (stepHeading(t) ? Direction({ text: trimSet(t, [':']).trim(), header: true }) : Direction({ text: tidyAmounts(t), timerSeconds: timerSeconds(t) })));

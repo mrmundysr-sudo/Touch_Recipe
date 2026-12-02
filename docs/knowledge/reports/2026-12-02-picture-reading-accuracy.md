@@ -70,3 +70,8 @@ Left over in the probe: "fryer" read as "fiyer" by every read on my pages (a fon
 - A vocabulary check for words that are not real words ("fiyer", "peppe").
 - Keep the leading quantity: if a line's text starts a quantity in other reads, never accept a read without it unless most reads agree.
 - Whatever the owner's reading report shows about the original pictures.
+
+
+## Owner device results after the vote build (2026-12-02)
+- **Lobster Tails (the page that failed twice):** imported with every ingredient and quantity right (6 of 6), all 6 steps right, title, servings 2, prep 15, cook 8. One run, so not proof of the cause (the reader is unstable); more runs asked for.
+- **Applesauce Cake (Internet Archive scan, two ingredient columns):** 11 of 11 ingredients and both steps right except one line: "I teaspoon baking powder" for "1 teaspoon baking powder" (the scan's serif 1 looks like an I). Fixed in this pass by `fixMisreadOne` (a lone I, l or | at the start of a line before a unit or a fraction becomes 1; "I used two eggs", "Icing" and "Lemon juice" are untouched; tests in `tests/tidyamounts.test.mjs`). The two columns were read row by row (interleaved), now to-do item 14.
