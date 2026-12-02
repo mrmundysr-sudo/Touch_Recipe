@@ -1,6 +1,7 @@
 package com.mundymorning.touchrecipe.core
 
 import com.mundymorning.touchrecipe.core.importer.*
+import com.mundymorning.touchrecipe.core.model.ImportMethod
 import com.mundymorning.touchrecipe.core.quantity.Quantities
 import org.junit.Assert.*
 import org.junit.Test
