@@ -106,12 +106,14 @@ fun ReceiveShareHost(c: AppContainer) {
     var adding by remember { mutableStateOf(false) }
     LaunchedEffect(uri) {
         val u = uri ?: return@LaunchedEffect
-        c.pendingRecipeFile.value = null
+        // the marker is cleared only when reading has finished: clearing it first would restart (and cancel) this very effect
         try {
             val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(u)?.use { it.readBytes() } }
             parsed = withContext(Dispatchers.IO) { RecipeShare.parse(bytes) }
             existing = c.repo.allRecipes(); choice.clear()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { snack.showSnackbar(msgOf(e)) }
+        finally { if (c.pendingRecipeFile.value == u) c.pendingRecipeFile.value = null }
     }
     val p = parsed ?: return
     val rows = remember(p, existing) { RecipeShare.classify(p.recipes, existing) }
