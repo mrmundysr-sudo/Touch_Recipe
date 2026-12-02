@@ -60,7 +60,7 @@ class ShareTest {
         assertEquals(1, r.added); assertEquals(1, r.skipped); assertEquals("mine", repo.getRecipe("mine")!!.notes)
         // keep both
         r = ShareImporter.apply(repo, photos, parsed, mapOf("mine" to Choice.COPY))
-        assertEquals(2, r.added); assertEquals(1, r.copied)
+        assertEquals(1, r.added); assertEquals(1, r.copied); assertEquals(1, r.skipped)   // "Fresh" is already here from the first add
         val copy = repo.allRecipes().single { it.title == "Pasta (shared)" }
         assertEquals(5, copy.rating); assertFalse(copy.favorite); assertNotEquals("mine", copy.id); assertEquals(listOf("b_dinner"), copy.categoryIds); assertTrue(photos.exists(copy.photo))
         assertNotEquals(incoming[0].ingredients[0].id, copy.ingredients[0].id)
