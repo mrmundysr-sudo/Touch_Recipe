@@ -31,7 +31,7 @@ async function defaults() {
 }
 
 /** Reads one picture four ways, merges the first two and takes a per-line vote over all four. `blob` is what is shown and read (already upright and sized). */
-async function readPicture(native, blob, i, { toB64, label, keep }) {
+async function readPicture(native, blob, i, { toB64, label, keep, extraViews = true }) {
   let path;
   try { path = (await native.saveImage(await toB64(blob), 'jpg')) || null; } catch { path = null; }
   if (!path) throw new PagesFailure("That picture couldn't be opened.");
@@ -40,7 +40,7 @@ async function readPicture(native, blob, i, { toB64, label, keep }) {
   // others only add votes, so a failure there is ignored.
   const optional = (v) => Promise.resolve().then(() => native.recognize(path, v)).then((r) => (r && Array.isArray(r.lines) ? normalizeRead(r) : null)).catch(() => null);
   let rawRead, claheRead, pad, up2pad;
-  try { [rawRead, claheRead, pad, up2pad] = await Promise.all([native.recognize(path, 'raw'), native.recognize(path, 'clahe'), optional('pad'), optional('up2pad')]); } catch { throw new PagesFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
+  try { [rawRead, claheRead, pad, up2pad] = await Promise.all([native.recognize(path, 'raw'), native.recognize(path, 'clahe'), extraViews ? optional('pad') : null, extraViews ? optional('up2pad') : null]); } catch { throw new PagesFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
   const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
   const merged = mergeReads(raw, clahe);
   const voted = voteLines(merged.lines, [raw, clahe, pad, up2pad].filter(Boolean));
@@ -59,7 +59,7 @@ export async function buildPictureDoc(native, pictures, { onStatus = () => {}, i
     for (let i = 0; i < pictures.length; i++) {
       check();
       onStatus(pictures.length > 1 ? `Reading ${label} ${i + 1} of ${pictures.length}…` : `Reading the ${label}…`);
-      frames.push(await readPicture(native, pictures[i].blob, i, { toB64, label, keep }));
+      frames.push(await readPicture(native, pictures[i].blob, i, { toB64, label, keep, extraViews: pictures.length <= 4 }));   // a long PDF is read two ways only, to keep the import quick
     }
     check();
     const doc = plainDocument(frames); const guess = guessPages(doc);

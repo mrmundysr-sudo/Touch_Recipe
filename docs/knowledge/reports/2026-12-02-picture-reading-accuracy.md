@@ -1,6 +1,6 @@
 # Work Report — 2026-12-02 — Picture reading accuracy: diagnostics and a macOS reader probe
 
-**Status:** In progress. Diagnostics built; the cause is NOT yet known and no behaviour fix has been made. Nothing tested on a device.
+**Status:** Awaiting device test. Diagnostics and a robustness fix (per-line vote over four reads) are built and measured on look-alike pages with Apple's real reader on a macOS runner. The exact cause of the owner's two bad imports is still NOT proven, and nothing is tested on a device.
 **Repository / branch / commit:** `mrmundysr-sudo/touch_recipe` / `main` (no new branch) / starting commit `73e98fa`
 **Scope authorized by owner:** (1) reading details for each picture, (2) a macOS reader test, (3) stop silent drops and a fix aimed at what they show. Android untouched.
 
@@ -44,3 +44,29 @@ Apple's own reading of the picture (plain, contrast-enhanced and evened-out copi
 
 ## Next
 Run the probe; read what Apple returns for each variant and what the merge picks; then fix the cause and add the probe result as a regression check. Also ask the owner for a Share-a-reading-report from the lobster page on the phone.
+
+
+## Update — what the macOS probe showed (runs on `main`; Reader probe workflow, Apple's real text recognition)
+Pages drawn by `tools/ocr_probe/make_page.py` (original recipe text, the same structure as the owner's page; one page also uses the owner's six ingredient lines), each read the way the app reads them. Exact lines out of 14:
+- **Apple's reader is unstable from one view of a picture to the next.** The same line comes back right on one view and with a letter or a leading quantity lost on another (examples seen: "Required peppe", "teaspoons chopped parsl" for "2 teaspoons chopped parsley", "easpoon orange lul" for "1 teaspoon orange juice", "ook the shrimp", whole lines missing). It reports confidence 1.00 on those wrong lines, and the alternative readings it lists are equally clipped, so confidence (what the app used to pick between reads) cannot catch it.
+- **The worst damage came from the "evened-out" read** (used only for in-app-browser captures, not for pictures): lost leading quantities and missing lines. The plain and enhanced reads were mostly right (12 to 14 of 14 on the app's own prepared picture size).
+- **The probe did not reproduce the owner's larger errors** ("4" read as "1", "mope unsated") on clean look-alike pages, including with the owner's exact ingredient lines. So the exact cause on the owner's pictures is still unproven; it may depend on the real renderer's text or something the look-alike does not capture.
+- **No single remedy wins** (padding, enlarging, language correction off each fixed some pages and broke others), but **a majority vote over several reads** never did worse than the best single read.
+
+Fix built: the picture is read four ways (as it is, contrast-enhanced, padded, enlarged and padded; the last two are mapped back to the original's coordinates), each line takes the text most reads agree on (a tie goes to the longer text), and a line two reads found that the first two missed is added. For a long PDF (more than four pages) only the first two reads are made, to keep the import quick. The probe ran the app's real vote on Apple's real output:
+
+| Picture | Before | With the vote |
+|---|---|---|
+| dense page enlarged 1.5x | 13 | 14 |
+| lobster block enlarged 1.5x | 12 | 14 |
+| page at 70% | 11 | 13 |
+| the app's own prepared picture | 12 | 13 |
+| six other pictures | same | same (never worse) |
+
+Left over in the probe: "fryer" read as "fiyer" by every read on my pages (a font quirk of the test pages), which a vote cannot fix; a vocabulary check would. Reading now takes roughly twice as long per picture (four reads instead of two) and uses more memory for the enlarged copy.
+
+## Still to do
+- Device test of the new build: redo the lobster import, then **More > Share a reading report** and send it.
+- A vocabulary check for words that are not real words ("fiyer", "peppe").
+- Keep the leading quantity: if a line's text starts a quantity in other reads, never accept a read without it unless most reads agree.
+- Whatever the owner's reading report shows about the original pictures.
