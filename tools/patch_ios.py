@@ -1018,6 +1018,11 @@ SWIFT_SPEECH = r'''
 /// stopped by stopListening(), when the app goes to the background, and when the recognizer keeps failing. Recognition is on the device when
 /// iOS supports it for the language; if that fails twice the plugin says so and falls back to Apple's speech servers (reported in listenState).
 /// Nothing is recorded or stored by Touch Recipe. Diagnostics (input level, recognizer errors) are sent to the screen only.
+///
+/// While listening, ONE audio engine serves both the microphone and (experimental, on by default, switchable) the voice. With echo cancellation on,
+/// the voice is synthesised to audio buffers (AVSpeechSynthesizer.write) and played through that same engine with voice processing enabled, so iOS can
+/// subtract the phone's own voice from the microphone. Recognition requests are swapped on the running engine, so a restart never leaves a gap.
+/// A crash guard (UserDefaults flags) turns echo cancellation off by itself if a previous attempt crashed the app.
 private final class TRLevelMeter {
     private var last = Date.distantPast
     private var peak: Float = 0
@@ -1030,6 +1035,14 @@ private final class TRLevelMeter {
         let now = Date()
         if now.timeIntervalSince(last) >= 0.25 { last = now; let p = peak; peak = 0; emit(Double(min(1, p * 4))) }
     }
+}
+
+private final class TRSlot {
+    let id: Int
+    let request: SFSpeechAudioBufferRecognitionRequest
+    let onDevice: Bool
+    var task: SFSpeechRecognitionTask?
+    init(id: Int, request: SFSpeechAudioBufferRecognitionRequest, onDevice: Bool) { self.id = id; self.request = request; self.onDevice = onDevice }
 }
 
 @objc(TouchRecipeSpeechPlugin)
@@ -1054,18 +1067,43 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
     private var utterance: AVSpeechUtterance?
     private var utteranceId = 0
 
-    private var engine = AVAudioEngine()           // a new engine for every recognition request: an old one keeps the input format of the previous audio route
+    // shared audio engine (microphone tap + optional voice playback)
+    private var engine: AVAudioEngine?
+    private var player: AVAudioPlayerNode?
+    private var playerFormat: AVAudioFormat?
+    private var tapInstalled = false
+    private var echoWanted = true
+    private var echoActive = false
+    private var echoConfirmed = false
+    private let routeLock = NSLock()
+    private var routed: [SFSpeechAudioBufferRecognitionRequest] = []
+    private let meter = TRLevelMeter()
+
+    // recognition
     private var recognizer: SFSpeechRecognizer?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var task: SFSpeechRecognitionTask?
+    private var active: TRSlot?
+    private var slotCounter = 0
     private var wantListening = false      // the web app asked for listening and has not asked to stop
     private var suspended = false          // listening is paused by an interruption and resumes when it ends
-    private var session = 0
     private var failures: [Date] = []
-    private var tapInstalled = false
     private var serverFallback = false     // on-device recognition failed; Apple's speech servers are used instead (and the screen says so)
     private var onDeviceFailures = 0
-    private var gotTranscript = false
+
+    // voice played through our own engine (echo cancellation)
+    private var engineSpeech: AVSpeechUtterance?
+    private var pendingBuffers = 0
+    private var synthDone = false
+    private var framesScheduled = 0
+    private var marks: [(frame: Int, loc: Int, len: Int)] = []
+    private var lastMark = -1
+    private var rangeTimer: Timer?
+    private var audioWatchdog: DispatchWorkItem?
+    private var gotAudio = false
+    private var echoPlaybackBroken = false
+
+    private let flagStart = "tr_echo_start_pending"
+    private let flagPlay = "tr_echo_play_pending"
+    private let flagCrashed = "tr_echo_crashed"
 
     public override func load() {
         synth.delegate = self
@@ -1078,8 +1116,8 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
     deinit { NotificationCenter.default.removeObserver(self) }
 
     // MARK: audio session
-    /// Listening needs record+play; reading alone only needs playback and ducks other audio. The default mode is kept while listening so the
-    /// voice is not run through the phone-call (voice chat) processing, which makes speech sound thin and robotic.
+    /// Listening needs record+play; reading alone only needs playback and ducks other audio. The default mode is kept so the
+    /// voice is not run through phone-call processing unless echo cancellation (voice processing) is switched on.
     private func configureSession() {
         let s = AVAudioSession.sharedInstance()
         do {
@@ -1094,7 +1132,7 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
 
     private func releaseSessionIfIdle() {
         if wantListening { return }
-        if synth.isSpeaking { configureSession(); return }
+        if synth.isSpeaking || engineSpeech != nil { configureSession(); return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -1141,34 +1179,50 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         }
     }
 
+    private func makeUtterance(_ text: String, _ voiceId: String) -> AVSpeechUtterance {
+        let u = AVSpeechUtterance(string: text)
+        u.voice = (voiceId.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: voiceId)) ?? bestVoice()
+        u.rate = 0.48                      // a little under the default: clear and conversational for instructions
+        u.pitchMultiplier = 1.0
+        u.preUtteranceDelay = 0.05
+        return u
+    }
+
     // MARK: text to speech
     @objc func speak(_ call: CAPPluginCall) {
         let text = call.getString("text") ?? ""
         let id = call.getInt("id") ?? 0
         let voiceId = call.getString("voice") ?? ""
         DispatchQueue.main.async {
-            self.utterance = nil
-            if self.synth.isSpeaking || self.synth.isPaused { self.synth.stopSpeaking(at: .immediate) }
+            self.stopSpeechNow()
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { call.resolve(); return }
-            self.configureSession()
-            let u = AVSpeechUtterance(string: text)
-            u.voice = (voiceId.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: voiceId)) ?? self.bestVoice()
-            u.rate = 0.48                      // a little under the default: clear and conversational for instructions
-            u.pitchMultiplier = 1.0
-            u.preUtteranceDelay = 0.05
+            let u = self.makeUtterance(text, voiceId)
             self.utterance = u
             self.utteranceId = id
-            self.synth.speak(u)
+            if self.wantListening && self.echoActive && !self.echoPlaybackBroken, let e = self.engine, e.isRunning, self.player != nil {
+                self.speakViaEngine(u)        // played by our engine, so the microphone can cancel it out
+            } else {
+                self.configureSession()
+                self.synth.speak(u)
+            }
             call.resolve()
         }
     }
 
     @objc func pauseSpeaking(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { _ = self.synth.pauseSpeaking(at: .word); call.resolve() }
+        DispatchQueue.main.async {
+            if self.engineSpeech != nil { self.player?.pause(); self.notifyListeners("speechState", data: ["id": self.utteranceId, "state": "paused"]) }
+            else { _ = self.synth.pauseSpeaking(at: .word) }
+            call.resolve()
+        }
     }
 
     @objc func resumeSpeaking(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { _ = self.synth.continueSpeaking(); call.resolve() }
+        DispatchQueue.main.async {
+            if self.engineSpeech != nil { self.player?.play(); self.notifyListeners("speechState", data: ["id": self.utteranceId, "state": "speaking"]) }
+            else { _ = self.synth.continueSpeaking() }
+            call.resolve()
+        }
     }
 
     @objc func stopSpeaking(_ call: CAPPluginCall) {
@@ -1177,12 +1231,13 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
 
     private func stopSpeechNow() {
         utterance = nil
+        stopEngineSpeech()
         if synth.isSpeaking || synth.isPaused { synth.stopSpeaking(at: .immediate) }
     }
 
     private func speechEvent(_ u: AVSpeechUtterance, _ state: String) {
         DispatchQueue.main.async {
-            guard u === self.utterance else { return }
+            guard u === self.utterance, u !== self.engineSpeech else { return }   // engine-played speech reports its own state
             self.notifyListeners("speechState", data: ["id": self.utteranceId, "state": state])
             if state == "idle" { self.utterance = nil; self.releaseSessionIfIdle() }
         }
@@ -1195,9 +1250,113 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { speechEvent(utterance, "idle") }
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
         DispatchQueue.main.async {
+            if utterance === self.engineSpeech {
+                // synthesis runs ahead of playback: remember how much audio existed when this word came up, and show it when playback reaches that point
+                self.marks.append((frame: self.framesScheduled, loc: characterRange.location, len: characterRange.length))
+                return
+            }
             guard utterance === self.utterance else { return }
             self.notifyListeners("speechRange", data: ["id": self.utteranceId, "location": characterRange.location, "length": characterRange.length])
         }
+    }
+
+    // MARK: speech played through our own engine
+    private func floatBuffer(_ b: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        if b.format.commonFormat == .pcmFormatFloat32 && !b.format.isInterleaved { return b }
+        guard let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: b.format.sampleRate, channels: b.format.channelCount, interleaved: false),
+              let conv = AVAudioConverter(from: b.format, to: fmt),
+              let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: b.frameLength) else { return nil }
+        var consumed = false
+        var err: NSError?
+        conv.convert(to: out, error: &err) { _, status in
+            if consumed { status.pointee = .noDataNow; return nil }
+            consumed = true; status.pointee = .haveData; return b
+        }
+        return err == nil ? out : nil
+    }
+
+    private func speakViaEngine(_ u: AVSpeechUtterance) {
+        engineSpeech = u
+        pendingBuffers = 0; synthDone = false; framesScheduled = 0; marks = []; lastMark = -1; gotAudio = false
+        configureSession()
+        UserDefaults.standard.set(true, forKey: flagPlay)       // cleared when playback completes; still set at the next start means it crashed
+        let dog = DispatchWorkItem { [weak self] in
+            guard let self = self, self.engineSpeech === u, !self.gotAudio else { return }
+            // no audio arrived (a voice that cannot be rendered to buffers): use normal playback and stop trying
+            self.echoPlaybackBroken = true
+            self.notifyListeners("recognizerNote", data: ["code": 0, "domain": "Touch Recipe", "message": "Echo-cancelling playback did not start; using normal playback", "benign": false, "onDevice": true])
+            self.stopEngineSpeech()
+            if self.synth.isSpeaking { self.synth.stopSpeaking(at: .immediate) }
+            let again = self.makeUtterance(u.speechString, "")
+            again.voice = u.voice
+            self.utterance = again
+            self.synth.speak(again)
+        }
+        audioWatchdog = dog
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: dog)
+        synth.write(u) { [weak self] buffer in
+            DispatchQueue.main.async { self?.engineBuffer(buffer, u) }
+        }
+    }
+
+    private func engineBuffer(_ buffer: AVAudioBuffer, _ u: AVSpeechUtterance) {
+        guard u === engineSpeech, let pcm = buffer as? AVAudioPCMBuffer else { return }
+        if pcm.frameLength == 0 { synthDone = true; checkEngineSpeechDone(u); return }
+        guard let fb = floatBuffer(pcm), let e = engine, let p = player, e.isRunning else { return }
+        if !gotAudio { gotAudio = true; audioWatchdog?.cancel() }
+        if playerFormat == nil || playerFormat!.sampleRate != fb.format.sampleRate || playerFormat!.channelCount != fb.format.channelCount {
+            p.stop()
+            e.disconnectNodeOutput(p)
+            e.connect(p, to: e.mainMixerNode, format: fb.format)
+            playerFormat = fb.format
+        }
+        framesScheduled += Int(fb.frameLength)
+        pendingBuffers += 1
+        p.scheduleBuffer(fb, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self = self, self.engineSpeech === u else { return }
+                self.pendingBuffers -= 1
+                self.checkEngineSpeechDone(u)
+            }
+        }
+        if !p.isPlaying {
+            p.play()
+            notifyListeners("speechState", data: ["id": utteranceId, "state": "speaking"])
+            rangeTimer?.invalidate()
+            rangeTimer = Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { [weak self] _ in self?.tickRange() }
+        }
+    }
+
+    private func tickRange() {
+        guard let p = player, p.isPlaying, let fmt = playerFormat, !marks.isEmpty, let nt = p.lastRenderTime, let pt = p.playerTime(forNodeTime: nt) else { return }
+        let played = Int(pt.sampleTime) + Int(fmt.sampleRate * 0.05)
+        var idx = -1
+        for (i, m) in marks.enumerated() { if m.frame <= played { idx = i } else { break } }
+        if idx >= 0 && idx != lastMark {
+            lastMark = idx
+            notifyListeners("speechRange", data: ["id": utteranceId, "location": marks[idx].loc, "length": marks[idx].len])
+        }
+    }
+
+    private func checkEngineSpeechDone(_ u: AVSpeechUtterance) {
+        guard u === engineSpeech, synthDone, pendingBuffers <= 0 else { return }
+        UserDefaults.standard.set(false, forKey: flagPlay)
+        stopEngineSpeech()
+        if utterance === u { utterance = nil }
+        notifyListeners("speechState", data: ["id": utteranceId, "state": "idle"])
+        releaseSessionIfIdle()
+    }
+
+    /// Stops speech that is being played through our engine (no event; callers send their own). Safe to call any time.
+    private func stopEngineSpeech() {
+        audioWatchdog?.cancel(); audioWatchdog = nil
+        rangeTimer?.invalidate(); rangeTimer = nil
+        guard engineSpeech != nil else { return }
+        engineSpeech = nil
+        player?.stop()
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+        marks = []
+        UserDefaults.standard.set(false, forKey: flagPlay)
     }
 
     // MARK: permissions
@@ -1233,7 +1392,8 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         let r = makeRecognizer()
         let m = micState(), sp = speechState()
         let permission = (m == "granted" && sp == "granted") ? "granted" : ((m == "denied" || sp == "denied") ? "denied" : "prompt")
-        return ["available": r != nil && (r?.isAvailable ?? false), "permission": permission, "mic": m, "speech": sp, "onDevice": r?.supportsOnDeviceRecognition ?? false]
+        return ["available": r != nil && (r?.isAvailable ?? false), "permission": permission, "mic": m, "speech": sp, "onDevice": r?.supportsOnDeviceRecognition ?? false,
+                "echoCrashed": UserDefaults.standard.bool(forKey: flagCrashed)]
     }
 
     @objc func voiceStatus(_ call: CAPPluginCall) { DispatchQueue.main.async { call.resolve(self.statusPayload()) } }
@@ -1257,22 +1417,81 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         }
     }
 
+    // MARK: the shared engine
+    /// Feeds each microphone buffer to every live recognition request (called on the audio thread).
+    private func route(_ buffer: AVAudioPCMBuffer) {
+        var b = buffer
+        if buffer.format.channelCount > 1, let src = buffer.floatChannelData, let fmt = AVAudioFormat(standardFormatWithSampleRate: buffer.format.sampleRate, channels: 1),
+           let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: buffer.frameLength), let dst = out.floatChannelData {
+            out.frameLength = buffer.frameLength
+            memcpy(dst[0], src[0], Int(buffer.frameLength) * MemoryLayout<Float>.size)     // voice processing can deliver several channels; recognition takes one
+            b = out
+        }
+        routeLock.lock(); let rs = routed; routeLock.unlock()
+        for r in rs { r.append(b) }
+        if !echoConfirmed { echoConfirmed = true; DispatchQueue.main.async { UserDefaults.standard.set(false, forKey: self.flagStart) } }
+        meter.feed(b) { [weak self] level in DispatchQueue.main.async { self?.notifyListeners("inputLevel", data: ["level": level]) } }
+    }
+
+    private func buildEngine(voiceProcessing: Bool) throws {
+        let e = AVAudioEngine()
+        if voiceProcessing { try e.inputNode.setVoiceProcessingEnabled(true) }      // echo cancellation: subtracts what this engine plays from the microphone
+        let input = e.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "TouchRecipe", code: 2) }
+        input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in self?.route(buffer) }
+        let p = AVAudioPlayerNode()
+        e.attach(p)
+        e.prepare()
+        do { try e.start() } catch { input.removeTap(onBus: 0); throw error }
+        engine = e; player = p; playerFormat = nil; tapInstalled = true; echoActive = voiceProcessing; echoConfirmed = !voiceProcessing
+    }
+
+    private func ensureEngine() throws {
+        if let e = engine, e.isRunning { return }
+        teardownEngine()
+        configureSession()
+        let ud = UserDefaults.standard
+        if ud.bool(forKey: flagStart) || ud.bool(forKey: flagPlay) {           // the previous echo-cancelling attempt never finished: the app was killed or crashed
+            ud.set(true, forKey: flagCrashed); ud.set(false, forKey: flagStart); ud.set(false, forKey: flagPlay)
+        }
+        if echoWanted && !ud.bool(forKey: flagCrashed) {
+            ud.set(true, forKey: flagStart); ud.synchronize()
+            do { try buildEngine(voiceProcessing: true); return } catch { ud.set(false, forKey: flagStart); teardownEngine() }
+        }
+        try buildEngine(voiceProcessing: false)
+    }
+
+    private func teardownEngine() {
+        stopEngineSpeech()
+        if let e = engine {
+            if e.isRunning { e.stop() }
+            if tapInstalled { e.inputNode.removeTap(onBus: 0) }
+        }
+        tapInstalled = false; engine = nil; player = nil; playerFormat = nil; echoActive = false
+        routeLock.lock(); routed.removeAll(); routeLock.unlock()
+        UserDefaults.standard.set(false, forKey: flagStart)
+    }
+
     // MARK: listening
     @objc func startListening(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard self.micState() == "granted", self.speechState() == "granted" else { call.reject("Microphone and speech recognition access are needed for voice control."); return }
             guard let r = self.makeRecognizer(), r.isAvailable else { call.reject("Speech recognition is not available right now. Check your connection and try again."); return }
+            self.echoWanted = call.getBool("echoCancel") ?? true
+            if call.getBool("retryEcho") == true { UserDefaults.standard.set(false, forKey: self.flagCrashed) }
             self.wantListening = true
             self.suspended = false
             self.failures.removeAll()
             self.serverFallback = false
             self.onDeviceFailures = 0
+            self.echoPlaybackBroken = false
             do {
-                try self.beginRecognition()
-                call.resolve(["onDevice": r.supportsOnDeviceRecognition])
+                try self.swapSlot()
+                call.resolve(["onDevice": r.supportsOnDeviceRecognition, "echoCancel": self.echoActive, "echoCrashed": UserDefaults.standard.bool(forKey: self.flagCrashed)])
             } catch {
                 self.wantListening = false
-                self.teardown()
+                self.dropListening()
                 self.releaseSessionIfIdle()
                 call.reject("The microphone could not be started. Another app or call may be using it.")
             }
@@ -1283,63 +1502,64 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         DispatchQueue.main.async { self.endListening(reason: "stopped", message: nil); call.resolve() }
     }
 
-    /// Starts a fresh recognition request right away (new transcript, new audio engine). The web app calls this after each accepted command,
-    /// when the transcript has grown long, and when the microphone looks stalled, so one long request can never get stuck.
+    /// Swaps in a fresh recognition request (empty transcript) on the running engine. The new request is receiving audio before the old one
+    /// is closed, so there is no moment without a listener. The web app calls this after each accepted command, every 10 seconds when quiet,
+    /// when the transcript has grown long, and when the microphone looks stalled.
     @objc func restartListening(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard self.wantListening, !self.suspended else { call.resolve(); return }
-            do { try self.beginRecognition(); call.resolve() } catch {
+            do { try self.swapSlot(); call.resolve() } catch {
                 self.endListening(reason: "error", message: "Voice control stopped because the microphone could not restart.")
                 call.reject("The microphone could not restart.")
             }
         }
     }
 
-    private func beginRecognition() throws {
-        teardown()
+    private func makeSlot() throws -> TRSlot {
         guard let r = makeRecognizer() else { throw NSError(domain: "TouchRecipe", code: 1) }
-        configureSession()
-        engine = AVAudioEngine()
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
         req.contextualStrings = ["Recipe", "next step", "previous step", "repeat that", "repeat the step", "stop"]
         if #available(iOS 16.0, *) { req.addsPunctuation = false }
         let onDevice = r.supportsOnDeviceRecognition && !serverFallback
         req.requiresOnDeviceRecognition = onDevice                  // never leaves the phone unless this failed and the screen has said so
-        request = req
-        gotTranscript = false
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "TouchRecipe", code: 2) }
-        let meter = TRLevelMeter()
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
-            req.append(buffer)
-            meter.feed(buffer) { level in DispatchQueue.main.async { self?.notifyListeners("inputLevel", data: ["level": level]) } }
+        slotCounter += 1
+        let slot = TRSlot(id: slotCounter, request: req, onDevice: onDevice)
+        routeLock.lock(); routed.append(req); routeLock.unlock()
+        slot.task = r.recognitionTask(with: req) { [weak self, weak slot] result, error in
+            DispatchQueue.main.async { if let me = self, let s = slot { me.recognized(result, error, s) } }
         }
-        tapInstalled = true
-        engine.prepare()
-        try engine.start()
-        let mine = session
-        task = r.recognitionTask(with: req) { [weak self] result, error in
-            DispatchQueue.main.async { self?.recognized(result, error, mine, onDevice) }
-        }
-        notifyListeners("listenState", data: ["listening": true, "onDevice": onDevice, "session": mine])
+        return slot
     }
 
-    private func recognized(_ result: SFSpeechRecognitionResult?, _ error: Error?, _ mine: Int, _ onDevice: Bool) {
-        guard mine == session, wantListening else { return }
+    private func stopSlot(_ s: TRSlot) {
+        routeLock.lock(); routed.removeAll { $0 === s.request }; routeLock.unlock()
+        s.request.endAudio()
+        s.task?.cancel(); s.task = nil
+    }
+
+    private func swapSlot() throws {
+        try ensureEngine()
+        let old = active
+        let new = try makeSlot()
+        active = new
+        if let o = old { stopSlot(o) }
+        notifyListeners("listenState", data: ["listening": true, "onDevice": new.onDevice, "session": new.id, "echoCancel": echoActive])
+    }
+
+    private func recognized(_ result: SFSpeechRecognitionResult?, _ error: Error?, _ slot: TRSlot) {
+        guard slot === active, wantListening else { return }
         if let result = result {
-            gotTranscript = true
             onDeviceFailures = 0
             // segments carry each word's time in the audio, which stays put when iOS rewrites or trims the running text
             let segs: [[String: Any]] = result.bestTranscription.segments.map { ["t": $0.substring, "ts": $0.timestamp, "d": $0.duration] }
-            notifyListeners("transcript", data: ["text": result.bestTranscription.formattedString, "final": result.isFinal, "session": mine, "segments": segs])
+            notifyListeners("transcript", data: ["text": result.bestTranscription.formattedString, "final": result.isFinal, "session": slot.id, "segments": segs])
         }
         if error == nil && !(result?.isFinal ?? false) { return }
         // The request ended (silence timeout, the recognizer's time limit, or an error): start a new one while listening is wanted.
         if let err = error as NSError? {
             let benign = err.code == 1110 || err.code == 216 || err.code == 301     // no speech detected / request finished / cancelled
-            notifyListeners("recognizerNote", data: ["code": err.code, "domain": err.domain, "message": err.localizedDescription, "benign": benign, "onDevice": onDevice])
+            notifyListeners("recognizerNote", data: ["code": err.code, "domain": err.domain, "message": err.localizedDescription, "benign": benign, "onDevice": slot.onDevice])
             if !benign {
                 let dictationOff = err.code == 201 || err.code == 1101 || err.code == 1107
                 if dictationOff {
@@ -1348,7 +1568,7 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
                 }
                 failures.append(Date())
                 failures = failures.filter { Date().timeIntervalSince($0) < 30 }
-                if onDevice {
+                if slot.onDevice {
                     onDeviceFailures += 1
                     if onDeviceFailures >= 2 { serverFallback = true }   // the next request uses Apple's speech servers; listenState says onDevice:false
                 }
@@ -1358,30 +1578,26 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
                 }
             }
         }
-        teardown()
         if suspended { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self = self, self.wantListening, !self.suspended else { return }
-            do { try self.beginRecognition() } catch {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self = self, self.wantListening, !self.suspended, self.active === slot else { return }
+            do { try self.swapSlot() } catch {
                 self.endListening(reason: "error", message: "Voice control stopped because the microphone could not restart.")
             }
         }
     }
 
-    /// Releases the microphone and the recognizer. Safe to call repeatedly.
-    private func teardown() {
-        session += 1
-        task?.cancel(); task = nil
-        request?.endAudio(); request = nil
-        if engine.isRunning { engine.stop() }
-        if tapInstalled { engine.inputNode.removeTap(onBus: 0); tapInstalled = false }
+    /// Releases the microphone, the recognizer and the engine. Safe to call repeatedly.
+    private func dropListening() {
+        if let a = active { stopSlot(a); active = nil }
+        teardownEngine()
     }
 
     private func endListening(reason: String, message: String?) {
         let was = wantListening
         wantListening = false
         suspended = false
-        teardown()
+        dropListening()
         releaseSessionIfIdle()
         if was || reason != "stopped" {
             var d: [String: Any] = ["listening": false, "reason": reason]
@@ -1405,23 +1621,26 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
             if type == .began {
                 if self.wantListening {
                     self.suspended = true
-                    self.teardown()
+                    self.dropListening()
                     self.notifyListeners("listenState", data: ["listening": false, "reason": "interrupted"])
                 }
             } else if self.wantListening && self.suspended {
                 let opts = AVAudioSession.InterruptionOptions(rawValue: (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0)
                 guard opts.contains(.shouldResume), UIApplication.shared.applicationState == .active else { return }
                 self.suspended = false
-                do { try self.beginRecognition() } catch { self.endListening(reason: "error", message: "Voice control stopped because the microphone could not restart.") }
+                do { try self.swapSlot() } catch { self.endListening(reason: "error", message: "Voice control stopped because the microphone could not restart.") }
             }
         }
     }
 
-    /// Headphones plugged in or out, Bluetooth connected: the engine stops itself; start a fresh request on the new route.
+    /// Headphones plugged in or out, Bluetooth connected: the engine stops itself; rebuild it and start a fresh request on the new route.
     @objc private func routeChanged(_ note: Notification) {
         DispatchQueue.main.async {
-            guard note.object as AnyObject? === self.engine, self.wantListening, !self.suspended else { return }
-            do { try self.beginRecognition() } catch { self.endListening(reason: "error", message: "Voice control stopped because the microphone changed and could not restart.") }
+            guard let e = self.engine, (note.object as AnyObject?) === e, self.wantListening, !self.suspended else { return }
+            self.stopSpeechNow()
+            self.notifyListeners("speechState", data: ["id": self.utteranceId, "state": "idle"])
+            self.dropListening()
+            do { try self.swapSlot() } catch { self.endListening(reason: "error", message: "Voice control stopped because the microphone changed and could not restart.") }
         }
     }
 }

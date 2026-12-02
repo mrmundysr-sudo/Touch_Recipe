@@ -64,7 +64,7 @@ export function createVoice({ p = plugin(NAME) } = {}) {
   const subs = new Set(), removers = [];
   const emit = (e) => subs.forEach((f) => { try { f(e); } catch (err) { console.error(err); } });
   if (p) {
-    listen(p, 'listenState', (e) => emit({ type: 'listening', listening: !!e?.listening, reason: e?.reason, onDevice: e?.onDevice, message: e?.message }), removers);
+    listen(p, 'listenState', (e) => emit({ type: 'listening', listening: !!e?.listening, reason: e?.reason, onDevice: e?.onDevice, echoCancel: e?.echoCancel, message: e?.message }), removers);
     listen(p, 'transcript', (e) => emit({ type: 'transcript', text: String(e?.text ?? ''), session: e?.session, final: !!e?.final, segments: Array.isArray(e?.segments) ? e.segments : null }), removers);
     listen(p, 'inputLevel', (e) => emit({ type: 'level', level: Number(e?.level) || 0 }), removers);
     listen(p, 'recognizerNote', (e) => emit({ type: 'note', code: e?.code, domain: e?.domain, message: e?.message, benign: !!e?.benign, onDevice: !!e?.onDevice }), removers);
@@ -75,7 +75,8 @@ export function createVoice({ p = plugin(NAME) } = {}) {
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
     async status() { if (!p?.voiceStatus) return { available: false, permission: 'unsupported', onDevice: false }; try { return await p.voiceStatus(); } catch { return { available: false, permission: 'unsupported', onDevice: false }; } },
     request() { return call('requestVoicePermissions'); },
-    start() { return call('startListening'); },
+    /** opts: { echoCancel, retryEcho } */
+    start(opts = {}) { return call('startListening', opts); },
     async stop() { try { await p?.stopListening?.(); } catch { /* ignore */ } },
     /** A fresh recognition request right now (new transcript). Resolves false if it could not. */
     async restart() { try { if (!p?.restartListening) return false; await p.restartListening(); return true; } catch { return false; } },

@@ -51,6 +51,8 @@ export class Prefs {
   set voiceIntroSeen(v) { this._set('voice_intro_seen', v); }
   get ttsVoice() { return this._str('tts_voice', ''); }   // identifier of the iPhone voice chosen for reading; '' = best available
   set ttsVoice(v) { this._set('tts_voice', v || ''); }
+  get echoCancel() { return this._bool('echo_cancel', true); }   // experimental: play the voice through the app's own audio engine so the microphone can cancel it
+  set echoCancel(v) { this._set('echo_cancel', v); }
   get voiceEnabled() { return this._bool('voice_enabled', false); }
   set voiceEnabled(v) { this._set('voice_enabled', v); }
   get sortOrder() { return this._str('sort', 'RECENT'); }

@@ -18,7 +18,7 @@ const assert = require('assert');
       pauseSpeaking: async () => { log.push('pause'); }, resumeSpeaking: async () => { log.push('resume'); }, stopSpeaking: async () => { log.push('stopSpeaking'); },
       voiceStatus: async () => ({ available: true, permission: perm, onDevice: true }),
       requestVoicePermissions: async () => { log.push('requestPermissions'); perm = window.__grant === false ? 'denied' : 'granted'; return { permission: perm }; },
-      startListening: async () => { log.push('startListening'); emit('listenState', { listening: true, onDevice: true, session: 1 }); return { onDevice: true }; },
+      startListening: async (o) => { log.push('startListening'); window.__startOpts = o; emit('listenState', { listening: true, onDevice: true, session: 1, echoCancel: o && o.echoCancel !== false }); return { onDevice: true, echoCancel: !(o && o.echoCancel === false) }; },
       stopListening: async () => { log.push('stopListening'); }, restartListening: async () => { log.push('restartListening'); }, openSettings: async () => { log.push('openSettings'); },
     };
     window.Capacitor = { Plugins: { TouchRecipeSpeech: fake } };
@@ -103,6 +103,27 @@ const assert = require('assert');
   await page.click('[data-testid="voice-pick:v.enh"]'); await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(150);
   await page.click('[data-testid=read-repeat]'); await page.waitForTimeout(200); assert.equal((await log()).filter((x) => x.startsWith('voice:')).pop(), 'voice:v.enh'); ok('the chosen voice is used and remembered');
   assert.equal(await page.evaluate(() => window.__app.ctx.prefs.ttsVoice), 'v.enh');
+
+  // echo cancellation status and setting
+  assert.ok((await page.textContent('[data-testid=voice-diag]')).includes('echo cancel on')); ok('feedback line shows echo cancellation is on');
+  assert.equal(await page.evaluate(() => window.__startOpts.echoCancel), true);
+
+  // 10-second reset (shortened to 2 s here): swaps recognition when quiet, waits while someone is talking, never while "Recipe" waits for a command
+  await page.evaluate(() => { window.__TR_PERIODIC_MS = 2000; });
+  let n0 = (await log()).filter((x) => x === 'restartListening').length;
+  await page.waitForTimeout(3600); assert.ok((await log()).filter((x) => x === 'restartListening').length > n0); ok('periodic reset happens by itself when quiet');
+  n0 = (await log()).filter((x) => x === 'restartListening').length;
+  for (let i = 0; i < 11; i++) { await page.evaluate(() => window.__emit('inputLevel', { level: 0.7 })); await page.waitForTimeout(250); }
+  assert.equal((await log()).filter((x) => x === 'restartListening').length, n0); ok('no reset while someone is talking (up to twice the interval)');
+  await page.waitForTimeout(2300); assert.ok((await log()).filter((x) => x === 'restartListening').length > n0); ok('and it resets as soon as it is quiet again');
+  await say('Recipe', 30, 50); n0 = (await log()).filter((x) => x === 'restartListening').length; for (let i = 0; i < 7; i++) { await page.evaluate(() => window.__emit('inputLevel', { level: 0.05 })); await page.waitForTimeout(470); }
+  assert.equal((await log()).filter((x) => x === 'restartListening').length, n0); ok('no reset while "Recipe" is waiting for its command');
+  await say('Recipe previous step', 30, 1200); await page.evaluate(() => { window.__TR_PERIODIC_MS = 0; });
+  await page.click('[data-testid=voice-choose]'); await page.waitForSelector('[data-testid=echo-toggle]');
+  assert.ok((await page.textContent('[data-testid=echo-toggle]')).includes('on')); await page.click('[data-testid=echo-toggle]'); await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__startOpts.echoCancel), false); assert.ok((await page.textContent('[data-testid=voice-diag]')).includes('echo cancel off')); ok('echo cancellation can be switched off in Voice settings, voice control restarts with it off');
+  await page.click('[data-testid=voice-choose]'); await page.waitForSelector('[data-testid=echo-toggle]'); await page.click('[data-testid=echo-toggle]'); await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__startOpts.echoCancel), true); assert.equal(await page.evaluate(() => window.__startOpts.retryEcho), true); ok('and back on (asks native to retry after any earlier crash)');
 
   // interruption + error
   await page.evaluate(() => window.__emit('listenState', { listening: false, reason: 'interrupted' })); await page.waitForTimeout(150);

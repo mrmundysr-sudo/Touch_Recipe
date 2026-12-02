@@ -149,3 +149,45 @@ Reproduction: a 40-word transcript, 6 words trimmed from the front, then a new c
 2. Say "Recipe, next step", wait for it to finish reading, and again; repeat 10–15 times over a few minutes without touching the screen. Each should work; "commands" and "restarts" should count up together.
 3. Talk for about a minute (or let a step read aloud twice), then give a command. It should still work.
 4. If it ever stalls again, note the three numbers, the status line, the "Heard:" text and whether the Mic bar was moving, then touch Next and note whether it recovers.
+
+---
+
+# Follow-up 3 — 2026-12-02 — Echo cancellation experiment and 10-second gapless reset
+
+**Starting commit:** `93163e472073793693d29ccf26968acf3ac6cdb2` on `main` (clean; no branch). iOS Cook Mode only.
+**Status:** EXPERIMENTAL, awaiting device test. JavaScript unit tests and browser end-to-end (fake plugin) pass; Swift compile check: see the CI row below. **Echo cancellation, the voice quality through the new playback path, and the word highlight in this mode are all unverified on a device.**
+
+## Owner request
+Stop the app hearing its own voice; try playing the voice through the app's own audio engine so iOS can cancel it from the microphone; make the recognition reset every 10 seconds without a gap.
+
+## What changed
+- **One shared audio engine while listening** (native, `tools/patch_ios.py`). The microphone tap and the playback now live in one `AVAudioEngine` that keeps running; recognition requests are swapped on it (a new request starts hearing before the old one is closed). That is what makes resets gapless: there is never a moment without a listener. (Before, every restart rebuilt the engine, leaving a gap of about 0.1–0.3 s.)
+- **Echo-cancelled playback (experimental, on by default, switchable).** While voice control is on and echo cancellation is enabled, the voice is rendered to audio buffers (`AVSpeechSynthesizer.write`) and played through that same engine, which has voice processing enabled on its input, so iOS can subtract the phone's own voice from the microphone. With voice control off, or the setting off, reading uses the normal system playback (best sound quality).
+  - Word highlight in this mode: synthesis runs ahead of playback, so each spoken word is stamped with how much audio existed when it came up and shown when playback reaches that point (approximate; if iOS reports no word positions the whole step is highlighted, as before).
+  - Safety: if no audio arrives within 2.5 s the app falls back to normal playback and says so; a crash guard (two flags in app storage) switches echo cancellation off by itself if a previous attempt did not finish, and says so on screen. Re-enabling it in Voice settings retries.
+- **Voice settings** (the **Voice** button): new switch "Cancel echo while listening (experimental)". Changing it while voice control is on restarts voice control.
+- **10-second reset** (`cookaudio.js`): every 10 s recognition is swapped for a fresh request. It waits for a quiet moment (nothing said for 1 s), and goes ahead anyway after 20 s of continuous sound; it never happens while "Recipe" is waiting for its command. Also kept: reset after each command, after 40 words, on a stalled microphone.
+- Feedback line now shows "echo cancel on/off" next to the recognition mode.
+
+## Tests
+| Check | Environment | Result |
+|---|---|---|
+| `tests/voicecmd.test.mjs` | Node | 15 pass |
+| `tools/e2e-cook-audio.cjs` (now 42 checks: periodic reset when quiet, deferred while talking, never while armed, echo setting restarts voice control with the right options) | Chromium + fake plugin | pass |
+| `npm test` / `e2e-cook-layout` | Node / Chromium | same 7 pre-existing importer failures (need `linkedom`); layout pass |
+| Swift compile | macOS runner | see CI row |
+| Echo cancellation, voice quality, highlight sync, headphones/Bluetooth, interruptions | iPhone | **not tested** |
+
+## Risks and what to look for on the device
+- Voice processing can make the voice sound narrower or quieter, and may duck other audio (music). That is the cost being tested; compare with the switch off.
+- Enabling voice processing or reconnecting audio nodes can fail on some audio routes (Swift cannot catch every audio-engine error), hence the crash guard and fallback.
+- If iOS gives no word positions while writing audio buffers, highlighting falls back to the whole step.
+- Pause/resume and the repeat button go through the player in this mode; check them.
+
+## Device retest
+1. Install, open Cook Mode, tap the mic. Feedback line should say "echo cancel on".
+2. Tap Play and let a step read aloud on the speaker. Watch "Heard:" and the Mic bar: with echo cancellation working, the phone's own voice should mostly not appear in "Heard:". Then say "Recipe, stop" while it reads.
+3. Compare the voice with Voice > echo switch off (it restarts voice control). Is it noticeably worse on? Is the word highlight still in step?
+4. Try with AirPods and with the phone on a counter (different distances).
+5. Let it idle for a minute: "restarts" should rise by about 6 per minute with no missed commands (say a command right after one).
+6. If the app closes during any of this, reopen it: the feedback line/Voice settings should say echo cancellation was switched off.

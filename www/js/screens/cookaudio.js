@@ -20,9 +20,12 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
   const parser = createCommandParser();
   const s = { reading: false, speech: 'idle', range: null, voiceOn: false, listening: false, onDevice: null, message: null, alive: true, wantResume: false,
     // voice feedback (memory only): what was heard, what the app is doing with it, input level, the last recognizer problem
-    heard: '', status: null, statusKind: 'idle', level: 0, note: null, session: null, words: 0, restarts: 0, commands: 0 };
-  let lastCmdAt = 0, lastLevelAt = 0, stallTries = 0, restarting = false;   // lastLevelAt: 0 until the microphone reports a level
-  const COOLDOWN_MS = 1000, MAX_WORDS = 40, STALL_MS = 3500;
+    heard: '', status: null, statusKind: 'idle', level: 0, note: null, session: null, words: 0, restarts: 0, commands: 0, echo: null };
+  let lastCmdAt = 0, lastLevelAt = 0, stallTries = 0, restarting = false, lastResetAt = 0, lastSpeechAt = 0, lastText = '';   // lastLevelAt: 0 until the microphone reports a level
+  const COOLDOWN_MS = 1000, MAX_WORDS = 40, STALL_MS = 3500, QUIET_MS = 1000;
+  // recognition is swapped for a fresh request every 10 s while quiet (no gap: the new request is already hearing before the old one closes);
+  // if someone keeps talking, or the phone keeps reading aloud, it waits for a quiet moment but never longer than twice the interval
+  const periodic = () => globalThis.__TR_PERIODIC_MS || 10000;
   const change = () => { if (s.alive) onChange(); };
   let tickTimer = null, statusTimer = null;
 
@@ -76,8 +79,11 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
           h('strong', null, r.name), h('span', null, r.detail)),
         h('button', { type: 'button', class: 'text-btn', 'aria-label': `Preview ${r.name}`, 'data-testid': `voice-preview:${r.id || 'auto'}`, onclick: async () => { await reader.stop(); reader.preview(SAMPLE, r.id || info.best); } }, 'Preview'))));
       draw();
-      const content = h('div', null, list, !info.hasEnhanced ? h('p', { class: 'tr-voice-hint' }, 'For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. It will appear here. Available voices differ between iPhones.') : null);
-      dialog({ title: 'Reading voice', content, confirm: 'Use this voice', cancel: 'Cancel', onConfirm: () => { reader.stop(); prefs.ttsVoice = picked; change(); }, onCancel: () => { reader.stop(); } });
+      let echo = prefs.echoCancel; const echoBtn = h('button', { type: 'button', class: 'tr-voice-pick', role: 'switch', 'data-testid': 'echo-toggle', onclick: () => { echo = !echo; drawEcho(); } });
+      const drawEcho = () => { echoBtn.className = `tr-voice-pick${echo ? ' on' : ''}`; echoBtn.setAttribute('aria-checked', String(echo)); echoBtn.replaceChildren(h('strong', null, `Cancel echo while listening (experimental): ${echo ? 'on' : 'off'}`), h('span', null, 'Plays the voice through the app so the microphone can ignore it. The voice may sound a little processed. Only applies while voice control is on.')); };
+      drawEcho();
+      const content = h('div', null, list, echoBtn, !info.hasEnhanced ? h('p', { class: 'tr-voice-hint' }, 'For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. It will appear here. Available voices differ between iPhones.') : null);
+      dialog({ title: 'Reading voice', content, confirm: 'Use this voice', cancel: 'Cancel', onConfirm: () => { reader.stop(); prefs.ttsVoice = picked; const changed = echo !== prefs.echoCancel; prefs.echoCancel = echo; change(); if (changed && s.voiceOn) { voice.stop().then(() => startVoice(true, echo)); } }, onCancel: () => { reader.stop(); } });
     },
 
     // ----- voice control -----
@@ -124,13 +130,14 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
     if (r?.permission === 'denied') return denied();
     change();
   }
-  async function startVoice(quiet = false) {
+  async function startVoice(quiet = false, retry = false) {
     try {
-      parser.reset(); s.heard = ''; s.note = null; s.session = null; const r = await voice.start();
+      parser.reset(); s.heard = ''; s.note = null; s.session = null; const r = await voice.start({ echoCancel: prefs.echoCancel, retryEcho: !!retry });
       if (!s.alive) { voice.stop(); return; }
-      s.voiceOn = true; s.listening = true; s.onDevice = r?.onDevice ?? s.onDevice; prefs.voiceEnabled = true; s.message = null;
+      s.voiceOn = true; s.listening = true; s.onDevice = r?.onDevice ?? s.onDevice; s.echo = r?.echoCancel ?? null; prefs.voiceEnabled = true; s.message = null;
+      if (r?.echoCrashed && prefs.echoCancel) { prefs.echoCancel = false; s.note = 'Echo cancellation was switched off after the app stopped during it. You can try it again under Voice.'; }
       s.status = null; s.statusKind = 'idle';
-      lastLevelAt = 0; stallTries = 0; lastCmdAt = 0; s.words = 0; s.restarts = 0; s.commands = 0;
+      lastLevelAt = 0; stallTries = 0; lastCmdAt = 0; lastResetAt = now(); lastSpeechAt = 0; lastText = ''; s.words = 0; s.restarts = 0; s.commands = 0;
       clearInterval(tickTimer); tickTimer = setInterval(watch, 500);
       doc?.addEventListener?.('visibilitychange', onVisibility);
       change();
@@ -153,7 +160,7 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
   const offVoice = voice.on((e) => {
     if (!s.alive) return;
     if (e.type === 'listening') {
-      if (e.listening) { s.listening = true; s.message = null; if (e.onDevice != null) s.onDevice = e.onDevice; }   // NOT reset here: an armed "Recipe" survives a recognition restart
+      if (e.listening) { s.listening = true; s.message = null; if (e.onDevice != null) s.onDevice = e.onDevice; if (e.echoCancel != null) s.echo = e.echoCancel; }   // NOT reset here: an armed "Recipe" survives a recognition restart
       else {
         s.listening = false;
         if (e.reason === 'error') { s.voiceOn = false; prefs.voiceEnabled = false; s.message = e.message || 'Voice control stopped because speech recognition failed. Tap the microphone to try again.'; }
@@ -163,6 +170,7 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
       change();
     } else if (e.type === 'transcript' && s.voiceOn) {
       if (e.session !== s.session) { s.session = e.session; parser.newSession(); }
+      if (e.text !== lastText) { lastText = e.text; lastSpeechAt = now(); }
       const words = e.text.trim().split(/\s+/).filter(Boolean);
       s.heard = words.slice(-9).join(' ');
       const r = parser.feed(e.text, now(), e.segments);
@@ -174,7 +182,7 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
       else if (r.event === 'armed') setStatus('Heard “Recipe” — say a command…', 'armed');
       else if (r.event === 'rejected') setStatus(`Didn’t understand “${r.heard}” — try “Recipe, next step”`, 'warn', 3500);
       else { if (parser.size > MAX_WORDS) recycle('long'); onDiag(); }   // a long transcript is restarted (never while "Recipe" is waiting for its command)
-    } else if (e.type === 'level') { s.level = e.level; lastLevelAt = now(); stallTries = 0; onDiag(); }
+    } else if (e.type === 'level') { s.level = e.level; lastLevelAt = now(); stallTries = 0; if (e.level > 0.25) lastSpeechAt = now(); onDiag(); }
     else if (e.type === 'note') { if (!e.benign) { s.note = `Recognizer: ${e.message || e.domain} (${e.code})`; onDiag(); } }
   });
   /** Starts a new recognition request (empty transcript). Never while a wake word is waiting for its command, unless forced. */
@@ -182,13 +190,17 @@ export function createCookAudio({ prefs, stepText, actions, onChange, onRange, o
     if (restarting || !s.alive || !s.voiceOn || !s.listening) return;
     if (parser.armed && !force) return;
     restarting = true;
-    try { const ok = await voice.restart(); if (ok) { s.restarts++; s.words = 0; if (why === 'stalled') { s.note = 'Microphone stalled; recognition was restarted.'; lastLevelAt = stallTries < 3 ? now() : 0; stallTries++; } } } finally { restarting = false; }
+    try { const ok = await voice.restart(); if (ok) { s.restarts++; s.words = 0; lastResetAt = now(); lastText = ''; if (why === 'stalled') { s.note = 'Microphone stalled; recognition was restarted.'; lastLevelAt = stallTries < 3 ? now() : 0; stallTries++; } } } finally { restarting = false; }
     onDiag();
   }
   // every half second: expire an unanswered "Recipe", and restart recognition if the microphone stopped delivering audio
   function watch() {
     if (parser.tick(now())) setStatus('“Recipe” timed out — say it again', 'warn', 3000);
-    if (s.listening && lastLevelAt && now() - lastLevelAt > STALL_MS) { lastLevelAt = now(); recycle('stalled', true); }   // audio levels arrive 4 times a second; silence here means the engine stopped
+    if (s.listening && lastLevelAt && now() - lastLevelAt > STALL_MS) { lastLevelAt = now(); recycle('stalled', true); return; }
+    if (s.listening && !parser.armed && !restarting) {
+      const since = now() - lastResetAt;
+      if (since >= periodic() && (now() - lastSpeechAt >= QUIET_MS || since >= 2 * periodic())) recycle('periodic');
+    }   // audio levels arrive 4 times a second; silence here means the engine stopped
   }
   function command(cmd) {
     if (cmd === 'stop') return api.stop();
