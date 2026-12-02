@@ -11,6 +11,28 @@ const second = flat && readScore(flat) > readScore(clahe) * 1.05 ? flat : clahe;
 const merged = mergeReads(raw, second);
 const sets = { plain: raw.lines, enhanced: clahe.lines, 'evened-out': flat ? flat.lines : [], 'app result (merged)': merged.lines };
 for (const k of Object.keys(reads)) if (k.startsWith('s_')) sets['remedy ' + k.slice(2)] = normalizeRead(reads[k]).lines;
+
+// --- majority vote across several independent reads of the same picture (a candidate fix; not in the app yet) ---
+const sim = (a, b) => { const x = norm(a).toLowerCase(), y = norm(b).toLowerCase(); const m = Math.max(x.length, y.length) || 1; return 1 - levenshtein(x, y) / m; };
+function vote(readList) {
+  const [skel, ...others] = readList; const out = [];
+  for (const S of skel) {
+    const cands = [norm(S.text)];
+    for (const R of others) { let b = null; for (const l of R) { const v = sim(S.text, l.text); if (!b || v > b.v) b = { v, text: norm(l.text) }; } if (b && b.v >= 0.6) cands.push(b.text); }
+    const count = new Map(); for (const c of cands) count.set(c, (count.get(c) || 0) + 1);
+    // most common text wins; a tie goes to the longer one, because the damage seen is letters lost at the ends
+    const win = [...count.entries()].sort((p, q) => (q[1] - p[1]) || (q[0].length - p[0].length))[0][0];
+    out.push({ text: win });
+  }
+  // lines the first read missed entirely but at least two other reads found
+  const extra = new Map();
+  for (const R of others) for (const l of R) if (!skel.some((S) => sim(S.text, l.text) >= 0.6)) { const k = norm(l.text); extra.set(k, (extra.get(k) || 0) + 1); }
+  for (const [t, n] of extra) if (n >= 2) out.push({ text: t });
+  return out;
+}
+const pick = (k) => (reads[k] ? normalizeRead(reads[k]).lines : null);
+const pool = [raw.lines, clahe.lines, pick('s_pad'), pick('s_up2_pad'), pick('s_up15_pad'), pick('s_nocorrection'), pick('s_up2')].filter(Boolean);
+if (pool.length >= 4) { sets['VOTE of 4 reads (plain, enhanced, padded, enlarged+padded)'] = vote([raw.lines, clahe.lines, pick('s_pad') || [], pick('s_up2_pad') || []]); sets['VOTE of all ' + pool.length + ' reads'] = vote(pool); }
 const want = [...truth.title, ...truth.meta, ...truth.ingredients, ...truth.steps];
 const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
 const best = (lines, t) => { let b = null; for (const l of lines) { const d = levenshtein(norm(l.text).toLowerCase(), t.toLowerCase()); if (!b || d < b.d) b = { d, text: norm(l.text), alts: (l.alts || []).map((a) => `${norm(a.t)} (${Number(a.c).toFixed(2)})`), conf: l.conf }; } return b; };
