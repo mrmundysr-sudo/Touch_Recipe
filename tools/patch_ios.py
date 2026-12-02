@@ -1232,7 +1232,7 @@ public class TouchRecipeSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynth
         let lang = String(AVSpeechSynthesisVoice.currentLanguageCode().prefix(2))
         let mine = all.filter { $0.language.hasPrefix(lang) }
         let base = mine.isEmpty ? all.filter { $0.language.hasPrefix("en") } : mine
-        let personal = AVSpeechSynthesisVoice.speechVoices().filter { isPersonal($0) && !base.contains { b in b.identifier == $0.identifier } }
+        let personal = AVSpeechSynthesisVoice.speechVoices().filter { v in isPersonal(v) && !base.contains(where: { $0.identifier == v.identifier }) }
         return base + personal
     }
 
