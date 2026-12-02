@@ -134,6 +134,57 @@ export function mergeReads(raw, clahe) {
   return { lines: out, stats };
 }
 
+// ---------------------------------------------------------------------------------------------------- vote across reads
+const textKey = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+const similarity = (a, b) => { const x = normalizeText(a), y = normalizeText(b); const m = Math.max(x.length, y.length) || 1; return 1 - levenshtein(x, y) / m; };
+/** The line of `read` that sits where `box` sits and says nearly the same, or null. */
+function matchIn(read, box, text) {
+  let best = null;
+  for (const l of read.lines) { if (overlapRatio(box, l.box) < 0.5) continue; const sim = similarity(text, l.text); if (sim >= 0.5 && (!best || sim > best.sim)) best = { line: l, sim }; }
+  return best ? best.line : null;
+}
+/** Most common text wins; on a tie the longer wins, because the damage seen from Apple's reader is letters lost at the ends of a line. */
+function winnerOf(cands) {
+  const by = new Map();
+  for (const c of cands) { const k = textKey(c.line.text); if (!by.has(k)) by.set(k, { text: k, n: 0, line: c.line }); by.get(k).n++; }
+  return [...by.values()].sort((a, b) => (b.n - a.n) || (b.text.length - a.text.length))[0];
+}
+
+/**
+ * Apple's reader is unstable from one view of a picture to the next: the same line can come back with a leading quantity or its last letter missing
+ * on one view and complete on another, and it reports full confidence either way. So the picture is read several ways (as it is, contrast-enhanced,
+ * padded, enlarged and padded) and every line takes the text most of the reads agree on. A line only some reads found is added when at least two did.
+ * `lines` are the merged lines of the first two reads; `reads` are all the reads ({ lines } with boxes in the same 0-1 picture coordinates).
+ */
+export function voteLines(lines, reads) {
+  const stats = { reads: reads.length, replaced: 0, added: 0 };
+  if (reads.length < 3) return { lines, stats };
+  const out = lines.map((L) => {
+    const cands = [];
+    for (const r of reads) { const m = matchIn(r, L.box, L.text); if (m) cands.push({ line: m }); }
+    if (cands.length < 3) return L;
+    const w = winnerOf(cands), mine = cands.filter((c) => textKey(c.line.text) === textKey(L.text)).length;
+    if (textKey(w.text) === textKey(L.text) || w.n < 2 || w.n < mine || (w.n === mine && w.text.length <= textKey(L.text).length)) return L;
+    stats.replaced++;
+    return { ...L, text: w.line.text, conf: w.line.conf, words: w.line.words, source: 'vote', agreed: false, alt: { source: L.source, text: L.text, conf: L.conf, line: null }, flag: w.n >= 3 ? null : L.flag };
+  });
+  // lines no merged line covers, found independently by at least two reads
+  const clusters = [];
+  reads.forEach((r, ri) => { for (const l of r.lines) {
+    if (out.some((L) => overlapRatio(L.box, l.box) >= 0.5)) continue;
+    const c = clusters.find((k) => overlapRatio(k.box, l.box) >= 0.5 && !k.reads.has(ri));
+    if (c) { c.reads.add(ri); c.cands.push({ line: l }); } else clusters.push({ box: l.box, reads: new Set([ri]), cands: [{ line: l }] });
+  } });
+  for (const c of clusters) {
+    if (c.reads.size < 2) continue;
+    const w = winnerOf(c.cands);
+    out.push({ text: w.line.text, conf: w.line.conf, box: w.line.box, words: w.line.words, source: 'vote', agreed: false, alt: null, flag: null });
+    stats.added++;
+  }
+  out.sort(byPosition);
+  return { lines: out, stats };
+}
+
 /** Scores a merged (or single) set of lines against typed truth lines: character error rate, and how many quantities came out right. */
 export function levenshtein(a, b) {
   const m = a.length, n = b.length; if (!m) return n; if (!n) return m;

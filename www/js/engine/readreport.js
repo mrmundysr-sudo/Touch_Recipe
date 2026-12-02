@@ -14,11 +14,12 @@ export function readingReport(frames, { label = 'picture' } = {}) {
     out.push(`lines read: plain ${raw ? raw.lines.length : '?'}, enhanced ${enh ? enh.lines.length : '?'}; used ${f.lines.length} (both agreed ${st.agreed || 0}, plain won ${st.pickedRaw || 0}, enhanced won ${st.pickedClahe || 0}, only plain ${st.onlyRaw || 0}, only enhanced ${st.onlyClahe || 0})`);
     const est = [raw, enh].filter(Boolean).reduce((n, r) => n + r.lines.reduce((m, l) => m + l.words.filter((w) => w.est).length, 0), 0);
     const rebuilt = [raw, enh].filter(Boolean).reduce((n, r) => n + r.lines.filter((l) => l.rebuilt).length, 0);
+    out.push(`reads used: plain, enhanced${f.reads && f.reads.pad ? ', padded' : ''}${f.reads && f.reads.up2pad ? ', enlarged+padded' : ''}; lines changed by the vote: ${st.voteReplaced || 0}, lines added by the vote: ${st.voteAdded || 0}`);
     out.push(`words whose position was estimated: ${est}; lines whose words were rebuilt from the text: ${rebuilt}`);
     out.push('');
     out.push('lines, top to bottom   (source: both | plain | enhanced; confidence; text)');
     const lines = [...f.lines].sort((a, b) => (a.box.y - b.box.y) || (a.box.x - b.box.x));
-    const nm = (x) => (x === 'raw' ? 'plain' : x === 'clahe' ? 'enhanced' : x || '?');
+    const nm = (x) => (x === 'raw' ? 'plain' : x === 'clahe' ? 'enhanced' : x === 'vote' ? 'vote' : x || '?');
     lines.forEach((l, k) => {
       const y = `${String(pct(l.box.y, 1)).padStart(2)}%`;
       out.push(`${String(k + 1).padStart(3)} ${y} [${nm(l.source)}] ${(typeof l.conf === 'number' ? l.conf.toFixed(2) : '?')}  ${clip(l.text)}`);

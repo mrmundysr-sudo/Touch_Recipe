@@ -2,7 +2,7 @@
 // the merged result the app would use.   node judge.mjs <reads.json> <truth.json> [label]
 import fs from 'node:fs';
 import { normalizeRead, readScore } from '../../www/js/data/recording.js';
-import { mergeReads, levenshtein } from '../../www/js/engine/readmerge.js';
+import { mergeReads, levenshtein, voteLines } from '../../www/js/engine/readmerge.js';
 
 const [readsFile, truthFile, label = 'page'] = process.argv.slice(2);
 const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
@@ -35,6 +35,7 @@ function vote(readList) {
 const pick = (k) => (reads[k] ? normalizeRead(reads[k]).lines : null);
 const pool = [raw.lines, clahe.lines, pick('s_pad'), pick('s_up2_pad'), pick('s_up15_pad'), pick('s_nocorrection'), pick('s_up2')].filter(Boolean);
 if (pool.length >= 4) { sets['VOTE of 4 reads (plain, enhanced, padded, enlarged+padded)'] = vote([raw.lines, clahe.lines, pick('s_pad') || [], pick('s_up2_pad') || []]); sets['VOTE of all ' + pool.length + ' reads'] = vote(pool); }
+if (reads.pad && reads.up2pad) { const v = voteLines(merged.lines, [raw, clahe, normalizeRead(reads.pad), normalizeRead(reads.up2pad)]); sets['APP RESULT with the vote (what the app now does)'] = v.lines; console.log(`vote: changed ${v.stats.replaced} line(s), added ${v.stats.added}`); }
 const want = [...truth.title, ...truth.meta, ...truth.ingredients, ...truth.steps];
 const best = (lines, t) => { let b = null; for (const l of lines) { const d = levenshtein(norm(l.text).toLowerCase(), t.toLowerCase()); if (!b || d < b.d) b = { d, text: norm(l.text), alts: (l.alts || []).map((a) => `${norm(a.t)} (${Number(a.c).toFixed(2)})`), conf: l.conf }; } return b; };
 
@@ -51,6 +52,7 @@ for (const [name, s] of Object.entries(score)) if (s.wrong.length) { console.log
 const noWord = (r) => r.lines.filter((l) => l.rebuilt || l.words.some((w) => w.est)).length;
 console.log(`\nlines with words that had no measured position: plain ${noWord(raw)}, enhanced ${noWord(clahe)}`);
 console.log(`merge: ${JSON.stringify(merged.stats)}`);
-const bad = score['app result (merged)'].wrong.length;
+const appKey = score['APP RESULT with the vote (what the app now does)'] ? 'APP RESULT with the vote (what the app now does)' : 'app result (merged)';
+const bad = score[appKey].wrong.length;
 console.log(`\nPROBE RESULT ${label}: app result exactly right for ${total - bad} of ${total} lines`);
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**${label}** (${raw.width}x${raw.height}): plain ${score.plain.exact}/${total}, enhanced ${score.enhanced.exact}/${total}, app result ${total - bad}/${total}\n\n`);

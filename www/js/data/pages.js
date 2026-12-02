@@ -3,7 +3,7 @@
 // import. Photos and PDF pages are read twice on the device (as they are, and contrast-enhanced), exactly like recording stills.
 // Links and pasted text are laid out as text pages here (no reading needed: the words and their boxes are known).
 // Separate pictures never overlap, so the pages are joined only by the text stitch, never by matching lines.
-import { mergeReads } from '../engine/readmerge.js';
+import { mergeReads, voteLines } from '../engine/readmerge.js';
 import { guessRecipe } from '../engine/recipeguess.js';
 import { normalizeRead } from './recording.js';
 
@@ -30,17 +30,21 @@ async function defaults() {
   return { prepare: m.prepareImage, toB64: m.blobToB64, renderPdfPage: m.renderPdfPage };
 }
 
-/** Reads one picture twice and merges the reads into a frame. `blob` is what is shown and read (already upright and sized). */
+/** Reads one picture four ways, merges the first two and takes a per-line vote over all four. `blob` is what is shown and read (already upright and sized). */
 async function readPicture(native, blob, i, { toB64, label, keep }) {
   let path;
   try { path = (await native.saveImage(await toB64(blob), 'jpg')) || null; } catch { path = null; }
   if (!path) throw new PagesFailure("That picture couldn't be opened.");
   keep.push(path);
-  let rawRead, claheRead;
-  try { [rawRead, claheRead] = await Promise.all([native.recognize(path, 'raw'), native.recognize(path, 'clahe')]); } catch { throw new PagesFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
+  // four views of the same picture, read at once: as it is, contrast-enhanced, padded, and enlarged and padded. The first two are required; the
+  // others only add votes, so a failure there is ignored.
+  const optional = (v) => Promise.resolve().then(() => native.recognize(path, v)).then((r) => (r && Array.isArray(r.lines) ? normalizeRead(r) : null)).catch(() => null);
+  let rawRead, claheRead, pad, up2pad;
+  try { [rawRead, claheRead, pad, up2pad] = await Promise.all([native.recognize(path, 'raw'), native.recognize(path, 'clahe'), optional('pad'), optional('up2pad')]); } catch { throw new PagesFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
   const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
   const merged = mergeReads(raw, clahe);
-  return { id: `f${i}`, t: i, file: path, uri: native.fileUrl(path), width: raw.width, height: raw.height, gapBefore: true, lines: merged.lines, mergeStats: merged.stats, reads: { raw, clahe }, label };
+  const voted = voteLines(merged.lines, [raw, clahe, pad, up2pad].filter(Boolean));
+  return { id: `f${i}`, t: i, file: path, uri: native.fileUrl(path), width: raw.width, height: raw.height, gapBefore: true, lines: voted.lines, mergeStats: { ...merged.stats, voteReads: voted.stats.reads, voteReplaced: voted.stats.replaced, voteAdded: voted.stats.added }, reads: { raw, clahe, ...(pad ? { pad } : {}), ...(up2pad ? { up2pad } : {}) }, label };
 }
 
 /**

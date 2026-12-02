@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 SRC = (Path(__file__).resolve().parent.parent / "patch_ios.py").read_text().split("\n")
-NEED = [r"private func trGray\(", r"private func trGrayImage\(", r"private let trRecipeWords", r"private func trConfigure\(", r"private func trFlatten\(", r"private func trClahe\(", r"private func trReadLines\("]
+NEED = [r"private func trGray\(", r"private func trGrayImage\(", r"private let trRecipeWords", r"private func trConfigure\(", r"private func trFlatten\(", r"private func trClahe\(", r"private func trPadScale\(", r"private func trMapBack\(", r"private func trReadLines\("]
 
 def block(pattern):
     start = next(i for i, l in enumerate(SRC) if re.match(pattern, l))
@@ -47,6 +47,12 @@ for variant in ["raw", "clahe", "flat"] {
     if variant == "clahe", let g = trGrayImage(trClahe(trGray(original, w, h), w, h, clip: 2.0, tiles: 8), w, h) { image = g }
     if variant == "flat", let g = trGrayImage(trFlatten(trGray(original, w, h), w, h), w, h) { image = g }
     put(variant, image)
+}
+// the two extra views the app reads, with boxes mapped back to the original picture exactly as the app does
+for (key, scale, pad) in [("pad", 1.0, 150), ("up2pad", 2.0, 200)] {
+    guard let g = trPadScale(original, scale: scale, pad: pad), let raw = trReadLines(g) else { continue }
+    let mapped = trMapBack(raw, scale: scale, pad: Double(pad), origW: Double(original.width), origH: Double(original.height), readW: Double(g.width), readH: Double(g.height))
+    result[key] = ["lines": mapped, "width": original.width, "height": original.height, "variant": key, "bytes": size]
 }
 // remedies tried on the plain picture (keys start with s_)
 if let p = padded(original, 150) { put("s_pad", p) }

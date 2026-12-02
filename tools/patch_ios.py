@@ -362,6 +362,37 @@ private func trWriteJpeg(_ cg: CGImage, _ url: URL, quality: Double = 0.85) -> B
     return CGImageDestinationFinalize(dest)
 }
 
+/// A copy of the picture enlarged by `scale` with a plain border of `pad` pixels. Apple's reader is unstable from one view of a picture to the next
+/// (a letter or a leading quantity lost on one view and present on another), so the app reads several views and takes the majority per line.
+private func trPadScale(_ cg: CGImage, scale: Double, pad: Int) -> CGImage? {
+    let sw = Int((Double(cg.width) * scale).rounded()), sh = Int((Double(cg.height) * scale).rounded())
+    let w = sw + 2 * pad, h = sh + 2 * pad
+    guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    ctx.setFillColor(CGColor(red: 0.98, green: 0.98, blue: 0.98, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    ctx.interpolationQuality = .high
+    ctx.draw(cg, in: CGRect(x: pad, y: pad, width: sw, height: sh))
+    return ctx.makeImage()
+}
+
+/// Boxes read from a padded/enlarged copy (0-1 of that copy, origin top-left) expressed again as 0-1 of the original picture.
+private func trMapBack(_ lines: [[String: Any]], scale: Double, pad: Double, origW: Double, origH: Double, readW: Double, readH: Double) -> [[String: Any]] {
+    let sx = readW / (origW * scale), sy = readH / (origH * scale)
+    func mapped(_ d: [String: Any]) -> [String: Any] {
+        var o = d
+        o["x"] = ((d["x"] as? Double ?? 0) * readW - pad) / (origW * scale)
+        o["y"] = ((d["y"] as? Double ?? 0) * readH - pad) / (origH * scale)
+        o["w"] = (d["w"] as? Double ?? 0) * sx
+        o["h"] = (d["h"] as? Double ?? 0) * sy
+        return o
+    }
+    return lines.map { l in
+        var m = mapped(l)
+        if let ws = l["words"] as? [[String: Any]] { m["words"] = ws.map { mapped($0) } }
+        return m
+    }
+}
+
 /// One reading of a picture: every line Vision found, with its words and their boxes (0-1, origin top-left), and the other readings Vision considered
 /// for the line ("alts"). A word whose position Vision cannot measure is NEVER dropped: its box is estimated from where it sits in the line and it is
 /// marked "est", so a quantity or the last word of a line cannot silently disappear from the review.
@@ -545,7 +576,12 @@ public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCo
             guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
                   let original = CGImageSourceCreateImageAtIndex(src, 0, nil) else { call.reject("That picture could not be opened."); return }
             var image = original
-            if variant == "flat" {
+            var mapping: (scale: Double, pad: Double)? = nil          // set when the read picture is a padded and/or enlarged copy: boxes are mapped back to the original
+            if variant == "pad" || variant == "up2pad" {
+                let scale = variant == "pad" ? 1.0 : 2.0, pad = variant == "pad" ? 150 : 200
+                guard let g = trPadScale(original, scale: scale, pad: pad) else { call.reject("The picture could not be prepared."); return }
+                image = g; mapping = (scale, Double(pad))
+            } else if variant == "flat" {
                 let w = original.width, h = original.height
                 guard let g = trGrayImage(trFlatten(trGray(original, w, h), w, h), w, h) else { call.reject("The picture could not be cleaned."); return }
                 image = g
@@ -555,7 +591,8 @@ public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCo
                 guard let g = trGrayImage(enhanced, w, h) else { call.reject("The picture could not be enhanced."); return }
                 image = g
             }
-            guard let lines = trReadLines(image) else { call.reject("Text recognition failed."); return }
+            guard var lines = trReadLines(image) else { call.reject("Text recognition failed."); return }
+            if let m = mapping { lines = trMapBack(lines, scale: m.scale, pad: m.pad, origW: Double(original.width), origH: Double(original.height), readW: Double(image.width), readH: Double(image.height)) }
             let bytes = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int) ?? 0
             call.resolve(["lines": lines, "width": original.width, "height": original.height, "variant": variant, "bytes": bytes])
         }
