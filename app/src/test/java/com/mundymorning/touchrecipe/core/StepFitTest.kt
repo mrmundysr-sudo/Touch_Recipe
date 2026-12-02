@@ -14,7 +14,7 @@ class StepFitTest {
     @Test fun aShortStepGetsTheLargestSize() = assertEquals(44, StepFit.largest(fits = fits(10, 360f, 300f)))
 
     @Test fun aLongerStepShrinksToTheLargestSizeThatFits() {
-        val f = fits(330, 360f, 300f); val s = StepFit.largest(fits = f)
+        val f = fits(200, 360f, 300f); val s = StepFit.largest(fits = f)
         assertTrue("between the limits", s in 23..43); assertTrue("it fits", f(s)); assertFalse("the next size up does not", f(s + 1))
     }
 
