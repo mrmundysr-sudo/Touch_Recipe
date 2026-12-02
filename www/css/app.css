@@ -194,6 +194,8 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .sp-tabs { display: flex; gap: 8px; } .sp-tabs > * { flex: 1; }
 .sp-img { width: 100%; border-radius: 12px; border: 1px solid var(--outline, #cfc4ae); background: #fff; display: block; }
 .sp-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; background: var(--surface, #FBF4E6); }
+.sp-body.has-bar { padding-bottom: 0; }
+.sp-body.has-bar > .sp-bar { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .sp-bar > * { flex: 1 1 40%; }
 .sp-photo { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 14px; background: #e8dcc4; }
 .crop-stage { position: relative; touch-action: none; user-select: none; }
