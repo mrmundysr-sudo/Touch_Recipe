@@ -277,7 +277,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
                             }
                             Text(shown, Modifier.padding(start = 12.dp).semantics { contentDescription = "Time left $shown" }.testTag("clock-face"), fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = if (compact) 20.sp else 24.sp, color = Palette.Ink)
                             TextButton({ durationDialog = true }, Modifier.testTag("timer-change")) { Text("Change", color = Palette.Forest, fontSize = 15.sp) }
-                            if (u.timerStep != u.index) Text("(timer from step ${u.timerStep + 1})", color = Palette.Forest, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            if (u.timerStep != u.index) Text("(timer from step ${u.timerStep + 1})", Modifier.weight(1f), color = Palette.Forest, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)   // one line, so it can never push Previous / Next out of the half
                         }
                     } else TextButton({ durationDialog = true }, Modifier.testTag("timer-add")) { Text("⏱ Add a timer", color = Palette.Forest, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                     Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
