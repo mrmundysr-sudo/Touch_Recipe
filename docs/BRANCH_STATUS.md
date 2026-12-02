@@ -60,3 +60,6 @@ On `main` (from `bf65bd1`): command parser positions by audio time, recognition 
 
 ## 2026-12-02 Picture reading accuracy (diagnostics)
 On `main` (from `73e98fa`): reading report in the review screen, words never silently dropped, macOS reader probe workflow (`ocr-probe.yml`, manual). Cause of the wrong ingredient words not yet known. See `docs/knowledge/reports/2026-12-02-picture-reading-accuracy.md`.
+
+## 2026-12-02 The next-update list (items 8-17)
+On `main` (from `0109f2d`): star rating with Top rated sort, collection sort fix, pinned bars, picture first-guess improvements, voice carry-overs. Not tested on a device. See `docs/knowledge/reports/2026-12-02-next-update.md`.
