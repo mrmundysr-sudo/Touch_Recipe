@@ -68,3 +68,23 @@ test('if the extra views fail the picture is still read from the first two', asy
   const out = await buildPhotoDoc(n, [new Blob(['a'])], { deps });
   assert.deepEqual(out.frames[0].lines.map((l) => l.text), GOOD); assert.ok(!out.frames[0].reads.pad);
 });
+
+// ---- the whole picture path: vote, spelling repair and column order together ----
+const raw2 = (rows) => ({ width: 1000, height: 2000, lines: rows.map(([t, x, y, w]) => ({ text: t, conf: 1, x, y, w, h: 0.009, words: t.split(' ').map((k, i) => ({ text: k, x: x + i * 0.02, y, w: 0.018, h: 0.009 })) })) });
+test('a picture with two ingredient columns and a mis-read word comes out in column order with the word repaired', async () => {
+  const cols = [['1/2 cup shortening', 0.163, 0.236, 0.115], ['1/2 teaspoon soda', 0.528, 0.236, 0.126], ['2 beaten eggs', 0.163, 0.2465, 0.09], ['1 teaspoon cinnamon', 0.528, 0.2465, 0.14],
+    ['1 cup thick applesauce', 0.163, 0.257, 0.15], ['1/4 teaspoon salt', 0.528, 0.257, 0.09], ['2 cups flour', 0.163, 0.2675, 0.08], ['1/2 cup chopped fiyer', 0.528, 0.2675, 0.14]];
+  const r = raw2(cols);
+  const n = new Native({ raw: r, clahe: r, pad: r, up2pad: r });
+  n.spell = async (ws) => ws.map((w) => (w === 'fiyer' ? { bad: true, guesses: ['fiber', 'fryer'] } : { bad: false, guesses: [] }));
+  const out = await buildPhotoDoc(n, [new Blob(['a'])], { deps });
+  assert.deepEqual(out.frames[0].lines.map((l) => l.text), ['1/2 cup shortening', '2 beaten eggs', '1 cup thick applesauce', '2 cups flour', '1/2 teaspoon soda', '1 teaspoon cinnamon', '1/4 teaspoon salt', '1/2 cup chopped fryer']);
+  assert.equal(out.frames[0].mergeStats.columns, true); assert.deepEqual(out.frames[0].mergeStats.spelled, [{ from: 'fiyer', to: 'fryer' }]);
+});
+
+test('if the dictionary fails the picture is still read and ordered', async () => {
+  const r = raw2([['2 cups flour', 0.1, 0.2, 0.2]]);
+  const n = new Native({ raw: r, clahe: r }); n.spell = async () => { throw new Error('no dictionary'); };
+  const out = await buildPhotoDoc(n, [new Blob(['a'])], { deps });
+  assert.deepEqual(out.frames[0].lines.map((l) => l.text), ['2 cups flour']);
+});

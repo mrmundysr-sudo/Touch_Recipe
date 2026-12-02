@@ -4,6 +4,8 @@
 // Links and pasted text are laid out as text pages here (no reading needed: the words and their boxes are known).
 // Separate pictures never overlap, so the pages are joined only by the text stitch, never by matching lines.
 import { mergeReads, voteLines } from '../engine/readmerge.js';
+import { columnOrder, reordered } from '../engine/columns.js';
+import { spellFixLines, pageWordSet } from '../engine/spellfix.js';
 import { guessRecipe } from '../engine/recipeguess.js';
 import { normalizeRead } from './recording.js';
 
@@ -43,8 +45,14 @@ async function readPicture(native, blob, i, { toB64, label, keep, extraViews = t
   try { [rawRead, claheRead, pad, up2pad] = await Promise.all([native.recognize(path, 'raw'), native.recognize(path, 'clahe'), extraViews ? optional('pad') : null, extraViews ? optional('up2pad') : null]); } catch { throw new PagesFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
   const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
   const merged = mergeReads(raw, clahe);
-  const voted = voteLines(merged.lines, [raw, clahe, pad, up2pad].filter(Boolean));
-  return { id: `f${i}`, t: i, file: path, uri: native.fileUrl(path), width: raw.width, height: raw.height, gapBefore: true, lines: voted.lines, mergeStats: { ...merged.stats, voteReads: voted.stats.reads, voteReplaced: voted.stats.replaced, voteAdded: voted.stats.added }, reads: { raw, clahe, ...(pad ? { pad } : {}), ...(up2pad ? { up2pad } : {}) }, label };
+  const allReads = [raw, clahe, pad, up2pad].filter(Boolean);
+  const voted = voteLines(merged.lines, allReads);
+  // words that are not words and have exactly one look-alike fix (the phone's own dictionary); any failure leaves the lines as they are
+  let lines = voted.lines, spelled = [];
+  if (typeof native.spell === 'function') { try { const r = await spellFixLines(lines, (ws) => native.spell(ws), pageWordSet(allReads)); lines = r.lines; spelled = r.fixes; } catch { /* no dictionary: no repair */ } }
+  // two columns of ingredients are read left column first, then right
+  const ordered = columnOrder(lines); const columns = reordered(lines, ordered); lines = ordered;
+  return { id: `f${i}`, t: i, file: path, uri: native.fileUrl(path), width: raw.width, height: raw.height, gapBefore: true, lines, mergeStats: { ...merged.stats, voteReads: voted.stats.reads, voteReplaced: voted.stats.replaced, voteAdded: voted.stats.added, spelled, columns }, reads: { raw, clahe, ...(pad ? { pad } : {}), ...(up2pad ? { up2pad } : {}) }, label };
 }
 
 /**

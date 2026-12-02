@@ -486,6 +486,7 @@ public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCo
         CAPPluginMethod(name: "pickVideo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "extractCandidates", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "recognizeFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "spellCheck", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveImage", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteFiles", returnType: CAPPluginReturnPromise)
     ]
@@ -567,6 +568,23 @@ public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCo
 
     /// Reads one still. variant "raw" reads the picture as it is; "clahe" reads a contrast-enhanced grey copy. Returns lines with word boxes
     /// (0-1, origin top-left) and the reader's confidence for each line. Nothing is uploaded.
+    /// Asks the phone's own dictionary (UITextChecker, on the device, nothing sent anywhere) whether each word is a word, and what it would guess instead.
+    /// The app only accepts a guess that looks like an OCR slip; see engine/spellfix.js.
+    @objc func spellCheck(_ call: CAPPluginCall) {
+        let words = call.getArray("words", String.self) ?? []
+        DispatchQueue.main.async {
+            let checker = UITextChecker()
+            var items: [[String: Any]] = []
+            for w in words {
+                let range = NSRange(location: 0, length: (w as NSString).length)
+                let miss = checker.rangeOfMisspelledWord(in: w, range: range, startingAt: 0, wrap: false, language: "en_US")
+                if miss.location == NSNotFound { items.append(["bad": false, "guesses": [String]()]) }
+                else { items.append(["bad": true, "guesses": checker.guesses(forWordRange: miss, in: w, language: "en_US") ?? [String]()]) }
+            }
+            call.resolve(["items": items])
+        }
+    }
+
     @objc func recognizeFile(_ call: CAPPluginCall) {
         guard let path = call.getString("path") else { call.reject("No picture was given."); return }
         let variant = call.getString("variant") ?? "raw"

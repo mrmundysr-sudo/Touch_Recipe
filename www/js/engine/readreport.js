@@ -15,6 +15,7 @@ export function readingReport(frames, { label = 'picture' } = {}) {
     const est = [raw, enh].filter(Boolean).reduce((n, r) => n + r.lines.reduce((m, l) => m + l.words.filter((w) => w.est).length, 0), 0);
     const rebuilt = [raw, enh].filter(Boolean).reduce((n, r) => n + r.lines.filter((l) => l.rebuilt).length, 0);
     out.push(`reads used: plain, enhanced${f.reads && f.reads.pad ? ', padded' : ''}${f.reads && f.reads.up2pad ? ', enlarged+padded' : ''}; lines changed by the vote: ${st.voteReplaced || 0}, lines added by the vote: ${st.voteAdded || 0}`);
+    out.push(`spelling repairs: ${(st.spelled || []).length ? st.spelled.map((x) => `${x.from} -> ${x.to}`).join(', ') : 'none'}; columns found and reordered: ${st.columns ? 'yes' : 'no'}`);
     out.push(`words whose position was estimated: ${est}; lines whose words were rebuilt from the text: ${rebuilt}`);
     out.push('');
     out.push('lines, top to bottom   (source: both | plain | enhanced; confidence; text)');
