@@ -155,7 +155,7 @@ Reproduction: a 40-word transcript, 6 words trimmed from the front, then a new c
 # Follow-up 3 — 2026-12-02 — Echo cancellation experiment and 10-second gapless reset
 
 **Starting commit:** `93163e472073793693d29ccf26968acf3ac6cdb2` on `main` (clean; no branch). iOS Cook Mode only.
-**Status:** EXPERIMENTAL, awaiting device test. JavaScript unit tests and browser end-to-end (fake plugin) pass; Swift compile check: see the CI row below. **Echo cancellation, the voice quality through the new playback path, and the word highlight in this mode are all unverified on a device.**
+**Status:** EXPERIMENTAL, awaiting device test. JavaScript unit tests and browser end-to-end (fake plugin) pass; Swift compile check passed (iOS build check run 46796973054 on `main` @ `23a706a`: `BUILD SUCCEEDED`, unsigned iOS Simulator; JS tests in that run 278 pass, 0 fail). **Echo cancellation, the voice quality through the new playback path, and the word highlight in this mode are all unverified on a device.**
 
 ## Owner request
 Stop the app hearing its own voice; try playing the voice through the app's own audio engine so iOS can cancel it from the microphone; make the recognition reset every 10 seconds without a gap.
@@ -175,7 +175,7 @@ Stop the app hearing its own voice; try playing the voice through the app's own 
 | `tests/voicecmd.test.mjs` | Node | 15 pass |
 | `tools/e2e-cook-audio.cjs` (now 42 checks: periodic reset when quiet, deferred while talking, never while armed, echo setting restarts voice control with the right options) | Chromium + fake plugin | pass |
 | `npm test` / `e2e-cook-layout` | Node / Chromium | same 7 pre-existing importer failures (need `linkedom`); layout pass |
-| Swift compile | macOS runner | see CI row |
+| Swift compile | macOS runner | `BUILD SUCCEEDED` (run 46796973054) |
 | Echo cancellation, voice quality, highlight sync, headphones/Bluetooth, interruptions | iPhone | **not tested** |
 
 ## Risks and what to look for on the device
