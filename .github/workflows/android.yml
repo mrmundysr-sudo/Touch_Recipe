@@ -53,6 +53,11 @@ jobs:
             app/build/reports/tests/testDebugUnitTest
             app/build/test-results/testDebugUnitTest
             app/build/screens
+      - name: Show the generated Room schema (so it can be committed to app/schemas)
+        if: always()
+        run: |
+          for f in app/schemas/*/*.json; do echo "=== $f ($(wc -c < "$f") bytes)"; done
+          cat app/schemas/com.mundymorning.touchrecipe.data.AppDatabase/2.json || true
       - name: Lint (debug)
         run: ./gradlew :app:lintDebug --stacktrace
         continue-on-error: true

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -220,102 +221,123 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? =
     val ingredients = liveRecipe?.ingredients ?: u.recipe.ingredients
     val factor = Quantities.factor(u.recipe.servings, servings)
     val listState = rememberLazyListState()
-    // rows ahead of the first step: top decoration, Ingredients heading, the ingredient rows (or one "none" row), Directions heading
+    // rows ahead of the first step: the recipe heading, Ingredients heading, the ingredient rows (or one "none" row), Directions heading
     val firstStepRow = 2 + maxOf(ingredients.size, 1) + 1
     var shownIndex by remember { mutableIntStateOf(-1) }
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700   // small phones: tighter controls so the step keeps its room
+    val lastListTouch = remember { mutableLongStateOf(0L) }
     LaunchedEffect(u.index) {
-        // moving to another step brings it into view; opening the page never moves it, so the reading position is kept
-        if (shownIndex != -1 && shownIndex != u.index) runCatching { listState.animateScrollToItem(firstStepRow + u.index) }
-        if (shownIndex != -1 && shownIndex != u.index) audio.stepChanged()
+        if (shownIndex != -1 && shownIndex != u.index) {
+            audio.stepChanged()
+            // the list brings the new step into view, unless the person has just been scrolling it themselves
+            if (System.currentTimeMillis() - lastListTouch.longValue > 4000) runCatching { listState.animateScrollToItem(firstStepRow + u.index) }
+        }
         shownIndex = u.index
     }
+    val progress = u.completed.size.toFloat() / u.steps.size
 
     PageFrame("Cook Mode: ${u.recipe.title}",
         topBar = {
-            Column(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.7f)).padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.7f)).padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ArtButton("back", "←", round = true, description = "Back", hint = "Returns to the recipe; progress is kept", onClick = { nav.goBackOr(Routes.detail(id)) })   // progress and timer are saved continuously
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(u.recipe.title.ifBlank { "Recipe" }, fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Palette.Forest, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        if (!compact) Text(u.recipe.title.ifBlank { "Recipe" }, fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Palette.Forest, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Step ", fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Palette.Ink)
-                            Text("${u.index + 1}", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Palette.Tomato, modifier = Modifier.testTag("step-number"))
-                            Text(" of ${u.steps.size}", fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Palette.Ink)
-                            if (u.index in u.completed) Text("  \u2713 done", color = Palette.Forest, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.testTag("step-done"))
+                            Text("Step ", fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = if (compact) 16.sp else 18.sp, color = Palette.Ink)
+                            Text("${u.index + 1}", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = if (compact) 22.sp else 26.sp, color = Palette.Tomato, modifier = Modifier.testTag("step-number"))
+                            Text(" of ${u.steps.size}", fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = if (compact) 16.sp else 18.sp, color = Palette.Ink)
+                            if (u.index in u.completed) Text("  ✓ done", color = Palette.Forest, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.testTag("step-done"))
                         }
                     }
                 }
-                val progress = u.completed.size.toFloat() / u.steps.size
-                LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp).clip(CircleShape).semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f); contentDescription = "${u.completed.size} of ${u.steps.size} steps completed" }.testTag("cook-progress"),
+                LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().padding(top = 2.dp).height(if (compact) 4.dp else 8.dp).clip(CircleShape).semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f); contentDescription = "${u.completed.size} of ${u.steps.size} steps completed" }.testTag("cook-progress"),
                     color = Palette.Tomato, trackColor = Palette.CreamDeep)
-                // the timer stays in reach however far the page is scrolled
-                if (u.timer.configured) {
-                    val shown = CookTimer.format(remaining.takeIf { u.timer.running || u.timer.remainingMs > 0 } ?: u.timer.totalMs)
-                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFCF4A27)).clickable(onClickLabel = timerLabel, role = Role.Button) { pressTimer() }
-                            .padding(horizontal = 14.dp, vertical = 6.dp).testTag("timer-button"), contentAlignment = Alignment.Center) {
-                            Text(timerLabel, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Color(0xFFFFF4E0), modifier = Modifier.testTag("timer-label"))
-                        }
-                        Text(shown, Modifier.padding(start = 12.dp).semantics { contentDescription = "Time left $shown" }.testTag("clock-face"), fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Palette.Ink)
-                        TextButton({ durationDialog = true }, Modifier.testTag("timer-change")) { Text("Change", color = Palette.Forest, fontSize = 15.sp) }
-                    }
-                    if (u.timerStep != u.index) Text("(timer from step ${u.timerStep + 1})", color = Palette.Forest, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                } else TextButton({ durationDialog = true }, Modifier.testTag("timer-add")) { Text("\u23F1 Add a timer", color = Palette.Forest, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-                CookAudioBar(au, onPlayPause = { audio.playPause() }, onRepeat = { audio.repeat() },
-                    onVoices = { chooser = audio.voices() }, onToggleVoice = { toggleVoice() }, onDismiss = { audio.dismissMessage() })
-            }
-        },
-        bottomBar = {
-            Row(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ArtButton("prev", "Previous step", Modifier.weight(1f), hint = "Returns to the prior direction", onClick = { vm.prev() })
-                ArtButton("next", if (u.index >= u.steps.lastIndex) "Finish cooking" else "Next step", Modifier.weight(1f), primary = true, hint = "Completes this step and moves on", onClick = { if (vm.next()) finishDialog = true })
             }
         },
     ) {
-        // ingredients first, then every step, in one page that scrolls freely: nobody is forced to advance one step at a time
-        LazyColumn(Modifier.fillMaxSize().testTag("cook-scroll"), state = listState, contentPadding = PaddingValues(bottom = 20.dp)) {
-            item(key = "art-top") { ArtSlot("cook_mode_top") }
-            item(key = "ing-head") { Text("Ingredients", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Palette.Forest, modifier = Modifier.padding(top = 4.dp).semantics { heading() }.testTag("cook-ingredients")) }
-            if (ingredients.isEmpty()) item(key = "ing-empty") { Text("This recipe has no ingredients listed.", color = Palette.Ink.copy(alpha = 0.7f), fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp)) }
-            itemsIndexed(ingredients, key = { _, i -> "ing:" + i.id }) { _, ing ->
-                if (ing.header) Text(ing.text, fontWeight = FontWeight.Bold, color = Palette.Forest, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
-                else Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(ing.checked, role = Role.Checkbox, onValueChange = { v -> scope.launch { c.repo.updateIngredients(id) { l -> l.map { if (it.id == ing.id) it.copy(checked = v) else it } } } }).padding(vertical = 4.dp).testTag("cook-ing:${ing.id}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).border(2.dp, Palette.Forest, RoundedCornerShape(6.dp)).background(if (ing.checked) Palette.Forest else Color.Transparent), contentAlignment = Alignment.Center) {
-                        if (ing.checked) Text("\u2713", color = Palette.Cream, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(Quantities.scale(ing.text, factor), color = Palette.Ink, fontSize = 18.sp, lineHeight = 25.sp, textDecoration = if (ing.checked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                }
-            }
-            item(key = "steps-head") { Text("Directions", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Palette.Forest, modifier = Modifier.padding(top = 14.dp).semantics { heading() }) }
-            itemsIndexed(u.steps, key = { _, d -> "step:" + d.id }) { i, d ->
-                val current = i == u.index; val done = i in u.completed
-                val shape = RoundedCornerShape(14.dp)
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(shape).background(if (current) Color(0xFFFFF4E0) else Color.Transparent)
-                        .then(if (current) Modifier.border(2.5.dp, Palette.Tomato, shape) else Modifier)
-                        .clickable(onClickLabel = "Make step ${i + 1} the current step", role = Role.Button) { vm.jump(i) }
-                        .semantics { if (current) stateDescription = "Current step"; if (done) contentDescription = "Step ${i + 1}, done" }
-                        .testTag("cook-step:$i").padding(10.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(if (current) Palette.Tomato else if (done) Palette.Forest else Palette.Brass), contentAlignment = Alignment.Center) {
-                        Text(if (done && !current) "\u2713" else "${i + 1}", color = Palette.Cream, fontSize = 16.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        if (current) Text("Current step", color = Palette.Tomato, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        if (current) Text(highlightedStep(d.text, au.range, au.speech != "idle" && !au.rangeSupported), color = Palette.Ink, fontSize = 22.sp, lineHeight = 30.sp, modifier = Modifier.testTag("step-text"))
-                        else Text(d.text, color = Palette.Ink, fontSize = 18.sp, lineHeight = 25.sp)
-                        val img = d.image
-                        if (img != null) PhotoImage(c.photos, img, Modifier.fillMaxWidth().height(140.dp).padding(top = 6.dp).clip(RoundedCornerShape(12.dp)), description = "Photo for step ${i + 1}")
+        // two equal halves under the title bar: the step being read on top, the whole recipe below; each scrolls on its own
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                StepTextArea(u.step.text, au.range, au.speech != "idle" && !au.rangeSupported, Modifier.weight(1f).fillMaxWidth())
+                // the controls stay pinned at the bottom of this half
+                Column(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    CookAudioBar(au, onPlayPause = { audio.playPause() }, onRepeat = { audio.repeat() },
+                        onVoices = { chooser = audio.voices() }, onToggleVoice = { toggleVoice() }, onDismiss = { audio.dismissMessage() }, compact = compact)
+                    if (u.timer.configured) {
+                        val shown = CookTimer.format(remaining.takeIf { u.timer.running || u.timer.remainingMs > 0 } ?: u.timer.totalMs)
+                        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFCF4A27)).clickable(onClickLabel = timerLabel, role = Role.Button) { pressTimer() }
+                                .padding(horizontal = 14.dp, vertical = 6.dp).testTag("timer-button"), contentAlignment = Alignment.Center) {
+                                Text(timerLabel, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 15.sp else 17.sp, color = Color(0xFFFFF4E0), modifier = Modifier.testTag("timer-label"))
+                            }
+                            Text(shown, Modifier.padding(start = 12.dp).semantics { contentDescription = "Time left $shown" }.testTag("clock-face"), fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = if (compact) 20.sp else 24.sp, color = Palette.Ink)
+                            TextButton({ durationDialog = true }, Modifier.testTag("timer-change")) { Text("Change", color = Palette.Forest, fontSize = 15.sp) }
+                            if (u.timerStep != u.index) Text("(from step ${u.timerStep + 1})", color = Palette.Forest, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else TextButton({ durationDialog = true }, Modifier.testTag("timer-add")) { Text("⏱ Add a timer", color = Palette.Forest, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ArtButton("prev", "Previous step", Modifier.weight(1f), hint = "Returns to the prior direction", onClick = { vm.prev() })
+                        ArtButton("next", if (u.index >= u.steps.lastIndex) "Finish cooking" else "Next step", Modifier.weight(1f), primary = true, hint = "Completes this step and moves on", onClick = { if (vm.next()) finishDialog = true })
                     }
                 }
             }
-            item(key = "art-bottom") { ArtSlot("cook_mode_bottom", 34.dp) }
+            HorizontalDivider(color = Palette.Brass, thickness = 2.dp)
+            // bottom half: the entire recipe, in one list that scrolls freely: nobody is forced to advance one step at a time
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("cook-scroll")
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); lastListTouch.longValue = System.currentTimeMillis() } } },
+                state = listState, contentPadding = PaddingValues(bottom = 12.dp)) {
+                item(key = "recipe-head") {
+                    Column(Modifier.padding(top = 6.dp)) {
+                        Text(u.recipe.title.ifBlank { "Recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Palette.Ink, modifier = Modifier.semantics { heading() })
+                        val facts = listOfNotNull(u.recipe.prepMinutes?.let { "Prep ${minutesLabel(it)}" }, u.recipe.cookMinutes?.let { "Cook ${minutesLabel(it)}" }, u.recipe.effectiveTotal?.let { "Total ${minutesLabel(it)}" }, (servings ?: u.recipe.servings)?.let { "Serves $it" })
+                        if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Palette.Forest, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                item(key = "ing-head") { Text("Ingredients", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Palette.Forest, modifier = Modifier.padding(top = 4.dp).semantics { heading() }.testTag("cook-ingredients")) }
+                if (ingredients.isEmpty()) item(key = "ing-empty") { Text("This recipe has no ingredients listed.", color = Palette.Ink.copy(alpha = 0.7f), fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp)) }
+                itemsIndexed(ingredients, key = { _, i -> "ing:" + i.id }) { _, ing ->
+                    if (ing.header) Text(ing.text, fontWeight = FontWeight.Bold, color = Palette.Forest, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+                    else Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(ing.checked, role = Role.Checkbox, onValueChange = { v -> scope.launch { c.repo.updateIngredients(id) { l -> l.map { if (it.id == ing.id) it.copy(checked = v) else it } } } }).padding(vertical = 4.dp).testTag("cook-ing:${ing.id}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).border(2.dp, Palette.Forest, RoundedCornerShape(6.dp)).background(if (ing.checked) Palette.Forest else Color.Transparent), contentAlignment = Alignment.Center) {
+                            if (ing.checked) Text("✓", color = Palette.Cream, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(Quantities.scale(ing.text, factor), color = Palette.Ink, fontSize = 18.sp, lineHeight = 25.sp, textDecoration = if (ing.checked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                    }
+                }
+                item(key = "steps-head") { Text("Directions", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Palette.Forest, modifier = Modifier.padding(top = 14.dp).semantics { heading() }) }
+                itemsIndexed(u.steps, key = { _, d -> "step:" + d.id }) { i, d ->
+                    val current = i == u.index; val done = i in u.completed
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(shape).background(if (current) Color(0xFFFFF4E0) else Color.Transparent)
+                            .then(if (current) Modifier.border(2.5.dp, Palette.Tomato, shape) else Modifier)
+                            .clickable(onClickLabel = "Make step ${i + 1} the current step", role = Role.Button) { vm.jump(i) }
+                            .semantics { if (current) stateDescription = "Current step"; if (done) contentDescription = "Step ${i + 1}, done" }
+                            .testTag("cook-step:$i").padding(10.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (current) Palette.Tomato else if (done) Palette.Forest else Palette.Brass), contentAlignment = Alignment.Center) {
+                            Text(if (done && !current) "✓" else "${i + 1}", color = Palette.Cream, fontSize = 16.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            if (current) Text("Current step", color = Palette.Tomato, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(d.text, color = Palette.Ink, fontSize = 18.sp, lineHeight = 25.sp)
+                            val img = d.image
+                            if (img != null) PhotoImage(c.photos, img, Modifier.fillMaxWidth().height(140.dp).padding(top = 6.dp).clip(RoundedCornerShape(12.dp)), description = "Photo for step ${i + 1}")
+                        }
+                    }
+                }
+                if (u.recipe.notes.isNotBlank()) {
+                    item(key = "notes-head") { Text("Notes", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Palette.Forest, modifier = Modifier.padding(top = 14.dp).semantics { heading() }) }
+                    item(key = "notes") { Text(u.recipe.notes, color = Palette.Ink, fontSize = 18.sp, lineHeight = 25.sp) }
+                }
+            }
         }
     }
 
