@@ -4,7 +4,7 @@ The previous list (items 1-17, all built) is archived at `docs/knowledge/archive
 
 ## 2026-12-02 (owner request)
 
-1. **Cook Mode: split screen. The step being read on top, the whole recipe below.** Owner request 2026-12-02. iOS Cook Mode only; Android is unchanged.
+1. **Cook Mode: split screen. The step being read on top, the whole recipe below.** Owner request 2026-12-02. **Android: built 2026-12-02 at the owner's request (same rules, sizes in sp so the Text size setting scales them; see `docs/knowledge/reports/2026-12-02-android-parity.md`). iOS: still waiting for the owner to ask for the next update.**
    - **Two halves.** The screen under the title bar is divided into two equal halves, top and bottom, fixed (no dragging). The page itself does not scroll; each half scrolls on its own.
    - **Top half: the step.** The step being read (or the selected step) is shown as large as it can be while still fitting. Short steps ("Serve warm.") get the largest size; longer steps shrink to fit; when a step will not fit even at the smallest size, it stays at the smallest size and that text area becomes scrollable.
      - **Suggested sizes (owner asked me to suggest the smallest):** largest **44 px**, smallest **22 px** at the Normal text size. The smallest is about 30 percent bigger than the ingredient text elsewhere in the app, readable at arm's length over a counter; below that a scrolling step is better than text too small to read while cooking. The Text size setting scales both ends (Large x1.2 gives 26 to 53 px, Extra large x1.4 gives 31 to 62 px), so someone who chose bigger text never gets smaller text than they chose, and more of their long steps scroll.
