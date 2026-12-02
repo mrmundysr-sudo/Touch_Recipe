@@ -162,8 +162,13 @@ object Quantities {
 
     /** Only amounts are touched: a decimal must start the line, sit in a range or sit before a unit, so temperatures (350.5°), pan sizes (9 x 13),
      *  dates and times are left alone. Running it twice changes nothing more. */
+    private val misreadOneUnits = "cups?|tablespoons?|teaspoons?|tbsp|tbs|tsp|pounds?|lbs?|lb|ounces?|oz|cloves?|cans?|sticks?|pinch(?:es)?|dash(?:es)?|large|medium|small|slices?|packages?|pkgs?|quarts?|pints?|gallons?|grams?|kg|ml|liters?|litres?|heads?|bunch(?:es)?|stalks?|sprigs?|whole|egg|eggs"
+    private val misreadOne = Regex("""^(\s*[-–•*·]?\s*)[Il|!](?=\s+(?:$misreadOneUnits)\b|\s*[¼½¾⅐-⅞]|\s+\d+/\d+)""", RegexOption.IGNORE_CASE)
+    /** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. */
+    fun fixMisreadOne(text: String): String = misreadOne.replace(text) { m -> m.groupValues[1] + "1" }
+
     fun tidyAmounts(text: String): String {
-        var s = text
+        var s = fixMisreadOne(text)
         if (!anyAmountChar.containsMatchIn(s)) return s
         s = mixedSlash.replace(s) { m -> slashGlyph["${m.groupValues[2]}/${m.groupValues[3]}"]?.let { m.groupValues[1] + it } ?: m.value }
         s = plainSlash.replace(s) { m -> slashGlyph["${m.groupValues[1]}/${m.groupValues[2]}"] ?: m.value }

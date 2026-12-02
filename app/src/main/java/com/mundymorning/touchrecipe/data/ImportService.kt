@@ -273,7 +273,8 @@ class ImportService(
     } catch (e: Throwable) { null }
 
     private fun ocrDraft(lines: List<TextLine>, titleHint: String? = null): ImportDraft {
-        val text = LayoutReader.read(lines)
+        // a screenshot carries its own phone: status bar, app bars, page counters. They are not part of the recipe.
+        val text = LayoutReader.read(com.mundymorning.touchrecipe.core.importer.PictureGuess.dropChrome(lines))
         if (text.isBlank()) throw ImportFailure("No text could be found. Try a sharper, well-lit photo, or use Paste or Type Recipe.", retryable = true)
         val d = TextRecipeParser.parse(text, ImportMethod.OCR, titleHint = titleHint)
         // lines the recogniser itself was unsure of are named, so they are checked rather than trusted

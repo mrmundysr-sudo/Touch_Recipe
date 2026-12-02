@@ -195,6 +195,11 @@ object TextRecipeParser {
             if (split > 0) { val tail = ing.subList(split, ing.size).toList(); repeat(tail.size) { ing.removeAt(ing.size - 1) }; sections.getValue("dir").addAll(tail) }
         }
 
+        // a line under the title that credits a person ("Carmen & Bill Biddle", "by Anna Lee") belongs in Notes, not in the description
+        if (method == ImportMethod.OCR && titleHint == null) {
+            val pre = sections.getValue("pre")
+            if (pre.size >= 2 && PictureGuess.titleLike(pre[0]) && PictureGuess.looksLikeCredit(pre[1])) { extras += pre[1]; pre.removeAt(1) }
+        }
         val hint = titleHint ?: cleaned.titleHint
         val pagePrint = sections.getValue("pre").size > 12   // a whole printed page: what precedes the recipe is mostly menus
         val title = (hint?.let { cleanTitle(it) } ?: sections.getValue("pre").firstOrNull { it.length < 120 }?.let { cleanTitle(it) }).orEmpty()
@@ -216,6 +221,18 @@ object TextRecipeParser {
         val notes = (listOfNotNull(author?.takeIf { pageUrl != null }?.let { "By $it" }) + extras + sections.getValue("note").map { bullet.replace(it, "").trim() }).joinToString("\n")
         val intro = if (pagePrint) "" else sections.getValue("pre").filter { cleanTitle(it) != title }.let { if (hint == null) sections.getValue("pre").drop(1) else it }.joinToString(" ").trim()
 
+        if (method == ImportMethod.OCR) {
+            fun kindOf(l: String): String = when {
+                l.isBlank() -> "blank"
+                ingHeader.matches(l) || dirHeader.matches(l) || noteHeader.matches(l) -> "heading"
+                meta.containsMatchIn(l) && l.length < 70 -> "meta"
+                PageScan.stepLike(l) && !ingLike(l) -> "step"
+                ingLike(l) -> "ingredient"
+                else -> "other"
+            }
+            val starts = PictureGuess.recipeStarts(nonEmpty, ::kindOf)
+            if (starts.size >= 2) warnings += ImportWarning("recipe", "This picture may hold more than one recipe (${starts.take(4).joinToString(", ") { "“${nonEmpty[it]}”" }}). Check that the title, ingredients and directions all belong to one recipe; the original picture is kept.")
+        }
         if (title.isEmpty()) warnings += ImportWarning("title", "We couldn't tell what this recipe is called. Please add a title.")
         if (ingredients.none { !it.header }) warnings += ImportWarning("ingredients", "No ingredients were recognised. Check the ingredients list.")
         if (directions.none { !it.header }) warnings += ImportWarning("directions", "No directions were recognised. Check the directions.")

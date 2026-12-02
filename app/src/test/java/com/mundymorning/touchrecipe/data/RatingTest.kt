@@ -47,7 +47,7 @@ class RatingTest {
     @Test fun backupsCarryTheRatingAndOldBackupsStillLoad() {
         val file = BackupFile(exportedAt = 1L, recipes = listOf(sampleRecipe("r1").copy(rating = 3)))
         assertEquals(3, BackupCodec.decode(BackupCodec.encode(file)).recipes.single().rating)
-        val old = BackupCodec.encode(BackupFile(exportedAt = 1L, recipes = listOf(sampleRecipe("r1")))).replace(Regex("\\s*\"rating\": \\d+,?"), "")
+        val old = BackupCodec.encode(BackupFile(exportedAt = 1L, recipes = listOf(sampleRecipe("r1")))).replace(Regex(",\\s*\"rating\":\\s*\\d+"), "")
         assertFalse("test must really remove the field", old.contains("\"rating\""))
         assertEquals(0, BackupCodec.decode(old).recipes.single().rating)
         // a rating written by the iOS app (same field name) and an out-of-range one are both read safely
