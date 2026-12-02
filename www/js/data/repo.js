@@ -1,6 +1,6 @@
 // Port of data/Db.kt + data/Repository.kt. Room is replaced by one in-memory state object persisted through a
 // pluggable backend (IndexedDB in the app, memory in tests). Every write notifies subscribers so screens re-render.
-import { Recipe as MkRecipe, GroceryItem as MkGrocery, newId } from '../engine/models.js';
+import { Recipe as MkRecipe, GroceryItem as MkGrocery, newId, normalizeRating } from '../engine/models.js';
 import * as Cat from '../engine/categories.js';
 import * as G from '../engine/grocery.js';
 import { Units } from '../engine/units.js';
@@ -87,6 +87,7 @@ export class Repository {
     return r;
   }
   async restoreRecipe(r) { this.state.recipes[r.id] = r; this._changed(); }
+  async setRating(id, rating) { const r = this.state.recipes[id]; if (r) { r.rating = normalizeRating(rating); this._changed(); } }
   async setFavorite(id, fav) { const r = this.state.recipes[id]; if (r) { r.favorite = fav; this._changed(); } }
   async updateIngredients(id, f) { const r = this.recipe(id); if (!r) return; this.state.recipes[id] = { ...r, ingredients: f(r.ingredients) }; this._changed(); }
 

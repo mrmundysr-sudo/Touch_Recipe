@@ -67,6 +67,25 @@ export function dialog({ title, text, confirm = 'OK', cancel = 'Cancel', destruc
 }
 export const confirmDialog = (title, text, confirm, onConfirm, destructive = false) => dialog({ title, text, confirm, destructive, onConfirm });
 
+// ---------- star rating ----------
+/**
+ * Five stars. `value` is 1-5 or null. Tapping star N calls onChange(N), or onChange(null) when N is already the rating. A group of buttons so
+ * VoiceOver reads "3 stars, selected"; filled vs outlined shows the rating by shape, not colour alone. Each star is at least 44 px (see .stars in app.css).
+ */
+export function starRating({ value = null, onChange = () => {}, testid = 'rating' } = {}) {
+  const wrap = h('div', { class: 'stars', role: 'group', 'aria-label': value ? `Rating: ${value} of 5 stars` : 'Rating: not rated', 'data-testid': testid, 'data-value': value ? String(value) : '' });
+  for (let n = 1; n <= 5; n++) {
+    const on = value != null && n <= value;
+    wrap.append(h('button', { type: 'button', class: `star${on ? ' on' : ''}`, 'aria-label': `${n} ${n === 1 ? 'star' : 'stars'}`, 'aria-pressed': String(value === n), 'data-testid': `${testid}:${n}`, onclick: () => onChange(n === value ? null : n) }, on ? '★' : '☆'));
+  }
+  return wrap;
+}
+/** A small read-only row of stars for a recipe card; null when the recipe is not rated. */
+export function starsMini(value) {
+  if (!value) return null;
+  return h('div', { class: 'stars-mini', role: 'img', 'aria-label': `Rated ${value} of 5 stars`, 'data-testid': 'rating-mini' }, '★'.repeat(value) + '☆'.repeat(5 - value));
+}
+
 // ---------- controls ----------
 export const bigButton = (label, onClick, { primary = true, disabled = false, cls = '', testid = null } = {}) =>
   h('button', { class: `big-btn ${primary ? 'primary' : 'outline'} ${cls}`, type: 'button', disabled, onclick: onClick, 'data-testid': testid }, label);

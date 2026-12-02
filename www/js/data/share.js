@@ -76,7 +76,7 @@ export async function importShared({ repo, photos }, parsed, choices = {}) {
     if (choice === 'replace' && dup) {
       replaced.push(dup);
       const photo = await putPhoto(recipe.photo, true);
-      await repo.saveRecipe({ ...recipe, id: dup.id, createdAt: dup.createdAt, favorite: dup.favorite, photo });
+      await repo.saveRecipe({ ...recipe, id: dup.id, createdAt: dup.createdAt, favorite: dup.favorite, rating: dup.rating ?? recipe.rating ?? null, photo });
     } else {
       const photo = await putPhoto(recipe.photo, true);
       const r = { ...recipe, id: newId(), createdAt: 0, photo, favorite: false, title: choice === 'copy' ? `${recipe.title} (shared)` : recipe.title,

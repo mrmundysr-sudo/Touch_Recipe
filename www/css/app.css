@@ -243,3 +243,9 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .tr-voice-pick span { font-size: .85em; opacity: .75; }
 .tr-voice-pick.on { border-color: var(--forest); background: rgba(31,77,58,.10); }
 .tr-voice-hint { font-size: .9em; opacity: .85; }
+
+/* star rating: the five stars under the recipe title, and the small read-only row on recipe cards */
+.stars { display: flex; align-items: center; gap: 0; margin: 2px 0 4px -6px; }
+.star { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; padding: 0; cursor: pointer; font-size: calc(30px * var(--ts)); line-height: 1; color: var(--tomato); }
+.star:focus-visible { outline: 2px solid var(--forest); outline-offset: -4px; border-radius: 10px; }
+.stars-mini { font-size: calc(14px * var(--ts)); letter-spacing: 1px; color: var(--tomato); line-height: 1.2; }

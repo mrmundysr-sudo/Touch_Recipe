@@ -1,7 +1,7 @@
 // Port of core/backup/Backup.kt + data/BackupManager.kt. Same file format as the Android app (docs/BACKUP_FORMAT.md):
 // a ZIP with data.json and photos/<file>.jpg; a bare data.json is also accepted.
 import { zip, unzip } from './zip.js';
-import { Recipe, Ingredient, Direction, GroceryItem } from '../engine/models.js';
+import { Recipe, Ingredient, Direction, GroceryItem, normalizeRating } from '../engine/models.js';
 import { plugin, isNative } from './native.js';
 
 export const FORMAT = 'touch-recipe-backup', VERSION = 1;
@@ -16,7 +16,7 @@ export function decode(text) {
   if ((f.version ?? 1) > VERSION) throw new BackupException('This backup was made by a newer version of Touch Recipe. Please update the app first.');
   return {
     format: f.format, version: f.version ?? 1, exportedAt: f.exportedAt ?? 0, appVersion: f.appVersion ?? '',
-    recipes: (f.recipes ?? []).map((r) => ({ ...Recipe(r), ingredients: (r.ingredients ?? []).map((i) => Ingredient(i)), directions: (r.directions ?? []).map((d) => Direction(d)), categoryIds: r.categoryIds ?? [] })),
+    recipes: (f.recipes ?? []).map((r) => ({ ...Recipe(r), rating: normalizeRating(r.rating), ingredients: (r.ingredients ?? []).map((i) => Ingredient(i)), directions: (r.directions ?? []).map((d) => Direction(d)), categoryIds: r.categoryIds ?? [] })),
     categories: f.categories ?? [], mealPlan: f.mealPlan ?? [], groceryItems: (f.groceryItems ?? []).map((g) => GroceryItem(g)), preferences: f.preferences ?? {},
   };
 }

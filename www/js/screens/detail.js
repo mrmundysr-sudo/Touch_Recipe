@@ -2,7 +2,7 @@
 import { h, mount, minutesLabel } from '../ui/dom.js';
 import { ScrollPage } from '../ui/page.js';
 import { Routes } from '../ui/nav.js';
-import { bigButton, sheet, fitText, photoImg, say, undoable, confirmDialog, rowsEditorSheet, EditRow } from '../ui/widgets.js';
+import { bigButton, sheet, fitText, photoImg, say, undoable, confirmDialog, rowsEditorSheet, EditRow, starRating } from '../ui/widgets.js';
 import { Ingredient, Direction } from '../engine/models.js';
 import { effectiveTotal } from '../engine/models.js';
 import * as Q from '../engine/quantity.js';
@@ -93,6 +93,7 @@ export function detailScreen(params, ctx, nav) {
       h('div', { class: 'sp-bar', style: 'position:static;justify-content:flex-end;padding:0' }, heart, more),
       ph, !ph ? bigButton('Add a photo', () => photoMenu(r), { primary: false, testid: 'detail-photo' }) : null,
       h('div', null, h('h2', { class: 'sp-h2', style: 'font-size:calc(30px * var(--ts));color:var(--ink)', 'data-testid': 'detail-title' }, r.title.trim() || 'Untitled recipe'),
+        starRating({ value: r.rating, onChange: (n) => ctx.repo.setRating(r.id, n) }),
         names.length ? h('div', { style: 'color:var(--forest);font-weight:600' }, names.join(' · ')) : null,
         r.description.trim() ? h('p', { style: 'margin:6px 0 0' }, r.description) : null,
         src ? h('div', { role: r.sourceUrl ? 'link' : null, tabindex: r.sourceUrl ? '0' : null, style: 'color:var(--forest);text-decoration:underline;min-height:32px;padding:4px 0', onclick: () => { if (r.sourceUrl && !openLink(r.sourceUrl)) say("The link couldn't be opened."); } }, `Source: ${src}`) : null,

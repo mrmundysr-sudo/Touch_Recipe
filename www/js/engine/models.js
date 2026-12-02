@@ -9,8 +9,12 @@ export const Direction = (o) => ({ id: newId(), text: '', timerSeconds: null, he
 export const Recipe = (o = {}) => ({
   id: newId(), title: '', description: '', notes: '', photo: null, sourceUrl: null, sourceName: null, cuisine: null,
   prepMinutes: null, cookMinutes: null, totalMinutes: null, servings: null, ingredients: [], directions: [], categoryIds: [],
-  favorite: false, rawSource: null, createdAt: 0, updatedAt: 0, ...def(o),
+  favorite: false, rating: null, rawSource: null, createdAt: 0, updatedAt: 0, ...def(o),
 });
+/** A rating is a whole number from 1 to 5, or null (not rated). Anything else in a file or backup is treated as not rated. */
+export const normalizeRating = (n) => (Number.isInteger(n) && n >= 1 && n <= 5 ? n : null);
+/** Tapping the star that is already the rating clears it; any other star sets it. */
+export const nextRating = (current, tapped) => (normalizeRating(current) === tapped ? null : normalizeRating(tapped));
 export const GroceryItem = (o) => ({
   id: newId(), weekStart: '', name: '', quantityText: '', aisle: 'pantry', checked: false, sortIndex: 0, key: '',
   generated: false, edited: false, sources: [], ...def(o),

@@ -22,7 +22,7 @@ export function reviewScreen(params, ctx, nav) {
     return { title: r.title, description: r.description, notes: r.notes, cuisine: r.cuisine ?? '', sourceText: r.sourceUrl ?? r.sourceName ?? '', sourceUrl: r.sourceUrl, photo: r.photo,
       ingredients: rowsOf(r.ingredients), directions: rowsOf(r.directions), prep: r.prepMinutes?.toString() ?? '', cook: r.cookMinutes?.toString() ?? '', total: r.totalMinutes?.toString() ?? '', servings: r.servings?.toString() ?? '',
       categories: new Set(r.categoryIds), rawSource: r.rawSource, warnings: w, confidence: conf, candidates: cands, candidateIndex: 0, showErrors: false, editingId: editId ? r.id : null,
-      favorite: r.favorite, dirty: false, timers: new Map(r.directions.map((d) => [d.id, d.timerSeconds])), createdAt: r.createdAt };
+      favorite: r.favorite, rating: r.rating ?? null, dirty: false, timers: new Map(r.directions.map((d) => [d.id, d.timerSeconds])), createdAt: r.createdAt };
   }
   if (editId) { const r = ctx.repo.getRecipe(editId); if (r) s = fromRecipe(r, [], null, []); }
   else if (ctx.importSession.draft) { const d = ctx.importSession.draft; s = { ...fromRecipe(d.recipe, d.warnings, d.confidence, d.imageCandidates), photo: ctx.importSession.photoFile, dirty: true }; }
@@ -52,7 +52,7 @@ export function reviewScreen(params, ctx, nav) {
       prepMinutes: intOrNull(s.prep), cookMinutes: intOrNull(s.cook), totalMinutes: intOrNull(s.total), servings: intOrNull(s.servings),
       ingredients: s.ingredients.filter((i) => i.text.trim()).map((i) => Ingredient({ id: i.id, text: i.text.trim(), header: i.header })),
       directions: s.directions.filter((d) => d.text.trim()).map((d) => Direction({ id: d.id, text: d.text.trim(), header: d.header, timerSeconds: d.header ? null : (s.timers.get(d.id) ?? timerSeconds(d.text)) })),
-      categoryIds: [...s.categories], favorite: s.favorite, rawSource: s.rawSource, createdAt: s.createdAt });
+      categoryIds: [...s.categories], favorite: s.favorite, rating: s.rating ?? null, rawSource: s.rawSource, createdAt: s.createdAt });
   }
   async function save(r) {
     const savedR = await ctx.repo.saveRecipe(r);

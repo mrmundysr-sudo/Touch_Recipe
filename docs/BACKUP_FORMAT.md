@@ -27,6 +27,7 @@ touch-recipe-backup-YYYYMMDD.zip
     "directions":  [{ "id": "…", "text": "Mix…", "timerSeconds": 540, "header": false, "image": null }],
     "categoryIds": ["b_dinner", "c_1a2b3c4d"],
     "favorite": false,
+    "rating": null,                  // optional: 1 to 5 stars, or null / missing for not rated (older backups have no field; anything else restores as not rated)
     "rawSource": "original imported text or structured data, kept for correction",
     "createdAt": 0, "updatedAt": 0
   }],

@@ -2,7 +2,7 @@
 import { h, mount } from '../ui/dom.js';
 import { ArtPage, place, dp, sp } from '../ui/art.js';
 import { Routes } from '../ui/nav.js';
-import { backChip, bigButton, chip, sheet, fitText, photoImg } from '../ui/widgets.js';
+import { backChip, bigButton, chip, sheet, fitText, photoImg, starsMini } from '../ui/widgets.js';
 import { filter, Sort } from '../engine/search.js';
 import { metaLine, live } from '../ui/shared.js';
 
@@ -14,10 +14,10 @@ export function recipeCard(ctx, r, cats, onOpen) {
   const fav = h('button', { class: 'fav', type: 'button', 'data-testid': `favorite:${r.id}`, 'aria-pressed': String(r.favorite), 'aria-label': r.favorite ? 'Favorite, on' : 'Favorite, off',
     onclick: (e) => { e.stopPropagation(); ctx.repo.setFavorite(r.id, !r.favorite); } }, r.favorite ? '♥' : '♡');
   const card = h('div', { class: 'rcard', role: 'button', tabindex: '0', 'data-testid': `recipe-card:${r.id}`,
-    'aria-label': `${r.title.trim() || 'Untitled recipe'}. ${meta}. ${names.join(', ')}${r.favorite ? '. Favorite' : ''}`,
+    'aria-label': `${r.title.trim() || 'Untitled recipe'}. ${meta}. ${names.join(', ')}${r.rating ? `. Rated ${r.rating} of 5 stars` : ''}${r.favorite ? '. Favorite' : ''}`,
     onclick: onOpen, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } } },
     photoImg(ctx.photos, r.photo, { fallback: r.title }),
-    h('div', { class: 'info' }, h('div', { class: 't' }, r.title.trim() || 'Untitled recipe'), names.length ? h('div', { class: 'c' }, names.join(' · ')) : null, meta ? h('div', { class: 'm' }, meta) : null),
+    h('div', { class: 'info' }, h('div', { class: 't' }, r.title.trim() || 'Untitled recipe'), names.length ? h('div', { class: 'c' }, names.join(' · ')) : null, meta ? h('div', { class: 'm' }, meta) : null, starsMini(r.rating)),
     fav);
   return card;
 }
