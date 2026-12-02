@@ -13,6 +13,43 @@ const VERBS = ['add', 'bake', 'beat', 'blend', 'boil', 'bring', 'broil', 'brown'
 const VERB_RE = new RegExp(`^\\W*(?:then\\s+)?(?:${VERBS.join('|')})\\b`, 'i');
 
 export const isJunk = (t) => JUNK.test(t);
+
+// ------------------------------------------------------------------------------------ the phone around the recipe
+// A screenshot of another phone (or a browser or reader app) carries its own status bar, title bar, page counter and buttons. Those lines are never
+// part of the recipe, so they are left out of the first guess. They stay on the page: the person can still select one.
+const TOP_BAND = 0.10, BOTTOM_BAND = 0.88;
+const CHROME_ANYWHERE = [/^\W*\d[\d,]*\s+of\s+[\d,]+\W*$/i, /^\W*page\s+\d+\s*\(\d+\s*\/\s*\d+\)\W*$/i, /^\W*pdf\s+reader\W*$/i, /^\W*chrome:\/\//i];
+const CHROME_IN_BAND = [/^\W*\d{1,2}:\d{2}(\s?[ap]\.?m\.?)?\W*$/i, /^\W*\d{1,3}\s?%?\W*$/, /^\W*(lte|5g|4g|3g|wi-?fi|battery|no service)\W*$/i,
+  /^\W*(share|favorite|flag|download|print|search|menu|back|close|done|bookmark|more|reader|pdf)\W*$/i, /\b(internet archive|archive\.org|google play|app store|safari|chrome)\b/i];
+/** True for a line that belongs to the phone's own screen (status bar, app bars, page counters) and not to the recipe. box = { y, h } as fractions of the page. */
+export function isDeviceChrome(text, box = null) {
+  const t = String(text || '').trim();
+  if (!t) return false;
+  if (CHROME_ANYWHERE.some((r) => r.test(t))) return true;
+  const inBand = !!box && (box.y < TOP_BAND || box.y + box.h > BOTTOM_BAND);
+  return inBand && CHROME_IN_BAND.some((r) => r.test(t));
+}
+
+// ------------------------------------------------------------------------------------ title, credit, several recipes
+const NUTRITION = /^\W*nutrition(al)?\s+(facts|information|info)\b/i;
+// the times line of a recipe (not a nutrition row such as "Total Fat 18g 23%", which the general meta rule also matches)
+const RECIPE_META = /^\W*(prep(aration)?( time)?|cook(ing)?( time)?|serves?|servings?|yields?|makes)\b/i;
+const CREDIT_LEAD = /^\W*(recipe\s+)?(by|from|courtesy of|submitted by|contributed by|adapted from|source)\b[:\s]/i;
+const cap = (w) => /^[A-Z][A-Za-z'’.-]*$/.test(w);
+/** A short title-like line: a few words, no sentence ending. */
+export const titleLike = (t) => { const s = String(t || '').trim(); return s.length >= 3 && s.length <= 60 && !/[.!?:;,]$/.test(s) && s.split(/\s+/).length <= 8; };
+/**
+ * A line under a recipe's title that credits a person ("Carmen & Bill Biddle", "by Anna Lee", "Recipe from Aunt May"): no digits, a few words, either a
+ * lead word (by, from, ...) or only capitalised names. Meant to be asked of the line directly under a title; it ends up in Notes.
+ */
+export function looksLikeCredit(t) {
+  const s = String(t || '').trim();
+  if (!s || s.length > 60 || /\d/.test(s) || /[.!?]$/.test(s)) return false;
+  if (CREDIT_LEAD.test(s)) return true;
+  const w = s.split(/\s+/);
+  return w.length >= 2 && w.length <= 6 && w.every((x) => cap(x) || /^(&|and|de|van|von|la|le)$/i.test(x));
+}
+
 export function lineKind(text) {
   const t = String(text || '').trim();
   if (!t) return 'blank';
@@ -32,11 +69,32 @@ export function lineKind(text) {
 export function guessRecipe(doc, { gap = 4 } = {}) {
   const lines = [];
   for (const f of doc.frames) for (const l of f.lines) if (!l.hidden) lines.push(l);
-  const kinds = lines.map((l) => lineKind(l.text));
-  const pos = [];
-  kinds.forEach((k, i) => { if (k === 'heading' || k === 'ingredient' || k === 'step' || k === 'meta') pos.push(i); });
+  const kinds = lines.map((l) => (isDeviceChrome(l.text, l.box) ? 'junk' : lineKind(l.text)));
+  // where each recipe on the picture starts: a title-like line that is followed by its details (times, a credit and then ingredients, an Ingredients heading, or a run of ingredients)
+  const next = (i, n) => { const out = []; for (let j = i + 1; j < lines.length && out.length < n; j++) if (kinds[j] !== 'blank' && kinds[j] !== 'junk') out.push(j); return out; };
+  const starts = []; let stepSeen = true;
+  for (let i = 0; i < lines.length; i++) {
+    if (kinds[i] === 'step') stepSeen = true;
+    if (kinds[i] !== 'other' || !titleLike(lines[i].text) || /\d/.test(lines[i].text) || NUTRITION.test(String(lines[i].text)) || !stepSeen) continue;
+    const n = next(i, 4); if (!n.length) continue;
+    const k = n.map((j) => kinds[j]);
+    const credit = looksLikeCredit(lines[n[0]].text);
+    const ok = (k[0] === 'meta' && RECIPE_META.test(String(lines[n[0]].text))) || (k[0] === 'heading' && /ingredient/i.test(lines[n[0]].text)) || (credit && (k[1] === 'ingredient' || k[1] === 'heading' || k[1] === 'meta')) || k.filter((x) => x === 'ingredient').length >= 3;
+    if (ok) { starts.push(i); stepSeen = false; }
+  }
+  // a nutrition block belongs to the recipe before it, not to the recipe: it and the amounts under it are left out
+  for (let i = 0; i < lines.length; i++) {
+    if (!NUTRITION.test(String(lines[i].text || ''))) continue;
+    const end = starts.find((x) => x > i) ?? lines.length;
+    for (let j = i; j < end; j++) kinds[j] = 'junk';
+  }
   for (const l of lines) l.bubbled = false;
-  if (!pos.length) return { first: -1, last: -1, count: 0 };
+  // with several recipes on the picture the first one is the guess; the others are left for the person to box
+  const lo = starts.length ? starts[0] : 0, hi = starts.length >= 2 ? starts[1] : lines.length;   // lines above the first title are the end of an earlier recipe
+  const pos = [];
+  kinds.forEach((k, i) => { if (i >= lo && i < hi && (k === 'heading' || k === 'ingredient' || k === 'step' || k === 'meta')) pos.push(i); });
+  const extra = { recipes: Math.max(1, starts.length), starts: starts.map((i) => ({ index: i, title: String(lines[i].text || '').trim() })) };
+  if (!pos.length) return { first: -1, last: -1, count: 0, ...extra };
   const clusters = [[pos[0]]];
   for (let p = 1; p < pos.length; p++) {
     const c = clusters[clusters.length - 1];
@@ -45,12 +103,19 @@ export function guessRecipe(doc, { gap = 4 } = {}) {
     if (between <= gap) c.push(pos[p]); else clusters.push([pos[p]]);
   }
   const best = clusters.reduce((a, b) => (b.length > a.length ? b : a), clusters[0]);
-  let first = best[0]; const last = best[best.length - 1];
-  const above = first - 1;
-  if (above >= 0 && kinds[above] === 'other' && lines[above].text.trim().length <= 60 && !/[.!?]$/.test(lines[above].text.trim())) first = above;
+  let first = best[0]; let last = best[best.length - 1];
+  // a closing sentence that does not start with a cooking verb ("Once it is completely cooked, yummy lobster is ready to serve.") is still the last step
+  if (kinds[last] === 'step') for (let j = last + 1; j < hi && j <= last + 2 && kinds[j] === 'other'; j++) { const t = String(lines[j].text || '').trim(); if (t.length >= 25 && /[.!?]$/.test(t)) last = j; else break; }
+  // the title just above (and a credit line under it) come with the recipe
+  const prev = (i) => { for (let j = i - 1; j >= lo; j--) if (kinds[j] !== 'blank' && kinds[j] !== 'junk') return j; return -1; };
+  const a1 = prev(first);
+  if (a1 >= 0 && kinds[a1] === 'other' && titleLike(lines[a1].text)) {
+    const a2 = prev(a1);
+    first = (a2 >= 0 && kinds[a2] === 'other' && titleLike(lines[a2].text) && looksLikeCredit(lines[a1].text)) ? a2 : a1;
+  }
   let count = 0;
   for (let i = first; i <= last; i++) if (kinds[i] !== 'junk' && kinds[i] !== 'blank') { lines[i].bubbled = true; count++; }
-  return { first, last, count };
+  return { first, last, count, ...extra };
 }
 
 // ---------------------------------------------------------------------------------------------------- categories

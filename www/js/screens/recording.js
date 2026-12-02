@@ -453,7 +453,9 @@ export function recordingScreen(params, ctx, nav) {
       const out = params.build ? await params.build(o) : await processRecording(native, params.videoPath, o);
       if (!alive) { await native.cleanup([...(out.temp.files || []), out.temp.video]); return; }
       model = out; model.stats = out.stats; measure(); rerender(); busyHide();
-      say('Coloured words become your recipe. Tap the box icon to say what a group of words is; drag right to add words, left to remove them.', { ms: 8000 });
+      const g = out.stats && out.stats.guess;
+      if (g && g.recipes > 1) say(`This picture seems to hold ${g.recipes} recipes. The first one, ${g.starts[0].title ? `“${g.starts[0].title}”` : 'at the top'}, is coloured. Draw a box over another to use it instead.`, { ms: 10000 });
+      else say('Coloured words become your recipe. Tap the box icon to say what a group of words is; drag right to add words, left to remove them.', { ms: 8000 });
     } catch (e) {
       if (!alive || e instanceof RecordingCancelled || (e && e.name === 'PagesCancelled')) return;
       if (params.videoPath) await native.cleanup([params.videoPath]);
