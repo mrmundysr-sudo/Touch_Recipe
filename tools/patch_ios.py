@@ -362,6 +362,45 @@ private func trWriteJpeg(_ cg: CGImage, _ url: URL, quality: Double = 0.85) -> B
     return CGImageDestinationFinalize(dest)
 }
 
+/// One reading of a picture: every line Vision found, with its words and their boxes (0-1, origin top-left), and the other readings Vision considered
+/// for the line ("alts"). A word whose position Vision cannot measure is NEVER dropped: its box is estimated from where it sits in the line and it is
+/// marked "est", so a quantity or the last word of a line cannot silently disappear from the review.
+private func trReadLines(_ image: CGImage) -> [[String: Any]]? {
+    let request = VNRecognizeTextRequest()
+    trConfigure(request)
+    let handler = VNImageRequestHandler(cgImage: image, options: [:])
+    do { try handler.perform([request]) } catch { return nil }
+    var lines: [[String: Any]] = []
+    for obs in request.results ?? [] {
+        let cands = obs.topCandidates(3)
+        guard let top = cands.first else { continue }
+        let s = top.string
+        let ob = obs.boundingBox
+        let total = max(1, s.count)
+        var words: [[String: Any]] = []
+        var i = s.startIndex
+        while i < s.endIndex {
+            while i < s.endIndex, s[i].isWhitespace { i = s.index(after: i) }
+            if i >= s.endIndex { break }
+            var j = i
+            while j < s.endIndex, !s[j].isWhitespace { j = s.index(after: j) }
+            let text = String(s[i..<j])
+            if let r = try? top.boundingBox(for: i..<j) {
+                let b = r.boundingBox
+                words.append(["text": text, "x": Double(b.minX), "y": Double(1.0 - b.maxY), "w": Double(b.width), "h": Double(b.height)])
+            } else {
+                let from = Double(s.distance(from: s.startIndex, to: i)) / Double(total)
+                let len = Double(text.count) / Double(total)
+                words.append(["text": text, "x": Double(ob.minX) + Double(ob.width) * from, "y": Double(1.0 - ob.maxY), "w": Double(ob.width) * len, "h": Double(ob.height), "est": true])
+            }
+            i = j
+        }
+        let alts: [[String: Any]] = cands.dropFirst().map { ["t": $0.string, "c": Double($0.confidence)] }
+        lines.append(["text": s, "conf": Double(top.confidence), "x": Double(ob.minX), "y": Double(1.0 - ob.maxY), "w": Double(ob.width), "h": Double(ob.height), "words": words, "alts": alts])
+    }
+    return lines
+}
+
 /// Contrast-limited adaptive histogram equalisation on a grey image: local contrast is lifted tile by tile (so faint or white text on a
 /// busy picture stands out) while the clip limit stops flat areas from turning into noise. Tiles blend smoothly (bilinear).
 private func trClahe(_ src: [UInt8], _ w: Int, _ h: Int, clip: Double, tiles: Int) -> [UInt8] {
@@ -515,31 +554,9 @@ public class TouchRecipeVideoPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCo
                 guard let g = trGrayImage(enhanced, w, h) else { call.reject("The picture could not be enhanced."); return }
                 image = g
             }
-            let request = VNRecognizeTextRequest()
-            trConfigure(request)
-            let handler = VNImageRequestHandler(cgImage: image, options: [:])
-            do { try handler.perform([request]) } catch { call.reject("Text recognition failed."); return }
-            var lines: [[String: Any]] = []
-            for obs in request.results ?? [] {
-                guard let top = obs.topCandidates(1).first else { continue }
-                let s = top.string
-                var words: [[String: Any]] = []
-                var i = s.startIndex
-                while i < s.endIndex {
-                    while i < s.endIndex, s[i].isWhitespace { i = s.index(after: i) }
-                    if i >= s.endIndex { break }
-                    var j = i
-                    while j < s.endIndex, !s[j].isWhitespace { j = s.index(after: j) }
-                    if let r = try? top.boundingBox(for: i..<j) {
-                        let b = r.boundingBox
-                        words.append(["text": String(s[i..<j]), "x": Double(b.minX), "y": Double(1.0 - b.maxY), "w": Double(b.width), "h": Double(b.height)])
-                    }
-                    i = j
-                }
-                let b = obs.boundingBox
-                lines.append(["text": s, "conf": Double(top.confidence), "x": Double(b.minX), "y": Double(1.0 - b.maxY), "w": Double(b.width), "h": Double(b.height), "words": words])
-            }
-            call.resolve(["lines": lines, "width": image.width, "height": image.height, "variant": variant])
+            guard let lines = trReadLines(image) else { call.reject("Text recognition failed."); return }
+            let bytes = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int) ?? 0
+            call.resolve(["lines": lines, "width": original.width, "height": original.height, "variant": variant, "bytes": bytes])
         }
     }
 

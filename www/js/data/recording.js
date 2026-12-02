@@ -2,7 +2,7 @@
 // (as it is, and contrast-enhanced), merges the reads, joins the frames and makes the first guess at where the recipe is.
 // Everything stays on the device. The native bridge is injectable so the whole flow runs in tests.
 import { plugin, cap } from './native.js';
-import { mergeReads } from '../engine/readmerge.js';
+import { mergeReads, splitWords } from '../engine/readmerge.js';
 import { selectFrames } from '../engine/frameselect.js';
 import { buildDocument } from '../engine/framejoin.js';
 import { guessRecipe } from '../engine/recipeguess.js';
@@ -26,9 +26,20 @@ export class RecordingNative {
 }
 
 const box = (o) => ({ x: o.x, y: o.y, w: o.w, h: o.h });
-/** The bridge answers with flat x/y/w/h; the engine wants { box }. */
+/**
+ * The bridge answers with flat x/y/w/h; the engine wants { box }. A line's words must account for every word of its text: if the reader
+ * returned fewer (a word it could not place), the words are laid out again from the text so nothing can be missing from the review.
+ */
 export function normalizeRead(r) {
-  return { width: r.width, height: r.height, lines: (r.lines || []).map((l) => ({ text: l.text, conf: l.conf, box: box(l), words: (l.words || []).map((w) => ({ text: w.text, box: box(w) })) })) };
+  const lines = (r.lines || []).map((l) => {
+    const text = l.text || '';
+    const tokens = text.split(/\s+/).filter(Boolean);
+    let words = (l.words || []).map((w) => ({ text: w.text, box: box(w), ...(w.est ? { est: true } : {}) }));
+    let rebuilt = false;
+    if (words.length !== tokens.length || words.some((w, i) => w.text !== tokens[i])) { words = splitWords({ text, box: box(l) }).map((w) => ({ ...w, est: true })); rebuilt = true; }
+    return { text, conf: l.conf, box: box(l), words, ...(Array.isArray(l.alts) && l.alts.length ? { alts: l.alts } : {}), ...(rebuilt ? { rebuilt: true } : {}) };
+  });
+  return { width: r.width, height: r.height, bytes: r.bytes || 0, lines };
 }
 
 /** How much trustworthy text a read found: each line counts its length times the reader's confidence. */

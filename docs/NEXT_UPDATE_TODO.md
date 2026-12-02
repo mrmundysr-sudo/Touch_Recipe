@@ -59,6 +59,18 @@ Owner-reported items.
    - Check that a recipe that was just saved leaves no stale bar. Acceptance ideas: bar absent on a fresh start; appears after an import is closed without reviewing; shows the saved count after relaunch; disappears after save or discard; the button opens the browser on iPhone and the URL sheet on Android/browser; Chromium end-to-end at 390 px with a screenshot.
    - The mockup was an image only; the only repository change so far is this to-do.
 
+## 2026-12-02 (from owner screenshots: the Air Fryer Cookbook lobster recipe, picture import)
+
+Owner statement: the app must transcribe the words correctly; circling a doubtful number is not an acceptable substitute. Picture import (Scan a Recipe > choose a picture, box and category work-up) gave wrong or missing ingredient words on a clean screenshot, twice, differently each time (details in `docs/knowledge/reports/2026-12-02-picture-reading-accuracy.md`).
+
+8. **Picture reading must be exact on clean screenshots.** Built in this pass (diagnostics only, no behaviour fix yet): the reading report (review screen > More > Share a reading report), the macOS reader probe (`.github/workflows/ocr-probe.yml`), and "a word is never dropped for lack of a measured position". Still to do once the probe/report show the cause: pick the plain read for clean digital screenshots, do not drop lines only one read has, choose by agreement and vocabulary and not only by Apple's confidence, optional closer re-read of the boxed lines at a larger size, a line-count check against the picture.
+   - Acceptance: the lobster page (and the look-alike probe pages) read with every ingredient line and quantity exactly right, in the app and in the probe; a permanent test "correct words in give a correct recipe out" (passes today).
+9. **A screenshot of another phone's screen carries that phone's status bar and reader title bar** (time, battery, "PDF reader"). Recognise and ignore it.
+10. **Several recipes in one capture and a page break inside an ingredient list.** Mark where the next recipe starts or offer to split; keep Nutrition Facts out of ingredients and steps (works today; keep as a test).
+11. **Layout: scrolling content shows below the pinned button bars in Recipe Rescue** ("Add... / Select lines / Create recipe" and "Send selected... / Select all"): a card is visible under the bar in two screenshots. The list should end above the bar.
+12. **Cook Mode voice (carry-over):** device retest of the echo-cancellation experiment and the 10-second gapless reset; cleaner spoken text (half, tbsp, degrees); optional Personal Voice; text-subtraction of what the phone is reading; headphone detection. Touch Reader neural voices are parked (size).
+13. **Housekeeping:** the status line at the top of this file still says items 1-4 are on `ccr-next-update`; verify what reached `main` and update it.
+
 ## Plan for the next update (all four items in one update, new branch off `ccr-rescue-inline-edit` @ 19d1a7b)
 Order: (a) Cook Mode overlap fix; (b) amount tidy-up at import plus the one-time clean-up with backup and Undo; (c) Review & Save restyle to the open page; (d) the in-app browser box capture. Each is its own commit, with unit tests and a phone-size browser check where possible; iOS and Android CI checked after pushing; one dated report under `docs/knowledge/reports/` with evidence and limitations; DECISIONS and BRANCH_STATUS updated. Nothing is merged or released, and the owner tests on iPhone.
 

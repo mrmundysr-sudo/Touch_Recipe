@@ -57,3 +57,6 @@ Follow-up on `main` (from `42316d2`): wake word survives recognition restarts, t
 
 ## 2026-12-02 Cook Mode voice stall fix
 On `main` (from `bf65bd1`): command parser positions by audio time, recognition restarts after each command and when a transcript gets long, stall watchdog, repeat-command cooldown. Not tested on a device. See the second follow-up in `docs/knowledge/reports/2026-12-01-cook-mode-read-aloud-voice.md`.
+
+## 2026-12-02 Picture reading accuracy (diagnostics)
+On `main` (from `73e98fa`): reading report in the review screen, words never silently dropped, macOS reader probe workflow (`ocr-probe.yml`, manual). Cause of the wrong ingredient words not yet known. See `docs/knowledge/reports/2026-12-02-picture-reading-accuracy.md`.

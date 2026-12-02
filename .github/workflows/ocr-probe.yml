@@ -1,0 +1,35 @@
+# Reader probe (developer tool, manual run). Reads look-alike recipe-page pictures with Apple's text recognition on a macOS runner using the app's
+# own reading code (cut out of tools/patch_ios.py), then prints what each way of reading returned next to the lines that are really on the page.
+# It uses no secrets, signs nothing and uploads nothing. Output is in the log and the run summary.
+name: Reader probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Draw the look-alike pages
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install pillow
+          "$RUNNER_TEMP/venv/bin/python" -I tools/ocr_probe/make_page.py "$RUNNER_TEMP/probe"
+      - name: Build the probe from the app's reading code
+        run: |
+          python3 -I tools/ocr_probe/build_probe.py "$RUNNER_TEMP/probe/probe.swift"
+          swiftc -O "$RUNNER_TEMP/probe/probe.swift" -o "$RUNNER_TEMP/probe/probe"
+      - name: Read the pages and compare with the truth
+        run: |
+          for page in page_full page_small; do
+            "$RUNNER_TEMP/probe/probe" "$RUNNER_TEMP/probe/$page.png" > "$RUNNER_TEMP/probe/$page.json"
+            node tools/ocr_probe/judge.mjs "$RUNNER_TEMP/probe/$page.json" "$RUNNER_TEMP/probe/truth.json" "$page" | tee -a "$RUNNER_TEMP/probe/report.txt"
+          done

@@ -14,6 +14,7 @@ import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { bigButton, textButton, sheet, confirmDialog, say, iconBtn, backChip } from '../ui/widgets.js';
 import { RecordingNative, processRecording, RecordingCancelled, RecordingFailure, evaluationBundle } from '../data/recording.js';
+import { readingReport } from '../engine/readreport.js';
 import { resolve, finalize, wordLook, assembleLines, linesOfIds, strokeJson, signals, swipeMode } from '../engine/recstate.js';
 import { categoryOf, cycle, linesToText } from '../engine/livesel.js';
 import { createPicker } from '../engine/catpicker.js';
@@ -382,7 +383,8 @@ export function recordingScreen(params, ctx, nav) {
       h('p', { class: 'sheet-note' }, 'Drag to the right along words to add them to the recipe. Drag to the left to take them out. Scroll up and down as usual. The box tool draws one box; then choose what it holds (Title, Notes, Time, Ingredients or Steps) by swiping the label, and tap it to accept. Words you add afterwards take the category you chose last. The eraser clears the page most in view, and the page icon deletes it. Only coloured words become the recipe.'),
       model ? bigButton('Type text onto this page', () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'add'); }, { primary: false, testid: 'rec-more-type' }) : null,
       model ? bigButton("Retype this page's text", () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'replace'); }, { primary: false, testid: 'rec-more-retype' }) : null,
-      model && model.frames[0] && model.frames[0].reads ? bigButton('Share how it read my recording (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reads', JSON.stringify(evaluationBundle(model.frames, null))); if (!ok) say('Sharing is not available here.'); }, { primary: false }) : null,
+      model && model.frames[0] && model.frames[0].reads ? bigButton('Share a reading report (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reading report', readingReport(model.frames, { label: 'picture' })); if (!ok) say('Sharing is not available here.'); }, { primary: false, testid: 'rec-more-report' }) : null,
+      model && model.frames[0] && model.frames[0].reads ? bigButton('Share the raw reads (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reads', JSON.stringify(evaluationBundle(model.frames, null))); if (!ok) say('Sharing is not available here.'); }, { primary: false }) : null,
       textButton('Close', () => close())) });
   }
   const cleanup = async () => { if (!model || !model.temp) return; const t = model.temp; model.temp = null; await native.cleanup([...(t.files || []), t.video, t.dir].filter(Boolean)); };
