@@ -15,6 +15,8 @@
 | Read aloud | Android `TextToSpeech`, started only when asked; Read aloud / Pause / Resume / Repeat; the word being read and time amounts are marked on the shown text; spoken-text cleanup ("½ cup" → "half a cup", "350°F" → "350 degrees Fahrenheit") with the highlight mapped back; voice chooser with preview (on-device voices only, best first, choice remembered) | `core/speech/{Speakable,CookAudio}.kt`, `data/AndroidSpeech.kt`, `ui/screens/CookAudioUi.kt`, `ui/screens/CookScreen.kt` |
 | Voice control | Off until turned on. First use shows the explanation text, then the microphone permission. "Recipe" + next step / previous step / repeat that / repeat the step / stop. Same parser as iPhone (wake-word spellings, armed "Recipe" survives a new request, once-only commands, 1 s cool-down). Feedback line (listening / heard / accepted / not understood), 10-second restart while quiet, stall restart, phone's own voice filtered out of what it hears, headphone note, stops in the background | `core/speech/VoiceCommands.kt`, `core/speech/CookAudio.kt`, `data/AndroidSpeech.kt`, `AndroidManifest.xml` (RECORD_AUDIO, queries) |
 | Picture imports | Phone furniture (status bar, page counters, reader bars) dropped before reading; a credit line under the title goes to Notes; a warning when a picture seems to hold several recipes; "I cup" / "l egg" read as 1 | `core/importer/PictureGuess.kt`, `core/importer/TextRecipeParser.kt`, `data/ImportService.kt`, `core/quantity/Quantity.kt` |
+| Sharing | Same `.touchrecipe` file as the iPhone app (backup format with `kind: "share"`, photos included). Print & Share has "To another Touch Recipe user": **Send recipes** (checklist, one file through Android's share sheet) and **Open a shared recipe file**. Files opened from other apps (VIEW and SEND filters for `.touchrecipe`) open the same preview: new / already here, Skip / Keep both / Replace mine per duplicate and for all, Add, undo. Replace keeps the receiver's id, favorite and rating | `core/share/RecipeShare.kt`, `data/ShareImporter.kt`, `ui/screens/SharingUi.kt`, `ui/screens/UtilityScreens.kt`, `MainActivity.kt`, `AndroidManifest.xml` |
+| Fix (found on device) | Opening a shared file did nothing: clearing the pending-file marker cancelled its own reading. Cards with tall photos were far taller than the rest: the photo no longer sets the card height | `ui/screens/SharingUi.kt`, `ui/screens/CollectionScreen.kt` |
 | CI | The APK artifact also carries `app/schemas` so the generated Room schema can be committed | `.github/workflows/android.yml` |
 
 ## Not ported (and why)
@@ -26,4 +28,10 @@ Apple Vision 4-read vote and tall-observation cutting (ML Kit is a different eng
 - Voices that need the internet are never offered for reading.
 
 ## Tests and evidence
-See the CI run linked in the hand-off message; test files: `RatingTest`, `SpeechTest`, `CookAudioTest`, `PictureGuessTest`.
+| Check | Result |
+|---|---|
+| Android CI run 46908861408 (`main`): unit + Robolectric UI tests, lint, debug and release (R8) APKs, emulator instrumentation tests | all green; APK artifact `touch-recipe-apks` |
+| New tests | `RatingTest`, `SpeechTest`, `CookAudioTest`, `PictureGuessTest`, `ShareTest` |
+| Owner device test, 2026-12-02 | A 48-recipe `.touchrecipe` file from the iPhone app imported on Android (after the reading fix); oversized cards reported and fixed. Everything else still to test on a phone |
+
+Not delivered: the generated Room schema file `app/schemas/.../2.json` is not committed (the artifact host is not reachable from the authoring session); no DEV/TEST release was made (that workflow only runs from `claude/` or `ccr-` branches).
