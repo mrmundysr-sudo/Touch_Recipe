@@ -17,6 +17,10 @@ class ImportSession {
 /** An import waiting for the word-by-word review (Pick the words): the automatic reading, until the person makes the recipe or skips. */
 class MarkupHolder { val request = MutableStateFlow<ImportDraft?>(null) }
 
+/** A page waiting to be opened in the in-app browser to pick the recipe's words on it. [html] is a saved page opened from a file; [base] is what the automatic check found. */
+class BrowserRequest(val url: String, val html: String? = null, val base: ImportDraft? = null)
+class BrowserHolder { val request = MutableStateFlow<BrowserRequest?>(null) }
+
 /** Manual dependency graph; every collaborator can be replaced in tests. */
 class AppContainer(
     val context: Context,
@@ -40,6 +44,7 @@ class AppContainer(
     /** Content handed over by the Android share sheet, consumed by the Import screen. */
     val pendingShare = MutableStateFlow<ImportInput?>(null)
     val markup = MarkupHolder()
+    val browser = BrowserHolder()
     /** A `.touchrecipe` file opened from another app (or picked in Print & Share): shown as a preview sheet before anything is added. */
     val pendingRecipeFile = MutableStateFlow<android.net.Uri?>(null)
 }

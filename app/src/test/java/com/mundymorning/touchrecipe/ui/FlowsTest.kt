@@ -160,7 +160,7 @@ class FlowsTest {
         rule.waitTag("result-continue")
     }
 
-    @Test fun browseOpensTheLinkSheetAndNoBarShowsWithoutADraft() { start(false); rule.tapArt("new_recipe"); rule.onAllNodesWithTag("waiting-bar", useUnmergedTree = true).assertCountEquals(0); rule.tapArt("browse"); rule.waitTag("url-field") }
+    @Test fun browseOpensTheLinkSheetAndNoBarShowsWithoutADraft() { start(false); rule.tapArt("new_recipe"); rule.onAllNodesWithTag("waiting-bar", useUnmergedTree = true).assertCountEquals(0); rule.tapArt("browse"); rule.waitTag("browser-address") }   // the in-app browser, ready to pick the recipe's words on a page
 
     @Test fun androidShareStartsImportWithoutSaving() {
         fetcher.pages["https://example.com/carbonara"] = FetchOutcome.Page(LD_PAGE, "https://example.com/carbonara")
@@ -181,11 +181,19 @@ class FlowsTest {
         rule.onNodeWithText("Try again").performClick(); rule.waitTag("result-continue")
     }
 
-    @Test fun blockedSiteIsReportedHonestly() {
+    @Test fun blockedSiteOpensInTheInAppBrowserInstead() {
         fetcher.pages["https://blocked.example.com/x"] = FetchOutcome.Blocked(403, "The site declined to share this page automatically (HTTP 403).")
         start(false); rule.tapArt("new_recipe"); rule.tapArt("url")
         rule.onNodeWithTag("url-field").performTextInput("https://blocked.example.com/x"); rule.onNodeWithTag("url-import").performClick()
-        rule.waitTag("import-error"); rule.onNodeWithText("This page wouldn't open for us").assertExists()
+        rule.waitTag("browser-address"); rule.onNodeWithTag("browser-done").assertExists()   // a real browser can show what a plain fetch is refused
+    }
+
+    @Test fun aPageWithoutRecipeDataOpensInTheBrowserToPickItsWords() {
+        fetcher.pages["https://example.com/chili"] = FetchOutcome.Page("<html><head><title>Smoky Chili</title></head><body><h1>Smoky Chili</h1><p>Nobody ever wrote it down.</p></body></html>", "https://example.com/chili")
+        start(false); rule.tapArt("new_recipe"); rule.tapArt("url")
+        rule.onNodeWithTag("url-field").performTextInput("https://example.com/chili"); rule.onNodeWithTag("url-import").performClick()
+        rule.waitTag("browser-address"); rule.onNodeWithTag("browser-box").assertExists(); rule.onNodeWithTag("browser-undo").assertExists()
+        assertTrue(c.browser.request.value!!.url.contains("example.com/chili"))
     }
 
     // ---------- review editing ----------

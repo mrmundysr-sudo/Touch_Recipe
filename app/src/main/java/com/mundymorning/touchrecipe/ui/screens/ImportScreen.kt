@@ -26,6 +26,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.BrowserRequest
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.data.ImportFailure
 import com.mundymorning.touchrecipe.data.ImportInput
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 const val MARKUP_WAIT = "Opening the page so you can pick the words…"
+const val BROWSER_WAIT = "Opening the page in the browser so you can pick the recipe's words…"
 
 sealed interface ImportUi {
     data object Idle : ImportUi
@@ -72,6 +74,12 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
                     // an available photo that could not be fetched is said plainly, never dropped quietly
                     if (c.importSession.photoFile == null) draft = draft.copy(warnings = draft.warnings + ImportWarning("photo", "This recipe has a photo, but it could not be downloaded. You can try again later from the recipe, or add your own.", Severity.WARNING))
                 }
+                if (needsBrowser(input, draft)) {
+                    // no recipe data on the page: open it in the in-app browser and pick the recipe's own words on it (the page may also be a saved HTML file)
+                    val html = if (input is ImportInput.File) draft.source.files.firstOrNull()?.let { runCatching { c.originals.file(it).readText() }.getOrNull() } else null
+                    openBrowser(BrowserRequest(draft.source.url ?: (input as? ImportInput.Url)?.url.orEmpty(), html, draft))
+                    return@launch
+                }
                 if (markupEligible(draft)) {
                     // the picture, PDF or pasted text opens on the page so the words can be picked (swipe right to keep, left to drop, Box for a block)
                     c.markup.request.value = draft; ui.value = ImportUi.Working(MARKUP_WAIT)
@@ -80,10 +88,21 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
                 c.importSession.draft.value = draft
                 ui.value = ImportUi.Done(draft)
             } catch (e: CancellationException) { throw e
-            } catch (e: ImportFailure) { ui.value = ImportUi.Failed(e.userMessage, e.retryable, e.offline, e.blocked)
+            } catch (e: ImportFailure) {
+                // a site that asks for a browser check cannot be read by a plain fetch: a real browser can show it
+                if (e.blocked && input is ImportInput.Url) openBrowser(BrowserRequest(input.url)) else ui.value = ImportUi.Failed(e.userMessage, e.retryable, e.offline, e.blocked)
             } catch (e: Exception) { ui.value = ImportUi.Failed("Something went wrong while importing. Nothing was saved.", true, false, false) }
         }
     }
+    /** The page has no recipe data of its own (no JSON-LD or microdata and no complete read of it): the person picks the words on the live page. */
+    private fun needsBrowser(input: ImportInput, d: ImportDraft): Boolean {
+        if (d.source.kind != SourceKind.WEB || !(input is ImportInput.Url || input is ImportInput.File)) return false
+        if (d.method == ImportMethod.JSON_LD || d.method == ImportMethod.MICRODATA) return false
+        val complete = d.confidence != Confidence.LOW && d.recipe.ingredients.any { !it.header } && d.recipe.directions.any { !it.header }
+        return !complete
+    }
+    /** Opens the in-app browser; the import screen goes there and takes the result back. */
+    fun openBrowser(req: BrowserRequest) { c.browser.request.value = req; ui.value = ImportUi.Working(BROWSER_WAIT) }
     private fun markupEligible(d: ImportDraft) = c.prefs.markupReview.value && when (d.source.kind) {
         SourceKind.IMAGE, SourceKind.PDF -> d.source.files.isNotEmpty()
         SourceKind.TEXT -> d.source.text.isNotBlank()
@@ -123,11 +142,13 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     val draftCount = remember(draftTick) { c.drafts.count() }
     // the word-by-word review ("Pick the words") is its own page: go there while an import waits for it, and take its result back
     val markupReq by c.markup.request.collectAsState()
+    val browserReq by c.browser.request.collectAsState()
     val sessionDraft by c.importSession.draft.collectAsState()
-    LaunchedEffect(markupReq, sessionDraft, ui) {
+    LaunchedEffect(markupReq, browserReq, sessionDraft, ui) {
         val cur = ui
         if (markupReq != null) { if (nav.currentDestination?.route != Routes.MARKUP) nav.navigate(Routes.MARKUP) }
-        else if (cur is ImportUi.Working && cur.message == MARKUP_WAIT) vm.ui.value = sessionDraft?.let { ImportUi.Done(it) } ?: ImportUi.Idle
+        else if (browserReq != null) { if (nav.currentDestination?.route != Routes.BROWSER) nav.navigate(Routes.BROWSER) }
+        else if (cur is ImportUi.Working && (cur.message == MARKUP_WAIT || cur.message == BROWSER_WAIT)) vm.ui.value = sessionDraft?.let { ImportUi.Done(it) } ?: ImportUi.Idle
     }
     LaunchedEffect(share) { share?.let { vm.start(it); resultOpen = true; c.pendingShare.value = null } }
     LaunchedEffect(ui) { if (ui !is ImportUi.Idle) resultOpen = true }
@@ -145,7 +166,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
             "scan" -> scanSheet = true
             "file" -> filePicker.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/html"))
             "share" -> shareHelp = true
-            "browse" -> urlSheet = true // no in-app browser on Android: the link sheet is the way in, and it can open a page to pick a recipe from
+            "browse" -> { vm.openBrowser(BrowserRequest("")); resultOpen = true }   // the in-app browser: find the recipe, then pick its words on the page
         }
     }) {
         // coded status bar over the baked footer: an import in progress, else saved unfinished recipes; hidden when there is neither
@@ -166,7 +187,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     }
 
     if (urlSheet) UrlSheet(clipboardText = { clipboard.getText()?.text.orEmpty() }, onDismiss = { urlSheet = false }, onImport = { urlSheet = false; vm.start(ImportInput.Url(it)) }, normalize = c.importer::normalizeUrl,
-        onBrowse = { u -> urlSheet = false; nav.navigate(Routes.rescue(draftForPage(c, u).id)) })
+        onBrowse = { u -> urlSheet = false; vm.openBrowser(BrowserRequest(u)) })
     if (textSheet) TextSheet(clipboardText = { clipboard.getText()?.text.orEmpty() }, onDismiss = { textSheet = false }, onImport = { textSheet = false; vm.start(c.importer.classify(it).let { i -> if (i is ImportInput.Url) ImportInput.Text(it) else i }) })
     if (scanSheet) ModalBottomSheet({ scanSheet = false }) {
         Column(Modifier.padding(20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -190,7 +211,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
         onContinue = { resultOpen = false; vm.keepUnplaced(); nav.navigate(Routes.review()) }, onDiscard = { resultOpen = false; vm.discard() },
         onRescue = { resultOpen = false; draftFromImport(c)?.let { d -> vm.discard(); nav.navigate(Routes.rescue(d.id)) } },
         onLater = { resultOpen = false; if (draftFromImport(c) != null) { vm.discard(); scope.launch { snack.say("Kept in Unfinished Recipes") } } },
-        onOpenPage = vm.lastUrl?.let { u -> { resultOpen = false; vm.dismiss(); nav.navigate(Routes.rescue(draftForPage(c, u).id)) } })
+        onOpenPage = vm.lastUrl?.let { u -> { resultOpen = false; vm.openBrowser(BrowserRequest(u)) } })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -211,7 +232,7 @@ private fun UrlSheet(clipboardText: () -> String, onDismiss: () -> Unit, onImpor
                 BigButton("Import", { normalize(url)?.let(onImport) ?: run { error = "That doesn't look like a web address." } }, Modifier.weight(1f).testTag("url-import"))
             }
             // for sites that only show the recipe in a browser: open the page inside the app and import what is on screen
-            BigButton("Open the page in the app and import from there", { normalize(url)?.let(onBrowse) ?: run { error = "That doesn't look like a web address." } }, Modifier.fillMaxWidth().testTag("url-browse"), primary = false)
+            BigButton("Skip the check and pick the recipe's words on the page", { normalize(url)?.let(onBrowse) ?: run { error = "That doesn't look like a web address." } }, Modifier.fillMaxWidth().testTag("url-browse"), primary = false)
         }
     }
 }
@@ -252,7 +273,7 @@ private fun ResultSheet(ui: ImportUi, onCancel: () -> Unit, onRetry: () -> Unit,
                     Text("Nothing was saved. Your other recipes are untouched.", style = MaterialTheme.typography.bodySmall)
                     if (ui.retryable) BigButton("Try again", onRetry, Modifier.fillMaxWidth())
                     // the page can still be opened on screen and read from there, the way a browser shows it
-                    if (onOpenPage != null && !ui.offline) BigButton("Open the page here and read it", onOpenPage, Modifier.fillMaxWidth().testTag("result-open-page"), primary = false)
+                    if (onOpenPage != null && !ui.offline) BigButton("Open the page here and pick the recipe's words", onOpenPage, Modifier.fillMaxWidth().testTag("result-open-page"), primary = false)
                     BigButton("Paste or type the recipe instead", onPasteInstead, Modifier.fillMaxWidth(), primary = !ui.retryable)
                     TextButton(onClose, Modifier.fillMaxWidth()) { Text("Close") }
                 }

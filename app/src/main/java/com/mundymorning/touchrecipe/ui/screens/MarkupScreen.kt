@@ -131,11 +131,11 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft) : Vie
 
 private fun nowId() = newId()
 
-private enum class Ic { BACK, BOX, ERASE, PAGE, UNDO, REDO, MORE }
+internal enum class Ic { BACK, BOX, ERASE, PAGE, UNDO, REDO, MORE }
 
 /** The small vector icons of the tool row (drawn here, so they stay crisp at any size and need no extra library). */
 @Composable
-private fun ToolIcon(ic: Ic, label: String, tag: String, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) {
+internal fun ToolIcon(ic: Ic, label: String, tag: String, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) {
     val fg = if (on) Color.White else Palette.Forest
     Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Palette.Tomato else Color.Transparent).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; if (ic == Ic.BOX) stateDescription = if (on) "On" else "Off" }.testTag(tag).alpha(if (enabled) 1f else 0.3f), contentAlignment = Alignment.Center) {

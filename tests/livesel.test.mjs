@@ -124,3 +124,9 @@ test('the Python bundle that patch_ios.py embeds is identical to the one the bro
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, bundle());
 });
+
+test('the copy of the page script the Android app ships is identical to the bundle (run: python3 tools/livebundle.py > app/src/main/assets/livepage.js)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { bundle } = require('../tools/livebundle.cjs');
+  assert.equal(readFileSync(new URL('../app/src/main/assets/livepage.js', import.meta.url), 'utf8'), bundle());
+});
