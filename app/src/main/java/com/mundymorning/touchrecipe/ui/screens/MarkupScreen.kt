@@ -131,7 +131,9 @@ private fun nowId() = newId()
 fun MarkupScreen(c: AppContainer, nav: NavController) {
     val draft by c.markup.request.collectAsState()
     val d = draft
-    if (d == null) { LaunchedEffect(Unit) { nav.goBackOr(Routes.IMPORT) }; return }
+    val hadRequest = remember { c.markup.request.value != null }
+    // finishing clears the request and pops this page itself; only a page opened with nothing waiting (after the app was restarted) leaves on its own
+    if (d == null) { if (!hadRequest) LaunchedEffect(Unit) { nav.goBackOr(Routes.IMPORT) }; return }
     val vm = vmOf("markup-${d.recipe.id}") { MarkupViewModel(c, d) }
     val st = vm.state.value
     val snack = LocalSnack.current

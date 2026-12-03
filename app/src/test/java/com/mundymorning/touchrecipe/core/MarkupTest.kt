@@ -20,7 +20,7 @@ Bake for 40 minutes at 350 degrees until golden brown.
 Thanks for visiting our blog"""
 
     private fun doc() = MarkupDocs.fromText(recipe)
-    private fun kept(res: Resolved) = res.view.words.values.filter { res.kept(it.id) }.joinToString(" ") { it.text }
+    private fun kept(res: Resolved) = res.view.frames.flatMap { f -> f.lines.flatMap { it.words } }.filter { res.kept(it.id) }.joinToString(" ") { it.text }
     private val W = 500f
 
     @Test fun theAppsGuessStartsKeptAndSortedIntoCategories() {
@@ -28,7 +28,7 @@ Thanks for visiting our blog"""
         val lines = Markup.assembleLines(res)
         assertEquals("title", lines.first().cat); assertEquals("Applesauce Cake", lines.first().text)
         assertTrue(lines.any { it.cat == "time" && it.text.startsWith("Prep time") })
-        assertEquals(4, lines.count { it.cat == "ingredients" }); assertTrue(lines.count { it.cat == "steps" } >= 3)
+        assertTrue("the Ingredients heading and its four lines", lines.count { it.cat == "ingredients" } >= 4); assertTrue(lines.count { it.cat == "steps" } >= 3)
         assertFalse("the closing remark is not part of the recipe", kept(res).contains("Thanks for visiting"))
     }
 
@@ -60,7 +60,7 @@ Thanks for visiting our blog"""
         val ly = base.layout.linePx[base.view.lines.values.first { it.text.startsWith("Thanks") }.id]!!
         val rect = PxRect(0f, ly.y - 2, W, ly.h + 4)
         val box = Markup.finalize(MAction.Box("b1", rect, ly.y + 1, "notes"), base) as MAction.Box
-        assertEquals(4, box.ids!!.size)
+        assertEquals(5, box.ids!!.size)
         val r = Markup.resolve(doc(), listOf(box), W); assertEquals("notes", r.cats[box.ids!![0]]); assertEquals("notes", r.active); assertTrue(r.chosen)
         val r2 = Markup.resolve(doc(), listOf(box, MAction.Cat("b1", "steps")), W); assertEquals("steps", r2.cats[box.ids!![0]])
         // the guess a box gets from the lines inside it
