@@ -140,10 +140,10 @@ class FlowsTest {
         rule.tapArt("new_recipe"); rule.tapArt("text")
         rule.onNodeWithTag("text-field").performTextInput("Tomato Soup\nIngredients\n2 cups stock\n3 tomatoes\nDirections\n1. Simmer everything for 20 minutes.\n2. Blend until smooth.")
         rule.onNodeWithTag("text-import").performClick()
-        rule.waitTag("markup-pages"); rule.onNodeWithTag("markup-done").assertExists(); rule.onNodeWithTag("markup-box").assertExists(); rule.onNodeWithTag("markup-undo").assertExists()
+        rule.waitTag("markup-pages"); rule.onNodeWithTag("markup-box").assertExists(); rule.onNodeWithTag("markup-undo").assertExists(); rule.onNodeWithTag("markup-more").assertExists()
         rule.onNodeWithTag("markup-box").performClick()   // the box tool turns on and off
         rule.onNodeWithTag("markup-box").performClick()
-        rule.onNodeWithTag("markup-done").performClick()
+        rule.onNodeWithTag("markup-more").performClick(); rule.waitTag("markup-make"); rule.onNodeWithTag("markup-make").performClick()
         rule.waitTag("result-continue"); rule.onNodeWithTag("result-continue").performClick()
         rule.assertPage("Review and save")
         rule.tapArt("save"); rule.assertPage("Tomato Soup")
@@ -156,7 +156,7 @@ class FlowsTest {
         rule.tapArt("new_recipe"); rule.tapArt("text")
         rule.onNodeWithTag("text-field").performTextInput("Tomato Soup\nIngredients\n2 cups stock\n3 tomatoes\nDirections\n1. Simmer everything for 20 minutes.")
         rule.onNodeWithTag("text-import").performClick()
-        rule.waitTag("markup-auto"); rule.onNodeWithTag("markup-auto").performClick()
+        rule.waitTag("markup-more"); rule.onNodeWithTag("markup-more").performClick(); rule.waitTag("markup-auto"); rule.onNodeWithTag("markup-auto").performClick()
         rule.waitTag("result-continue")
     }
 

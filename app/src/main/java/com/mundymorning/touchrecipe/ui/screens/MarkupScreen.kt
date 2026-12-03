@@ -8,10 +8,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -127,6 +131,34 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft) : Vie
 
 private fun nowId() = newId()
 
+private enum class Ic { BACK, BOX, ERASE, PAGE, UNDO, REDO, MORE }
+
+/** The small vector icons of the tool row (drawn here, so they stay crisp at any size and need no extra library). */
+@Composable
+private fun ToolIcon(ic: Ic, label: String, tag: String, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) {
+    val fg = if (on) Color.White else Palette.Forest
+    Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Palette.Tomato else Color.Transparent).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label; if (ic == Ic.BOX) stateDescription = if (on) "On" else "Off" }.testTag(tag).alpha(if (enabled) 1f else 0.3f), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(26.dp)) {
+            val sw = 2.2.dp.toPx(); val st = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val w = size.width; val h = size.height
+            when (ic) {
+                Ic.BACK -> { val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.62f, h * 0.2f); lineTo(w * 0.3f, h * 0.5f); lineTo(w * 0.62f, h * 0.8f) }; drawPath(p, fg, style = st) }
+                Ic.BOX -> drawRoundRect(fg, Offset(w * 0.12f, h * 0.2f), Size(w * 0.76f, h * 0.6f), CornerRadius(4.dp.toPx()), style = Stroke(sw, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7f, 6f))))
+                Ic.ERASE -> { val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.22f, h * 0.65f); lineTo(w * 0.6f, h * 0.27f); lineTo(w * 0.82f, h * 0.49f); lineTo(w * 0.5f, h * 0.81f); lineTo(w * 0.34f, h * 0.81f); close() }
+                    drawPath(p, fg, style = st); drawLine(fg, Offset(w * 0.5f, h * 0.81f), Offset(w * 0.88f, h * 0.81f), sw, androidx.compose.ui.graphics.StrokeCap.Round) }
+                Ic.PAGE -> { val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.28f, h * 0.12f); lineTo(w * 0.58f, h * 0.12f); lineTo(w * 0.76f, h * 0.3f); lineTo(w * 0.76f, h * 0.88f); lineTo(w * 0.28f, h * 0.88f); close() }
+                    drawPath(p, fg, style = st); drawLine(fg, Offset(w * 0.4f, h * 0.5f), Offset(w * 0.64f, h * 0.74f), sw, androidx.compose.ui.graphics.StrokeCap.Round); drawLine(fg, Offset(w * 0.64f, h * 0.5f), Offset(w * 0.4f, h * 0.74f), sw, androidx.compose.ui.graphics.StrokeCap.Round) }
+                Ic.UNDO, Ic.REDO -> { val m = if (ic == Ic.UNDO) 1f else -1f; val cx = w * 0.5f
+                    val p = androidx.compose.ui.graphics.Path().apply { moveTo(cx - m * w * 0.28f, h * 0.38f); lineTo(cx - m * w * 0.28f, h * 0.2f); moveTo(cx - m * w * 0.28f, h * 0.38f); lineTo(cx - m * w * 0.1f, h * 0.38f)
+                        moveTo(cx - m * w * 0.28f, h * 0.38f); cubicTo(cx - m * w * 0.1f, h * 0.2f, cx + m * w * 0.3f, h * 0.2f, cx + m * w * 0.3f, h * 0.6f); cubicTo(cx + m * w * 0.3f, h * 0.78f, cx + m * w * 0.1f, h * 0.84f, cx - m * w * 0.02f, h * 0.84f) }
+                    drawPath(p, fg, style = st) }
+                Ic.MORE -> for (k in 0..2) drawCircle(fg, 2.4.dp.toPx(), Offset(w * (0.2f + 0.3f * k), h * 0.5f))
+            }
+        }
+    }
+}
+
 @Composable
 fun MarkupScreen(c: AppContainer, nav: NavController) {
     val draft by c.markup.request.collectAsState()
@@ -136,39 +168,21 @@ fun MarkupScreen(c: AppContainer, nav: NavController) {
     if (d == null) { if (!hadRequest) LaunchedEffect(Unit) { nav.goBackOr(Routes.IMPORT) }; return }
     val vm = vmOf("markup-${d.recipe.id}") { MarkupViewModel(c, d) }
     val st = vm.state.value
-    val snack = LocalSnack.current
-    val scope = rememberCoroutineScope()
-    var boxTool by remember { mutableStateOf(false) }
-    var typeDialog by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
     fun useAutomatic() { c.importSession.draft.value = d; c.markup.request.value = null; nav.popBackStack() }
-
-    PageFrame("Pick the words",
-        topBar = {
-            Column(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.7f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ArtButton("back", "←", round = true, description = "Back", hint = "Leaves without making a recipe", onClick = { leave = true })
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("Pick the words", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.Ink)
-                        Text("Swipe right on a line to keep its words, left to drop them. Box colours a block.", fontSize = 13.sp, color = Palette.Ink.copy(alpha = 0.75f), modifier = Modifier.testTag("markup-hint"))
-                    }
+    val base = LocalDensity.current
+    // the tools keep one size however large the phone's text setting is: this is a drawing surface, not a page of reading
+    CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density, 1f)) {
+        Box(Modifier.fillMaxSize().background(Palette.Parchment).statusBarsPadding().navigationBarsPadding()) {
+            when (st) {
+                is MarkupState.Loading -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text(st.message, color = Palette.Ink) }
+                is MarkupState.Failed -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(st.message, color = Palette.Ink, fontSize = 17.sp); BigButton("Use the automatic reading", { useAutomatic() }, Modifier.testTag("markup-auto"))
+                    TextButton({ leave = true }) { Text("Back", color = Palette.Forest) }
                 }
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (cat in Cats.ALL) Box(Modifier.clip(RoundedCornerShape(50)).background(Color(cat.color)).padding(horizontal = 10.dp, vertical = 3.dp)) { Text(cat.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                }
+                is MarkupState.Ready -> MarkupWorkspace(vm, st, onLeave = { leave = true }, onAutomatic = { useAutomatic() },
+                    onDone = { res -> val made = vm.finish(res); if (made != null) { c.importSession.draft.value = made; c.markup.request.value = null; nav.popBackStack() }; made != null })
             }
-        },
-    ) {
-        when (st) {
-            is MarkupState.Loading -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text(st.message, color = Palette.Ink) }
-            is MarkupState.Failed -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(st.message, color = Palette.Ink, fontSize = 17.sp); BigButton("Use the automatic reading", { useAutomatic() }, Modifier.testTag("markup-auto"))
-            }
-            is MarkupState.Ready -> MarkupWorkspace(c, vm, st, boxTool, { boxTool = it }, { typeDialog = true }, onDone = { res ->
-                val made = vm.finish(res)
-                if (made == null) scope.launch { snack.showSnackbar("Nothing is picked yet. Swipe right across the recipe's words, or use Box.") }
-                else { c.importSession.draft.value = made; c.markup.request.value = null; nav.popBackStack() }
-            }, onAutomatic = { useAutomatic() }, typeDialog = typeDialog, onTypeDismiss = { typeDialog = false })
         }
     }
     if (leave) AlertDialog(onDismissRequest = { leave = false }, title = { Text("Leave without making a recipe?") },
@@ -177,89 +191,159 @@ fun MarkupScreen(c: AppContainer, nav: NavController) {
         dismissButton = { Row { TextButton({ leave = false; useAutomatic() }) { Text("Use automatic reading") }; TextButton({ leave = false }) { Text("Stay") } } })
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MarkupWorkspace(c: AppContainer, vm: MarkupViewModel, st: MarkupState.Ready, boxTool: Boolean, setBoxTool: (Boolean) -> Unit, openType: () -> Unit,
-                            onDone: (Resolved) -> Unit, onAutomatic: () -> Unit, typeDialog: Boolean, onTypeDismiss: () -> Unit) {
+private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave: () -> Unit, onAutomatic: () -> Unit, onDone: (Resolved) -> Boolean) {
     val density = LocalDensity.current
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var boxMode by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<MAction?>(null) }
     var trail by remember { mutableStateOf(listOf<Pt>()) }
     var boxRect by remember { mutableStateOf<PxRect?>(null) }
+    var toast by remember { mutableStateOf<String?>("Swipe right on a line to keep its words, left to drop them.") }
+    var more by remember { mutableStateOf(false) }
+    var typeDialog by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var viewport by remember { mutableFloatStateOf(1000f) }
+    fun say(m: String) { toast = m }
+    LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(3500); toast = null } }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
-        val res = remember(st, vm.actions, w) { Markup.resolve(st.doc, vm.actions, w) }
+        val res = remember(st, vm.actions, preview, w) { Markup.resolve(st.doc, vm.actions + listOfNotNull(preview), w) }
         val resNow by rememberUpdatedState(res)
-        val boxToolNow by rememberUpdatedState(boxTool)
+        val boxModeNow by rememberUpdatedState(boxMode)
         val centre = scroll.value + viewport / 2
-        val activeFi = res.layout.frames.firstOrNull { centre >= it.top && centre <= it.top + it.height }?.fi ?: res.layout.frames.minByOrNull { abs((it.top + it.height / 2) - centre) }?.fi
-        val paint = remember { Paint().apply { isAntiAlias = true } }
+        val frames = res.layout.frames
+        val target = frames.maxByOrNull { f -> max(0f, min(f.top + f.height, scroll.value + viewport) - max(f.top, scroll.value.toFloat())) - abs((f.top + f.height / 2) - centre) * 0.0001f }
+        val targetFi = target?.fi
+        val paint = remember { Paint().apply { isAntiAlias = true; isFakeBoldText = true } }
+        val endShown = scroll.value + viewport >= res.layout.height - 4f
+
+        fun markAction(pts: List<Pt>): MAction {
+            val m = Markup.finalize(MAction.Mark(pts), resNow) as MAction.Mark
+            if (m.mode == "remove" || m.ids.isNullOrEmpty()) return m
+            val cat = if (!resNow.chosen) MarkupGuess.guessBoxCategory(Markup.linesOfIds(resNow, m.ids), null, resNow.medianH.toDouble()).id else resNow.active
+            return m.copy(cat = cat)
+        }
+        fun boxAction(id: String, r: PxRect, y0: Float): MAction.Box {
+            val raw = Markup.finalize(MAction.Box(id, r, y0, "title"), resNow) as MAction.Box
+            if (raw.ids.orEmpty().isEmpty()) return raw
+            return raw.copy(cat = MarkupGuess.guessBoxCategory(Markup.linesOfIds(resNow, raw.ids.orEmpty()), if (resNow.chosen) resNow.active else null, resNow.medianH.toDouble()).id)
+        }
+        fun finishNow() { if (res.keptWords == 0) say("Nothing is selected yet. Drag to the right along the recipe words, or use the box tool.") else onDone(res) }
+
         Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ToolIcon(Ic.BACK, "Back", "markup-back", onClick = onLeave)
+                ToolIcon(Ic.BOX, "Box tool", "markup-box", on = boxMode) { boxMode = !boxMode; trail = emptyList(); if (boxMode) { vm.pickerBox = null; say("Draw a box around the words you want.") } }
+                ToolIcon(Ic.ERASE, "Clear everything picked on this page", "markup-erase", targetFi != null) {
+                    val fi = targetFi ?: return@ToolIcon
+                    if (res.view.words.values.any { it.fi == fi && res.kept(it.id) }) { boxMode = false; vm.act(MAction.EraseFrame(fi)) } else say("Nothing is picked on this page.")
+                }
+                ToolIcon(Ic.PAGE, "Remove this page", "markup-delete", targetFi != null) {
+                    val fi = targetFi ?: return@ToolIcon
+                    if (res.view.frames.size <= 1) say("That's the only page.") else { boxMode = false; vm.act(MAction.DeleteFrame(fi)); say("Page removed. Undo brings it back.") }
+                }
+                Spacer(Modifier.weight(1f))
+                ToolIcon(Ic.UNDO, "Undo", "markup-undo", vm.actions.isNotEmpty()) { vm.undo() }
+                ToolIcon(Ic.REDO, "Redo", "markup-redo", vm.redo.isNotEmpty()) { vm.redoIt() }
+                ToolIcon(Ic.MORE, "More", "markup-more") { more = true }
+            }
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewport = it.height.toFloat() }) {
-                Column(Modifier.fillMaxSize().verticalScroll(scroll, enabled = !boxTool)) {
+                Column(Modifier.fillMaxSize().verticalScroll(scroll, enabled = !boxMode)) {
                     Box(Modifier.fillMaxWidth().height(with(density) { res.layout.height.toDp() }).testTag("markup-pages")
-                        .pointerInput(boxTool) {
+                        .pointerInput(boxMode) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 val start = down.position
-                                if (!boxToolNow) {
+                                if (!boxModeNow) {
                                     val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
-                                    var pts = listOf(Pt(start.x, start.y), Pt(first.position.x, first.position.y)); trail = pts
-                                    val ended = horizontalDrag(first.id) { ch -> ch.consume(); pts = pts + Pt(ch.position.x, ch.position.y); trail = pts }
-                                    trail = emptyList()
-                                    if (ended) vm.act(Markup.finalize(MAction.Mark(pts), resNow))
+                                    var pts = listOf(Pt(start.x, start.y), Pt(first.position.x, first.position.y)); trail = pts; preview = markAction(pts)
+                                    val ended = horizontalDrag(first.id) { ch -> ch.consume(); pts = pts + Pt(ch.position.x, ch.position.y); trail = pts
+                                        val a = markAction(pts) as MAction.Mark; val cur = preview as? MAction.Mark; if (cur == null || cur.ids != a.ids || cur.mode != a.mode || cur.cat != a.cat) preview = a }
+                                    trail = emptyList(); preview = null
+                                    if (ended && pts.size > 1 && abs(pts.last().x - pts.first().x) >= 14f) { val a = markAction(pts) as MAction.Mark; if (!a.ids.isNullOrEmpty()) vm.act(a) }
                                 } else {
                                     val first = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
                                     var cur = first.position
                                     fun rect() = PxRect(min(start.x, cur.x), min(start.y, cur.y), abs(cur.x - start.x), abs(cur.y - start.y))
-                                    boxRect = rect()
-                                    val ended = drag(first.id) { ch -> ch.consume(); cur = ch.position; boxRect = rect() }
-                                    val r = rect(); boxRect = null
-                                    if (ended && r.w > 6f && r.h > 6f) {
-                                        val id = nowId()
-                                        val raw = Markup.finalize(MAction.Box(id, r, start.y, "title"), resNow) as MAction.Box
-                                        if (raw.ids.orEmpty().isNotEmpty()) {
-                                            val g = MarkupGuess.guessBoxCategory(Markup.linesOfIds(resNow, raw.ids.orEmpty()), if (resNow.chosen) resNow.active else null, resNow.medianH.toDouble())
-                                            vm.act(raw.copy(cat = g.id)); vm.pickerBox = id
-                                        }
+                                    boxRect = rect(); preview = boxAction("preview", rect(), start.y)
+                                    val ended = drag(first.id) { ch -> ch.consume(); cur = ch.position; boxRect = rect()
+                                        val a = boxAction("preview", rect(), start.y); val p = preview as? MAction.Box; if (p == null || p.ids != a.ids || p.cat != a.cat) preview = a }
+                                    val r = rect(); boxRect = null; preview = null
+                                    if (ended && r.w >= 12f && r.h >= 12f) {
+                                        boxMode = false   // one box, then back to normal
+                                        val id = nowId(); val a = boxAction(id, r, start.y)
+                                        if (a.ids.orEmpty().isEmpty()) say("No words in that box.")
+                                        else { vm.act(a); vm.pickerBox = id; say("${Cats.of(a.cat).label}? Swipe the label to change it.") }
                                     }
                                 }
                             }
                         }.semantics { contentDescription = "Recipe pages. Swipe right on a line to keep its words, left to drop them." }) {
                         Canvas(Modifier.fillMaxSize()) {
                             val s = scroll.value.toFloat()
-                            for (fl in res.layout.frames) {
+                            val native = drawContext.canvas.nativeCanvas
+                            for (fl in frames) {
                                 if (fl.top + fl.height < s - 60f || fl.top > s + viewport + 60f) continue
                                 val f = res.view.frames.first { it.fi == fl.fi }
                                 val bmp = st.bitmaps[f.page.id]
                                 if (f.page.isText || bmp == null) drawRect(Color(0xFFFBF4E6), Offset(0f, fl.top), Size(w, fl.height))
                                 else drawImage(bmp.asImageBitmap(), dstOffset = IntOffset(0, fl.top.toInt()), dstSize = IntSize(w.toInt(), fl.height.toInt()))
-                                drawRect(Color(0xFFB9A98A), Offset(0f, fl.top), Size(w, fl.height), style = Stroke(2f))
-                                val canvas = drawContext.canvas.nativeCanvas
-                                for (l in f.lines) for (wd in l.words) {
-                                    val r = res.layout.wordPx[wd.id] ?: continue
-                                    val cat = res.cats[wd.id]
-                                    if (cat == null && !f.page.isText) continue
-                                    if (cat != null) drawRoundRect(Color(Cats.of(cat).color).copy(alpha = 0.92f), Offset(r.x - 1f, r.y - 1f), Size(r.w + 2f, r.h + 2f), CornerRadius(5f))
-                                    paint.color = if (cat != null) android.graphics.Color.WHITE else 0xFF3A2D20.toInt()
-                                    paint.textSize = (r.h * 0.78f).coerceAtLeast(8f); paint.textScaleX = 1f
-                                    val mw = paint.measureText(wd.text); if (mw > 0f) paint.textScaleX = (r.w / mw).coerceIn(0.5f, 1.6f)
-                                    canvas.drawText(wd.text, r.x, r.y + r.h * 0.8f, paint)
+                                for (l in f.lines) {
+                                    // plain words of a typed or pasted page are drawn as text; every unbroken run of kept words of one category is one rounded bubble behind its words
+                                    if (f.page.isText) for (wd in l.words) if (!res.kept(wd.id)) { val r = res.layout.wordPx[wd.id] ?: continue; drawWord(native, paint, wd.text, r, 0xFF3A2D20.toInt()) }
+                                    var i = 0
+                                    while (i < l.words.size) {
+                                        val cat = res.cats[l.words[i].id]; if (cat == null) { i++; continue }
+                                        var j = i; while (j + 1 < l.words.size && res.cats[l.words[j + 1].id] == cat) j++
+                                        val a = res.layout.wordPx[l.words[i].id]; val b = res.layout.wordPx[l.words[j].id]
+                                        if (a != null && b != null) {
+                                            val lr = res.layout.linePx[l.id] ?: a
+                                            drawRoundRect(Color(Cats.of(cat).color), Offset(a.x - 4f, lr.y - 3f), Size(b.x + b.w - a.x + 8f, lr.h + 6f), CornerRadius(7f))
+                                            for (k in i..j) res.layout.wordPx[l.words[k].id]?.let { r -> drawWord(native, paint, l.words[k].text, r, android.graphics.Color.WHITE) }
+                                        }
+                                        i = j + 1
+                                    }
                                 }
-                                if (fl.fi != activeFi && res.layout.frames.size > 1) drawRect(Color.Black.copy(alpha = 0.35f), Offset(0f, fl.top), Size(w, fl.height))
+                                if (fl.fi != targetFi && frames.size > 1) drawRect(Palette.Parchment.copy(alpha = 0.38f), Offset(0f, fl.top), Size(w, fl.height))
+                                if (fl != frames.last()) drawRect(Color(0xFF8C7A5B), Offset(0f, fl.top + fl.height), Size(w, Markup.SEAM_GAP), alpha = 0.55f)
                             }
-                            if (trail.size > 1) for (i in 1 until trail.size) drawLine(Color(0xFFCF4A27), Offset(trail[i - 1].x, trail[i - 1].y), Offset(trail[i].x, trail[i].y), 6f)
-                            boxRect?.let { drawRect(Color(0xFFCF4A27), Offset(it.x, it.y), Size(it.w, it.h), style = Stroke(4f)) }
+                            if (trail.size > 1) {
+                                val removing = Markup.swipeMode(trail) == "remove"
+                                val pe = if (removing) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2f, 14f)) else null
+                                val path = androidx.compose.ui.graphics.Path().apply { moveTo(trail[0].x, trail[0].y); for (k in 1 until trail.size) lineTo(trail[k].x, trail[k].y) }
+                                drawPath(path, if (removing) Color.White.copy(alpha = 0.9f) else Color(0xFF7CC4FF).copy(alpha = 0.55f), style = Stroke(12.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round, pathEffect = pe))
+                            }
+                            boxRect?.let {
+                                drawRect(Color(0xFF7CC4FF).copy(alpha = 0.16f), Offset(it.x, it.y), Size(it.w, it.h))
+                                drawRect(Color(0xFF7CC4FF).copy(alpha = 0.95f), Offset(it.x, it.y), Size(it.w, it.h), style = Stroke(2.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(24f, 18f))))
+                            }
                         }
                     }
                 }
+                // the thin scroll bar on the right edge: drag it to move through the pages
+                if (res.layout.height > viewport) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(22.dp).alpha(if (boxMode) 0.35f else 1f)
+                    .pointerInput(boxMode) { if (!boxMode) detectVerticalDragGestures { change, _ -> change.consume(); scope.launch { scroll.scrollTo(((change.position.y / size.height).coerceIn(0f, 1f) * scroll.maxValue).toInt()) } } }.testTag("markup-scrub")) {
+                    val thumbH = max(36f, viewport * viewport / res.layout.height)
+                    Box(Modifier.align(Alignment.TopEnd).offset { IntOffset(-4, if (scroll.maxValue > 0) ((viewport - thumbH) * scroll.value / scroll.maxValue).toInt() else 0) }.width(8.dp).height(with(density) { thumbH.toDp() }).clip(RoundedCornerShape(4.dp)).background(Palette.Forest.copy(alpha = 0.55f)))
+                }
+                // which page the tools act on, and moving it
+                val n = frames.indexOfFirst { it.fi == targetFi }
+                if (frames.size > 1 && n >= 0) Row(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp).clip(RoundedCornerShape(22.dp)).background(Palette.Cream.copy(alpha = 0.94f)).alpha(if (boxMode) 0.5f else 1f).testTag("markup-pager"), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ targetFi?.let { fi -> vm.act(MAction.MovePage(fi, -1)) } }, enabled = n > 0 && !boxMode, modifier = Modifier.testTag("markup-up").semantics { contentDescription = "Move this page up" }) { Text("▲", color = Palette.Forest) }
+                    Text("Page ${n + 1} of ${frames.size}", fontSize = 14.sp, color = Palette.Ink, modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                    TextButton({ targetFi?.let { fi -> vm.act(MAction.MovePage(fi, 1)) } }, enabled = n < frames.size - 1 && !boxMode, modifier = Modifier.testTag("markup-down").semantics { contentDescription = "Move this page down" }) { Text("▼", color = Palette.Forest) }
+                }
+                // a short message at the top for what just happened
+                toast?.let { m -> Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(Palette.Ink.copy(alpha = 0.88f)).padding(horizontal = 16.dp, vertical = 8.dp).testTag("markup-toast")) { Text(m, color = Palette.Cream, fontSize = 14.sp) } }
                 // the floating category picker for the latest box: swipe the label or tap an arrow to change it, tap the label to accept
                 vm.pickerBox?.let { bid ->
                     val cat = Cats.of(vm.categoryOfBox(bid))
-                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).clip(RoundedCornerShape(50)).background(Palette.Cream).border(1.5.dp, Palette.Brass, RoundedCornerShape(50)).padding(horizontal = 4.dp).testTag("markup-picker"),
+                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = if (endShown) 104.dp else 16.dp).clip(RoundedCornerShape(50)).background(Palette.Cream).border(1.5.dp, Palette.Brass, RoundedCornerShape(50)).padding(horizontal = 4.dp).testTag("markup-picker"),
                         verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({ vm.act(MAction.Cat(bid, Cats.cycle(cat.id, -1))) }, Modifier.semantics { contentDescription = "Previous category" }) { Text("‹", fontSize = 24.sp, color = Palette.Ink) }
+                        TextButton({ vm.act(MAction.Cat(bid, Cats.cycle(cat.id, -1))) }, Modifier.semantics { contentDescription = "Previous category" }) { Text("‹", fontSize = 26.sp, color = Palette.Ink) }
                         Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(Color(cat.color)).clickable(onClickLabel = "Accept ${cat.label}") { vm.pickerBox = null }
                             .pointerInput(bid) {
                                 awaitEachGesture {
@@ -269,41 +353,39 @@ private fun MarkupWorkspace(c: AppContainer, vm: MarkupViewModel, st: MarkupStat
                                     horizontalDrag(first.id) { ch -> ch.consume(); dx = ch.position.x - down.position.x }
                                     if (abs(dx) > 40f) vm.act(MAction.Cat(bid, Cats.cycle(Cats.of(vm.categoryOfBox(bid)).id, if (dx < 0) 1 else -1)))
                                 }
-                            }.padding(horizontal = 18.dp, vertical = 8.dp).testTag("markup-picker-label"), contentAlignment = Alignment.Center) { Text(cat.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
-                        TextButton({ vm.act(MAction.Cat(bid, Cats.cycle(cat.id, 1))) }, Modifier.semantics { contentDescription = "Next category" }) { Text("›", fontSize = 24.sp, color = Palette.Ink) }
+                            }.padding(horizontal = 22.dp, vertical = 8.dp).testTag("markup-picker-label"), contentAlignment = Alignment.Center) { Text(cat.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                        TextButton({ vm.act(MAction.Cat(bid, Cats.cycle(cat.id, 1))) }, Modifier.semantics { contentDescription = "Next category" }) { Text("›", fontSize = 26.sp, color = Palette.Ink) }
                     }
                 }
-            }
-            // the tools sit below the pages, so they never cover the words
-            Column(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 4.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ToolButton("Undo", "markup-undo", vm.actions.isNotEmpty()) { vm.undo() }
-                    ToolButton("Redo", "markup-redo", vm.redo.isNotEmpty()) { vm.redoIt() }
-                    ToolButton(if (boxTool) "Box: on" else "Box", "markup-box", true, selected = boxTool) { setBoxTool(!boxTool) }
-                    ToolButton("Clear page", "markup-erase", activeFi != null) { activeFi?.let { vm.act(MAction.EraseFrame(it)) } }
-                    ToolButton("Remove page", "markup-delete", activeFi != null && res.view.frames.size > 1) { activeFi?.let { vm.act(MAction.DeleteFrame(it)) } }
-                    ToolButton("Page ↑", "markup-up", activeFi != null && res.view.frames.size > 1) { activeFi?.let { vm.act(MAction.MovePage(it, -1)) } }
-                    ToolButton("Page ↓", "markup-down", activeFi != null && res.view.frames.size > 1) { activeFi?.let { vm.act(MAction.MovePage(it, 1)) } }
-                    ToolButton("Type", "markup-type", activeFi != null) { openType() }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onAutomatic, Modifier.testTag("markup-auto")) { Text("Use automatic reading", color = Palette.Forest, fontSize = 14.sp) }
-                    BigButton("Make recipe", { onDone(res) }, Modifier.weight(1f).testTag("markup-done"))
+                // the check shows once the end of the last page is on screen: it accepts everything that is picked and makes the recipe
+                if (endShown) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Palette.Parchment))).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(68.dp).clip(CircleShape).background(Palette.Forest).border(3.dp, Palette.Forest, CircleShape).alpha(if (res.keptWords == 0) 0.45f else 1f)
+                        .clickable(onClickLabel = "Accept and make my recipe", role = Role.Button) { finishNow() }.testTag("markup-done"), contentAlignment = Alignment.Center) { Text("✓", color = Palette.Cream, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold) }
+                    Text("Accept and make my recipe", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        if (typeDialog) AlertDialog(onDismissRequest = onTypeDismiss, title = { Text("Type text onto this page") },
-            text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth().testTag("markup-type-field"), label = { Text("Text (one line each)") }, minLines = 3) },
+        if (more) ModalBottomSheet({ more = false }) {
+            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("More", style = MaterialTheme.typography.headlineSmall)
+                BigButton("Type text onto this page", { more = false; typeDialog = true }, Modifier.fillMaxWidth().testTag("markup-type"), primary = false)
+                BigButton("Accept and make my recipe", { more = false; finishNow() }, Modifier.fillMaxWidth().testTag("markup-make"))
+                BigButton("Use the automatic reading instead", { more = false; onAutomatic() }, Modifier.fillMaxWidth().testTag("markup-auto"), primary = false)
+                Text("Swipe right along a line to keep its words, left to drop them. Turn on the box tool and draw around a block to give it a category; swipe the label that appears to change it.", color = Palette.Ink.copy(alpha = 0.75f), fontSize = 14.sp)
+            }
+        }
+        if (typeDialog) AlertDialog(onDismissRequest = { typeDialog = false }, title = { Text("Type text onto this page") },
+            text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth().testTag("markup-type-field"), label = { Text("One line per row") }, minLines = 3) },
             confirmButton = { TextButton({
-                val fl = res.layout.frames.firstOrNull { it.fi == activeFi }
-                if (activeFi != null && fl != null && typed.isNotBlank()) vm.act(MAction.Typed(activeFi, nowId(), typed.trim(), ((centre - fl.top) / fl.height).coerceIn(0.02f, 0.95f)))
-                typed = ""; onTypeDismiss()
-            }) { Text("Add") } }, dismissButton = { TextButton(onTypeDismiss) { Text("Cancel") } })
+                val fl = frames.firstOrNull { it.fi == targetFi }
+                if (targetFi != null && fl != null && typed.isNotBlank()) vm.act(MAction.Typed(targetFi, nowId(), typed.trim(), ((centre - fl.top) / fl.height).coerceIn(0.02f, 0.95f)))
+                typed = ""; typeDialog = false
+            }) { Text("Add") } }, dismissButton = { TextButton({ typeDialog = false }) { Text("Cancel") } })
     }
 }
 
-@Composable
-private fun ToolButton(label: String, tag: String, enabled: Boolean, selected: Boolean = false, onClick: () -> Unit) {
-    val colors = if (selected) ButtonDefaults.outlinedButtonColors(containerColor = Palette.Forest, contentColor = Palette.Cream) else ButtonDefaults.outlinedButtonColors()
-    OutlinedButton(onClick, Modifier.heightIn(min = 44.dp).testTag(tag), enabled = enabled, colors = colors, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(label, fontSize = 14.sp) }
+private fun drawWord(canvas: android.graphics.Canvas, paint: Paint, text: String, r: PxRect, color: Int) {
+    paint.color = color; paint.textSize = (r.h * 0.78f).coerceAtLeast(8f); paint.textScaleX = 1f
+    val mw = paint.measureText(text); if (mw > 0f) paint.textScaleX = (r.w / mw).coerceIn(0.45f, 1.8f)
+    canvas.drawText(text, r.x, r.y + r.h * 0.8f, paint)
 }
