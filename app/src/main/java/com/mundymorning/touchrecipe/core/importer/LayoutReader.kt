@@ -5,7 +5,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** A piece of text with its place on a page (any consistent unit; y grows downward). Comes from a PDF text layer or from OCR. */
-data class TextLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val page: Int = 0, val confidence: Float? = null) {
+/** One recognised word with its place on the page (same units as the line). */
+data class WordBox(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+data class TextLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val page: Int = 0, val confidence: Float? = null, val words: List<WordBox> = emptyList()) {
     val height get() = bottom - top
     val width get() = right - left
     val midY get() = (top + bottom) / 2
@@ -46,6 +49,14 @@ object LayoutReader {
         return out.toString().replace(Regex("""\n{3,}"""), "\n\n").trim()
     }
 
+    /** One page's lines in reading order (columns one after the other, rows kept together), with each line's words kept. For the word-by-word review. */
+    fun readingOrder(lines: List<TextLine>): List<TextLine> {
+        val rows = mergeRows(lines.filter { it.text.isNotBlank() }); if (rows.isEmpty()) return emptyList()
+        val h = median(rows.map { it.height }).coerceAtLeast(0.001f)
+        val ordered = mutableListOf<List<TextLine>>(); cut(rows, h, ordered, 0)
+        return ordered.flatten()
+    }
+
     private fun furnitureKey(s: String) = s.replace(Regex("""\d+"""), "#").replace(Regex("""\s+"""), " ").trim().lowercase()
 
     private fun median(v: List<Float>): Float = if (v.isEmpty()) 0f else v.sorted()[v.size / 2]
@@ -66,7 +77,7 @@ object LayoutReader {
                 val c = cur
                 cur = if (c != null && l.left - c.right < h * 1.2f)
                     TextLine(if (l.left - c.right > h * 0.15f || c.text.endsWith(' ') || l.text.startsWith(' ')) c.text.trimEnd() + " " + l.text.trimStart() else c.text + l.text,
-                        c.left, min(c.top, l.top), max(c.right, l.right), max(c.bottom, l.bottom), c.page, listOfNotNull(c.confidence, l.confidence).minOrNull())
+                        c.left, min(c.top, l.top), max(c.right, l.right), max(c.bottom, l.bottom), c.page, listOfNotNull(c.confidence, l.confidence).minOrNull(), c.words + l.words)
                 else { if (c != null) out += c; l }
             }
             cur?.let { out += it }
@@ -129,7 +140,7 @@ object LayoutReader {
         for (l in sorted) {
             val p = out.lastOrNull()
             if (p != null && abs(p.midY - l.midY) < h * 0.45f && l.left >= p.right)
-                out[out.lastIndex] = TextLine(p.text.trimEnd() + " " + l.text.trimStart(), p.left, min(p.top, l.top), l.right, max(p.bottom, l.bottom), p.page, listOfNotNull(p.confidence, l.confidence).minOrNull())
+                out[out.lastIndex] = TextLine(p.text.trimEnd() + " " + l.text.trimStart(), p.left, min(p.top, l.top), l.right, max(p.bottom, l.bottom), p.page, listOfNotNull(p.confidence, l.confidence).minOrNull(), p.words + l.words)
             else out += l
         }
         return out

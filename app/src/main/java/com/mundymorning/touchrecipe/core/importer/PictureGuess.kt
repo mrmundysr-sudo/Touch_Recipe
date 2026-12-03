@@ -56,9 +56,11 @@ object PictureGuess {
      * heading, or a run of ingredients). [kind] says what a line is: "ingredient" | "step" | "heading" | "meta" | "other" | "blank".
      * Returns the indexes into [lines]. One recipe gives one entry (or none).
      */
-    fun recipeStarts(lines: List<String>, kind: (String) -> String): List<Int> {
-        val kinds = lines.map { kind(it) }
-        fun next(i: Int, n: Int): List<Int> { val out = ArrayList<Int>(); var j = i + 1; while (j < lines.size && out.size < n) { if (kinds[j] != "blank") out.add(j); j++ }; return out }
+    fun recipeStarts(lines: List<String>, kind: (String) -> String): List<Int> = recipeStartsFromKinds(lines, lines.map { kind(it) })
+
+    /** Same, with each line's kind already worked out (so a phone-furniture line can be marked "junk" by its place on the page). */
+    fun recipeStartsFromKinds(lines: List<String>, kinds: List<String>): List<Int> {
+        fun next(i: Int, n: Int): List<Int> { val out = ArrayList<Int>(); var j = i + 1; while (j < lines.size && out.size < n) { if (kinds[j] != "blank" && kinds[j] != "junk") out.add(j); j++ }; return out }
         val starts = ArrayList<Int>(); var stepSeen = true
         for (i in lines.indices) {
             if (kinds[i] == "step") stepSeen = true

@@ -47,7 +47,8 @@ class MlKitOcr : OcrEngine {
                     val out = ArrayList<TextLine>()
                     for (b in result.textBlocks) for (l in b.lines) {
                         val box = l.boundingBox ?: continue
-                        out += TextLine(l.text, box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), page, runCatching { l.confidence }.getOrNull())
+                        val words = l.elements.mapNotNull { e -> e.boundingBox?.let { b -> WordBox(e.text, b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat()) } }
+                        out += TextLine(l.text, box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), page, runCatching { l.confidence }.getOrNull(), words)
                     }
                     cont.resume(out)
                 }
