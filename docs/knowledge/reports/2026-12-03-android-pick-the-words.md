@@ -23,3 +23,13 @@ Finishing popped the screen twice (back past the import to the hub); fixed.
 
 ## Limits
 Paste Recipe URL word selection (phase 4), screen recording and page-joining are not built. PDFs read by their own text layer are read again from the rendered page for this screen.
+
+## Follow-up (same day): the in-app browser and every input
+| Part | Where |
+|---|---|
+| WebView screen with address bar, Box / Undo / Redo, "Use N words"; the shared page script is injected on every page load; messages come back through a JavaScript interface; only http/https pages open | `ui/screens/BrowserScreen.kt`, `app/src/main/assets/livepage.js` |
+| The selected lines become a draft with the page address as its source; the automatic check's pictures are kept when the person stayed on that site | `core/markup/LiveSelection.kt` |
+| Routing: link without recipe data, blocked site, saved HTML page, Browse tile, URL sheet button, "Open the page here" after a failed import | `ui/screens/ImportScreen.kt`, `AppContainer.kt`, `ui/Root.kt` |
+| Tests | `LiveSelectionTest`, three `FlowsTest` flows (Browse tile, page without recipe data, blocked site), `tests/livesel.test.mjs` (Android copy of the script equals the bundle). Android CI run 47185848762 green |
+
+Not built: the iPhone's box-and-photograph browser mode (replaced by live selection), screen recording import, the card photo of a handwritten recipe. The swipe, box and page-script behaviour inside a real WebView is untested on a phone.
