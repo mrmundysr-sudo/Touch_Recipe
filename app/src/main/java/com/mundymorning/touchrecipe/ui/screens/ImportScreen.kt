@@ -38,6 +38,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
+const val MARKUP_WAIT = "Opening the page so you can pick the words…"
+
 sealed interface ImportUi {
     data object Idle : ImportUi
     data class Working(val message: String) : ImportUi
@@ -70,12 +72,22 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
                     // an available photo that could not be fetched is said plainly, never dropped quietly
                     if (c.importSession.photoFile == null) draft = draft.copy(warnings = draft.warnings + ImportWarning("photo", "This recipe has a photo, but it could not be downloaded. You can try again later from the recipe, or add your own.", Severity.WARNING))
                 }
+                if (markupEligible(draft)) {
+                    // the picture, PDF or pasted text opens on the page so the words can be picked (swipe right to keep, left to drop, Box for a block)
+                    c.markup.request.value = draft; ui.value = ImportUi.Working(MARKUP_WAIT)
+                    return@launch
+                }
                 c.importSession.draft.value = draft
                 ui.value = ImportUi.Done(draft)
             } catch (e: CancellationException) { throw e
             } catch (e: ImportFailure) { ui.value = ImportUi.Failed(e.userMessage, e.retryable, e.offline, e.blocked)
             } catch (e: Exception) { ui.value = ImportUi.Failed("Something went wrong while importing. Nothing was saved.", true, false, false) }
         }
+    }
+    private fun markupEligible(d: ImportDraft) = c.prefs.markupReview.value && when (d.source.kind) {
+        SourceKind.IMAGE, SourceKind.PDF -> d.source.files.isNotEmpty()
+        SourceKind.TEXT -> d.source.text.isNotBlank()
+        else -> false
     }
     fun retry() { last?.let(::start) }
     fun cancel() { job?.cancel(); ui.value = ImportUi.Idle }
@@ -109,6 +121,14 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
 
     val draftTick by c.drafts.changes.collectAsState()
     val draftCount = remember(draftTick) { c.drafts.count() }
+    // the word-by-word review ("Pick the words") is its own page: go there while an import waits for it, and take its result back
+    val markupReq by c.markup.request.collectAsState()
+    val sessionDraft by c.importSession.draft.collectAsState()
+    LaunchedEffect(markupReq, sessionDraft, ui) {
+        val cur = ui
+        if (markupReq != null) { if (nav.currentDestination?.route != Routes.MARKUP) nav.navigate(Routes.MARKUP) }
+        else if (cur is ImportUi.Working && cur.message == MARKUP_WAIT) vm.ui.value = sessionDraft?.let { ImportUi.Done(it) } ?: ImportUi.Idle
+    }
     LaunchedEffect(share) { share?.let { vm.start(it); resultOpen = true; c.pendingShare.value = null } }
     LaunchedEffect(ui) { if (ui !is ImportUi.Idle) resultOpen = true }
 

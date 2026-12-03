@@ -56,6 +56,10 @@ class Prefs(private val sp: SharedPreferences) {
     var ttsVoice: String get() = sp.getString("tts_voice", "")!!; set(v) { sp.edit().putString("tts_voice", v).apply() }
     var voiceEnabled: Boolean get() = sp.getBoolean("voice_enabled", false); set(v) { sp.edit().putBoolean("voice_enabled", v).apply() }
     var voiceIntroSeen: Boolean get() = sp.getBoolean("voice_intro_seen", false); set(v) { sp.edit().putBoolean("voice_intro_seen", v).apply() }
+    /** After a picture, PDF or pasted text is read, pick the recipe's words on the page (swipe and box) before the review. */
+    private val _markup = MutableStateFlow(sp.getBoolean("markup_review", true))
+    val markupReview: StateFlow<Boolean> = _markup.asStateFlow()
+    fun setMarkupReview(v: Boolean) { sp.edit().putBoolean("markup_review", v).apply(); _markup.value = v }
     var sortOrder: String get() = sp.getString("sort", "RECENT")!!; set(v) { sp.edit().putString("sort", v).apply() }
 
     /** How many times a page's first-load illumination has played. */

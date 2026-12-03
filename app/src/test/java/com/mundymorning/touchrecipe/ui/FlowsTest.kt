@@ -135,6 +135,31 @@ class FlowsTest {
         assertEquals(listOf("2 cups stock", "3 tomatoes"), r.ingredients.map { it.text }); assertEquals(2, r.directions.size)
     }
 
+    @Test fun pastedTextOpensOnThePageToPickWordsAndMakeRecipeCarriesThemToTheReview() {
+        start(false); c.prefs.setMarkupReview(true)
+        rule.tapArt("new_recipe"); rule.tapArt("text")
+        rule.onNodeWithTag("text-field").performTextInput("Tomato Soup\nIngredients\n2 cups stock\n3 tomatoes\nDirections\n1. Simmer everything for 20 minutes.\n2. Blend until smooth.")
+        rule.onNodeWithTag("text-import").performClick()
+        rule.waitTag("markup-pages"); rule.onNodeWithTag("markup-done").assertExists(); rule.onNodeWithTag("markup-box").assertExists(); rule.onNodeWithTag("markup-undo").assertExists()
+        rule.onNodeWithTag("markup-box").performClick()   // the box tool turns on and off
+        rule.onNodeWithTag("markup-box").performClick()
+        rule.onNodeWithTag("markup-done").performClick()
+        rule.waitTag("result-continue"); rule.onNodeWithTag("result-continue").performClick()
+        rule.assertPage("Review and save")
+        rule.tapArt("save"); rule.assertPage("Tomato Soup")
+        val r = recipes().single()
+        assertEquals(listOf("2 cups stock", "3 tomatoes"), r.ingredients.map { it.text }); assertEquals(2, r.directions.size)
+    }
+
+    @Test fun skippingThePickerUsesTheAutomaticReading() {
+        start(false); c.prefs.setMarkupReview(true)
+        rule.tapArt("new_recipe"); rule.tapArt("text")
+        rule.onNodeWithTag("text-field").performTextInput("Tomato Soup\nIngredients\n2 cups stock\n3 tomatoes\nDirections\n1. Simmer everything for 20 minutes.")
+        rule.onNodeWithTag("text-import").performClick()
+        rule.waitTag("markup-auto"); rule.onNodeWithTag("markup-auto").performClick()
+        rule.waitTag("result-continue")
+    }
+
     @Test fun browseOpensTheLinkSheetAndNoBarShowsWithoutADraft() { start(false); rule.tapArt("new_recipe"); rule.onAllNodesWithTag("waiting-bar", useUnmergedTree = true).assertCountEquals(0); rule.tapArt("browse"); rule.waitTag("url-field") }
 
     @Test fun androidShareStartsImportWithoutSaving() {

@@ -41,7 +41,7 @@ object Routes {
     const val COLLECTION = "collection?search={search}"; fun collection(search: Boolean = false) = "collection?search=$search"
     const val DETAIL = "detail/{id}"; fun detail(id: String) = "detail/$id"
     const val COOK = "cook/{id}?servings={servings}"; fun cook(id: String, servings: Int? = null) = "cook/$id?servings=${servings ?: -1}"
-    const val IMPORT = "import"
+    const val IMPORT = "import"; const val MARKUP = "markup"
     const val REVIEW = "review?edit={edit}"; fun review(editId: String? = null) = "review?edit=${editId ?: ""}"
     const val PLANNER = "planner"; const val GROCERY = "grocery"; const val DRAWER = "drawer"
     const val SETTINGS = "settings"; const val CATEGORIES = "categories"; const val BACKUP = "backup"; const val THEMES = "themes"
@@ -98,6 +98,7 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                     composable(Routes.DETAIL, listOf(navArgument("id") { type = NavType.StringType })) { DetailScreen(c, nav, it.arguments!!.getString("id")!!) }
                     composable(Routes.COOK, listOf(navArgument("id") { type = NavType.StringType }, navArgument("servings") { type = NavType.IntType; defaultValue = -1 })) { CookScreen(c, nav, it.arguments!!.getString("id")!!, it.arguments?.getInt("servings")?.takeIf { n -> n > 0 }) }
                     composable(Routes.IMPORT) { ImportScreen(c, nav) }
+                    composable(Routes.MARKUP) { MarkupScreen(c, nav) }
                     composable(Routes.REVIEW, listOf(navArgument("edit") { type = NavType.StringType; defaultValue = "" })) { ReviewScreen(c, nav, it.arguments?.getString("edit").orEmpty().ifEmpty { null }) }
                     composable(Routes.PLANNER) { PlannerScreen(c, nav) }
                     composable(Routes.GROCERY) { GroceryScreen(c, nav) }

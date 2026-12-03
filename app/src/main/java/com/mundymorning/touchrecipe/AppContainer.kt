@@ -14,6 +14,9 @@ class ImportSession {
     fun clear() { draft.value = null; photoFile = null }
 }
 
+/** An import waiting for the word-by-word review (Pick the words): the automatic reading, until the person makes the recipe or skips. */
+class MarkupHolder { val request = MutableStateFlow<ImportDraft?>(null) }
+
 /** Manual dependency graph; every collaborator can be replaced in tests. */
 class AppContainer(
     val context: Context,
@@ -36,6 +39,7 @@ class AppContainer(
     val selectedWeek = MutableStateFlow(com.mundymorning.touchrecipe.core.planner.Planner.weekStart(java.time.LocalDate.now(), if (prefs.sundayStart.value) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY))
     /** Content handed over by the Android share sheet, consumed by the Import screen. */
     val pendingShare = MutableStateFlow<ImportInput?>(null)
+    val markup = MarkupHolder()
     /** A `.touchrecipe` file opened from another app (or picked in Print & Share): shown as a preview sheet before anything is added. */
     val pendingRecipeFile = MutableStateFlow<android.net.Uri?>(null)
 }

@@ -34,6 +34,7 @@ fun testContainer(context: Context, fetcher: FakeFetcher = FakeFetcher(), ocr: F
     context.getSharedPreferences("touch_recipe_prefs", Context.MODE_PRIVATE).edit().clear().commit()
     val c = AppContainer(context, db = db, fetcher = fetcher, ocr = ocr, prefs = Prefs(context), clock = clock)
     c.prefs.welcomeSeen = true
+    c.prefs.setMarkupReview(false)   // the older flows go straight to the review; the word-picking page has its own tests
     runBlocking { c.repo.ensureSeeded() }
     return c
 }

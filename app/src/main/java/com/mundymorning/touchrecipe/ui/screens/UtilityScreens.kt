@@ -87,6 +87,8 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
         OutlinedButton({ c.prefs.resetGlow(); scope.launch { snack.showSnackbar("Tips will show again the next time you open each page.") } }, Modifier.heightIn(min = 48.dp)) { Text("Replay first-time tips") }
         SwitchRow("Reduce motion", "Softens glows and removes page transitions. Android's “remove animations” setting is always respected.", motion == MotionPref.REDUCED) { c.prefs.setMotion(if (it) MotionPref.REDUCED else MotionPref.SYSTEM) }
         SwitchRow("Keep the screen on while cooking", null, awake) { c.prefs.setKeepAwake(it) }
+        val pick by c.prefs.markupReview.collectAsState()
+        SwitchRow("Pick the words after reading a picture, PDF or pasted text", "Swipe right on a line to keep its words, left to drop them, or draw a box. Turn off to go straight to the review.", pick) { c.prefs.setMarkupReview(it) }
         SwitchRow("Vibrate when a timer finishes", null, vibrate) { c.prefs.setTimerVibrate(it) }
         SwitchRow("Week starts on Sunday", "Affects the Meal Planner and Grocery List.", sunday) { c.prefs.setSundayStart(it); c.selectedWeek.value = Planner.weekStart(c.selectedWeek.value, if (it) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY) }
         OutlinedButton({ nav.navigate("themes") }, Modifier.heightIn(min = 48.dp)) { Text("Appearance and themes") }
