@@ -46,3 +46,13 @@ export function timerSeconds(direction) {
   const r = Math.round(seconds);
   return r >= 5 && r <= 24 * 3600 ? r : null;
 }
+
+const DURATION_WORDS = /\b(prep(aration)?|cook(ing)?|total|ready in|active|inactive|bake|baking|chill(ing)?|rest(ing)?|time|takes?|about|approx(imately)?|only|just|and|or|to)\b/gi;
+const DURATION_AMOUNTS = /(?:\bPT?[0-9WDHMS.,]+\b|(?:\d+(?:[.,]\d+)?\s*[¼½¾⅓⅔⅛]?|[¼½¾⅓⅔⅛])\s*(?:hours?|hrs?|h|minutes?|mins?|m|days?|d|seconds?|secs?|s)\b\.?|\d+\s*\/\s*\d+|[¼½¾⅓⅔⅛]|\d+)/gi;
+/** A "description" that is only a time ("20 Mins", "Total Time: 1 hr 5 mins", "PT20M"): the Prep / Cook / Total tiles already show times, so it is not a description. */
+export function isOnlyDuration(text) {
+  const s = String(text ?? '').trim(); if (!s || !/\d/.test(s)) return false;
+  return !/[\p{L}\p{N}]/u.test(s.replace(DURATION_WORDS, ' ').replace(DURATION_AMOUNTS, ' '));
+}
+/** `text` unless it is only a duration. */
+export const descriptionOrBlank = (text) => (text && !isOnlyDuration(text) ? text : '');

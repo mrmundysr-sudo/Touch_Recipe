@@ -2,7 +2,7 @@
 // It only reads what the user's own request returned; it does not bypass access controls.
 // `parseHtml(html) -> Document` is injected (DOMParser in the app, linkedom in tests).
 import { Recipe, Ingredient, Direction, Confidence, ImportMethod, Severity, warn, effectiveTotal } from './models.js';
-import { toMinutes, timerSeconds, looseMinutes } from './durations.js';
+import { toMinutes, timerSeconds, looseMinutes, descriptionOrBlank } from './durations.js';
 
 import { parse as parseHtml, setHtmlParser as _setHtmlParser, elText as _elText, htmlLines } from './htmlparse.js';
 import { scan as pageScan } from './pagescan.js';
@@ -166,7 +166,7 @@ function fromJsonLd(r, doc, pageUrl) {
   const imgs = rankImages(doc, images(r.image, pageUrl), pageUrl);
   const servings = servingsFrom(r.recipeYield);
   const metaDesc = clean(attr(doc.querySelector('meta[property="og:description"]'), 'content') || attr(doc.querySelector('meta[name="description"]'), 'content'));
-  const description = clean(str(r.description)) || metaDesc;
+  const description = descriptionOrBlank(clean(str(r.description))) || descriptionOrBlank(metaDesc);
   const notes = clean(str(r.recipeNotes ?? r.notes));
 
   if (!ingredients.length) warnings.push(warn('ingredients', "The page's recipe data had no ingredients. Please add them."));
@@ -203,7 +203,7 @@ function microdata(doc, pageUrl) {
   const img = imgEl ? absolute(attr(imgEl, 'src') || attr(imgEl, 'content') || attr(imgEl, 'href') || '', pageUrl) : null;
   const time = (name) => { const el = prop(name)[0]; return el ? toMinutes(attr(el, 'datetime') || attr(el, 'content') || elText(el)) : null; };
   const recipe = Recipe({
-    title: text('name'), description: text('description'), sourceUrl: pageUrl, sourceName: pageUrl ? hostOf(pageUrl) : null,
+    title: text('name'), description: descriptionOrBlank(text('description')), sourceUrl: pageUrl, sourceName: pageUrl ? hostOf(pageUrl) : null,
     prepMinutes: time('prepTime'), cookMinutes: time('cookTime'), servings: num(text('recipeYield')),
     ingredients, directions: steps.map((t) => Direction({ text: t, timerSeconds: timerSeconds(t) })),
   });
@@ -271,7 +271,7 @@ function heuristic(doc, pageUrl, page) {
   const desc = clean(attr(doc.querySelector('meta[property="og:description"]'), 'content') || attr(doc.querySelector('meta[name="description"]'), 'content'));
   const lm = labeledMeta(doc);
   const recipe = Recipe({
-    title, description: desc, sourceUrl: pageUrl, sourceName: pageUrl ? hostOf(pageUrl) : null,
+    title, description: descriptionOrBlank(desc), sourceUrl: pageUrl, sourceName: pageUrl ? hostOf(pageUrl) : null,
     prepMinutes: lm.prep, cookMinutes: lm.cook, totalMinutes: lm.total, servings: lm.servings,
     ingredients: pageIng ?? ingredients.map((t) => Ingredient({ text: t })), directions: pageSteps ?? steps.map((t) => Direction({ text: t, timerSeconds: timerSeconds(t) })),
   });

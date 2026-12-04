@@ -3,6 +3,17 @@ package com.mundymorning.touchrecipe.core.importer
 import kotlin.math.roundToInt
 
 object Durations {
+    private val durationWords = Regex("""\b(prep(aration)?|cook(ing)?|total|ready in|active|inactive|bake|baking|chill(ing)?|rest(ing)?|time|takes?|about|approx(imately)?|only|just|and|or|to)\b""", RegexOption.IGNORE_CASE)
+    private val durationAmounts = Regex("""(?:\bPT?[0-9WDHMS.,]+\b|(?:\d+(?:[.,]\d+)?\s*[¼½¾⅓⅔⅛]?|[¼½¾⅓⅔⅛])\s*(?:hours?|hrs?|h|minutes?|mins?|m|days?|d|seconds?|secs?|s)\b\.?|\d+\s*/\s*\d+|[¼½¾⅓⅔⅛]|\d+)""", RegexOption.IGNORE_CASE)
+    /** A "description" that is only a time ("20 Mins", "Total Time: 1 hr 5 mins", "PT20M"): the Prep / Cook / Total tiles already show times, so it is not a description. */
+    fun isOnlyDuration(text: String?): Boolean {
+        val s = text?.trim().orEmpty(); if (s.isEmpty()) return false
+        if (s.none { it.isDigit() }) return false
+        return !durationAmounts.replace(durationWords.replace(s, " "), " ").any { it.isLetterOrDigit() }
+    }
+    /** [text] unless it is only a duration. */
+    fun descriptionOrBlank(text: String?): String = text?.takeUnless { isOnlyDuration(it) }.orEmpty()
+
     /** ISO-8601 ("PT1H30M", "P0DT0H20M") or loose text ("1 hr 15 min", "45 minutes") to whole minutes. */
     fun toMinutes(raw: String?): Int? {
         val s = raw?.trim().orEmpty()

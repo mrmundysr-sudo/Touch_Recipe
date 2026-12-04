@@ -218,7 +218,7 @@ object WebRecipeExtractor {
         val imgs = ImageCandidates.rank(doc, images(r["image"], pageUrl), pageUrl)
         val servings = servingsFrom(r["recipeYield"])
         val metaDesc = clean(doc.selectFirst("meta[property=og:description]")?.attr("content") ?: doc.selectFirst("meta[name=description]")?.attr("content"))
-        val description = clean(r["description"].str()).ifEmpty { metaDesc }
+        val description = Durations.descriptionOrBlank(clean(r["description"].str())).ifEmpty { Durations.descriptionOrBlank(metaDesc) }
         val notes = clean((r["recipeNotes"] ?: r["notes"]).str())
 
         if (ingredients.isEmpty()) warnings += ImportWarning("ingredients", "The page's recipe data had no ingredients. Please add them.")
@@ -277,7 +277,7 @@ object WebRecipeExtractor {
         }.filter { it.isNotEmpty() }
         val img = prop("image").firstOrNull()?.let { it.attr("src").ifBlank { it.attr("content") }.ifBlank { it.attr("href") } }?.let { absolute(it, pageUrl) }
         val recipe = Recipe(
-            title = text("name"), description = text("description"), sourceUrl = pageUrl,
+            title = text("name"), description = Durations.descriptionOrBlank(text("description")), sourceUrl = pageUrl,
             sourceName = pageUrl?.let { runCatching { URI(it).host?.removePrefix("www.") }.getOrNull() },
             prepMinutes = Durations.toMinutes(prop("prepTime").firstOrNull()?.let { it.attr("datetime").ifBlank { it.attr("content") }.ifBlank { it.text() } }),
             cookMinutes = Durations.toMinutes(prop("cookTime").firstOrNull()?.let { it.attr("datetime").ifBlank { it.attr("content") }.ifBlank { it.text() } }),
@@ -358,7 +358,7 @@ object WebRecipeExtractor {
         val desc = clean(doc.selectFirst("meta[property=og:description]")?.attr("content") ?: doc.selectFirst("meta[name=description]")?.attr("content"))
         val lm = labeledMeta(doc)
         val recipe = Recipe(
-            title = title, description = desc, sourceUrl = pageUrl,
+            title = title, description = Durations.descriptionOrBlank(desc), sourceUrl = pageUrl,
             sourceName = pageUrl?.let { runCatching { URI(it).host?.removePrefix("www.") }.getOrNull() },
             prepMinutes = lm.prep, cookMinutes = lm.cook, totalMinutes = lm.total, servings = lm.servings,
             ingredients = pageIng ?: ingredients.map { Ingredient(text = it) }, directions = pageSteps ?: steps.map { Direction(text = it, timerSeconds = Durations.timerSeconds(it)) },
