@@ -23,3 +23,11 @@ The previous list (items 1-17, all built) is archived at `docs/knowledge/archive
    - **Likely cause (to confirm):** the page's description field (or a time label next to the title) holds just a duration, and the importer keeps it as the recipe's description, which the recipe page shows under the title.
    - **Proposed fix:** when an imported description is only a duration or a short time label ("20 Mins", "1 hr 5 mins"), do not keep it as the description (the Prep / Cook / Total tiles already show the times); if the page's own time differs from the tiles, keep the tiles. Check the same page on the iPhone importer too, and add a test with this page's data. Existing recipes with such a line can be fixed by editing the description.
    - **Also check:** whether the recipe's total (15) was worked out from prep plus cook while the page said 20, and which of the two the page's recipe data really gives.
+
+## 2026-12-04 (owner request)
+
+1. **Rename the "Time" category to "Time & servings".** Owner decision 2026-12-04 (option 1 of a short discussion). Servings lines ("Serves 6", "Servings: 4", "Yield: 8 servings", "Makes 12") are already guessed as Time and the recipe reader already fills prep, cook, total and servings from the Time lines, so nothing about the parsing changes: only the name, so it is clear servings belong there. **Not built yet.**
+   - **Where the label lives:** `www/js/engine/livesel.js` (`CATEGORIES`, the id stays `time`, only `label` changes), the in-app browser's page script built from it (`tools/livebundle.py`, the iPhone patch and the Android asset `app/src/main/assets/livepage.js`), and `core/markup/MarkupGuess.kt` (`Cats`) on Android.
+   - **Keep:** the id `time`, the colour, the guess rules, `linesToText` and the parser.
+   - **Check:** the picker label and the colour key still fit on a small phone ("Time & servings" is longer than the other names; the key may need to wrap or shrink); tests that look for the label "Time" are updated; the Android copy of the page script is regenerated (a test checks it matches).
+   - **Not doing (decided):** a separate sixth "Servings" category.
