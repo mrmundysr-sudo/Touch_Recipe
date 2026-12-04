@@ -78,7 +78,10 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft) : Vie
     private fun decode(path: java.io.File, maxEdge: Int = 1800): Bitmap? = runCatching {
         val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(path.path, b)
         var sample = 1; while (max(b.outWidth, b.outHeight) / (sample * 2) >= maxEdge) sample *= 2
-        BitmapFactory.decodeFile(path.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        val raw = BitmapFactory.decodeFile(path.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+        // a photo taken sideways carries a rotation tag: show and read it the way the phone's own gallery does
+        val deg = runCatching { androidx.exifinterface.media.ExifInterface(path.path).rotationDegrees }.getOrDefault(0)
+        if (deg == 0) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, android.graphics.Matrix().apply { postRotate(deg.toFloat()) }, true)
     }.getOrNull()
 
     private suspend fun build(): MarkupState {
@@ -331,7 +334,7 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                 }
                 // which page the tools act on, and moving it
                 val n = frames.indexOfFirst { it.fi == targetFi }
-                if (frames.size > 1 && n >= 0) Row(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp).clip(RoundedCornerShape(22.dp)).background(Palette.Cream.copy(alpha = 0.94f)).alpha(if (boxMode) 0.5f else 1f).testTag("markup-pager"), verticalAlignment = Alignment.CenterVertically) {
+                if (frames.size > 1 && n >= 0) Row(Modifier.align(Alignment.BottomStart).padding(bottom = if (endShown) 104.dp else 12.dp, start = 12.dp).clip(RoundedCornerShape(22.dp)).background(Palette.Cream.copy(alpha = 0.94f)).alpha(if (boxMode) 0.5f else 1f).testTag("markup-pager"), verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ targetFi?.let { fi -> vm.act(MAction.MovePage(fi, -1)) } }, enabled = n > 0 && !boxMode, modifier = Modifier.testTag("markup-up").semantics { contentDescription = "Move this page up" }) { Text("▲", color = Palette.Forest) }
                     Text("Page ${n + 1} of ${frames.size}", fontSize = 14.sp, color = Palette.Ink, modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
                     TextButton({ targetFi?.let { fi -> vm.act(MAction.MovePage(fi, 1)) } }, enabled = n < frames.size - 1 && !boxMode, modifier = Modifier.testTag("markup-down").semantics { contentDescription = "Move this page down" }) { Text("▼", color = Palette.Forest) }

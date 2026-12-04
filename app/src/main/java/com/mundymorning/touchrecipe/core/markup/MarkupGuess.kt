@@ -55,10 +55,13 @@ object MarkupGuess {
             val end = starts.firstOrNull { it > i } ?: lines.size
             for (j in i until end) kinds[j] = "junk"
         }
-        val lo = if (starts.isNotEmpty()) starts[0] else 0
-        val hi = if (starts.size >= 2) starts[1] else lines.size
-        val pos = kinds.indices.filter { it in lo until hi && kinds[it] in setOf("heading", "ingredient", "step", "meta") }
+        var lo = if (starts.isNotEmpty()) starts[0] else 0
+        var hi = if (starts.size >= 2) starts[1] else lines.size
+        val recipeKinds = setOf("heading", "ingredient", "step", "meta")
+        var pos = kinds.indices.filter { it in lo until hi && kinds[it] in recipeKinds }
         val recipes = maxOf(1, starts.size)
+        // pictures of cookbook pages often look like several recipes (side notes, a how-to page): when the first one's lines hold nothing, look at everything
+        if (pos.isEmpty()) { lo = 0; hi = lines.size; pos = kinds.indices.filter { kinds[it] in recipeKinds } }
         if (pos.isEmpty()) return emptySet<String>() to recipes
         val clusters = ArrayList<MutableList<Int>>().apply { add(mutableListOf(pos[0])) }
         for (p in 1 until pos.size) {

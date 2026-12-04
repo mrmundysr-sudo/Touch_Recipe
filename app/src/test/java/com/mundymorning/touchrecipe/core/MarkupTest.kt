@@ -94,4 +94,12 @@ Thanks for visiting our blog"""
         assertTrue(res.keptWords > 10); assertEquals(3, res.view.lines.values.first { it.text.startsWith("Lobster") }.words.let { it.size + 1 })
         assertEquals("Lobster Tails", Markup.assembleLines(res).first().text)
     }
+
+    @Test fun whenTheFirstRecipeInAPictureHoldsNothingTheGuessLooksAtEverything() {
+        // a cookbook photo: an essay under a title, then (on the next page) a second title and numbered steps
+        val text = "SPICY AND GREASY CALAMARI\nWhen fresh squid is available it is often reasonably priced even when already cleaned and ready to cook.\nWhole Squid\nPrep time: 10 minutes\n5. Heat a 10 inch saute pan over medium heat and add the butter, then add the garlic and saute until golden.\n6. When the oil is hot, carefully drop half of the squid into the oil and turn occasionally so they cook evenly.\n7. Add all of the fried squid to the hot pan with the garlic and quickly toss with the chopped parsley.\nSERVES 4 AS AN APPETIZER"
+        val res = Markup.resolve(MarkupDocs.fromText(text), emptyList(), W)
+        assertTrue("some of the page is picked: ${res.keptWords}", res.keptWords > 10)
+        assertTrue(Markup.assembleLines(res).any { it.cat == "steps" })
+    }
 }
