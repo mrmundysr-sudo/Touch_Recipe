@@ -1,5 +1,7 @@
 # Next update to-do list
 
+> **2026-12-04: everything below is built** (item 1 on the iPhone too, item 2 on both apps), together with choosing several photos on Android. Awaiting the owner's device test. Report: `docs/knowledge/reports/2026-12-04-todo-catch-up.md`. Clear this file when the owner is happy.
+
 The previous list (items 1-17, all built) is archived at `docs/knowledge/archive/2026-12-02-next-update-todo.md`. New items start here, numbered from 1. Nothing below is coded yet. **Status: agreed, waiting for the owner to ask for the next update; do not build until then.**
 
 ## 2026-12-02 (owner request)
