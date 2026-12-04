@@ -8,6 +8,7 @@ import * as T from '../engine/timer.js';
 import { notifier, keepAwake } from '../data/notify.js';
 import { segments } from '../engine/voicecmd.js';
 import { createCookAudio } from './cookaudio.js';
+import { largestFit, limitsFor, LINE_HEIGHT } from '../engine/stepfit.js';
 
 export function cookScreen(params, ctx, nav) {
   const id = params.id;
@@ -68,10 +69,11 @@ export function cookScreen(params, ctx, nav) {
   const audio = createCookAudio({ prefs: ctx.prefs, stepText: () => curStep().text, actions: { next: goNext, previous: goPrev },
     onChange: () => { if (alive && ui) render(); },
     onDiag: () => { const el = page.body.querySelector('[data-testid=voice-diag]'); if (alive && ui && el) el.replaceChildren(...diagNodes().filter(Boolean)); },
-    onRange: () => { const el = page.body.querySelector('[data-testid=step-text]'); if (alive && ui && el) el.replaceChildren(...textNodes(curStep().text, audio.wordRange)); } });
+    onRange: () => { const el = page.body.querySelector('[data-testid=step-text]'); if (alive && ui && el) { el.replaceChildren(...textNodes(curStep().text, audio.wordRange)); keepSpokenInView(); } } });
   const onRoute = () => audio.destroy();   // any later route change means this screen is being left: silence and release the microphone now
   setTimeout(() => { if (alive) document.addEventListener('route', onRoute); }, 0);
   const live = { clock: null, timerText: null, label: null };
+  let diagOpen = false, shownIndex = -1, lastStepTouch = 0, lastListTouch = 0, ro = null;
 
   function durationDialog() {
     const cur = Math.floor(ui.timer.totalMs / 1000);
@@ -112,7 +114,9 @@ export function cookScreen(params, ctx, nav) {
   function diagNodes() {
     const st = audio.state;
     return [
-      h('div', { class: `tr-status ${st.statusKind}`, role: 'status', 'aria-live': 'polite', 'data-testid': 'voice-status' }, st.status || (st.listening ? 'Say “Recipe”, then “next step”, “repeat that” or “previous step”' : '')),
+      h('button', { type: 'button', class: `tr-status ${st.statusKind}`, role: 'status', 'aria-live': 'polite', 'aria-expanded': String(diagOpen), 'aria-label': 'Voice control status. Double tap for details', 'data-testid': 'voice-status',
+        onclick: () => { diagOpen = !diagOpen; const d = page.body.querySelector('[data-testid=voice-diag]'); if (d) { d.classList.toggle('open', diagOpen); d.querySelector('[data-testid=voice-status]')?.setAttribute('aria-expanded', String(diagOpen)); fitStep(); } } },
+        st.status || (st.listening ? 'Say “Recipe”, then “next step”, “repeat that” or “previous step”' : '')),
       h('div', { class: 'tr-heard', 'data-testid': 'voice-heard' }, st.heard ? `Heard: “${st.heard}”` : 'Heard: nothing yet'),
       h('div', { class: 'tr-meter-row' }, h('span', { class: 'tr-meter-label' }, 'Mic'), h('div', { class: 'tr-meter', role: 'img', 'aria-label': `Microphone level ${Math.round(st.level * 100)} percent`, 'data-testid': 'voice-level' }, h('div', { style: `width:${Math.round(Math.min(1, st.level) * 100)}%` })),
         h('span', { class: 'tr-meter-label' }, `${st.onDevice === false ? 'Apple’s speech servers' : st.onDevice ? 'On this iPhone' : ''}${st.headphones ? ' · headphones (no echo)' : st.echo != null ? ` · echo cancel ${st.echo ? 'on' : 'off'}` : ''}`)),
@@ -121,7 +125,7 @@ export function cookScreen(params, ctx, nav) {
     ];
   }
   /** Read-aloud controls (play/pause, repeat, microphone toggle) and the live listening indicator. */
-  function audioRow() {
+  function audioRow(inline = null) {
     const st = audio.state, speaking = st.speech === 'speaking';
     return h('div', { class: 'tr-audio', 'data-testid': 'cook-audio' },
       h('div', { class: 'tr-audio-row' },
@@ -129,8 +133,9 @@ export function cookScreen(params, ctx, nav) {
         audio.supported ? audioBtn('repeat', 'Repeat this step', () => audio.repeat(), 'read-repeat') : null,
         audioBtn(st.voiceOn ? 'mic' : 'micOff', st.voiceOn ? 'Voice control on. Double tap to turn off' : 'Voice control off. Double tap to turn on', () => audio.toggleVoice(), 'voice-toggle', String(st.voiceOn)),
         audio.canChooseVoice ? h('button', { class: 'text-btn tr-voice-btn', type: 'button', 'data-testid': 'voice-choose', onclick: () => audio.chooseVoice() }, 'Voice') : null,
+        inline,
         st.voiceOn ? h('div', { class: `tr-listen${st.listening ? ' on' : ''}`, role: 'status', 'aria-live': 'polite', 'data-testid': 'voice-indicator' }, h('span', { class: 'tr-dot', 'aria-hidden': 'true' }), st.listening ? 'Listening for “Recipe”' : 'Voice control paused') : null),
-      st.voiceOn ? h('div', { class: 'tr-diag', 'data-testid': 'voice-diag' }, ...diagNodes()) : null,
+      st.voiceOn ? h('div', { class: `tr-diag${diagOpen ? ' open' : ''}`, 'data-testid': 'voice-diag' }, ...diagNodes()) : null,
       st.message ? h('div', { class: 'tr-msg', role: 'status', 'data-testid': 'voice-message' }, st.message, h('button', { class: 'text-btn', type: 'button', onclick: () => audio.dismissMessage() }, 'OK')) : null);
   }
 
@@ -151,28 +156,85 @@ export function cookScreen(params, ctx, nav) {
     } else timerRow = h('button', { class: 'text-btn', type: 'button', 'data-testid': 'timer-add', style: 'color:var(--forest);font-weight:600;padding:0', onclick: durationDialog }, '⏱ Add a timer');
     const progress = u.completed.size / u.steps.length;
     const last = u.index >= u.steps.length - 1;
-    // the current step stays pinned at the top while the whole recipe scrolls underneath
-    const card = h('div', { class: 'sp-line', style: 'position:sticky;top:0;z-index:3;flex-direction:column;background:var(--surface,#FBF4E6);box-shadow:0 4px 12px rgba(0,0,0,.12)', 'data-testid': 'cook-card', 'data-art-slot': 'cook_step' },
-      h('div', { role: 'text', 'aria-label': `Step ${u.index + 1} of ${u.steps.length}`, style: 'font-weight:700;color:var(--forest)' }, `Step ${u.index + 1} of ${u.steps.length}`),
-      h('div', { class: 'row-line', style: 'gap:0;align-items:center' }, h('div', { 'data-testid': 'step-number', style: 'font-family:var(--display);font-weight:700;font-size:48px;color:var(--tomato);line-height:1.1' }, String(u.index + 1)),
-        u.completed.has(u.index) ? h('div', { 'data-testid': 'step-done', style: 'margin-left:8px;color:var(--forest);font-weight:700' }, '✓ done') : null),
-      h('div', { 'data-testid': 'step-text', class: audio.stepHighlighted ? 'tr-reading' : '', style: 'font-size:calc(24px * var(--ts));line-height:1.35' }, ...textNodes(step.text, audio.wordRange)), audioRow(), timerRow,
-      h('div', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(progress * 100)), 'aria-label': `${u.completed.size} of ${u.steps.length} steps completed`, 'data-testid': 'cook-progress', style: 'height:8px;border-radius:4px;background:var(--cream-deep);overflow:hidden;width:100%' }, h('div', { style: `height:100%;width:${progress * 100}%;background:var(--tomato)` })),
-      h('div', { class: 'sheet-row', style: 'width:100%' }, bigButton('Previous', () => goPrev(), { primary: false, disabled: u.index === 0, testid: 'cook-prev' }), bigButton(last ? 'Finish cooking' : 'Next step', goNext, { testid: 'cook-next' })));
-    for (const [k] of [['prev'], ['next']]) { const b = card.querySelector(k === 'prev' ? '[data-testid=cook-prev]' : '[data-testid=cook-next]'); b.dataset.art = k; }
-    // every step is listed so the whole method can be read by scrolling; tap one to jump to it
+    const compact = (window.innerHeight || 800) < 700;
+    // two equal halves under the title bar: the step being read on top (as large as it can be and still fit), the whole recipe below; each scrolls on its own
+    const stepText = h('div', { 'data-testid': 'step-text', class: `cook-stepinner${audio.stepHighlighted ? ' tr-reading' : ''}` }, ...textNodes(step.text, audio.wordRange));
+    const scroller = h('div', { class: 'cook-steptext', 'data-testid': 'step-scroll', tabindex: '-1' }, stepText);
+    const bar = h('i', { class: 'cook-scrollbar', 'aria-hidden': 'true' });
+    const stepWrap = h('div', { class: 'cook-stepwrap', 'data-testid': 'step-wrap' }, scroller, bar);
+    for (const ev of ['touchstart', 'pointerdown', 'wheel']) scroller.addEventListener(ev, () => { lastStepTouch = Date.now(); }, { passive: true });
+    scroller.addEventListener('scroll', updateBar, { passive: true });
+    const headRow = h('div', { class: 'cook-head' },
+      h('div', { role: 'text', 'aria-label': `Step ${u.index + 1} of ${u.steps.length}`, class: 'cook-head-txt' }, h('span', { class: 'cook-head-word' }, 'Step '), h('b', { 'data-testid': 'step-number', class: 'cook-num' }, String(u.index + 1)), h('span', null, ` of ${u.steps.length}`)),
+      u.completed.has(u.index) ? h('div', { 'data-testid': 'step-done', class: 'cook-done' }, '✓ done') : null);
+    const prog = h('div', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(progress * 100)), 'aria-label': `${u.completed.size} of ${u.steps.length} steps completed`, 'data-testid': 'cook-progress', class: 'cook-progress' },
+      h('div', { style: `width:${Math.round(progress * 100)}%;height:100%;background:var(--tomato)` }));
+    const head = h('div', { class: 'cook-headwrap' }, headRow, prog);
+    const nav2 = h('div', { class: 'cook-nav' }, bigButton('Previous', () => goPrev(), { primary: false, disabled: u.index === 0, testid: 'cook-prev' }), bigButton(last ? 'Finish cooking' : 'Next step', goNext, { testid: 'cook-next' }));
+    for (const k of ['prev', 'next']) nav2.querySelector(`[data-testid=cook-${k}]`).dataset.art = k;
+    // the controls stay pinned at the bottom of this half
+    const controls = h('div', { class: 'cook-controls' }, audioRow(!T.timerConfigured(u.timer) ? timerRow : null), T.timerConfigured(u.timer) ? timerRow : null, nav2);
+    const top = h('div', { class: `cook-top${compact ? ' compact' : ''}`, 'data-testid': 'cook-card', 'data-art-slot': 'cook_step' }, head, stepWrap, controls);
+    // the bottom half: the whole recipe (times and servings, every ingredient, every step, notes); tap a step to jump to it
     let n = 0;
-    const steps = h('section', { class: 'sp-sec', 'data-art-slot': 'cook_steps', 'data-testid': 'step-list' }, h('h2', { class: 'sp-h2' }, 'All steps'),
-      ...ctx.repo.getRecipe(id).directions.map((d) => {
+    const r = ctx.repo.getRecipe(id);
+    const mins = (m) => (m == null ? null : m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
+    const facts = [r.prepMinutes != null ? `Prep ${mins(r.prepMinutes)}` : null, r.cookMinutes != null ? `Cook ${mins(r.cookMinutes)}` : null, (r.totalMinutes ?? ((r.prepMinutes || r.cookMinutes) ? (r.prepMinutes || 0) + (r.cookMinutes || 0) : null)) != null ? `Total ${mins(r.totalMinutes ?? ((r.prepMinutes || 0) + (r.cookMinutes || 0)))}` : null, (params.servings || r.servings) ? `Serves ${params.servings || r.servings}` : null].filter(Boolean);
+    const steps = h('section', { class: 'sp-sec', 'data-art-slot': 'cook_steps', 'data-testid': 'step-list' }, h('h2', { class: 'sp-h2' }, 'Directions'),
+      ...r.directions.map((d) => {
         if (d.header) return h('div', { role: 'heading', 'aria-level': '3', style: 'font-weight:700;color:var(--forest);padding-top:6px' }, d.text);
         const i = n++;
         return h('button', { type: 'button', class: `sp-line${i === u.index ? ' selected' : ''}`, style: 'text-align:left;width:100%;cursor:pointer', 'aria-current': i === u.index ? 'step' : null, 'data-testid': `jump:${i}`, onclick: () => goJump(i) },
           h('strong', { style: 'flex:none;min-width:2ch' }, `${i + 1}.`), h('span', null, ...textNodes(d.text)), u.completed.has(i) ? h('span', { 'aria-label': 'done', style: 'margin-left:auto;color:var(--forest)' }, '✓') : null);
       }));
-    const keep = page.body.scrollTop;
-    mount(page.body, card, ingredientsSection(u), steps);
-    page.body.scrollTop = keep;
+    const bottom = h('div', { class: 'cook-bottom', 'data-testid': 'cook-bottom' },
+      h('div', { class: 'cook-recipehead' }, h('div', { class: 'cook-recipetitle' }, u.recipe.title.trim() || 'Recipe'), facts.length ? h('div', { class: 'cook-facts' }, facts.join(' · ')) : null),
+      ingredientsSection(u), steps, (r.notes || '').trim() ? h('section', { class: 'sp-sec', 'data-testid': 'cook-notes' }, h('h2', { class: 'sp-h2' }, 'Notes'), h('div', { style: 'white-space:pre-wrap;line-height:1.4' }, r.notes.trim())) : null);
+    for (const ev of ['touchstart', 'pointerdown', 'wheel']) bottom.addEventListener(ev, () => { lastListTouch = Date.now(); }, { passive: true });
+    const oldBottom = page.body.querySelector('.cook-bottom'), keep = oldBottom ? oldBottom.scrollTop : 0, oldStep = page.body.querySelector('[data-testid=step-scroll]');
+    const sameStep = shownIndex === u.index && oldStep ? oldStep.scrollTop : 0;
+    page.body.classList.add('cook-split');
+    mount(page.body, top, bottom);
+    bottom.scrollTop = keep;
+    if (shownIndex !== u.index) {
+      // a new step: its place in the list is brought into view, unless the list was being scrolled by hand a moment ago
+      const target = bottom.querySelector(`[data-testid="jump:${u.index}"]`);
+      if (shownIndex !== -1 && target && Date.now() - lastListTouch > 4000) bottom.scrollTop = Math.max(0, target.offsetTop - bottom.clientHeight / 3);
+      shownIndex = u.index;
+    }
+    fitStep(); scroller.scrollTop = sameStep; updateBar();
+    if (ro) ro.disconnect();
+    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => fitStep()); ro.observe(stepWrap); }
     tick();
+  }
+
+  /** Chooses the font size of the step: the largest whole size (44 down to 22 at Normal text, scaled by the Text size setting) at which all of it fits; otherwise the smallest, and it scrolls. */
+  function fitStep() {
+    const scroller = page.body.querySelector('[data-testid=step-scroll]'); if (!scroller || !scroller.clientHeight) return;
+    const ts = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ts')) || 1;
+    const { min, max } = limitsFor(ts);
+    scroller.style.lineHeight = String(LINE_HEIGHT);
+    const size = largestFit(min, max, (px) => { scroller.style.fontSize = `${px}px`; return scroller.scrollHeight <= scroller.clientHeight + 1; });
+    scroller.style.fontSize = `${size}px`; scroller.dataset.size = String(size);
+    const over = scroller.scrollHeight > scroller.clientHeight + 1;
+    scroller.parentElement.classList.toggle('overflow', over); scroller.dataset.overflow = String(over);
+    updateBar();
+  }
+  function updateBar() {
+    const sc = page.body.querySelector('[data-testid=step-scroll]'); if (!sc) return;
+    const wrap = sc.parentElement, bar = wrap.querySelector('.cook-scrollbar'), max = sc.scrollHeight - sc.clientHeight;
+    wrap.classList.toggle('more', max > 1 && sc.scrollTop < max - 2);
+    if (max <= 1) { bar.style.display = 'none'; return; }
+    const hgt = Math.max(28, (sc.clientHeight * sc.clientHeight) / sc.scrollHeight);
+    bar.style.display = 'block'; bar.style.height = `${hgt}px`; bar.style.top = `${(sc.scrollTop / max) * (sc.clientHeight - hgt)}px`;
+  }
+  /** While a long step is read aloud its spoken word is kept in view, but not while the person is touching it or has just scrolled it (about 4 seconds). */
+  function keepSpokenInView() {
+    const sc = page.body.querySelector('[data-testid=step-scroll]'); if (!sc || sc.dataset.overflow !== 'true' || Date.now() - lastStepTouch < 4000) return;
+    const sp = sc.querySelector('.tr-spoken'); if (!sp) return;
+    const a = sp.getBoundingClientRect(), b = sc.getBoundingClientRect();
+    if (a.top < b.top + 6 || a.bottom > b.bottom - 28) sc.scrollTop += a.top - b.top - b.height * 0.3;
+    updateBar();
   }
 
   function tick() {
