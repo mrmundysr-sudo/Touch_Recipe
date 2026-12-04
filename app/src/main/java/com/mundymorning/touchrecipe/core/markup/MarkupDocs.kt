@@ -27,7 +27,7 @@ object MarkupDocs {
     /** Sets `bubbled` on the lines the app thinks are the recipe. */
     fun withGuess(doc: MDoc, guess: Boolean = true): MDoc {
         if (!guess) return doc
-        val flat = doc.pages.flatMap { p -> p.lines.map { l -> MarkupGuess.GLine(l.id, l.text, l.box.y.toDouble(), l.box.h.toDouble()) } }
+        val flat = doc.pages.flatMapIndexed { pi, p -> p.lines.map { l -> MarkupGuess.GLine(l.id, l.text, l.box.y.toDouble(), l.box.h.toDouble(), pi) } }
         val (ids, _) = MarkupGuess.guessRecipe(flat)
         return MDoc(doc.pages.map { p -> MPage(p.id, p.width, p.height, p.lines.map { it.copy(bubbled = it.id in ids) }, p.isText) })
     }

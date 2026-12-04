@@ -41,7 +41,7 @@ object MarkupGuess {
         }
     }
 
-    class GLine(val id: String, val text: String, val y: Double, val h: Double)
+    class GLine(val id: String, val text: String, val y: Double, val h: Double, val page: Int = 0)
 
     /**
      * Which lines are the recipe (the app's guess, kept at the start): the biggest cluster of heading / ingredient / step lines (no more than
@@ -70,16 +70,23 @@ object MarkupGuess {
             if (between <= gap) c.add(pos[p]) else clusters.add(mutableListOf(pos[p]))
         }
         val best = clusters.maxByOrNull { it.size }!!
-        var first = best.first(); var last = best.last()
-        if (kinds[last] == "step") { var j = last + 1; while (j < hi && j <= last + 2 && kinds[j] == "other") { val t = lines[j].text.trim(); if (t.length >= 25 && Regex("""[.!?]$""").containsMatchIn(t)) last = j else break; j++ } }
-        fun prev(i: Int): Int { var j = i - 1; while (j >= lo) { if (kinds[j] != "blank" && kinds[j] != "junk") return j; j-- }; return -1 }
-        val a1 = prev(first)
-        if (a1 >= 0 && kinds[a1] == "other" && PictureGuess.titleLike(lines[a1].text)) {
-            val a2 = prev(a1)
-            first = if (a2 >= 0 && kinds[a2] == "other" && PictureGuess.titleLike(lines[a2].text) && PictureGuess.looksLikeCredit(lines[a1].text)) a2 else a1
-        }
+        // pictures of several pages (a recipe over two cookbook pages, the steps on a later one): every real cluster counts, not only the biggest
+        val multiPage = lines.map { it.page }.distinct().size > 1
+        val chosen = if (multiPage) clusters.filter { it === best || it.size >= maxOf(3, best.size / 3) }.sortedBy { it.first() } else listOf(best)
         val out = LinkedHashSet<String>()
-        for (i in first..last) if (kinds[i] != "junk" && kinds[i] != "blank") out.add(lines[i].id)
+        for ((ci, cl) in chosen.withIndex()) {
+            var first = cl.first(); var last = cl.last()
+            if (kinds[last] == "step") { var j = last + 1; while (j < hi && j <= last + 2 && kinds[j] == "other") { val t = lines[j].text.trim(); if (t.length >= 25 && Regex("""[.!?]$""").containsMatchIn(t)) last = j else break; j++ } }
+            if (ci == 0) {
+                fun prev(i: Int): Int { var j = i - 1; while (j >= lo) { if (kinds[j] != "blank" && kinds[j] != "junk") return j; j-- }; return -1 }
+                val a1 = prev(first)
+                if (a1 >= 0 && kinds[a1] == "other" && PictureGuess.titleLike(lines[a1].text)) {
+                    val a2 = prev(a1)
+                    first = if (a2 >= 0 && kinds[a2] == "other" && PictureGuess.titleLike(lines[a2].text) && PictureGuess.looksLikeCredit(lines[a1].text)) a2 else a1
+                }
+            }
+            for (i in first..last) if (kinds[i] != "junk" && kinds[i] != "blank") out.add(lines[i].id)
+        }
         return out to recipes
     }
 

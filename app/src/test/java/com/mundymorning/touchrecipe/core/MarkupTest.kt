@@ -102,4 +102,15 @@ Thanks for visiting our blog"""
         assertTrue("some of the page is picked: ${res.keptWords}", res.keptWords > 10)
         assertTrue(Markup.assembleLines(res).any { it.cat == "steps" })
     }
+
+    @Test fun aRecipeOverSeveralPagesKeepsTheStepsOnALaterPageToo() {
+        val filler = (1..30).joinToString("\n") { "A short piece of background writing about squid number $it and nothing more." }
+        val text = "Fried Calamari\nIngredients\n1 pound squid\n2 cups flour\n1 teaspoon salt\n3 tablespoons butter\n$filler\nDirections\n5. Heat a large pan over medium heat and add the butter, then add the garlic and saute until golden.\n6. Drop half of the squid into the oil and turn occasionally so that they cook evenly on all sides.\n7. Add all of the fried squid to the hot pan and toss with the parsley."
+        val doc = MarkupDocs.fromText(text)
+        assertTrue("the text runs over more than one page", doc.pages.size >= 2)
+        val kept = Markup.linesToText(Markup.assembleLines(Markup.resolve(doc, emptyList(), W)))
+        assertTrue("ingredients on the first page are picked", kept.contains("1 pound squid"))
+        assertTrue("steps on a later page are picked too: $kept", kept.contains("Drop half of the squid"))
+        assertFalse("the background writing in between is not", kept.contains("background writing about squid number 15"))
+    }
 }

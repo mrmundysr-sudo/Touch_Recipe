@@ -84,6 +84,23 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft) : Vie
         if (deg == 0) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, android.graphics.Matrix().apply { postRotate(deg.toFloat()) }, true)
     }.getOrNull()
 
+    private fun turn(b: Bitmap, deg: Float): Bitmap = Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
+    private fun letters(l: List<TextLine>) = l.sumOf { t -> t.text.count { it.isLetter() } }
+
+    /** Reads a picture the right way up: a photo taken with the book turned on its side has its lines running down the picture, so it is turned until the text reads across. */
+    private suspend fun readUpright(bmp: Bitmap, page: Int): Pair<Bitmap, List<TextLine>> {
+        val first = c.ocr.recognizeLines(bmp, page)
+        val long = first.filter { it.text.length >= 8 }
+        val sideways = long.size >= 3 && long.count { it.height > it.width * 1.5f } * 2 >= long.size
+        if (!sideways && letters(first) >= 150) return bmp to first
+        var best = bmp to first; var score = letters(first)
+        for (deg in (if (sideways) listOf(90f, 270f) else listOf(90f, 270f, 180f))) {
+            val r = turn(bmp, deg); val l = c.ocr.recognizeLines(r, page); val sc = letters(l)
+            if (sc > score * 1.4f + 40) { best = r to l; score = sc }
+        }
+        return best
+    }
+
     private suspend fun build(): MarkupState {
         val src = draft.source
         return try {
@@ -94,7 +111,8 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft) : Vie
                     src.files.indices.forEach { i ->
                         val name = src.best(i) ?: return@forEach
                         val bmp = decode(c.originals.file(name)) ?: return@forEach
-                        pages.add(MarkupDocs.PageIn("p$i", bmp.width, bmp.height, c.ocr.recognizeLines(bmp, i))); bmps["p$i"] = bmp
+                        val (upright, lines) = readUpright(bmp, i)
+                        pages.add(MarkupDocs.PageIn("p$i", upright.width, upright.height, lines)); bmps["p$i"] = upright
                     }
                     if (pages.isEmpty()) MarkupState.Failed("The pictures could not be opened.") else MarkupState.Ready(MarkupDocs.fromPages(pages), bmps)
                 }
@@ -104,9 +122,9 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft) : Vie
                     val pages = ArrayList<MarkupDocs.PageIn>(); val bmps = HashMap<String, Bitmap>()
                     for (i in 0 until n) {
                         val full = PdfPages.renderPage(f, i) ?: continue
-                        val lines = c.ocr.recognizeLines(full, i)
-                        val shown = if (max(full.width, full.height) > 1600) Bitmap.createScaledBitmap(full, full.width * 1600 / max(full.width, full.height), full.height * 1600 / max(full.width, full.height), true) else full
-                        pages.add(MarkupDocs.PageIn("p$i", full.width, full.height, lines)); bmps["p$i"] = shown
+                        val (up, lines) = readUpright(full, i)
+                        val shown = if (max(up.width, up.height) > 1600) Bitmap.createScaledBitmap(up, up.width * 1600 / max(up.width, up.height), up.height * 1600 / max(up.width, up.height), true) else up
+                        pages.add(MarkupDocs.PageIn("p$i", up.width, up.height, lines)); bmps["p$i"] = shown
                     }
                     if (pages.isEmpty()) MarkupState.Failed("The PDF pages could not be read.") else MarkupState.Ready(MarkupDocs.fromPages(pages), bmps)
                 }
