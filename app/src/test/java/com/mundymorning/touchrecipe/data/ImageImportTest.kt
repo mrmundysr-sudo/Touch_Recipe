@@ -71,6 +71,14 @@ class ImageImportTest {
         assertNull("a card with no picture on it gets no invented cover", d.suggestedPhoto); assertNull(d.source.dishPhoto)
     }
 
+    @Test fun severalPicturesAreTheOriginalPagesOfOneRecipeInTheOrderChosen() = runBlocking {
+        val c = testContainer(ctx, ocr = FakeOcr(recipeText)); val a = jpeg(cardOnTable()); val b = jpeg(pageWithDish())
+        val d = c.importer.import(ImportInput.Images(listOf(fileUri(ctx, "p1.jpg", a), fileUri(ctx, "p2.jpg", b))))
+        assertEquals(SourceKind.IMAGE, d.source.kind); assertEquals("each picture is kept as taken", 2, d.source.files.size)
+        assertEquals(a.size.toLong(), c.originals.file(d.source.files[0]).length()); assertEquals(b.size.toLong(), c.originals.file(d.source.files[1]).length())
+        assertTrue(d.recipe.title.isNotBlank())
+    }
+
     @Test fun dishPhotoOnAPageBecomesTheCoverAndAllThreePicturesAreSeparate() = runBlocking {
         val c = testContainer(ctx, ocr = FakeOcr(recipeText)); val bytes = jpeg(pageWithDish())
         val d = c.importer.import(ImportInput.Image(fileUri(ctx, "page.jpg", bytes)))

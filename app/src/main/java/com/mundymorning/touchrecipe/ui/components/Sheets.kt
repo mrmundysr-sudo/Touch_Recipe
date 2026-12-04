@@ -43,6 +43,28 @@ fun rememberPhotoPickers(onPicked: (Uri) -> Unit, onError: (String) -> Unit = {}
     }
 }
 
+/** Pickers for pictures of a recipe: the gallery lets several be chosen at once (the pages of one recipe, in the order chosen), and the camera takes one page at a time. */
+@Composable
+fun rememberPageImagePickers(onGallery: (List<Uri>) -> Unit, onCamera: (Uri) -> Unit, onError: (String) -> Unit = {}): PhotoPickers {
+    val context = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PAGES)) { if (it.isNotEmpty()) onGallery(it) }
+    var pending by remember { mutableStateOf<Uri?>(null) }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pending?.let(onCamera) }
+    return remember {
+        PhotoPickers(
+            gallery = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            camera = {
+                try {
+                    val dir = File(context.cacheDir, "captures").apply { mkdirs() }
+                    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", File(dir, "capture-${newId().take(8)}.jpg"))
+                    pending = uri; take.launch(uri)
+                } catch (e: Exception) { onError("The camera couldn't be opened. You can choose photos from your gallery instead.") }
+            },
+        )
+    }
+}
+const val MAX_PAGES = 10
+
 fun shareText(context: Context, title: String, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

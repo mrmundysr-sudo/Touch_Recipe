@@ -20,6 +20,8 @@ sealed interface ImportInput {
     data class Url(val url: String) : ImportInput
     data class Text(val text: String) : ImportInput
     data class Image(val uri: Uri) : ImportInput
+    /** Several pictures, in order, read as the pages of one recipe. */
+    data class Images(val uris: List<Uri>) : ImportInput
     data class Pdf(val uri: Uri) : ImportInput
     data class File(val uri: Uri, val mime: String?) : ImportInput
 }
@@ -60,6 +62,7 @@ class ImportService(
         is ImportInput.Url -> fromUrl(input.url, onStatus)
         is ImportInput.Text -> TextRecipeParser.parse(input.text).copy(source = OriginalSource(SourceKind.TEXT, text = input.text, capturedAt = now()))
         is ImportInput.Image -> fromImages(listOf(input.uri), onStatus)
+        is ImportInput.Images -> fromImages(input.uris, onStatus)
         is ImportInput.Pdf -> fromPdf(input.uri, onStatus)
         is ImportInput.File -> fromFile(input, onStatus)
     }

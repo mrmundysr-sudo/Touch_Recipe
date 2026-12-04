@@ -153,9 +153,17 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     LaunchedEffect(share) { share?.let { vm.start(it); resultOpen = true; c.pendingShare.value = null } }
     LaunchedEffect(ui) { if (ui !is ImportUi.Idle) resultOpen = true }
 
-    val pickers = rememberPhotoPickers({ vm.start(ImportInput.Image(it)) }, { scope.launch { snack.showSnackbar(it) } })
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.start(c.context.contentResolver.getType(uri).let { t -> if (t == "application/pdf") ImportInput.Pdf(uri) else if (t?.startsWith("image/") == true) ImportInput.Image(uri) else ImportInput.File(uri, t) })
+    // pictures of a recipe: several can be chosen from the gallery at once, and the camera adds one page at a time
+    var cameraPages by remember { mutableStateOf(listOf<android.net.Uri>()) }
+    val pickers = rememberPageImagePickers(onGallery = { uris -> vm.start(if (uris.size == 1) ImportInput.Image(uris[0]) else ImportInput.Images(uris)) }, onCamera = { cameraPages = cameraPages + it }, onError = { scope.launch { snack.showSnackbar(it) } })
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val types = uris.map { c.context.contentResolver.getType(it) }
+        if (uris.size > 1) {
+            // several files: pictures together are the pages of one recipe; anything else is one file at a time
+            if (types.all { it?.startsWith("image/") == true }) vm.start(ImportInput.Images(uris))
+            else scope.launch { snack.showSnackbar("Choose several pictures together, or one PDF or file at a time.") }
+        }
+        else uris.firstOrNull()?.let { uri -> vm.start(c.context.contentResolver.getType(uri).let { t -> if (t == "application/pdf") ImportInput.Pdf(uri) else if (t?.startsWith("image/") == true) ImportInput.Image(uri) else ImportInput.File(uri, t) }) }
     }
 
     ArtScreen("import", "Import Recipe", onTarget = { id ->
@@ -189,12 +197,16 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     if (urlSheet) UrlSheet(clipboardText = { clipboard.getText()?.text.orEmpty() }, onDismiss = { urlSheet = false }, onImport = { urlSheet = false; vm.start(ImportInput.Url(it)) }, normalize = c.importer::normalizeUrl,
         onBrowse = { u -> urlSheet = false; vm.openBrowser(BrowserRequest(u)) })
     if (textSheet) TextSheet(clipboardText = { clipboard.getText()?.text.orEmpty() }, onDismiss = { textSheet = false }, onImport = { textSheet = false; vm.start(c.importer.classify(it).let { i -> if (i is ImportInput.Url) ImportInput.Text(it) else i }) })
+    if (cameraPages.isNotEmpty()) AlertDialog(onDismissRequest = { cameraPages = emptyList() }, title = { Text(if (cameraPages.size == 1) "Page 1 taken" else "${cameraPages.size} pages taken") },
+        text = { Text("Add another page if the recipe goes on, or read what you have. The pages are read as one recipe, in the order taken.") },
+        confirmButton = { TextButton({ val p = cameraPages; cameraPages = emptyList(); vm.start(if (p.size == 1) ImportInput.Image(p[0]) else ImportInput.Images(p)) }, Modifier.testTag("camera-read")) { Text(if (cameraPages.size == 1) "Read it" else "Read ${cameraPages.size} pages") } },
+        dismissButton = { Row { TextButton({ pickers.camera() }, Modifier.testTag("camera-add")) { Text("Add another page") }; TextButton({ cameraPages = emptyList() }) { Text("Discard") } } })
     if (scanSheet) ModalBottomSheet({ scanSheet = false }) {
         Column(Modifier.padding(20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Scan a recipe", style = MaterialTheme.typography.headlineSmall)
-            Text("Take a clear, well-lit photo of a cookbook page or recipe card. Touch Recipe opens your camera app, then reads the text on this device. The photo isn't uploaded anywhere. Handwriting and busy layouts may need corrections.")
+            Text("Take a clear, well-lit photo of a cookbook page or recipe card, or choose several photos for a recipe that runs over more than one page. Touch Recipe opens your camera app, then reads the text on this device. The photo isn't uploaded anywhere. Handwriting and busy layouts may need corrections.")
             BigButton("Take a photo", { scanSheet = false; pickers.camera() }, Modifier.fillMaxWidth())
-            BigButton("Choose a photo", { scanSheet = false; pickers.gallery() }, Modifier.fillMaxWidth(), primary = false)
+            BigButton("Choose photos", { scanSheet = false; pickers.gallery() }, Modifier.fillMaxWidth(), primary = false)
             TextButton({ scanSheet = false; textSheet = true }, Modifier.fillMaxWidth()) { Text("Type or paste instead") }
         }
     }
