@@ -98,8 +98,9 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean) {
     }) {
         BackChip({ nav.goBackOr(Routes.HUB) }, Modifier.offset(widthDp - 60.dp, dp(14f)))
         // Scrolling tab strip laid over the blank artwork tabs: All, Favorites, every enabled category (most used first), then ⋯ for sort & filter.
-        val tabWindow = remember {
-            val full = LocalArt.current.manifest.page("collection")
+        val fullPage = LocalArt.current.manifest.page("collection")
+        val tabWindow = remember(fullPage) {
+            val full = fullPage
             val first = full.target("tab0").hit; val last = full.target("tab4").hit
             NRect(first.x - 0.009f, 0.0705f, (last.x + last.w) - first.x + 0.0f, 0.048f)
         }
