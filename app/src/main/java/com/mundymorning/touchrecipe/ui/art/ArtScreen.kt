@@ -70,11 +70,13 @@ fun ArtScreen(
     enabled: (String) -> Boolean = { true },
     glowing: Set<String> = emptySet(),
     describe: (ArtTarget) -> String? = { null },
+    /** Target ids whose artwork stays but whose touch handling is done by code-rendered content (e.g. a scrolling tab strip). */
+    inert: Set<String> = emptySet(),
     onTarget: (String) -> Unit,
     content: @Composable ArtScope.() -> Unit = {},
 ) {
     val art = LocalArt.current
-    val page = remember(pageKey) { art.manifest.page(pageKey) }
+    val page = remember(pageKey, inert) { art.manifest.page(pageKey).let { p -> if (inert.isEmpty()) p else p.copy(targets = p.targets.filter { it.id !in inert }) } }
     val reduced = LocalReducedMotion.current
     val guide = LocalGlowGuide.current
     val controller = LocalGlowController.current

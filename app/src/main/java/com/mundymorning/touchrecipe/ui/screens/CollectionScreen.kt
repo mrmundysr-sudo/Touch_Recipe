@@ -16,6 +16,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.mundymorning.touchrecipe.ui.art.LocalArt
+import com.mundymorning.touchrecipe.ui.art.NRect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +66,10 @@ fun metaLine(r: Recipe): String = listOfNotNull(
     r.servings?.let { "Serves $it" },
 ).joinToString(" · ")
 
+private val TabTan = Color(0xFFEED6AC)
+private val TabTanSelected = Color(0xFFF6E4C2)
+private val TabEdge = Color(0x33503A1E)
+
 @Composable
 fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean) {
     val vm = vmOf { CollectionViewModel(c) }
@@ -82,32 +90,39 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean) {
     val usage = remember(all) { all.flatMap { it.categoryIds }.groupingBy { it }.eachCount() }
     val tabCats = remember(cats, usage) { cats.filter { it.enabled }.sortedByDescending { usage[it.id] ?: 0 }.take(2) }
 
-    ArtScreen("collection", "Recipe Collection", onTarget = { id ->
+    ArtScreen("collection", "Recipe Collection", inert = setOf("tab0", "tab1", "tab2", "tab3", "tab4"), onTarget = { id ->
         when (id) {
             "search" -> searchOpen = !searchOpen
             "new_recipe" -> nav.navigate(Routes.IMPORT)
-            "tab0" -> { vm.category.value = null; vm.favoritesOnly.value = false }
-            "tab1" -> { vm.favoritesOnly.value = !vm.favoritesOnly.value }
-            "tab2" -> tabCats.getOrNull(0)?.let { vm.category.value = if (category == it.id) null else it.id } ?: run { filters = true }
-            "tab3" -> tabCats.getOrNull(1)?.let { vm.category.value = if (category == it.id) null else it.id } ?: run { filters = true }
-            "tab4" -> filters = true
         }
     }) {
         BackChip({ nav.goBackOr(Routes.HUB) }, Modifier.offset(widthDp - 60.dp, dp(14f)))
-        // tab labels (code-rendered on the blank tabs)
-        val tabs = listOf(
-            "tab0" to Triple("All", category == null && !favOnly, true), "tab1" to Triple("Favorites", favOnly, true),
-            "tab2" to Triple(tabCats.getOrNull(0)?.name ?: "Dinner", tabCats.getOrNull(0)?.id == category && category != null, true),
-            "tab3" to Triple(tabCats.getOrNull(1)?.name ?: "Desserts", tabCats.getOrNull(1)?.id == category && category != null, true),
-            "tab4" to Triple("⋯", false, true),
-        )
-        tabs.forEach { (id, v) ->
-            val t = page.target(id)
-            Box(Modifier.region(t.box).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    FitText(v.first, androidx.compose.ui.text.TextStyle(fontFamily = DisplayFont, fontSize = sp(if (id == "tab4") 30f else 19f), fontWeight = if (v.second) FontWeight.Bold else FontWeight.Medium, color = Palette.Ink), Modifier.padding(horizontal = dp(4f)), minScale = 0.8f, textAlign = TextAlign.Center)
-                    if (v.second) Box(Modifier.padding(top = dp(3f)).height(dp(4f)).width(dp(34f)).background(Palette.Tomato))
+        // Scrolling tab strip laid over the blank artwork tabs: All, Favorites, every enabled category (most used first), then ⋯ for sort & filter.
+        val tabWindow = remember {
+            val full = LocalArt.current.manifest.page("collection")
+            val first = full.target("tab0").hit; val last = full.target("tab4").hit
+            NRect(first.x - 0.009f, 0.0705f, (last.x + last.w) - first.x + 0.0f, 0.048f)
+        }
+        val tabItems = remember(cats, usage) { cats.filter { it.enabled }.sortedByDescending { usage[it.id] ?: 0 } }
+        Box(Modifier.region(tabWindow).clip(RoundedCornerShape(topStart = dp(16f), topEnd = dp(16f))).background(TabTan).testTag("category-tabs")) {
+            Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Bottom) {
+                @Composable fun Tab(label: String, selected: Boolean, big: Boolean = false, onClick: () -> Unit) {
+                    Box(
+                        Modifier.fillMaxHeight().widthIn(min = dp(if (big) 64f else 120f)).clickable(onClickLabel = if (label == "⋯") "Open sort and filter" else "Show $label recipes", role = Role.Tab, onClick = onClick)
+                            .semantics { this.selected = selected; if (label == "⋯") contentDescription = "Sort and filter" }
+                            .background(if (selected) TabTanSelected else TabTan).border(0.5.dp, TabEdge).padding(horizontal = dp(18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(label, maxLines = 1, softWrap = false, style = androidx.compose.ui.text.TextStyle(fontFamily = DisplayFont, fontSize = sp(if (big) 30f else 19f), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = Palette.Ink))
+                            if (selected) Box(Modifier.padding(top = dp(3f)).height(dp(4f)).width(dp(34f)).background(Palette.Tomato))
+                        }
+                    }
                 }
+                Tab("All", category == null && !favOnly) { vm.category.value = null; vm.favoritesOnly.value = false }
+                Tab("Favorites", favOnly) { vm.favoritesOnly.value = !favOnly }
+                tabItems.forEach { cat -> Tab(cat.name, category == cat.id) { vm.category.value = if (category == cat.id) null else cat.id } }
+                Tab("⋯", false, big = true) { filters = true }
             }
         }
         Column(
