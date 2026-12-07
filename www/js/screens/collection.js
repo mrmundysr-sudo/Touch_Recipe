@@ -28,18 +28,13 @@ export function collectionScreen(params, ctx, nav) {
   const tabLabels = h('div'); const list = h('div', { class: 'scroll-y ia', 'data-testid': 'recipe-list', style: 'flex:1;min-height:0' });
   const searchBox = h('div');
   const countText = h('div', { style: 'flex:1;font-weight:600;color:var(--ink)', 'aria-live': 'polite' });
-  let tabCats = [];
 
   const art = ArtPage(ctx.art, 'collection', {
-    title: 'Recipe Collection', prefs: ctx.prefs,
+    title: 'Recipe Collection', prefs: ctx.prefs, inert: ['tab0', 'tab1', 'tab2', 'tab3', 'tab4'],
     onTarget: (id) => {
       switch (id) {
         case 'search': st.searchOpen = !st.searchOpen; drawSearch(true); break;
         case 'new_recipe': nav.go(Routes.IMPORT); break;
-        case 'tab0': st.category = null; st.favoritesOnly = false; rerender(); break;
-        case 'tab1': st.favoritesOnly = !st.favoritesOnly; rerender(); break;
-        case 'tab2': case 'tab3': { const c = tabCats[id === 'tab2' ? 0 : 1]; if (c) { st.category = st.category === c.id ? null : c.id; rerender(); } else openFilters(); break; }
-        case 'tab4': openFilters(); break;
       }
     },
   });
@@ -70,20 +65,28 @@ export function collectionScreen(params, ctx, nav) {
         h('div', { style: 'margin-top:16px' }, bigButton('Done', () => close(), { testid: 'filters-done' })));
       draw(); return body; } });
   }
+  // Scrolling tab strip laid over the blank artwork tabs: All, Favorites, every enabled category (most used first), then ⋯ for sort & filter.
+  const fullPage = ctx.art.page('collection');
+  const tabFirst = fullPage.targets.find((t) => t.id === 'tab0').hit;
+  const tabLast = fullPage.targets.find((t) => t.id === 'tab4').hit;
+  const tabWindow = { x: tabFirst.x - 0.009, y: 0.0705, w: tabLast.x + tabLast.w - tabFirst.x, h: 0.048 };
   function renderTabs() {
     const cats = ctx.repo.categories(); const all = ctx.repo.recipes();
     const usage = new Map(); all.flatMap((r) => r.categoryIds).forEach((id) => usage.set(id, (usage.get(id) || 0) + 1));
-    tabCats = cats.filter((c) => c.enabled).sort((a, b) => (usage.get(b.id) || 0) - (usage.get(a.id) || 0)).slice(0, 2);
-    const items = [
-      ['tab0', 'All', st.category == null && !st.favoritesOnly], ['tab1', 'Favorites', st.favoritesOnly],
-      ['tab2', tabCats[0]?.name ?? 'Dinner', !!tabCats[0] && tabCats[0].id === st.category], ['tab3', tabCats[1]?.name ?? 'Desserts', !!tabCats[1] && tabCats[1].id === st.category], ['tab4', '⋯', false],
-    ];
-    mount(tabLabels, items.map(([id, label, active]) => {
-      const box = h('div', { 'aria-hidden': 'true', style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none' },
-        fitText(label, { minScale: 0.8, style: `font-family:var(--display);font-size:${sp(id === 'tab4' ? 30 : 19)};font-weight:${active ? 700 : 500};color:var(--ink);padding:0 ${dp(4)};text-align:center;max-width:100%` }),
-        active ? h('div', { style: `margin-top:${dp(3)};height:${dp(4)};width:${dp(34)};background:var(--tomato)` }) : null);
-      return place(box, page.target(id).box);
-    }));
+    const tabCats = cats.filter((c) => c.enabled).sort((a, b) => (usage.get(b.id) || 0) - (usage.get(a.id) || 0));
+    const prev = tabLabels.querySelector('.cat-tabs');
+    const keep = prev ? prev.scrollLeft : 0;
+    const tab = (label, active, onclick, big) => h('button', { type: 'button', class: 'cat-tab' + (active ? ' on' : ''), role: 'tab', 'aria-selected': String(active), 'aria-label': big ? 'Sort and filter' : `${label} recipes`,
+      style: `font-size:${sp(big ? 30 : 19)};min-width:${dp(big ? 64 : 120)};padding:0 ${dp(18)}`, onclick },
+      h('span', null, label), active ? h('i', { style: `margin-top:${dp(3)};height:${dp(4)};width:${dp(34)};background:var(--tomato)` }) : null);
+    const strip = h('div', { class: 'cat-tabs', role: 'tablist', 'aria-label': 'Recipe categories', 'data-testid': 'category-tabs', style: `border-radius:${dp(16)} ${dp(16)} 0 0` },
+      tab('All', st.category == null && !st.favoritesOnly, () => { st.category = null; st.favoritesOnly = false; rerender(); }),
+      tab('Favorites', st.favoritesOnly, () => { st.favoritesOnly = !st.favoritesOnly; rerender(); }),
+      tabCats.map((c) => tab(c.name, st.category === c.id, () => { st.category = st.category === c.id ? null : c.id; rerender(); })),
+      tab('⋯', false, () => openFilters(), true));
+    place(strip, tabWindow);
+    mount(tabLabels, strip);
+    strip.scrollLeft = keep;
   }
   function renderList() {
     const cats = ctx.repo.categories(); const all = ctx.repo.recipes();

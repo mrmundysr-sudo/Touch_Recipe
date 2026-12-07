@@ -288,3 +288,9 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .cook-top.compact .cook-nav .big-btn { min-height: 44px; }
 .cook-top.compact .cook-controls { padding: 2px 12px 4px; gap: 2px; }
 .cook-top.compact .big-btn { min-height: 44px; }
+
+/* Recipe Collection: scrolling category tab strip over the artwork's blank tabs */
+.cat-tabs { pointer-events: auto; display: flex; overflow-x: auto; overflow-y: hidden; background: #EED6AC; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.cat-tabs::-webkit-scrollbar { display: none; }
+.cat-tab { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; border: 0; border-right: 0.5px solid rgba(80,58,30,.2); background: #EED6AC; color: var(--ink); font-family: var(--display); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.cat-tab.on { background: #F6E4C2; font-weight: 700; }

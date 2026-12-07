@@ -73,7 +73,9 @@ export const sp = (n) => `calc(var(--u) * ${n} * var(--ts, 1))`;
  * opts: { title, onTarget(id), describe(target)->string|null, enabled(id)->bool, glowing:Set, prefs }
  */
 export function ArtPage(art, key, opts = {}) {
+  // opts.inert: target ids whose artwork stays but whose touches are handled by code-rendered content (e.g. a scrolling tab strip)
   const page = art.page(key);
+  if (opts.inert) page.targets = page.targets.filter((t) => !opts.inert.includes(t.id));
   const prefs = opts.prefs;
   const reduced = () => document.documentElement.dataset.reduced === '1';
   const el = h('div', { class: 'art-viewport', role: 'region', 'aria-label': opts.title || key, style: `background:${page.bg}` });
