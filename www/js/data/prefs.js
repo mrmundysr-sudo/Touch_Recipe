@@ -1,5 +1,6 @@
 // Port of data/Prefs.kt: small, privacy-conscious preference store (local only, included in backups, no identifiers).
 import { decodeTimers, encodeTimers } from '../engine/timer.js';
+import { SLOTS, decodeReminders, encodeReminders } from '../engine/meals.js';
 
 export const ThemeMode = ['SYSTEM', 'LIGHT', 'DARK', 'GARDEN', 'HARVEST', 'BERRY'];
 export const MotionPref = ['SYSTEM', 'REDUCED'];
@@ -33,6 +34,15 @@ export class Prefs {
   get timerVibrate() { return this._bool('vibrate', true); }
   setTimerVibrate(v) { this._set('vibrate', v); }
 
+  /** Which meals the planner shows. */
+  get planSlots() { const v = this._str('plan_slots', 'BREAKFAST,LUNCH,DINNER').split(',').filter((s) => SLOTS.includes(s)); return new Set(v.length ? v : ['DINNER']); }
+  setPlanSlots(set) { this._set('plan_slots', SLOTS.filter((s) => set.has(s)).join(',')); }
+  /** How many people to plan for; 0 = as each recipe says. */
+  get planServings() { return Math.min(Math.max(parseInt(this._str('plan_servings', '0'), 10) || 0, 0), 99); }
+  setPlanServings(v) { this._set('plan_servings', Math.min(Math.max(v, 0), 99)); }
+  get reminders() { return decodeReminders(this._str('reminders', '')); }
+  setReminders(times) { this._set('reminders', encodeReminders(times)); }
+
   get timers() { return this._timers; }
   saveTimers(list) { this._timers = list; this._set('kitchen_timers', encodeTimers(list)); }
 
@@ -65,7 +75,8 @@ export class Prefs {
     this.welcomeSeen = false;
   }
   exportable() {
-    return { theme: this.theme, text_size: this.textSize, glow: String(this.glowGuide), motion: this.motion, keep_awake: String(this.keepAwake), sunday_start: String(this.sundayStart), vibrate: String(this.timerVibrate) };
+    return { theme: this.theme, text_size: this.textSize, glow: String(this.glowGuide), motion: this.motion, keep_awake: String(this.keepAwake), sunday_start: String(this.sundayStart), vibrate: String(this.timerVibrate),
+      reminders: encodeReminders(this.reminders), plan_slots: [...this.planSlots].join(','), plan_servings: String(this.planServings) };
   }
   restore(m) {
     if (m.theme && ThemeMode.includes(m.theme)) this.setTheme(m.theme);
@@ -75,5 +86,8 @@ export class Prefs {
     if (m.keep_awake != null) this.setKeepAwake(m.keep_awake === 'true');
     if (m.sunday_start != null) this.setSundayStart(m.sunday_start === 'true');
     if (m.vibrate != null) this.setTimerVibrate(m.vibrate === 'true');
+    if (m.reminders != null) this.setReminders(decodeReminders(m.reminders));
+    if (m.plan_slots != null) this.setPlanSlots(new Set(m.plan_slots.split(',')));
+    if (m.plan_servings != null) this.setPlanServings(parseInt(m.plan_servings, 10) || 0);
   }
 }

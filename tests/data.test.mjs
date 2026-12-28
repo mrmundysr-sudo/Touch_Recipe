@@ -25,8 +25,8 @@ test('repo: ticking an ingredient is not an edit (updatedAt is kept)', async () 
   assert.equal(r.recipe('r1').updatedAt, a.updatedAt); assert.ok(r.recipe('r1').ingredients[0].checked);
 });
 test('repo: delete cascades to meals and cook state; restore brings the recipe back', async () => {
-  const r = await mk(); await r.saveRecipe(sample()); await r.assignMeal('2026-11-03', 'r1', 4); await r.saveCookSession({ recipeId: 'r1', stepIndex: 0, completed: [], timer: { totalMs: 0, remainingMs: 0, endAtMs: null }, timerStep: 0, finished: false });
-  const gone = await r.deleteRecipe('r1'); assert.equal(r.recipe('r1'), null); assert.equal(r.meals(WEEK, '2026-11-08').length, 0); assert.equal(r.cookSession('r1'), null);
+  const r = await mk(); await r.saveRecipe(sample()); await r.addMeals([{ date: '2026-11-03', recipeId: 'r1', servings: 4 }]); await r.saveCookSession({ recipeId: 'r1', stepIndex: 0, completed: [], timer: { totalMs: 0, remainingMs: 0, endAtMs: null }, timerStep: 0, finished: false });
+  const gone = await r.deleteRecipe('r1'); assert.equal(r.recipe('r1'), null); assert.equal(r.mealsFor(WEEK, '2026-11-08').length, 0); assert.equal(r.cookSession('r1'), null);
   await r.restoreRecipe(gone); assert.equal(r.recipe('r1').title, 'Spaghetti');
 });
 test('repo: custom categories - add, rename, enable, delete strips recipes', async () => {
@@ -37,38 +37,6 @@ test('repo: custom categories - add, rename, enable, delete strips recipes', asy
   assert.equal((await r.renameCategory(id, 'Potluck Stars')).ok, true); assert.equal((await r.renameCategory('b_dinner', 'X')).ok, false);
   assert.equal(await r.deleteCustomCategory(id), 1); assert.deepEqual(r.recipe('r1').categoryIds, ['b_dinner']);
   assert.equal(await r.deleteCustomCategory('b_dinner'), 0);
-});
-test('repo: meals by week and grocery generation from planned meals', async () => {
-  const r = await mk(); await r.saveRecipe(sample()); await r.assignMeal('2026-11-03', 'r1', 8); await r.assignMeal('2026-11-20', 'r1', 4);
-  assert.equal(r.meals(WEEK, '2026-11-08').length, 1);
-  assert.equal(await r.generateGroceries(WEEK), 1);
-  const items = r.groceryItems(WEEK); assert.equal(items.length, 3);
-  assert.equal(items.find((i) => i.name.startsWith('Spaghetti')).quantityText, '2 lb');   // scaled 4 -> 8
-  assert.ok(items.find((i) => i.name.startsWith('Garlic')).generated);
-});
-test('repo: manual grocery items - dedupe, check, clear with undo, reorder', async () => {
-  const r = await mk();
-  const milk = await r.addGroceryItem(WEEK, 'Milk', '1 l', 'dairy'); const again = await r.addGroceryItem(WEEK, 'milk', '', 'dairy'); assert.equal(again.id, milk.id);
-  await r.addGroceryItem(WEEK, 'Eggs', '', 'dairy'); await r.addGroceryItem(WEEK, 'Bread', '', 'bakery');
-  assert.equal(await r.addGroceryItem(WEEK, '   ', '', 'dairy'), null);
-  await r.updateGroceryItem({ ...milk, checked: true });
-  const removed = await r.clearChecked(WEEK); assert.deepEqual(removed.map((i) => i.name), ['Milk']); assert.equal(r.groceryItems(WEEK).length, 2);
-  await r.restoreGroceryItems(removed); assert.equal(r.groceryItems(WEEK).length, 3);
-  const ids = r.groceryItems(WEEK).filter((i) => i.aisle === 'dairy').map((i) => i.id).reverse();
-  await r.reorderGrocery(WEEK, 'dairy', ids); assert.deepEqual(r.groceryItems(WEEK).filter((i) => i.aisle === 'dairy').map((i) => i.id), ids);
-});
-test('repo: custom aisles - rules and deleting moves items to Pantry', async () => {
-  const r = await mk(); assert.equal(await r.addAisle('Pet food'), true); assert.equal(await r.addAisle('pet food'), false); assert.equal(await r.addAisle('Bakery'), false); assert.equal(await r.addAisle('x'.repeat(31)), false);
-  await r.addGroceryItem(WEEK, 'Kibble', '', 'Pet food'); await r.deleteAisle('Pet food', WEEK);
-  assert.equal(r.groceryItems(WEEK)[0].aisle, 'pantry'); assert.deepEqual(r.customAisles(), []);
-});
-test('repo: adding a recipe\'s ingredients merges with what is on the list', async () => {
-  const r = await mk(); const rec = await r.saveRecipe(sample());
-  assert.equal(await r.addIngredientsToGroceries(WEEK, rec, 4), 3);
-  assert.equal(await r.addIngredientsToGroceries(WEEK, rec, 4), 0);                       // same recipe twice adds nothing
-  const other = await r.saveRecipe({ ...sample('r2', 'Other'), ingredients: [Ingredient({ text: '1 lb spaghetti' })] });
-  assert.equal(await r.addIngredientsToGroceries(WEEK, other, 4), 1);
-  assert.equal(r.groceryItems(WEEK).find((i) => i.name.startsWith('Spaghetti')).quantityText, '2 lb');
 });
 test('repo: cook session - active is the newest unfinished', async () => {
   const r = await mk(); const t = { totalMs: 0, remainingMs: 0, endAtMs: null };
@@ -105,12 +73,12 @@ async function setup() { const repo = await mk(); const photos = fakePhotos(); c
 
 test('backup: round trip through a ZIP with photos and every data type', async () => {
   const a = await setup(); await a.repo.saveRecipe({ ...sample(), photo: 'p1.jpg', categoryIds: ['b_dinner'] }); a.photos.m.set('p1.jpg', new Blob([new Uint8Array([1, 2, 3])]));
-  await a.repo.assignMeal('2026-11-03', 'r1', 6); await a.repo.addGroceryItem(WEEK, 'Milk', '1 l', 'dairy'); a.prefs.setTheme('GARDEN');
+  await a.repo.addMeals([{ date: '2026-11-03', recipeId: 'r1', servings: 6 }]); a.repo.shopList().add([{ raw: 'Milk', quantity: 1, unit: 'L' }]); a.prefs.setTheme('GARDEN');
   const { bytes, recipes } = await a.mgr.exportZip(); assert.equal(recipes, 1);
   const b = await setup(); b.prefs.setTheme('LIGHT');
   const s = await b.mgr.restore(bytes, 'REPLACE');
-  assert.deepEqual(s, { recipes: 1, categories: a.repo.categories().length, meals: 1, groceries: 1, photos: 1 });
-  assert.equal(b.repo.recipe('r1').title, 'Spaghetti'); assert.equal(b.repo.meals(WEEK, '2026-11-08')[0].servings, 6); assert.equal(b.repo.groceryItems(WEEK)[0].name, 'Milk'); assert.equal(b.prefs.theme, 'GARDEN'); assert.ok(b.photos.m.has('p1.jpg'));
+  assert.deepEqual(s, { recipes: 1, categories: a.repo.categories().length, meals: 1, groceries: 1, photos: 1, keptList: false });
+  assert.equal(b.repo.recipe('r1').title, 'Spaghetti'); assert.equal(b.repo.mealsFor(WEEK, '2026-11-08')[0].servings, 6); assert.equal(b.repo.shopList().live()[0].label, 'Milk'); assert.equal(b.prefs.theme, 'GARDEN'); assert.ok(b.photos.m.has('p1.jpg'));
 });
 test('backup: merge keeps newer local recipes; replace swaps everything', async () => {
   const a = await setup(); await a.repo.saveRecipe(sample('r1', 'Old title')); const { bytes } = await a.mgr.exportZip();
@@ -163,6 +131,6 @@ test('repo: a recipe stored under the key "undefined" is repaired with its meals
   const r = await new Repository(new MemoryBackend(bad), () => 10).init();
   const [rec] = r.recipes(); assert.equal(r.recipeCount(), 1); assert.ok(rec.id && rec.id !== 'undefined'); assert.equal(rec.title, 'Southern Fried Chicken');
   assert.equal(r.recipe(rec.id).title, 'Southern Fried Chicken'); assert.equal(r.recipe('undefined'), null);
-  assert.equal(r.meals('2026-11-02', '2026-11-08')[0].recipeId, rec.id); assert.equal(r.cookSession(rec.id).stepIndex, 1); assert.equal(r.cookSession('undefined'), null);
+  assert.equal(r.mealsFor('2026-11-02', '2026-11-08')[0].recipeId, rec.id); assert.equal(r.cookSession(rec.id).stepIndex, 1); assert.equal(r.cookSession('undefined'), null);
   await r.flush(); const again = await new Repository(r.backend).init(); assert.equal(again.recipes()[0].id, rec.id);
 });

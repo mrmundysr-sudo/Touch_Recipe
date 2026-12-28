@@ -12,7 +12,7 @@ const BAD = 'This file is not a Touch Recipe share, or it is damaged.';
 export async function buildShare({ repo, photos, appVersion = '', clock = () => Date.now() }, ids) {
   const recipes = ids.map((id) => repo.recipe(id)).filter(Boolean);
   if (!recipes.length) throw new BackupException('Choose at least one recipe to send.');
-  const file = { format: FORMAT, version: VERSION, kind: 'share', exportedAt: clock(), appVersion, recipes, categories: [], mealPlan: [], groceryItems: [], preferences: {} };
+  const file = { format: FORMAT, version: VERSION, kind: 'share', exportedAt: clock(), appVersion, recipes, categories: [], mealPlan: [], dayNotes: [], menus: [], groceryItems: [], preferences: {} };
   const entries = [{ name: 'data.json', data: te.encode(encode(file)) }];
   for (const name of new Set(recipes.map((r) => r.photo).filter(Boolean))) {
     const b = await photos.blob(name);
