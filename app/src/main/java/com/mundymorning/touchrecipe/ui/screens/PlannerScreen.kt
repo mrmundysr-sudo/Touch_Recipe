@@ -166,7 +166,7 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
         }
         // ---- the plan becomes the shopping list ----
         val signature = Meals.shoppingSignature(entries)
-        val count = entries.filter { it.recipeId.isNotEmpty() && !it.leftover }.distinctBy { it.recipeId }.size
+        val count = entries.filter { it.recipeId in recipes && !it.leftover }.distinctBy { it.recipeId }.size
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                 val stale = ready && shopped != null && shopped != signature
@@ -213,6 +213,8 @@ private fun PlannerHeader(week: LocalDate, onBack: () -> Unit, onWeek: () -> Uni
         Box(area(133, 194, 407, 253).clickable(onClickLabel = "Choose a week", role = Role.Button, onClick = onWeek), contentAlignment = Alignment.Center) {
             // Sized with the painting, not the text-size setting: it has to stay inside the painted box.
             val size = with(LocalDensity.current) { (unit * 28f).toSp() }
+            // Fill the box so the dash painted into the artwork doesn't show through the dates.
+            Box(Modifier.fillMaxSize().padding(horizontal = unit * 6f, vertical = unit * 6f).background(Color(0xFFF7EDD7), RoundedCornerShape(unit * 8f)))
             FitText(Planner.rangeLabel(week), TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = size, color = Palette.Ink), textAlign = TextAlign.Center, modifier = Modifier.testTag("week-label"))
         }
         Box(area(262, 376, 514, 520).clickable(onClickLabel = "Choose a week", role = Role.Button, onClick = onWeek).semantics { contentDescription = "Cat calendar: choose a week" }.testTag("plan-calendar"))

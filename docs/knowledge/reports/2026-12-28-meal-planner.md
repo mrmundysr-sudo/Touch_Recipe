@@ -12,7 +12,9 @@
 Nutrition figures, meal reminders inside the app (use "Add to phone calendar"), a home-screen widget, and the iOS/web version.
 
 ## Tests and evidence
-See the hand-off message and the commit. GitHub Actions cannot start (account billing).
+- Local unit and Robolectric tests: 297 run, 0 failed, 2 skipped. `lintDebug`: 0 errors.
+- API 34 emulator (no acceleration, unstable): installed the 1.3.0 build, added two planned days to its database, installed 1.4.0 over it. Database went 2 → 3, both days became dinners, the planner rendered, no app crash. That run was before two small header and button-count fixes.
+- Not run: instrumented tests, physical phone. GitHub Actions cannot start (account billing).
 
 ## Outstanding work and approvals
 - Owner device testing. Merge/release authorized: No
