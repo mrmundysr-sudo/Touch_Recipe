@@ -44,7 +44,7 @@ export function settingsScreen(params, ctx, nav) {
       switchRow('Week starts on Sunday', 'Affects the Meal Planner and Grocery List.', pr.sundayStart, (v) => { pr.setSundayStart(v); ctx.week.set(Planner.weekStart(ctx.week.value, v ? 0 : 1)); }),
       bigButton('Appearance and themes', () => nav.go(Routes.THEMES), { primary: false }),
       h('hr', { class: 'div' }), h2('Privacy'),
-      p('Your recipes, photos, meal plans and lists are stored only on this phone. Touch Recipe has no account and no ads or analytics. The internet is used only when you import from a web link. Photos are read on the device (not uploaded). iOS may include app data in your iCloud device backup if you have it turned on; you can turn that off in iOS Settings.'),
+      p('Your recipes, photos, meal plans and lists are stored only on this phone. Touch Recipe has no account and no ads or analytics. The internet is used only when you import from a web link or browse a store’s website. Photos are read on the device (not uploaded). iOS may include app data in your iCloud device backup if you have it turned on; you can turn that off in iOS Settings.'),
       h('hr', { class: 'div' }), h2('Danger zone'),
       bigButton('Delete all my recipes and data', () => confirmDialog('Delete everything?', "This permanently removes all recipes, photos, meal plans, grocery lists and cooking progress from this phone. This can't be undone. Make a backup first if you might want them back.", 'Delete everything', async () => {
         await ctx.repo.wipeUserData(); pr.saveTimers([]); await ctx.backend.clearPhotos(); ctx.photos.urls.clear(); say('All data deleted.'); }, true), { primary: false, testid: 'wipe' }),

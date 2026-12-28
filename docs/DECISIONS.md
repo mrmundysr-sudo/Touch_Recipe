@@ -117,6 +117,11 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 - **Decision (owner, 2026-12-28):** add meal reminders.
 - **Implemented as (Android only):** off by default; breakfast, lunch, dinner, snacks and "tomorrow's meals", each with its own time, from the planner's ⋮ menu. The notification names what is planned; nothing is sent for an empty or already cooked meal; tapping it opens that week. Alarms are inexact and need no extra prompt beyond Android's notification permission; `RECEIVE_BOOT_COMPLETED` puts them back after a restart. App 1.5.0.
 
+### DEC-026 — The iPhone app matches Android
+- **Decision (owner, 2026-12-28):** bring the iPhone version up to parity wherever possible with a complete polish pass; both are at release-candidate stage.
+- **Implemented as:** in `www/` on `claude/recipe-grocery-unified`: the combined shopping list (aisles, stores, prices, budget, staples, rescue, voice, scanning, receipts, coupons, store pages, backup), the full meal planner, and meal reminders. Both apps read and write the same backup, including `shopping.json`.
+- **Platform differences:** see the table in `docs/IOS.md`. Not released; TestFlight was not run.
+
 ## Open questions
 | ID | Question | Status |
 |---|---|---|

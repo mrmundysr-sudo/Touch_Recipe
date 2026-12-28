@@ -1,6 +1,6 @@
 # Touch Recipe on iOS
 
-The Android app (`app/`, Kotlin + Compose) is untouched. The iOS app is a **Capacitor** app that lives in the same repository on its own branch, **`claude/ios-testflight`** (started from `claude/gallant-knuth-8dfywe` @ `0d496a5`, which holds the current Android source with the open-parchment Grocery List). It is never merged into `main` or the Android branches without explicit approval.
+The Android app (`app/`, Kotlin + Compose) and the iPhone app (**Capacitor**, `www/`) live in the same repository. Check `docs/BRANCH_STATUS.md` for the branch that currently holds the newest of both; as of 2026-12-28 it is `claude/recipe-grocery-unified`.
 
 ## Why a Capacitor web app
 The studio's portfolio TestFlight launcher (`Touch_Music_ID` → `.github/workflows/portfolio-ios-testflight.yml`) builds Capacitor projects: it checks out a source repo and ref, runs `npm install`, `npm test`, `npx cap add ios`, `npx cap sync ios`, then `tools/patch_ios.py` if present, signs with the existing cloud-managed key, uploads to TestFlight and waits for Apple's processing. This repository follows that contract, exactly as Touch 7 Come 11 does. No signing workflow was created here and no credentials are stored here.
@@ -35,12 +35,26 @@ Backups use the same ZIP/`data.json` format (`docs/BACKUP_FORMAT.md`): a backup 
 
 ## Delivering to TestFlight
 Run the **Portfolio iOS TestFlight Launcher** workflow in `mrmundysr-sudo/Touch_Music_ID` (branch `grok/ios-testflight`) with:
-`source_repository` = `mrmundysr-sudo/Touch_Recipe`, `source_ref` = `claude/ios-testflight`, `bundle_id` = `com.mundymorning.touchrecipe`, `app_name` = `Touch Recipe`.
+`source_repository` = `mrmundysr-sudo/Touch_Recipe`, `source_ref` = the branch named in `docs/BRANCH_STATUS.md` (owner approval required), `bundle_id` = `com.mundymorning.touchrecipe`, `app_name` = `Touch Recipe`.
 Prerequisite on Apple's side: an App Store Connect app record for `com.mundymorning.touchrecipe` (the upload step cannot create one). Signing and upload secrets are the studio's existing `APPLE_SIGNING_*` / `APP_STORE_CONNECT_*` values in that repository.
 
+## Shopping, planner and reminders on iPhone (2026-12-28)
+| Feature | iPhone |
+|---|---|
+| Shopping list: aisles, stores, prices, budget, staples, rescue, paste, share, backup | Same as Android |
+| Meal planner: meals per day, week and month, menus, suggestions, leftovers, shop by day | Same as Android |
+| Meal reminders | Same choices. iOS cannot read the plan when a notification fires, so the next 12 days (at most 60 notifications) are scheduled ahead and refreshed on every change and app open. If the app is not opened for 12 days, reminders stop until it is |
+| Voice adding | Apple speech recognition, then the list is reviewed before adding |
+| Barcode, label and receipt scanning | Camera or library picture read by Apple Vision; a barcode can also be typed |
+| Coupons | Same wallet; brightness button raises the screen and puts it back |
+| Store pages | In-app browser box capture, then a review form |
+| Add to phone calendar | Saves an `.ics` event through the share sheet (Android opens the calendar app) |
+| Print | Share sheet, then Print |
+| Home-screen shortcuts, `shopping` intent | Android only |
+
 ## Verification
-- `npm test` — 56 Node tests (ports of the Android tests, art sync, ZIP/backup round trips incl. Android-format files).
-- `node tools/e2e.cjs` — 36 UI checks in a phone-size browser, zero console errors.
+- `npm test` — Node tests (engine, data, backup, art sync).
+- `node tools/e2e.cjs` — browser checks in a phone-size window, zero console errors. The camera, Vision, speech, notifications and brightness are not available there.
 - `ios-check.yml` — unsigned macOS build: project generation, patching, compile for the iOS Simulator (including the Swift bridge), launch, and a CI-only tour of every screen.
 
 ## Parity with the Android functional update (2026-11): status

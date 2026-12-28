@@ -54,6 +54,8 @@ Touch Grocery app, so a Touch Grocery backup file can also be restored from the 
 those unchecked items are added to the shopping list. **Merge** restores shopping.json only when the list on
 the phone is empty; **Replace** replaces it.
 
+The iPhone app writes and reads the same files.
+
 ## Restore behaviour
 - **Merge**: adds recipes that are new or newer (`updatedAt`) than what the phone has; categories keep the more-enabled state; plans and lists are upserted by key.
 - **Replace**: clears recipes, meal plan, grocery lists and cooking progress first, then loads the backup (preferences included). The UI asks for a second confirmation.
