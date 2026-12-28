@@ -14,7 +14,15 @@
 - `CAMERA` declared for scanning, so recipe photo capture now asks for it too.
 
 ## Tests and evidence
-See the branch's CI run and the hand-off message. Unit and Robolectric tests run locally; live camera, voice, store websites and a physical phone were not exercised.
+| Check | Environment | Result |
+|---|---|---|
+| Unit and Robolectric tests | local | 282 run, 0 failed, 2 skipped |
+| `lintDebug` | local | 2 errors, both in the untouched `RescueScreen.kt`; build passes |
+| `assembleRelease` (R8) | local | builds |
+| Launch, shopping screen, add an item | API 34 x86_64 emulator, no acceleration | works; no app crash (the emulator's system services were unstable) |
+| GitHub Actions run 52247905107 | GitHub | **did not start**: account billing / spending limit |
+
+Not exercised: instrumented tests, live camera, voice, store websites, a physical phone.
 
 ## Outstanding work and approvals
 - iOS/web grocery list unchanged.
