@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots"
           sleep 5;  xcrun simctl io "$DEV" screenshot "$RUNNER_TEMP/shots/00-splash.png"
           sleep 3
-          for i in $(seq 1 12); do
+          for i in $(seq 1 13); do
             sleep 4.4
             n=$(printf '%02d' $i)
             xcrun simctl io "$DEV" screenshot "$RUNNER_TEMP/shots/tour-$n.png"
