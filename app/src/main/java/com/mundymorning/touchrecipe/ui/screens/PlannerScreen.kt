@@ -69,6 +69,7 @@ sealed interface PlanSheet {
     data object Menus : PlanSheet
     data object Shop : PlanSheet
     data object Options : PlanSheet
+    data object Reminders : PlanSheet
 }
 
 @Composable

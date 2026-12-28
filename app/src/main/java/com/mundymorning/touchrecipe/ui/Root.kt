@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mundymorning.touchrecipe.AppContainer
@@ -86,11 +87,18 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
     }
 
     val route by c.pendingRoute.collectAsState()
-    LaunchedEffect(route) {
+    val here by nav.currentBackStackEntryAsState()
+    // Waits for the opening screen to finish, so a link that started the app isn't lost.
+    val arrived = here?.destination?.route.let { it != null && it != Routes.SPLASH }
+    LaunchedEffect(route, arrived) {
         val wanted = route ?: return@LaunchedEffect
+        if (!arrived) return@LaunchedEffect
         c.pendingRoute.value = null
-        val target = when (wanted) { "planner" -> Routes.PLANNER; "import" -> Routes.IMPORT; "collection" -> Routes.collection(); else -> wanted.takeIf { it.startsWith("detail/") } }
-        if (target != null && nav.currentDestination?.route != Routes.SPLASH) nav.navigate(target) { launchSingleTop = true }
+        // "planner/2026-12-28" opens the planner on the week holding that day.
+        val day = wanted.removePrefix("planner/").takeIf { wanted.startsWith("planner/") }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        if (day != null) c.selectedWeek.value = com.mundymorning.touchrecipe.core.planner.Planner.weekStart(day, if (c.prefs.sundayStart.value) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY)
+        val target = when (wanted.substringBefore('/')) { "planner" -> Routes.PLANNER; "import" -> Routes.IMPORT; "collection" -> Routes.collection(); else -> wanted.takeIf { it.startsWith("detail/") } }
+        if (target != null) nav.navigate(target) { launchSingleTop = true }
     }
 
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current

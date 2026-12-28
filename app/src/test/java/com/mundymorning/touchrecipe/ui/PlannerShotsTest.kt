@@ -78,6 +78,7 @@ class PlannerShotsTest {
     @Test fun menuSheet() { open(); weekMenu(); sheetShot("plan_menu") }
     @Test fun shopSheet() { open(); tap("plan-shop"); rule.waitTag("shop-go"); sheetShot("plan_shop") }
     @Test fun fillSheet() { open(); weekMenu(); tap("week-autofill", scroll = true); rule.waitTag("fill-go"); sheetShot("plan_fill") }
+    @Test fun remindersSheet() { open(); weekMenu(); tap("week-reminders", scroll = true); rule.waitTag("remind:DINNER"); tap("remind:DINNER", scroll = true); rule.waitTag("remind-time:DINNER"); sheetShot("plan_reminders") }
 
     @Test fun light() = tour("plan_light", ThemeMode.LIGHT)
     @Test fun dark() = tour("plan_dark", ThemeMode.DARK)

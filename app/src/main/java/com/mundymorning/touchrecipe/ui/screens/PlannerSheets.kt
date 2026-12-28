@@ -1,6 +1,15 @@
 package com.mundymorning.touchrecipe.ui.screens
 
 import android.content.Context
+import com.mundymorning.touchrecipe.data.MealReminders
+import com.mundymorning.touchrecipe.core.planner.ReminderKind
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.provider.Settings
+import android.os.Build
 import android.content.Intent
 import android.provider.CalendarContract
 import androidx.compose.foundation.*
@@ -209,6 +218,7 @@ fun PlannerSheets(
                 Action("Repeat this week next week", "week-copy-next") { act { copyWeek(c, snack, week, week.plusWeeks(1), "Nothing to copy.") } }
                 Action("Save as a menu", "week-save", "Plan it again any week") { show(PlanSheet.SaveMenu) }
             }
+            Action("Meal reminders", "week-reminders", "A notification with what's planned") { show(PlanSheet.Reminders) }
             Action("Use a saved menu", "week-menus") { show(PlanSheet.Menus) }
             Action("Share meal plan", "week-share") { act { shareText(context, "Meal plan", weekText()) } }
             Action("Print meal plan", "week-print") { act { printText(context, "Meal plan", weekText()) } }
@@ -292,6 +302,8 @@ fun PlannerSheets(
                 BigButton("Open Grocery List", { close(); com.mundymorning.touchrecipe.shop.openShopping(context) }, Modifier.fillMaxWidth(), primary = false)
             }
         }
+
+        PlanSheet.Reminders -> RemindersSheet(c, close)
 
         PlanSheet.Options -> SheetColumn("Planner settings", close) {
             Text("Meals shown on every day", style = MaterialTheme.typography.titleSmall)
@@ -453,6 +465,69 @@ private fun addToCalendar(context: Context, date: LocalDate, slot: MealSlot, tit
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     true
 } catch (e: Exception) { false }
+
+/** Which reminders are on and when. Turning the first one on asks Android for permission to notify. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RemindersSheet(c: AppContainer, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val times by c.prefs.reminders.collectAsState()
+    var allowed by remember { mutableStateOf(MealReminders.canNotify(context)) }
+    var picking by remember { mutableStateOf<ReminderKind?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = MealReminders.canNotify(context) }
+    // Coming back from Android's settings, check again.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val watch = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) allowed = MealReminders.canNotify(context) }
+        lifecycle.addObserver(watch)
+        onDispose { lifecycle.removeObserver(watch) }
+    }
+    fun save(next: Map<ReminderKind, Int>) { c.prefs.setReminders(next); MealReminders.sync(context, next) }
+    fun clock(minutes: Int) = android.text.format.DateFormat.getTimeFormat(context).format(
+        java.util.Date(LocalDate.now().atTime(minutes / 60, minutes % 60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()))
+
+    SheetColumn("Meal reminders", onDismiss, "A notification with what you've planned. Nothing is sent for an empty meal or one already cooked.") {
+        if (!allowed && times.isNotEmpty()) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+            Column(Modifier.padding(12.dp).testTag("reminders-blocked"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Notifications are off for Touch Recipe, so reminders can't appear.", color = MaterialTheme.colorScheme.onErrorContainer)
+                OutlinedButton({
+                    val settings = if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+                    runCatching { context.startActivity(settings) }
+                }) { Text("Open notification settings") }
+            }
+        }
+        ReminderKind.entries.forEach { kind ->
+            val on = times[kind]
+            Column {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on != null, role = Role.Switch) { v ->
+                    save(if (v) times + (kind to kind.defaultMinutes) else times - kind)
+                    if (v && !allowed && Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }.testTag("remind:${kind.name}"), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(kind.label, style = MaterialTheme.typography.titleMedium)
+                        Text(kind.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(on != null, null)
+                }
+                if (on != null) OutlinedButton({ picking = kind }, Modifier.heightIn(min = 48.dp).testTag("remind-time:${kind.name}").semantics { contentDescription = "${kind.label} reminder time, ${clock(on)}. Change" }) { Text("At ${clock(on)}") }
+            }
+        }
+        Text("Reminders can arrive a few minutes late when the phone is saving battery.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BigButton("Done", onDismiss, Modifier.fillMaxWidth())
+    }
+    picking?.let { kind ->
+        val start = times[kind] ?: kind.defaultMinutes
+        val state = rememberTimePickerState(start / 60, start % 60, android.text.format.DateFormat.is24HourFormat(context))
+        AlertDialog(
+            onDismissRequest = { picking = null },
+            title = { Text("${kind.label} reminder") },
+            text = { TimeInput(state) },
+            confirmButton = { TextButton({ save(times + (kind to state.hour * 60 + state.minute)); picking = null }, Modifier.testTag("time-ok")) { Text("Set") } },
+            dismissButton = { TextButton({ picking = null }) { Text("Cancel") } },
+        )
+    }
+}
 
 /** A choice chip that follows the theme (the shared chip is drawn for the always-light painted paper). */
 @Composable

@@ -113,6 +113,10 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 - **Data:** database version 3 (`meals`, `day_notes`, `week_menus`). Each earlier one-recipe day becomes that day's dinner. App 1.4.0.
 - **Changes to earlier decisions:** replaces the one-recipe-per-day plan and the seven painted day cards. The planner keeps the painted header (cat calendar and basket) above a native, themed layout, so the first-load glow no longer plays on this page.
 
+### DEC-025 — Meal reminders
+- **Decision (owner, 2026-12-28):** add meal reminders.
+- **Implemented as (Android only):** off by default; breakfast, lunch, dinner, snacks and "tomorrow's meals", each with its own time, from the planner's ⋮ menu. The notification names what is planned; nothing is sent for an empty or already cooked meal; tapping it opens that week. Alarms are inexact and need no extra prompt beyond Android's notification permission; `RECEIVE_BOOT_COMPLETED` puts them back after a restart. App 1.5.0.
+
 ## Open questions
 | ID | Question | Status |
 |---|---|---|

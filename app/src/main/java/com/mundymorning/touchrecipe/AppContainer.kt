@@ -55,4 +55,11 @@ class AppContainer(
 
 class TouchRecipeApplication : Application() {
     val container by lazy { AppContainer(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Alarms can be lost (force stop, some phones' battery savers): opening the app puts them back.
+        val times = com.mundymorning.touchrecipe.data.Prefs(this).reminders.value
+        if (times.isNotEmpty()) com.mundymorning.touchrecipe.data.MealReminders.sync(this, times)
+    }
 }

@@ -17,6 +17,7 @@ Opt-in live import check on a machine with internet: `./gradlew :app:testDebugUn
 ## Not covered by automated tests (do these on a device before release)
 - Real camera capture, ML Kit recognition quality, PDF rendering (the JVM tests use a fake OCR engine and an invalid-PDF failure case).
 - Android share sheet entry from a real browser/TikTok/Instagram, the notification permission dialog, alarm delivery with the screen off, vibration.
+- Meal reminders on a phone: permission prompt, delivery with the screen off, after a restart, and tapping one with the app closed.
 - Screen-reader walkthrough (TalkBack), hardware keyboard focus order, real IME behaviour with the art scrolling.
 - Real-site import corpus (sandbox network was restricted; fixtures in `ImporterCorpusTest` stand in for common page shapes).
 - ANR/crash monitoring over a long session, low-end device performance.

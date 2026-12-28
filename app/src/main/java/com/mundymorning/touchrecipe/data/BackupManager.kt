@@ -97,7 +97,7 @@ class BackupManager(private val context: Context, private val repo: Repository, 
         db.meals().upsertNotes(file.dayNotes.map { it.toEntity() })
         db.meals().upsertMenus(file.menus.map { it.toEntity() })
         val list = restoreShopping(shopping, file, mode)
-        if (mode == RestoreMode.REPLACE) prefs.restore(file.preferences)
+        if (mode == RestoreMode.REPLACE) { prefs.restore(file.preferences); MealReminders.sync(context, prefs.reminders.value) }
         RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, list.first, photoCount, list.second)
     }
 

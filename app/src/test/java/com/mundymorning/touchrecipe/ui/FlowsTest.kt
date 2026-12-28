@@ -434,6 +434,26 @@ class FlowsTest {
         assertTrue(planned().all { it.slot == "DINNER" && it.recipeId == "r1" })
     }
 
+    @Test fun mealRemindersAreTurnedOnAndTimedFromThePlanner() {
+        openPlanner()
+        rule.onNodeWithContentDescription("Week options").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        tap("week-reminders", scroll = true)
+        tap("remind:DINNER", scroll = true)
+        await { c.prefs.reminders.value.keys.map { it.name } == listOf("DINNER") }
+        tap("remind-time:DINNER", scroll = true); tap("time-ok")
+        tap("remind:DINNER", scroll = true); await { c.prefs.reminders.value.isEmpty() }
+    }
+
+    /** Tapping a reminder can start the app cold: the planner opens once the opening screen is done. */
+    @Test fun aReminderOpensThePlannerOnItsWeek() {
+        c = testContainer(ctx, fetcher, ocr, clock)
+        val day = java.time.LocalDate.now().plusWeeks(2)
+        c.pendingRoute.value = "planner/$day"
+        rule.setContent { TouchRecipeRoot(c) }
+        rule.assertPage("Meal Planner")
+        assertEquals(Planner.weekStart(day), c.selectedWeek.value)
+    }
+
     @Test fun addFromRecipeThenOpenListShowsTheItems() {
         start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
         rule.tapArt("grocery"); rule.waitText("Add to Grocery List"); rule.onNodeWithText("Add", useUnmergedTree = true).performClick()

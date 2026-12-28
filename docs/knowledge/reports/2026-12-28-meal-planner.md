@@ -9,7 +9,7 @@
 - Grocery sync handles repeated recipes, skips leftovers, and remembers days left out.
 
 ## Not included
-Nutrition figures, meal reminders inside the app (use "Add to phone calendar"), a home-screen widget, and the iOS/web version.
+Nutrition figures, a home-screen widget, and the iOS/web version.
 
 ## Tests and evidence
 - Local unit and Robolectric tests: 297 run, 0 failed, 2 skipped. `lintDebug`: 0 errors.
@@ -18,3 +18,7 @@ Nutrition figures, meal reminders inside the app (use "Add to phone calendar"), 
 
 ## Outstanding work and approvals
 - Owner device testing. Merge/release authorized: No
+
+## Follow-up: meal reminders (DEC-025, 1.5.0)
+- `core/planner/Reminders.kt`, `data/MealReminders.kt`, a sheet in the planner.
+- 303 local tests, 0 failed, 2 skipped; `lintDebug` 0 errors. Not tried on an emulator or phone: delivery time, behavior after restart and on battery-saving phones are unverified.

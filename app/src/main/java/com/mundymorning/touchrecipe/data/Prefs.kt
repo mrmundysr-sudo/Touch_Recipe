@@ -2,6 +2,8 @@ package com.mundymorning.touchrecipe.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.mundymorning.touchrecipe.core.planner.ReminderKind
+import com.mundymorning.touchrecipe.core.planner.Reminders
 import com.mundymorning.touchrecipe.core.timer.NamedTimer
 import com.mundymorning.touchrecipe.core.timer.NamedTimers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +62,11 @@ class Prefs(private val sp: SharedPreferences) {
     val planServings: StateFlow<Int> = _planServings.asStateFlow()
     fun setPlanServings(v: Int) { sp.edit().putInt("plan_servings", v.coerceIn(0, 99)).apply(); _planServings.value = v.coerceIn(0, 99) }
 
+    /** Meal reminders that are on, with the time of day (minutes after midnight) of each. */
+    private val _reminders = MutableStateFlow(Reminders.decode(sp.getString("reminders", null)))
+    val reminders: StateFlow<Map<ReminderKind, Int>> = _reminders.asStateFlow()
+    fun setReminders(v: Map<ReminderKind, Int>) { sp.edit().putString("reminders", Reminders.encode(v)).apply(); _reminders.value = v }
+
     /** What the grocery list was last built from for a week, so the planner can say when it is out of date. */
     fun shoppedPlan(week: String): String? = sp.getString("shopped_$week", null)
     fun setShoppedPlan(week: String, signature: String?) { sp.edit().apply { if (signature == null) remove("shopped_$week") else putString("shopped_$week", signature) }.apply() }
@@ -93,7 +100,7 @@ class Prefs(private val sp: SharedPreferences) {
     fun exportable(): Map<String, String> = mapOf(
         "theme" to _theme.value.name, "text_size" to _textSize.value.name, "glow" to _glow.value.toString(), "motion" to _motion.value.name,
         "keep_awake" to _keepAwake.value.toString(), "sunday_start" to _sundayStart.value.toString(), "vibrate" to _vibrate.value.toString(),
-        "plan_slots" to _planSlots.value.joinToString(","), "plan_servings" to _planServings.value.toString(),
+        "reminders" to Reminders.encode(_reminders.value), "plan_slots" to _planSlots.value.joinToString(","), "plan_servings" to _planServings.value.toString(),
     )
 
     fun restore(map: Map<String, String>) {
@@ -103,6 +110,7 @@ class Prefs(private val sp: SharedPreferences) {
         map["motion"]?.let { runCatching { setMotion(MotionPref.valueOf(it)) } }
         map["keep_awake"]?.let { setKeepAwake(it.toBoolean()) }
         map["sunday_start"]?.let { setSundayStart(it.toBoolean()) }
+        map["reminders"]?.let { setReminders(Reminders.decode(it)) }
         map["plan_slots"]?.let { v -> setPlanSlots(v.split(",").filter { it.isNotBlank() }.toSet()) }
         map["plan_servings"]?.toIntOrNull()?.let { setPlanServings(it) }
         map["vibrate"]?.let { setTimerVibrate(it.toBoolean()) }

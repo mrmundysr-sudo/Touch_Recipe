@@ -4,7 +4,7 @@
 
 ## Current verified handoff
 - Repository: `mrmundysr-sudo/Touch_Recipe` (private). Default branch `main` (one commit, no app). Nothing is merged to `main`.
-- **Recipe + Grocery merge (2026-12-28, current):** branch `claude/recipe-grocery-unified`, from `main` @ `b5c05ab`; meal planner rebuilt 2026-12-28 (database v3, DEC-024). Version 1.4.0 (Android only). Local tests pass; GitHub Actions did not start (account billing). Awaiting device testing. See `docs/knowledge/reports/2026-12-28-grocery-merge.md`.
+- **Recipe + Grocery merge (2026-12-28, current):** branch `claude/recipe-grocery-unified`, from `main` @ `b5c05ab`; meal planner rebuilt 2026-12-28 (database v3, DEC-024). Version 1.5.0 with meal reminders (Android only). Local tests pass; GitHub Actions did not start (account billing). Awaiting device testing. See `docs/knowledge/reports/2026-12-28-grocery-merge.md`.
 - **Major-update branch (current work): `ccr-c5e79198-7pqe4i`.** Created from the planning branch, then merged `claude/ios-testflight` @ `8018f84` (verified to contain every other branch and all test-build tags). Holds the importer repair stage.
 - Android source before the update: `claude/gallant-knuth-8dfywe` @ `20a819b` (rollback point; last pre-update test build `devtest-recipe-42186752200-20a819b`).
 - iOS source before the update: `claude/ios-testflight` @ `8018f84` (rollback point). The iOS app (`www/`) does not yet contain the importer repairs.
