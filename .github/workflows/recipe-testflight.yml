@@ -1,0 +1,117 @@
+name: Touch Recipe TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version
+        type: string
+        required: true
+        default: '1.5.0'
+      build:
+        description: Unique App Store Connect build number
+        type: string
+        required: true
+        default: '117'
+      runner:
+        description: Standard GitHub-hosted macOS runner
+        type: choice
+        required: true
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-latest
+          - macos-15-intel
+permissions:
+  contents: read
+concurrency:
+  group: touch-recipe-testflight
+  cancel-in-progress: false
+jobs:
+  recipe-ios:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 75
+    environment: touch-recipe-testflight
+    env:
+      APPLE_TEAM_ID: 2M956232BT
+      APP_VERSION: ${{ inputs.version }}
+      APP_BUILD_NUMBER: ${{ inputs.build }}
+      BUNDLE_ID: com.mundymorning.touchrecipe
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Select Xcode and validate build inputs
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+          [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$APP_BUILD_NUMBER" =~ ^[0-9]+$ ]]
+          test "$(node -p 'require("./capacitor.config.json").appId')" = "$BUNDLE_ID"
+      - name: Test and generate iOS project
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+          npx cap add ios
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install pillow
+          npx cap sync ios
+          "$RUNNER_TEMP/venv/bin/python" tools/patch_ios.py
+      - name: Archive and verify iPhone app
+        working-directory: ios/App
+        run: |
+          set -euo pipefail
+          xcodebuild archive -workspace App.xcworkspace -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" TARGETED_DEVICE_FAMILY=1
+          app="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          value() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
+          test "$(value CFBundleIdentifier)" = "$BUNDLE_ID"
+          test "$(value CFBundleShortVersionString)" = "$APP_VERSION"
+          test "$(value CFBundleVersion)" = "$APP_BUILD_NUMBER"
+          test "$(value ITSAppUsesNonExemptEncryption)" = false
+          lipo -archs "$app/$(value CFBundleExecutable)" | grep -qw arm64
+          test -s "$app/public/index.html"
+      - name: Sign and export IPA
+        env:
+          APPLE_PRIVATE_KEY: ${{ secrets.APPLE_SIGNING_PRIVATE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_SIGNING_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_SIGNING_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$APPLE_PRIVATE_KEY" && test -n "$APPLE_KEY_ID" && test -n "$APPLE_ISSUER_ID"
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/recipe-key.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          key="$work/AuthKey_$APPLE_KEY_ID.p8"
+          printf '%s' "$APPLE_PRIVATE_KEY" > "$key"
+          cat > "$work/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>signingStyle</key><string>automatic</string>
+          <key>teamID</key><string>$APPLE_TEAM_ID</string>
+          <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportPath "$RUNNER_TEMP/recipe-signed" -exportOptionsPlist "$work/export.plist" \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" \
+            -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID"
+          ipa="$(find "$RUNNER_TEMP/recipe-signed" -maxdepth 1 -type f -name '*.ipa' -print -quit)"
+          test -s "$ipa"
+          echo "RECIPE_IPA=$ipa" >> "$GITHUB_ENV"
+      - name: Upload to App Store Connect for TestFlight
+        uses: apple-actions/upload-testflight-build@v5
+        with:
+          app-path: ${{ env.RECIPE_IPA }}
+          issuer-id: ${{ secrets.APPLE_SIGNING_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPLE_SIGNING_KEY_ID }}
+          api-private-key: ${{ secrets.APPLE_SIGNING_PRIVATE_KEY }}
+          wait-for-processing: 'false'
