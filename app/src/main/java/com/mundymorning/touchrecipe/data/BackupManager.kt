@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.data
 
+import com.mundymorning.touchrecipe.core.planner.Meals
 import android.content.Context
 import android.net.Uri
 import com.mundymorning.touchrecipe.BuildConfig
@@ -27,7 +28,9 @@ class BackupManager(private val context: Context, private val repo: Repository, 
         BackupFile(
             exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME,
             recipes = db.recipes().all().map { it.toModel() }, categories = db.categories().all().map { it.toModel() },
-            mealPlan = db.meals().all().map { it.toModel() },
+            mealPlan = Meals.ordered(db.meals().all().map { it.toModel() }),
+            dayNotes = db.meals().notes().map { it.toModel() },
+            menus = db.meals().menus().map { it.toModel() },
             // Only a list not yet moved to the shopping list; that one is saved as shopping.json.
             groceryItems = if (prefs.shoppingMigrated) emptyList() else db.grocery().all().map { it.toModel() },
             preferences = prefs.exportable(),
@@ -51,7 +54,7 @@ class BackupManager(private val context: Context, private val repo: Repository, 
     }
 
     suspend fun exportRecipesJson(uri: Uri): Int = withContext(Dispatchers.IO) {
-        val file = snapshot().copy(categories = emptyList(), mealPlan = emptyList(), groceryItems = emptyList(), preferences = emptyMap())
+        val file = snapshot().copy(categories = emptyList(), mealPlan = emptyList(), dayNotes = emptyList(), menus = emptyList(), groceryItems = emptyList(), preferences = emptyMap())
         context.contentResolver.openOutputStream(uri, "w")?.use { it.write(BackupCodec.encode(file).toByteArray()) } ?: throw BackupException("The file could not be created.")
         file.recipes.size
     }
@@ -78,7 +81,7 @@ class BackupManager(private val context: Context, private val repo: Repository, 
         val file = BackupCodec.decode(json ?: throw BackupException("This archive has no recipe data."))
 
         val db = repo.db
-        if (mode == RestoreMode.REPLACE) { db.recipes().clear(); db.meals().clear(); db.grocery().clear(); db.cook().clear() }
+        if (mode == RestoreMode.REPLACE) { db.recipes().clear(); db.meals().clear(); db.meals().clearNotes(); db.meals().clearMenus(); db.grocery().clear(); db.cook().clear() }
         var photoCount = 0
         for ((name, data) in photoData) {
             val target = photos.file(name)
@@ -91,6 +94,8 @@ class BackupManager(private val context: Context, private val repo: Repository, 
         val have = db.recipes().all().associateBy { it.id }
         db.recipes().upsertAll(file.recipes.filter { mode == RestoreMode.REPLACE || have[it.id] == null || have.getValue(it.id).updatedAt < it.updatedAt }.map { it.toEntity() })
         db.meals().upsertAll(file.mealPlan.map { it.toEntity() })
+        db.meals().upsertNotes(file.dayNotes.map { it.toEntity() })
+        db.meals().upsertMenus(file.menus.map { it.toEntity() })
         val list = restoreShopping(shopping, file, mode)
         if (mode == RestoreMode.REPLACE) prefs.restore(file.preferences)
         RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, list.first, photoCount, list.second)

@@ -278,7 +278,7 @@ class ShoppingActivity : Activity() {
                 return@launch
             }
             try {
-                val r=RecipeShopping.syncWeek(core,week,meals)
+                val r=c.shopWeek(week)
                 render()
                 val parts=listOfNotNull(if(r.added>0)"${r.added} added" else null,if(r.removed>0)"${r.removed} removed" else null)
                 if(parts.isEmpty()) say("The list already matches ${meals.size} planned "+(if(meals.size==1)"meal" else "meals"))

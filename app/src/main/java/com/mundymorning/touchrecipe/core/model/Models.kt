@@ -119,9 +119,41 @@ data class Category(
     val sortOrder: Int,
 )
 
-/** A planned meal for one calendar day (ISO date). One recipe per day. */
+/**
+ * One dish on the meal plan. A day has a breakfast, lunch, dinner and snacks, each holding any number of dishes.
+ * A dish is a saved recipe ([recipeId]) or something written in ([title], with [recipeId] empty).
+ * Every field after [servings] is optional, so plans from older backups (one recipe per day) still load, as dinners.
+ */
 @Serializable
-data class MealEntry(val date: String, val recipeId: String, val servings: Int? = null)
+data class MealEntry(
+    val date: String,
+    val recipeId: String = "",
+    val servings: Int? = null,
+    val id: String = "",
+    /** A MealSlot name. */
+    val slot: String = "DINNER",
+    val title: String = "",
+    /** A Course name; "" for a written entry with no course. */
+    val course: String = "",
+    val position: Int = 0,
+    val cooked: Boolean = false,
+    /** Eating something already cooked: shown on the plan, never shopped for. */
+    val leftover: Boolean = false,
+) {
+    /** Entries from older files have no id; the same entry always gets the same one, so merging never doubles it. */
+    fun withId(): MealEntry = if (id.isNotBlank()) this else copy(id = "d-$date-$slot-$recipeId")
+}
+
+@Serializable
+data class DayNote(val date: String, val text: String)
+
+/** One dish of a saved menu, [day] days after the start of its week. */
+@Serializable
+data class MenuItem(val day: Int, val slot: String, val recipeId: String = "", val title: String = "", val course: String = "", val servings: Int? = null)
+
+/** A week saved by name, to plan again. */
+@Serializable
+data class WeekMenu(val id: String = newId(), val name: String, val items: List<MenuItem> = emptyList(), val createdAt: Long = 0L)
 
 @Serializable
 data class SourceRef(val recipeId: String, val title: String)

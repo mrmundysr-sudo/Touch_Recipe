@@ -19,6 +19,8 @@ data class BackupFile(
     val recipes: List<Recipe> = emptyList(),
     val categories: List<Category> = emptyList(),
     val mealPlan: List<MealEntry> = emptyList(),
+    val dayNotes: List<DayNote> = emptyList(),
+    val menus: List<WeekMenu> = emptyList(),
     val groceryItems: List<GroceryItem> = emptyList(),
     val preferences: Map<String, String> = emptyMap(),
 ) {

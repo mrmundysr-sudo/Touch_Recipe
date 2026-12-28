@@ -1,5 +1,7 @@
 package com.mundymorning.touchrecipe.ui
 
+import com.mundymorning.touchrecipe.core.planner.Planner
+import kotlinx.coroutines.flow.first
 import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.activity.ComponentActivity
 import com.mundymorning.touchrecipe.shop.shoppingList
@@ -358,27 +360,78 @@ class FlowsTest {
     }
 
     // ---------- planner & grocery ----------
-    @Test fun plannerAssignReplaceRemoveWeekDatesAndGrocery() {
+    private fun openPlanner() { start(); rule.tapArt("calendar"); rule.assertPage("Meal Planner") }
+    private fun planned() = runBlocking { val w = c.selectedWeek.value; c.repo.mealsFor(w, w.plusDays(6)) }
+    private fun await(check: () -> Boolean) = rule.waitUntil(20000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); check() }
+    private fun tap(tag: String, scroll: Boolean = false) { rule.waitTag(tag); val n = rule.onAllNodesWithTag(tag)[0]; if (scroll) n.performScrollTo(); n.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle() }
+
+    @Test fun plannerHoldsSeveralDishesInEveryMealAndShopsForThem() {
         start(); runBlocking { c.repo.saveRecipe(sampleRecipe("r2", "Lentil Stew").copy(ingredients = listOf(Ingredient("x", "2 cloves garlic"), Ingredient("y", "1 cup lentils")))) }
         rule.tapArt("calendar"); rule.assertPage("Meal Planner")
-        val firstDate = rule.textOf("day-date:0")
-        rule.tapArt("day0"); rule.waitTag("pick:r1"); rule.onNodeWithTag("pick:r1").performClick(); rule.waitUntil(20000) { rule.textOf("day-title:0") == "Spaghetti al Pomodoro" }
-        rule.tapArt("day1"); rule.waitTag("pick:r1"); rule.onNodeWithTag("pick:r1").performClick(); rule.waitUntil(20000) { rule.textOf("day-title:1") == "Spaghetti al Pomodoro" }
-        rule.tapArt("act0"); rule.waitText("Replace recipe"); rule.onNodeWithText("Replace recipe").performClick(); rule.waitTag("pick:r2"); rule.onNodeWithTag("pick:r2").performClick()
-        rule.waitUntil(20000) { rule.textOf("day-title:0") == "Lentil Stew" }
-        rule.tapArt("act1"); rule.waitText("Remove from this day"); rule.onNodeWithText("Remove from this day").performClick(); rule.waitUntil(20000) { rule.textOf("day-title:1") == "Nothing planned" }
-        rule.waitText("Undo"); rule.onNodeWithText("Undo").performClick(); rule.waitUntil(20000) { rule.textOf("day-title:1") == "Spaghetti al Pomodoro" }
-        // week selector updates every date
-        rule.tapArt("week"); rule.waitTag("week-next"); rule.onNodeWithTag("week-next").performClick(); rule.waitForIdle(); rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
-        assertNotEquals(firstDate, rule.textOf("day-date:0")); rule.waitUntil(20000) { rule.textOf("day-title:0") == "Nothing planned" }
-        rule.tapArt("calendar"); rule.waitTag("week-prev"); rule.onNodeWithTag("week-prev").performClick(); rule.onNodeWithText("Done").performClick(); rule.waitUntil(20000) { rule.textOf("day-title:0") == "Lentil Stew" }
-        // groceries combine the planned meals
-        rule.tapArt("grocery"); shoppingOpened()
+        // two recipes and a written side in one dinner, added in one go
+        tap("add:0:DINNER", scroll = true)
+        tap("pick:r1"); tap("pick:r2")
+        rule.onNodeWithTag("written-field").performTextInput("Garlic bread")
+        tap("add-go")
+        await { planned().size == 3 }
+        assertEquals(listOf("DINNER"), planned().map { it.slot }.distinct())
+        // breakfast and lunch on the same day
+        tap("add:0:BREAKFAST", scroll = true); tap("quick:Leftovers"); await { planned().size == 4 }
+        tap("add:0:LUNCH", scroll = true); tap("pick:r1"); tap("add-go"); await { planned().size == 5 }
+        assertEquals(listOf("BREAKFAST", "LUNCH", "DINNER"), planned().map { it.slot }.distinct())
+        rule.waitTag("dish:0:DINNER:2")
+        // the basket: everything planned, combined on the shopping list
+        tap("plan-shop"); tap("shop-go", scroll = true); shoppingOpened()
         val rows = c.shoppingList().live()
-        val names = rows.map { it.label.lowercase() }
-        assertEquals(names.toString(), 1, names.count { it.startsWith("spaghetti") }); assertTrue(names.any { it.startsWith("lentil") }); assertEquals(1, names.count { it.startsWith("garlic") })
+        assertEquals(rows.map { it.label }.toString(), 1, rows.count { it.label.startsWith("Garlic", true) })
         val garlic = rows.single { it.label.startsWith("Garlic", true) }
-        assertEquals("both recipes are referenced", 2, garlic.portions.mapNotNull { it.mealOrigin?.recipeId }.distinct().size)
+        assertEquals("lunch, and both dinners", 3, garlic.portions.size)
+    }
+
+    @Test fun plannerDishOptionsChangeMoveCopyAndRemoveWithUndo() {
+        openPlanner()
+        tap("add:1:DINNER", scroll = true); tap("pick:r1"); tap("add-go"); await { planned().size == 1 }
+        val first = planned().single()
+        fun options() { rule.onNodeWithContentDescription("Options for Spaghetti al Pomodoro").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitTag("dish-cooked") }
+        options()
+        tap("dish-servings:more", scroll = true); await { planned().single().servings == 5 }
+        tap("dish-cooked", scroll = true); await { planned().single().cooked }
+        tap("dish-move", scroll = true); tap("date:${c.selectedWeek.value.plusDays(3)}"); tap("slot:LUNCH"); tap("place-go", scroll = true)
+        await { planned().single().let { it.slot == "LUNCH" && it.date != first.date } }
+        options()
+        tap("dish-leftovers", scroll = true); await { planned().size == 2 && planned().any { it.leftover } }
+        rule.onAllNodesWithContentDescription("Options for Spaghetti al Pomodoro")[0].performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        tap("dish-remove", scroll = true); await { planned().size == 1 }
+        rule.waitText("Undo"); rule.onNodeWithText("Undo").performClick(); await { planned().size == 2 }
+    }
+
+    @Test fun plannerWeeksNotesMenusAndMonth() {
+        openPlanner()
+        val week = c.selectedWeek.value
+        tap("add:2:DINNER", scroll = true); tap("pick:r1"); tap("add-go"); await { planned().size == 1 }
+        // a note on the day
+        rule.onNodeWithContentDescription("${Planner.dayLabel(week)} options").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); tap("day-note")
+        rule.onNodeWithTag("note-field").performTextInput("Guests at six"); tap("note-save"); rule.waitText("Guests at six", substring = true)
+        // save the week, go to the next one and use the menu there
+        rule.onNodeWithContentDescription("Week options").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); tap("week-save", scroll = true)
+        rule.onNodeWithTag("menu-name").performTextInput("School week"); tap("menu-save")
+        await { runBlocking { c.repo.menus().first().size == 1 } }
+        rule.onNodeWithContentDescription("Next week").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); await { c.selectedWeek.value == week.plusWeeks(1) && planned().isEmpty() }
+        rule.onNodeWithContentDescription("Week options").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); tap("week-menus", scroll = true); await { rule.onAllNodesWithTag("menu:School week").fetchSemanticsNodes().isNotEmpty() }; tap("menu:School week")
+        await { planned().size == 1 }
+        // month view shows both weeks and leads back to a day
+        tap("view-month", scroll = true); rule.waitTag("month-grid")
+        tap("month:${week.plusDays(2)}", scroll = true); await { c.selectedWeek.value == week }
+        rule.waitTag("dish:2:DINNER:0")
+    }
+
+    @Test fun plannerFillsEmptyDinnersFromSavedRecipes() {
+        openPlanner()
+        tap("plan-autofill", scroll = true); rule.waitTag("fill-go")
+        await { runCatching { rule.onNodeWithTag("fill-go").assertIsEnabled() }.isSuccess }
+        tap("fill-go", scroll = true)
+        await { planned().isNotEmpty() }
+        assertTrue(planned().all { it.slot == "DINNER" && it.recipeId == "r1" })
     }
 
     @Test fun addFromRecipeThenOpenListShowsTheItems() {

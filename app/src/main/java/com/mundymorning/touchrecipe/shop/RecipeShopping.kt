@@ -12,13 +12,14 @@ import com.mundymorning.touchrecipe.core.grocery.GroceryEngine
 import com.mundymorning.touchrecipe.core.model.GroceryItem
 import com.mundymorning.touchrecipe.core.model.Ingredient
 import com.mundymorning.touchrecipe.core.model.Recipe
+import com.mundymorning.touchrecipe.core.planner.MealSlot
 import com.mundymorning.touchrecipe.core.quantity.Quantities
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 
 /** A planned meal to shop for. */
-data class ShopMeal(val date: LocalDate, val recipe: Recipe, val servings: Int?)
+data class ShopMeal(val date: LocalDate, val recipe: Recipe, val servings: Int?, val slot: MealSlot = MealSlot.DINNER)
 
 /**
  * The bridge between recipes and the shopping list. Every ingredient keeps a note of the recipe it
@@ -140,7 +141,14 @@ object RecipeShopping {
     /** Makes the list match the meals planned for [week]; changes to the plan replace earlier amounts. */
     fun syncWeek(core: GroceryCore, week: LocalDate, meals: List<ShopMeal>): Result {
         val plan = weekPlan(week)
-        val input = meals.flatMap { contributions(it.recipe, it.servings, null, plan, it.date.toString(), com.mundymorning.touchrecipe.core.planner.Planner.dayLabel(it.date)) }
+        // Each planned dish keeps its own amounts, also when the same recipe is on the plan twice.
+        val seen = HashMap<String, Int>()
+        val input = meals.flatMap { m ->
+            val meal = if (m.slot == MealSlot.DINNER) m.date.toString() else "${m.date}.${m.slot.name.lowercase()}"
+            val n = seen.merge(meal + "/" + m.recipe.id, 1, Int::plus)!!
+            val day = com.mundymorning.touchrecipe.core.planner.Planner.dayLabel(m.date)
+            contributions(m.recipe, m.servings, null, plan, if (n == 1) meal else "$meal.$n", if (m.slot == MealSlot.DINNER) day else "$day ${m.slot.label.lowercase()}")
+        }
         val recipes = input.mapTo(hashSetOf()) { it.origin.recipeId }
         return apply(core, "Add planned meals", input) { p ->
             val o = p.mealOrigin
@@ -172,7 +180,26 @@ fun openShopping(context: Context) = context.startActivity(Intent(context, Shopp
 
 /** The planned meals of [week] whose recipes still exist. */
 suspend fun AppContainer.plannedMeals(week: LocalDate): List<ShopMeal> = repo.mealsFor(week, week.plusDays(6))
-    .mapNotNull { m -> repo.getRecipe(m.recipeId)?.let { ShopMeal(LocalDate.parse(m.date), it, m.servings) } }
+    .filter { it.recipeId.isNotEmpty() && !it.leftover }
+    .mapNotNull { m -> repo.getRecipe(m.recipeId)?.let { ShopMeal(LocalDate.parse(m.date), it, m.servings, MealSlot.of(m.slot)) } }
+
+/**
+ * Makes the grocery list match [week]'s plan and remembers what it was built from. [days] picks which days
+ * to shop for (days left out come off the list); without it, the last choice for this week is kept.
+ */
+suspend fun AppContainer.shopWeek(week: LocalDate, days: Set<LocalDate>? = null): RecipeShopping.Result {
+    migrateEarlierList()
+    val planned = plannedMeals(week)
+    if (days != null) prefs.setSkippedDays(week.toString(), planned.map { it.date }.filter { it !in days }.map { it.toString() }.toSet())
+    val skipped = prefs.skippedDays(week.toString())
+    val meals = planned.filter { it.date.toString() !in skipped }
+    val entries = repo.mealsFor(week, week.plusDays(6))
+    return withContext(Dispatchers.Main.immediate) {
+        val result = RecipeShopping.syncWeek(shoppingList(), week, meals)
+        prefs.setShoppedPlan(week.toString(), com.mundymorning.touchrecipe.core.planner.Meals.shoppingSignature(entries))
+        result
+    }
+}
 
 /** One process-wide list shared with the shopping screens. */
 fun AppContainer.shoppingList(): GroceryCore = GrocerySession.open(context)
@@ -190,6 +217,7 @@ suspend fun AppContainer.migrateEarlierList() {
 /** "Delete everything": the list, prices, stores and saved coupons too. */
 fun AppContainer.eraseShopping() {
     GrocerySession.erase(context)
+    prefs.forgetShopped()
     PlannerSession.reset()
     File(context.filesDir, "coupon-wallet").deleteRecursively()
     context.getSharedPreferences("shopping", Context.MODE_PRIVATE).edit().clear().apply()

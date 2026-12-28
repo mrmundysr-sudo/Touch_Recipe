@@ -1,5 +1,7 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.core.planner.Meals
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -107,7 +109,7 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
         Text("Open-source notices: Playfair Display and Source Sans 3 (SIL Open Font License 1.1), jsoup (MIT), AndroidX, Room and Kotlin libraries (Apache 2.0), Google ML Kit text recognition (on-device; Google ML Kit terms). Full license texts are bundled with the app.", style = MaterialTheme.typography.bodySmall)
     }
     if (wipe) ConfirmDialog("Delete everything?", "This permanently removes all recipes, photos, meal plans, the shopping list with its history and coupons, and cooking progress from this phone. This can't be undone. Make a backup first if you might want them back.", "Delete everything", destructive = true,
-        onDismiss = { wipe = false }, onConfirm = { wipe = false; scope.launch { c.db.recipes().clear(); c.db.meals().clear(); c.db.grocery().clear(); c.eraseShopping(); c.db.cook().clear(); c.prefs.saveTimers(emptyList()); c.photos.all().forEach { it.delete() }; snack.showSnackbar("All data deleted.") } })
+        onDismiss = { wipe = false }, onConfirm = { wipe = false; scope.launch { c.db.recipes().clear(); c.db.meals().clear(); c.db.meals().clearNotes(); c.db.meals().clearMenus(); c.db.grocery().clear(); c.eraseShopping(); c.db.cook().clear(); c.prefs.saveTimers(emptyList()); c.photos.all().forEach { it.delete() }; snack.showSnackbar("All data deleted.") } })
 }
 
 @Composable
@@ -154,7 +156,7 @@ fun HelpScreen(c: AppContainer, nav: NavController) {
             "Bring a recipe in" to "Tap the “New Recipe” card on the fridge. Paste a web link, paste or type text, scan a printed recipe with the camera, or choose a PDF or photo. You can also use Share in your browser and pick “Import to Touch Recipe”. Every import is shown for review before it is saved.",
             "Fix what the import got wrong" to "On the review page, tap any field to edit it. Yellow ! marks show where the import was unsure. Add, remove and reorder ingredients and directions; tap “Ingredients” or “Directions” for a bigger editor. Removed a row by mistake? Tap Undo.",
             "Cook step by step" to "Open a recipe and tap Cook Mode, or tap the stove. Your place and timer are remembered if you leave.",
-            "Plan the week" to "Tap the cat calendar. Tap a day to choose a recipe, then tap the grocery basket to put everything on the shopping list.",
+            "Plan the week" to "Tap the cat calendar. Every day has breakfast, lunch, dinner and snacks: tap ＋ Add and tick as many recipes as you like, or write a dish in. ⋯ moves, copies or removes a dish; ⋮ repeats weeks, saves menus and can plan it for you. The button at the bottom puts the week on your grocery list.",
             "Shop" to "Tap the grocery basket in the kitchen. Type, speak, scan or paste items, or add them from a recipe. Tap the circle as you buy things, then “Finish trip”. Swipe a name to select several at once.",
             "Prices, receipts and coupons" to "Set a budget by tapping the box under “Grocery List”. Photograph a receipt to remember prices, save your store branches, and keep coupons in the wallet.",
             "Moving from Touch Grocery" to "In Touch Grocery choose ⋮ → Back up to a file. Then here, on the Grocery List, choose ⋮ → Restore from a backup.",
@@ -314,8 +316,7 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
     var chosen by remember { mutableStateOf<String?>(null) }
     var sendSheet by remember { mutableStateOf(false) }
     val openShared = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) c.pendingRecipeFile.value = u }
-    suspend fun planText(): String { val meals = c.repo.mealsFor(week, week.plusDays(6)).associateBy { it.date }
-        return buildString { appendLine("Meal plan: ${Planner.rangeLabel(week)}"); Planner.days(week).forEach { d -> val m = meals[d.toString()]; val r = m?.let { x -> recipes.firstOrNull { it.id == x.recipeId } }; appendLine("${Planner.dayLabel(d)} ${Planner.dateLabel(d)}: ${r?.title ?: "—"}${m?.servings?.let { " ($it servings)" } ?: ""}") } } }
+    suspend fun planText(): String = Meals.planText(week, c.repo.mealsFor(week, week.plusDays(6)), c.repo.notes(week, week.plusDays(6)).first(), recipes.associateBy { it.id })
     suspend fun groceryText(): String { c.migrateEarlierList(); return Suggest.shareText(c.shoppingList().live()) }
     fun print(title: String, text: String) = printText(context, title, text)
     UtilityPage("Print & Share", { nav.goBackOr("drawer") }) {

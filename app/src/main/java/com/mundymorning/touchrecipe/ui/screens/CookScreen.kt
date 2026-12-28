@@ -106,7 +106,7 @@ class CookViewModel(private val c: AppContainer, val id: String) : ViewModel() {
     fun reset() = update { it.copy(timer = it.timer.reset(), timerStep = it.index) }
     fun setDuration(seconds: Int?) = update { it.copy(timer = CookTimer().withDuration(seconds), timerStep = it.index) }
     fun timerFinished() = update { it.copy(timer = it.timer.copy(remainingMs = 0, endAtMs = null)) }
-    fun finish() { val u = _ui.value ?: return; _ui.value = u.copy(finished = true); viewModelScope.launch { c.repo.saveCookSession(CookSession(id, u.index, u.completed, CookTimer(), u.timerStep, true)) } }
+    fun finish() { val u = _ui.value ?: return; _ui.value = u.copy(finished = true); viewModelScope.launch { c.repo.saveCookSession(CookSession(id, u.index, u.completed, CookTimer(), u.timerStep, true)); c.repo.markCooked(id, java.time.LocalDate.now()) } }
 }
 
 @Composable

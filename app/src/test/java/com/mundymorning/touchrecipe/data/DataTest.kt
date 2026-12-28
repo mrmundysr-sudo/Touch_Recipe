@@ -36,7 +36,7 @@ class DataTest {
         val (res, catId) = repo.addCustomCategoryReturningId("Sunday Roasts")
         assertTrue(res is CategoryResult.Ok)
         repo.saveRecipe(saved.copy(categoryIds = listOf(catId!!)))
-        repo.assignMeal(LocalDate.of(2026, 11, 2), "r1", 6)
+        repo.addMeals(listOf(com.mundymorning.touchrecipe.core.model.MealEntry("2026-11-02", "r1", 6)))
         repo.saveCookSession(Repository.CookSession("r1", 2, setOf(0, 1), CookTimer(600_000, 480_000, 123456789L), 1, false))
         val prefs = Prefs(ctx); prefs.setTheme(ThemeMode.DARK); prefs.setGlowGuide(false)
         db.close()   // "process death": every in-memory object is gone
@@ -56,7 +56,7 @@ class DataTest {
         val db = AppDatabase.inMemory(ctx); val repo = Repository(db); repo.ensureSeeded()
         val (_, cid) = repo.addCustomCategoryReturningId("Mine")
         repo.saveRecipe(sampleRecipe("a", categories = listOf(cid!!, "b_dinner"))); repo.saveRecipe(sampleRecipe("b", "Other"))
-        repo.assignMeal(LocalDate.of(2026, 11, 2), "a", 4)
+        repo.addMeals(listOf(com.mundymorning.touchrecipe.core.model.MealEntry("2026-11-02", "a", 4)))
         assertEquals(1, repo.deleteCustomCategory(cid))
         assertEquals(listOf("b_dinner"), repo.getRecipe("a")!!.categoryIds)
         val removed = repo.deleteRecipe("a")!!
@@ -80,7 +80,7 @@ class DataTest {
         val a = testContainer(ctx)
         val photo = a.photos.saveBytes(jpegBytes())!!
         a.repo.saveRecipe(sampleRecipe("r1", photo = photo).copy(favorite = true)); a.repo.saveRecipe(sampleRecipe("r2", "Second"))
-        a.repo.assignMeal(LocalDate.of(2026, 11, 2), "r1", 3); a.shoppingList().add(com.mundymorning.touchrecipe.shop.Parse.quick("12 eggs"))
+        a.repo.addMeals(listOf(com.mundymorning.touchrecipe.core.model.MealEntry("2026-11-02", "r1", 3))); a.shoppingList().add(com.mundymorning.touchrecipe.shop.Parse.quick("12 eggs"))
         val zip = File(ctx.cacheDir, "backup.zip"); val uri = Uri.fromFile(zip)
         assertEquals(2, a.backup.export(uri)); assertTrue(zip.length() > 100)
         a.photos.file(photo).delete()   // simulate a new phone: the photo must come back from the backup

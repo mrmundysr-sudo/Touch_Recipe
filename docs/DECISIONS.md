@@ -107,6 +107,12 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 - **Changes to earlier decisions:** `CAMERA` is now declared (DEC-014) for barcode/receipt/coupon scanning; it is requested only when the camera is used. The painted "Add Item" and "Clear Checked" buttons are no longer used (the list has its own composer and "Finish trip"). The shopping screens are Android Views rather than Compose, kept as built and tested in Touch Grocery.
 - **Not done:** the iOS/web app (`www/`) keeps its previous grocery list.
 
+### DEC-024 — The Meal Planner is a full planner
+- **Decision (owner, 2026-12-28):** every date holds breakfast, lunch and dinner with as many recipes as wanted, plus the features common in current meal-planning apps, at flagship quality. Design decisions delegated.
+- **Implemented as (Android only):** breakfast, lunch, dinner and snacks; several recipes added at once or written in; courses; move, copy, reorder, leftovers, cooked; week and month views; day notes; copy last week, saved menus, suggestions from saved recipes; choosing which days to shop; share, print, add to phone calendar.
+- **Data:** database version 3 (`meals`, `day_notes`, `week_menus`). Each earlier one-recipe day becomes that day's dinner. App 1.4.0.
+- **Changes to earlier decisions:** replaces the one-recipe-per-day plan and the seven painted day cards. The planner keeps the painted header (cat calendar and basket) above a native, themed layout, so the first-load glow no longer plays on this page.
+
 ## Open questions
 | ID | Question | Status |
 |---|---|---|

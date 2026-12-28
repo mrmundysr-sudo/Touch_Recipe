@@ -33,7 +33,11 @@ touch-recipe-backup-YYYYMMDD.zip
     "createdAt": 0, "updatedAt": 0
   }],
   "categories":   [{ "id": "b_dinner", "name": "Dinner", "group": "Meal and course", "builtIn": true, "enabled": true, "sortOrder": 3 }],
-  "mealPlan":     [{ "date": "2026-11-02", "recipeId": "uuid", "servings": 6 }],
+  "mealPlan":     [{ "id": "uuid", "date": "2026-11-02", "slot": "DINNER", "position": 0, "recipeId": "uuid", "servings": 6,
+                     "title": "", "course": "MAIN", "cooked": false, "leftover": false }],  // any number per meal; recipeId "" = written in
+  "dayNotes":     [{ "date": "2026-11-02", "text": "Guests at six" }],                       // since 1.4.0
+  "menus":        [{ "id": "uuid", "name": "School week", "createdAt": 0,
+                     "items": [{ "day": 0, "slot": "DINNER", "recipeId": "uuid", "title": "", "course": "MAIN", "servings": 4 }] }],
   "groceryItems": [{ "id": "…", "weekStart": "2026-10-26", "name": "Milk", "quantityText": "1 l", "aisle": "dairy",
                      "checked": true, "sortIndex": 0, "key": "milk|VOLUME", "generated": false, "edited": true,
                      "sources": [{ "recipeId": "uuid", "title": "…" }] }],

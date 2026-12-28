@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.core.planner.MealSlot
 import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.shop.openShopping
 import com.mundymorning.touchrecipe.shop.RecipeShopping
@@ -286,9 +287,9 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
         }
     })
     if (groceryPicker) GroceryAddSheet(r, servings, c, onDismiss = { groceryPicker = false }, onOpenList = { groceryPicker = false; openShopping(context) })
-    if (planPicker) DayPickerSheet("Add “${r.title}” to which day?", onDismiss = { planPicker = false }, onPick = { date ->
+    if (planPicker) DayPickerSheet("Add “${r.title}” to which day?", onDismiss = { planPicker = false }, onPick = { date, slot ->
         planPicker = false
-        scope.launch { c.repo.assignMeal(date, r.id, servings ?: r.servings); snack.showSnackbar("Planned for ${Planner.dayLabel(date)}, ${Planner.dateLabel(date)}.") }
+        scope.launch { c.repo.addMeal(date, r, c.prefs.planServings.value.takeIf { it > 0 } ?: servings ?: r.servings, slot); snack.showSnackbar("Planned for ${Planner.dayLabel(date)} ${slot.label.lowercase()}, ${Planner.dateLabel(date)}.") }
     })
 }
 
@@ -339,17 +340,19 @@ fun GroceryAddSheet(r: Recipe, servings: Int?, c: AppContainer, onDismiss: () ->
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DayPickerSheet(title: String, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+fun DayPickerSheet(title: String, onDismiss: () -> Unit, onPick: (LocalDate, MealSlot) -> Unit) {
     val today = LocalDate.now()
-    ModalBottomSheet(onDismiss) {
-        Column(Modifier.padding(20.dp).padding(bottom = 20.dp)) {
+    var slot by remember { mutableStateOf(MealSlot.DINNER) }
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp).padding(bottom = 20.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MealSlot.entries.forEach { s -> PlanChip(s.label, slot == s, { slot = s }, Modifier.testTag("day-slot:${s.name}")) } }
             Spacer(Modifier.height(8.dp))
             (0..13).forEach { i ->
                 val d = today.plusDays(i.toLong())
-                Text("${if (i == 0) "Today" else Planner.dayLabel(d)}, ${Planner.dateLabel(d)}", Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { onPick(d) }.padding(vertical = 14.dp), style = MaterialTheme.typography.titleMedium)
+                Text("${if (i == 0) "Today" else Planner.dayLabel(d)}, ${Planner.dateLabel(d)}", Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { onPick(d, slot) }.padding(vertical = 14.dp).testTag("plan-day:$i"), style = MaterialTheme.typography.titleMedium)
                 HorizontalDivider()
             }
         }

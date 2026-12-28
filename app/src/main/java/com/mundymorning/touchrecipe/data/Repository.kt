@@ -1,5 +1,8 @@
 package com.mundymorning.touchrecipe.data
 
+import com.mundymorning.touchrecipe.core.planner.MealSlot
+import com.mundymorning.touchrecipe.core.planner.Meals
+import java.time.temporal.ChronoUnit
 import com.mundymorning.touchrecipe.core.categories.*
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.timer.CookTimer
@@ -28,14 +31,20 @@ class Repository(val db: AppDatabase, private val clock: () -> Long = System::cu
         return saved
     }
 
+    private var removedMeals: Pair<String, List<MealEntry>>? = null
+
     suspend fun deleteRecipe(id: String): Recipe? {
         val r = getRecipe(id)
+        removedMeals = id to db.meals().forRecipe(id).map { it.toModel() }
         db.recipes().delete(id); db.meals().deleteForRecipe(id); db.cook().delete(id)
         return r
     }
 
-    /** Restores a recipe removed by [deleteRecipe] (undo). Meal-plan entries are not restored. */
-    suspend fun restoreRecipe(r: Recipe) { db.recipes().upsert(r.toEntity()) }
+    /** Restores a recipe removed by [deleteRecipe] (undo), with its places on the meal plan. */
+    suspend fun restoreRecipe(r: Recipe) {
+        db.recipes().upsert(r.toEntity())
+        removedMeals?.takeIf { it.first == r.id }?.let { restoreMeals(it.second); removedMeals = null }
+    }
 
     suspend fun setFavorite(id: String, fav: Boolean) = db.recipes().setFavorite(id, fav)
     suspend fun setRating(id: String, rating: Int) = db.recipes().setRating(id, normalizeRating(rating))
@@ -100,12 +109,82 @@ class Repository(val db: AppDatabase, private val clock: () -> Long = System::cu
     suspend fun recipesUsingCategory(id: String): Int = db.recipes().all().count { id in it.toModel().categoryIds }
 
     // ---- meal plan ----
-    fun meals(from: LocalDate, to: LocalDate): Flow<List<MealEntry>> = db.meals().observeRange(from.toString(), to.toString()).map { l -> l.map { it.toModel() } }
-    suspend fun mealsFor(from: LocalDate, to: LocalDate) = db.meals().range(from.toString(), to.toString()).map { it.toModel() }
-    suspend fun assignMeal(date: LocalDate, recipeId: String, servings: Int?) = db.meals().upsert(MealEntry(date.toString(), recipeId, servings).toEntity())
-    suspend fun removeMeal(date: LocalDate) = db.meals().delete(date.toString())
+    // ---- meal plan ----
+    fun meals(from: LocalDate, to: LocalDate): Flow<List<MealEntry>> = db.meals().observeRange(from.toString(), to.toString()).map { l -> Meals.ordered(l.map { it.toModel() }) }
+    suspend fun mealsFor(from: LocalDate, to: LocalDate) = Meals.ordered(db.meals().range(from.toString(), to.toString()).map { it.toModel() })
 
-    // ---- cook mode ----
+    /** Adds dishes at the end of their meal, each with a new id. Returns what was added, for undo. */
+    suspend fun addMeals(entries: List<MealEntry>): List<MealEntry> {
+        if (entries.isEmpty()) return emptyList()
+        val last = HashMap<Pair<String, String>, Int>()
+        db.meals().range(entries.minOf { it.date }, entries.maxOf { it.date }).forEach { last.merge(it.date to it.slot, it.position, ::maxOf) }
+        val added = entries.map { e ->
+            val key = e.date to e.slot
+            val position = (last[key] ?: -1) + 1
+            last[key] = position
+            e.copy(id = newId(), position = position)
+        }
+        db.meals().upsertAll(added.map { it.toEntity() })
+        return added
+    }
+
+    suspend fun addMeal(date: LocalDate, recipe: Recipe, servings: Int?, slot: MealSlot = MealSlot.DINNER): MealEntry =
+        addMeals(listOf(MealEntry(date.toString(), recipe.id, servings, slot = slot.name, course = Meals.courseOf(recipe).name))).single()
+
+    suspend fun updateMeal(e: MealEntry) = db.meals().upsertAll(listOf(e.toEntity()))
+    suspend fun removeMeals(entries: List<MealEntry>) { entries.chunked(500).forEach { c -> db.meals().delete(c.map { it.id }) } }
+    suspend fun restoreMeals(entries: List<MealEntry>) = db.meals().upsertAll(entries.map { it.toEntity() })
+
+    suspend fun moveMeal(e: MealEntry, date: LocalDate, slot: MealSlot) {
+        val last = db.meals().range(date.toString(), date.toString()).filter { it.slot == slot.name && it.id != e.id }.maxOfOrNull { it.position } ?: -1
+        updateMeal(e.copy(date = date.toString(), slot = slot.name, position = last + 1))
+    }
+
+    /** Moves a dish one place up or down within its meal. */
+    suspend fun reorderMeal(e: MealEntry, by: Int) {
+        val meal = db.meals().range(e.date, e.date).filter { it.slot == e.slot }.map { it.toModel() }.sortedWith(compareBy({ it.position }, { it.id })).toMutableList()
+        val from = meal.indexOfFirst { it.id == e.id }
+        val to = from + by
+        if (from < 0 || to !in meal.indices) return
+        meal.add(to, meal.removeAt(from))
+        db.meals().upsertAll(meal.mapIndexed { i, m -> m.copy(position = i).toEntity() })
+    }
+
+    /** Has this recipe on today's plan: cooking it ticks it off. */
+    suspend fun markCooked(recipeId: String, date: LocalDate) {
+        val found = db.meals().range(date.toString(), date.toString()).firstOrNull { it.recipeId == recipeId && !it.cooked && !it.leftover } ?: return
+        db.meals().upsertAll(listOf(found.copy(cooked = true)))
+    }
+
+    fun notes(from: LocalDate, to: LocalDate): Flow<List<DayNote>> = db.meals().observeNotes(from.toString(), to.toString()).map { l -> l.map { it.toModel() } }
+    suspend fun setNote(date: LocalDate, text: String) {
+        if (text.isBlank()) db.meals().deleteNote(date.toString()) else db.meals().upsertNotes(listOf(DayNoteEntity(date.toString(), text.trim().take(500))))
+    }
+
+    fun menus(): Flow<List<WeekMenu>> = db.meals().observeMenus().map { l -> l.map { it.toModel() } }
+    suspend fun saveMenu(name: String, week: LocalDate): Boolean {
+        val items = Meals.menuItems(week, mealsFor(week, week.plusDays(6)))
+        if (items.isEmpty()) return false
+        val clean = name.trim().take(60).ifEmpty { "My menu" }
+        // Saving under a name already used replaces that menu.
+        val id = db.meals().menus().firstOrNull { it.name.equals(clean, ignoreCase = true) }?.id ?: newId()
+        db.meals().upsertMenus(listOf(WeekMenu(id, clean, items, clock()).toEntity()))
+        return true
+    }
+    suspend fun deleteMenu(id: String) = db.meals().deleteMenu(id)
+
+    /** Adds a saved menu to [week]. Dishes whose recipe has been deleted are left out. */
+    suspend fun applyMenu(menu: WeekMenu, week: LocalDate): List<MealEntry> {
+        val have = db.recipes().all().mapTo(hashSetOf()) { it.id }
+        return addMeals(menu.items.filter { it.recipeId.isEmpty() || it.recipeId in have }.map {
+            MealEntry(week.plusDays(it.day.toLong()).toString(), it.recipeId, it.servings, slot = it.slot, title = it.title, course = it.course)
+        })
+    }
+
+    /** Adds a copy of one week's dishes to another week, on the same weekdays. */
+    suspend fun copyWeek(from: LocalDate, to: LocalDate): List<MealEntry> =
+        addMeals(mealsFor(from, from.plusDays(6)).map { it.copy(date = LocalDate.parse(it.date).plusDays(ChronoUnit.DAYS.between(from, to)).toString(), cooked = false) })
+
     data class CookSession(val recipeId: String, val stepIndex: Int, val completed: Set<Int>, val timer: CookTimer, val timerStep: Int, val finished: Boolean)
     private fun CookStateEntity.toSession() = CookSession(recipeId, stepIndex,
         runCatching { json.decodeFromString(ListSerializer(Int.serializer()), completedJson).toSet() }.getOrDefault(emptySet()),

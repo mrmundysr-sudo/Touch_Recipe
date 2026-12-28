@@ -50,6 +50,24 @@ class Prefs(private val sp: SharedPreferences) {
     val timerVibrate: StateFlow<Boolean> = _vibrate.asStateFlow()
     fun setTimerVibrate(v: Boolean) { sp.edit().putBoolean("vibrate", v).apply(); _vibrate.value = v }
 
+    /** Meal Planner: which meals each day shows (planned dishes are always shown), and the household size. */
+    private val _planSlots = MutableStateFlow(sp.getString("plan_slots", "BREAKFAST,LUNCH,DINNER")!!.split(",").filter { it.isNotBlank() }.toSet())
+    val planSlots: StateFlow<Set<String>> = _planSlots.asStateFlow()
+    fun setPlanSlots(v: Set<String>) { sp.edit().putString("plan_slots", v.joinToString(",")).apply(); _planSlots.value = v }
+
+    /** Servings used for newly planned recipes; 0 keeps each recipe's own. */
+    private val _planServings = MutableStateFlow(sp.getInt("plan_servings", 0))
+    val planServings: StateFlow<Int> = _planServings.asStateFlow()
+    fun setPlanServings(v: Int) { sp.edit().putInt("plan_servings", v.coerceIn(0, 99)).apply(); _planServings.value = v.coerceIn(0, 99) }
+
+    /** What the grocery list was last built from for a week, so the planner can say when it is out of date. */
+    fun shoppedPlan(week: String): String? = sp.getString("shopped_$week", null)
+    fun setShoppedPlan(week: String, signature: String?) { sp.edit().apply { if (signature == null) remove("shopped_$week") else putString("shopped_$week", signature) }.apply() }
+    /** Days of a week the person chose not to shop for; updating the list keeps leaving them out. */
+    fun skippedDays(week: String): Set<String> = sp.getString("skipped_$week", "")!!.split(",").filter { it.isNotBlank() }.toSet()
+    fun setSkippedDays(week: String, days: Set<String>) { sp.edit().apply { if (days.isEmpty()) remove("skipped_$week") else putString("skipped_$week", days.joinToString(",")) }.apply() }
+    fun forgetShopped() { val e = sp.edit(); sp.all.keys.filter { it.startsWith("shopped_") || it.startsWith("skipped_") }.forEach { e.remove(it) }; e.apply() }
+
     /** The Timer & Tools stopwatches: persisted so they keep running (by wall-clock end time) when the app is closed. */
     private val _timers = MutableStateFlow(NamedTimers.decode(sp.getString("kitchen_timers", null)))
     val timers: StateFlow<List<NamedTimer>> = _timers.asStateFlow()
@@ -75,6 +93,7 @@ class Prefs(private val sp: SharedPreferences) {
     fun exportable(): Map<String, String> = mapOf(
         "theme" to _theme.value.name, "text_size" to _textSize.value.name, "glow" to _glow.value.toString(), "motion" to _motion.value.name,
         "keep_awake" to _keepAwake.value.toString(), "sunday_start" to _sundayStart.value.toString(), "vibrate" to _vibrate.value.toString(),
+        "plan_slots" to _planSlots.value.joinToString(","), "plan_servings" to _planServings.value.toString(),
     )
 
     fun restore(map: Map<String, String>) {
@@ -84,6 +103,8 @@ class Prefs(private val sp: SharedPreferences) {
         map["motion"]?.let { runCatching { setMotion(MotionPref.valueOf(it)) } }
         map["keep_awake"]?.let { setKeepAwake(it.toBoolean()) }
         map["sunday_start"]?.let { setSundayStart(it.toBoolean()) }
+        map["plan_slots"]?.let { v -> setPlanSlots(v.split(",").filter { it.isNotBlank() }.toSet()) }
+        map["plan_servings"]?.toIntOrNull()?.let { setPlanServings(it) }
         map["vibrate"]?.let { setTimerVibrate(it.toBoolean()) }
     }
 }
