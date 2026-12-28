@@ -122,6 +122,10 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 - **Implemented as:** in `www/` on `claude/recipe-grocery-unified`: the combined shopping list (aisles, stores, prices, budget, staples, rescue, voice, scanning, receipts, coupons, store pages, backup), the full meal planner, and meal reminders. Both apps read and write the same backup, including `shopping.json`.
 - **Platform differences:** see the table in `docs/IOS.md`. Not released; TestFlight was not run.
 
+### DEC-027 — Voice adding keeps several entries
+- **Decision (owner, 2026-12-28):** while dictating, a + button keeps what was just said as an entry and listening continues; without it, adding works as before.
+- **Implemented as:** Android and iPhone show the same "Add by voice" sheet (kept entries, live words, Cancel, +, Review items). Words said before a pause are no longer replaced by words said after it. Android had no sheet before and went to the review list as soon as speech stopped; it now waits for Review items. Android 1.5.1.
+
 ## Open questions
 | ID | Question | Status |
 |---|---|---|

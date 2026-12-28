@@ -51,7 +51,7 @@ class ShoppingActivity : Activity() {
     private var rowPrices=emptyMap<String,LinePrice>()
     private var savedStores=emptyList<ShopStore>()
     private var savedProducts=emptyList<Product>()
-    private var speech: android.speech.SpeechRecognizer?=null
+    private var voice: VoiceAdd?=null
     private lateinit var root: LinearLayout
     private lateinit var summary: LinearLayout
     private lateinit var header: View
@@ -115,8 +115,12 @@ class ShoppingActivity : Activity() {
         super.onResume()
         if(::list.isInitialized) { keepAwake();render() }
     }
+    override fun onStop() {
+        voice?.pause()
+        super.onStop()
+    }
     override fun onDestroy() {
-        speech?.destroy()
+        voice?.close()
         scope.cancel()
         super.onDestroy()
     }
@@ -992,34 +996,11 @@ class ShoppingActivity : Activity() {
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),MIC);return
         }
-        speech?.destroy()
-        try {
-            speech=android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-            speech?.setRecognitionListener(object:android.speech.RecognitionListener {
-                override fun onReadyForSpeech(p:Bundle?) {say("Listening for groceries…")}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(x:Float) {}
-                override fun onBufferReceived(bytes:ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(i:Int) {
-                    // 12/13 are the language-not-supported / not-downloaded errors added in API 31/33.
-                    if(i==12||i==13) noVoice("The offline speech language isn’t downloaded on this phone.")
-                    else say("Didn’t catch that. Tap the mic to try again.")
-                }
-                override fun onResults(b:Bundle?) {
-                    val raw=b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    val inputs=Parse.speech(raw)
-                    if(inputs.isEmpty()) return
-                    paste(inputs.joinToString("\n") {it.original},"Voice")
-                }
-                override fun onPartialResults(b:Bundle?) {}
-                override fun onEvent(i:Int,b:Bundle?) {}
-            })
-            speech?.startListening(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS,1))
-        } catch(e:Exception) {noVoice("Couldn’t open offline voice recognition.")}
+        voice?.close()
+        voice=VoiceAdd(this,ui,
+            review={ found -> paste(found.joinToString("\n") {it.original},"Voice") },
+            nothing={ say("Didn’t catch any items.") },
+            unavailable=::noVoice).also { it.show() }
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)

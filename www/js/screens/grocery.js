@@ -14,6 +14,7 @@ import * as Planner from '../engine/planner.js';
 import { BackupManager, saveFile, fromB64 } from '../data/backup.js';
 import { keepAwake } from '../data/notify.js';
 import { createVoice } from '../data/speech.js';
+import { VoiceEntries } from '../engine/shop/voice.js';
 import { shareText, pickFile } from '../ui/shared.js';
 
 const ACTIONS = ['Check off', 'Move aisle', 'Mark staple', 'Last bought', 'Remove staple', 'Trash', 'Mark Have', 'Need again'];
@@ -90,20 +91,36 @@ export function groceryScreen(params, ctx, nav) {
     if (status.permission === 'prompt') status = { ...status, ...(await voice.request()) };
     if (status.permission !== 'granted') { nope('Microphone or speech recognition permission is off. You can turn it on in Settings.'); return; }
     const { sheet, bigButton } = await import('../ui/widgets.js');
-    const heard = h('p', { class: 'heard', 'aria-live': 'polite' }, 'Listening… say your groceries, with “and” between them.');
-    let text = '';
+    const entries = new VoiceEntries();
+    let listening = false;
+    const kept = h('ul', { class: 'heard-kept', 'data-testid': 'voice-kept' });
+    const heard = h('p', { class: 'heard', 'aria-live': 'polite', 'data-testid': 'voice-heard' });
+    const prompt = () => (entries.kept.length ? 'Listening… say the next one.' : 'Listening… say your groceries.');
+    const show = (message = null) => { mount(kept, entries.kept.map((t) => h('li', null, `✓ ${up(t)}`))); heard.textContent = message ?? (entries.current || prompt()); };
+    const begin = async () => {
+      try { await voice.start({}); listening = true; show(); } catch { listening = false; show('Voice recognition couldn’t start.'); }
+    };
     const off = voice.on((e) => {
-      if (e.type === 'transcript' && e.text) { text = e.text; heard.textContent = text; }
-      if (e.type === 'error') heard.textContent = 'Didn’t catch that. Close this and try again.';
+      if (e.type === 'transcript') { entries.hear(e.text, e.session ?? 0); show(); }
+      else if (e.type === 'listening') { listening = e.listening; if (!e.listening && e.reason !== 'stopped') show(e.message || 'Listening paused. Tap + to carry on.'); }
     });
+    const next = async () => {
+      const added = entries.keep();
+      if (!listening) await begin(); else { if (added) await voice.restart(); show(); }
+    };
     const stop = () => { off(); voice.stop(); };
-    sheet({ label: 'Listening', onDismiss: stop, content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'Add by voice'), heard,
-      h('div', { class: 'sheet-row' }, bigButton('Cancel', () => close(), { primary: false }), bigButton('Review items', () => {
-        stop(); close(false);
-        const inputs = N.speech(text.replace(/^\s*recipe[\s,]+/i, '').replace(/[.?!]+$/, ''));
-        if (inputs.length) paste(inputs.map((i) => i.original).join('\n'), 'Voice'); else say('Didn’t catch any items.');
-      }))) });
-    try { await voice.start({}); } catch { heard.textContent = 'Voice recognition couldn’t start.'; }
+    sheet({ label: 'Listening', onDismiss: stop, content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'Add by voice'),
+      h('p', { class: 'sheet-note' }, 'Tap + after each entry to keep it and say the next.'),
+      h('div', { class: 'sheet-scroll' }, kept, heard),
+      h('div', { class: 'voice-actions' }, bigButton('Cancel', () => close(), { primary: false }),
+        h('button', { type: 'button', class: 'voice-more', 'aria-label': 'Keep this entry and listen for the next', 'data-testid': 'voice-more', onclick: () => safely(next) }, '+'),
+        bigButton('Review items', () => {
+          stop(); close(false);
+          const inputs = entries.inputs();
+          if (inputs.length) paste(inputs.map((i) => i.original).join('\n'), 'Voice'); else say('Didn’t catch any items.');
+        }, { testid: 'voice-review' }))) });
+    show();
+    await begin();
   }
 
   // ---- header -----------------------------------------------------------------------------------------------------

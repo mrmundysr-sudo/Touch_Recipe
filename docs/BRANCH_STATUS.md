@@ -7,6 +7,8 @@
 - iOS TestFlight: build 117, marketing version 1.5.0, workflow run 52334640252 on main (`668c624`). Signed and uploaded successfully; 345 Node tests passed, one skipped. Apple validated build 117 and enabled internal TestFlight. Both existing Internal Testers and Family groups are assigned; Family beta review submitted and awaiting approval (2026-12-28 11:29 AM ET). The existing app ID is `com.mundymorning.touchrecipe`. Physical iPhone testing remains required.
 - Default branch `main` is now the source of truth for both platforms. The remaining entries below are historical handoff records only, not instructions to use obsolete branches.
 
+- **Voice adding with + (2026-12-28, after build 117):** committed to `main`, Android 1.5.1. Not in TestFlight build 117; a new TestFlight build needs owner approval. See `docs/knowledge/reports/2026-12-28-voice-entries.md`.
+
 ## Historical handoff records
 - **Major-update branch (current work): `ccr-c5e79198-7pqe4i`.** Created from the planning branch, then merged `claude/ios-testflight` @ `8018f84` (verified to contain every other branch and all test-build tags). Holds the importer repair stage.
 - Android source before the update: `claude/gallant-knuth-8dfywe` @ `20a819b` (rollback point; last pre-update test build `devtest-recipe-42186752200-20a819b`).

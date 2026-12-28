@@ -452,3 +452,10 @@ i.m-breakfast { background: #E0A11B; } i.m-lunch { background: #3F8F5F; } i.m-di
 .plan-title > .fit { width: 100%; min-width: 0; }
 .check-line input.switch { width: 52px; height: 32px; flex: none; margin-left: 10px; }
 .dish-text strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.heard-kept { list-style: none; margin: 0; padding: 0; font-size: calc(17px * var(--ts)); font-weight: 600; }
+.heard-kept li { padding: 6px 0; border-bottom: 1px solid var(--outline); overflow-wrap: anywhere; }
+.voice-actions { display: flex; gap: 8px; align-items: stretch; }
+.voice-actions .big-btn { flex: 1; min-width: 0; }
+.voice-more { flex: none; width: 64px; min-height: 56px; border-radius: 14px; border: 0; background: var(--primary); color: var(--on-primary); font-size: 32px; font-weight: 700; line-height: 1; }
+.voice-actions .big-btn { padding-left: 8px; padding-right: 8px; }
+.voice-actions .big-btn.primary { flex: 1.5; }
