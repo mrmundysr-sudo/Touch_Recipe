@@ -4,7 +4,7 @@
 
 ## Current verified handoff — 2026-12-28
 - Android 1.5.0 meal reminders and iOS parity: approved release candidate `d3a8cd88ca5bf8faf8fbdf444ce83c16042b7da6` is fully merged into `main` (fast-forward). Android CI 52330261753 passed on the exact candidate; prior iOS simulator check 52326429269 passed at `664cb21` and the remaining changes are parity documentation/utility copy. The two fully merged branches `claude/recipe-grocery-unified` and `claude/ios-live-page-selection` were deleted after verifying their full ancestry; no commit history or tags were removed.
-- iOS TestFlight: build 117, marketing version 1.5.0, workflow run 52334640252 on main (`668c624`). Awaiting build/upload and Apple processing; do not assume available until verified. The existing app ID is `com.mundymorning.touchrecipe`. Physical iPhone testing remains required.
+- iOS TestFlight: build 117, marketing version 1.5.0, workflow run 52334640252 on main (`668c624`). Signed and uploaded successfully; 345 Node tests passed, one skipped. Apple validated build 117 and enabled internal TestFlight. Both existing Internal Testers and Family groups are assigned; Family beta review submitted and awaiting approval (2026-12-28 11:29 AM ET). The existing app ID is `com.mundymorning.touchrecipe`. Physical iPhone testing remains required.
 - Default branch `main` is now the source of truth for both platforms. The remaining entries below are historical handoff records only, not instructions to use obsolete branches.
 
 ## Historical handoff records
