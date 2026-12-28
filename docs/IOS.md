@@ -1,6 +1,6 @@
 # Touch Recipe on iOS
 
-The Android app (`app/`, Kotlin + Compose) and the iPhone app (**Capacitor**, `www/`) live in the same repository. Check `docs/BRANCH_STATUS.md` for the branch that currently holds the newest of both; as of 2026-12-28 it is `claude/recipe-grocery-unified`.
+The Android app (`app/`, Kotlin + Compose) and the iPhone app (**Capacitor**, `www/`) live in the same repository. Both platforms are now merged into `main` as of 2026-12-28; see `docs/BRANCH_STATUS.md`.
 
 ## Why a Capacitor web app
 The studio's portfolio TestFlight launcher (`Touch_Music_ID` → `.github/workflows/portfolio-ios-testflight.yml`) builds Capacitor projects: it checks out a source repo and ref, runs `npm install`, `npm test`, `npx cap add ios`, `npx cap sync ios`, then `tools/patch_ios.py` if present, signs with the existing cloud-managed key, uploads to TestFlight and waits for Apple's processing. This repository follows that contract, exactly as Touch 7 Come 11 does. No signing workflow was created here and no credentials are stored here.
@@ -34,9 +34,7 @@ Backups use the same ZIP/`data.json` format (`docs/BACKUP_FORMAT.md`): a backup 
 - Text size uses the in-app setting (iOS Dynamic Type is not applied to the artwork pages).
 
 ## Delivering to TestFlight
-Run the **Portfolio iOS TestFlight Launcher** workflow in `mrmundysr-sudo/Touch_Music_ID` (branch `grok/ios-testflight`) with:
-`source_repository` = `mrmundysr-sudo/Touch_Recipe`, `source_ref` = the branch named in `docs/BRANCH_STATUS.md` (owner approval required), `bundle_id` = `com.mundymorning.touchrecipe`, `app_name` = `Touch Recipe`.
-Prerequisite on Apple's side: an App Store Connect app record for `com.mundymorning.touchrecipe` (the upload step cannot create one). Signing and upload secrets are the studio's existing `APPLE_SIGNING_*` / `APP_STORE_CONNECT_*` values in that repository.
+The repository now has a main-only, manually dispatched **Touch Recipe TestFlight** workflow (`.github/workflows/recipe-testflight.yml`) using the established Apple signing setup, Capacitor generation and automatic provisioning. It uses the existing App Store Connect app `com.mundymorning.touchrecipe`. Select a standard GitHub-hosted macOS runner and supply a unique build number; do not incur paid runner minutes or change repository visibility without approval. The initial release-candidate dispatch is 1.5.0 / 117. The previous portfolio launcher remains historical. Family testing requires Apple's external beta approval and assignment to the existing Family group.
 
 ## Shopping, planner and reminders on iPhone (2026-12-28)
 | Feature | iPhone |
