@@ -30,7 +30,10 @@ import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.BuildConfig
 import com.mundymorning.touchrecipe.core.backup.BackupException
-import com.mundymorning.touchrecipe.core.grocery.DEFAULT_AISLES
+import com.mundymorning.touchrecipe.shop.Suggest
+import com.mundymorning.touchrecipe.shop.eraseShopping
+import com.mundymorning.touchrecipe.shop.migrateEarlierList
+import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.core.model.Recipe
 import com.mundymorning.touchrecipe.core.planner.Planner
 import com.mundymorning.touchrecipe.core.timer.CookTimer
@@ -90,7 +93,7 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
         val pick by c.prefs.markupReview.collectAsState()
         SwitchRow("Pick the words after reading a picture, PDF or pasted text", "Swipe right on a line to keep its words, left to drop them, or draw a box. Turn off to go straight to the review.", pick) { c.prefs.setMarkupReview(it) }
         SwitchRow("Vibrate when a timer finishes", null, vibrate) { c.prefs.setTimerVibrate(it) }
-        SwitchRow("Week starts on Sunday", "Affects the Meal Planner and Grocery List.", sunday) { c.prefs.setSundayStart(it); c.selectedWeek.value = Planner.weekStart(c.selectedWeek.value, if (it) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY) }
+        SwitchRow("Week starts on Sunday", "Affects the Meal Planner.", sunday) { c.prefs.setSundayStart(it); c.selectedWeek.value = Planner.weekStart(c.selectedWeek.value, if (it) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY) }
         OutlinedButton({ nav.navigate("themes") }, Modifier.heightIn(min = 48.dp)) { Text("Appearance and themes") }
         HorizontalDivider()
         Text("Privacy", style = MaterialTheme.typography.titleMedium)
@@ -103,8 +106,8 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
         Text("Touch Recipe ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) — Mundy Morning Studios", style = MaterialTheme.typography.bodyMedium)
         Text("Open-source notices: Playfair Display and Source Sans 3 (SIL Open Font License 1.1), jsoup (MIT), AndroidX, Room and Kotlin libraries (Apache 2.0), Google ML Kit text recognition (on-device; Google ML Kit terms). Full license texts are bundled with the app.", style = MaterialTheme.typography.bodySmall)
     }
-    if (wipe) ConfirmDialog("Delete everything?", "This permanently removes all recipes, photos, meal plans, grocery lists and cooking progress from this phone. This can't be undone. Make a backup first if you might want them back.", "Delete everything", destructive = true,
-        onDismiss = { wipe = false }, onConfirm = { wipe = false; scope.launch { c.db.recipes().clear(); c.db.meals().clear(); c.db.grocery().clear(); c.db.cook().clear(); c.prefs.saveTimers(emptyList()); c.photos.all().forEach { it.delete() }; snack.showSnackbar("All data deleted.") } })
+    if (wipe) ConfirmDialog("Delete everything?", "This permanently removes all recipes, photos, meal plans, the shopping list with its history and coupons, and cooking progress from this phone. This can't be undone. Make a backup first if you might want them back.", "Delete everything", destructive = true,
+        onDismiss = { wipe = false }, onConfirm = { wipe = false; scope.launch { c.db.recipes().clear(); c.db.meals().clear(); c.db.grocery().clear(); c.eraseShopping(); c.db.cook().clear(); c.prefs.saveTimers(emptyList()); c.photos.all().forEach { it.delete() }; snack.showSnackbar("All data deleted.") } })
 }
 
 @Composable
@@ -151,8 +154,10 @@ fun HelpScreen(c: AppContainer, nav: NavController) {
             "Bring a recipe in" to "Tap the “New Recipe” card on the fridge. Paste a web link, paste or type text, scan a printed recipe with the camera, or choose a PDF or photo. You can also use Share in your browser and pick “Import to Touch Recipe”. Every import is shown for review before it is saved.",
             "Fix what the import got wrong" to "On the review page, tap any field to edit it. Yellow ! marks show where the import was unsure. Add, remove and reorder ingredients and directions; tap “Ingredients” or “Directions” for a bigger editor. Removed a row by mistake? Tap Undo.",
             "Cook step by step" to "Open a recipe and tap Cook Mode, or tap the stove. Your place and timer are remembered if you leave.",
-            "Plan the week" to "Tap the cat calendar. Tap a day to choose a recipe, then tap the grocery basket to build one combined shopping list.",
-            "Shop" to "On the Grocery List tick items as you buy them. Tick state is kept. “Clear Checked” removes what you bought (with undo).",
+            "Plan the week" to "Tap the cat calendar. Tap a day to choose a recipe, then tap the grocery basket to put everything on the shopping list.",
+            "Shop" to "Tap the grocery basket in the kitchen. Type, speak, scan or paste items, or add them from a recipe. Tap the circle as you buy things, then “Finish trip”. Swipe a name to select several at once.",
+            "Prices, receipts and coupons" to "Set a budget by tapping the box under “Grocery List”. Photograph a receipt to remember prices, save your store branches, and keep coupons in the wallet.",
+            "Moving from Touch Grocery" to "In Touch Grocery choose ⋮ → Back up to a file. Then here, on the Grocery List, choose ⋮ → Restore from a backup.",
             "Back up your recipes" to "Open the notebook in the junk drawer. Export a backup file, then keep it somewhere safe. Restore it on any phone with Touch Recipe.",
             "Sites that won't import" to "Some sites block automatic reading or hide recipes behind a login. Open the page in your browser, copy the recipe text, and use Paste or Type Recipe.",
         ).forEach { (h, t) -> Column { Text(h, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }); Text(t, style = MaterialTheme.typography.bodyMedium) } }
@@ -175,7 +180,7 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
     suspend fun doRestore(mode: RestoreMode) {
         val u = restoreUri ?: return
         busy = true
-        message = try { val s = c.backup.restore(u, mode); "Restored ${s.recipes} recipes, ${s.meals} planned meals and ${s.groceries} grocery items." } catch (e: BackupException) { e.message } catch (e: Exception) { "That backup couldn't be read. Nothing was changed." }
+        message = try { val s = c.backup.restore(u, mode); "Restored ${s.recipes} recipes, ${s.meals} planned meals and ${s.groceries} grocery items." + if (s.keptList) " Your current shopping list was kept." else "" } catch (e: BackupException) { e.message } catch (e: Exception) { "That backup couldn't be read. Nothing was changed." }
         busy = false; restoreUri = null
     }
     UtilityPage("Backup & Export", { nav.goBackOr("drawer") }) {
@@ -187,7 +192,7 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
         message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("backup-message"), style = MaterialTheme.typography.titleSmall) }
         HorizontalDivider()
         Text("Backup format", style = MaterialTheme.typography.titleSmall)
-        Text("A backup is a ZIP file holding data.json (recipes, categories, meal plan, grocery lists, preferences) and a photos folder. The format is documented in the project's docs/BACKUP_FORMAT.md, so your data is never locked in.", style = MaterialTheme.typography.bodySmall)
+        Text("A backup is a ZIP file holding data.json (recipes, categories, meal plan, preferences), shopping.json (grocery list, prices, coupons) and a photos folder. The format is documented in the project's docs/BACKUP_FORMAT.md, so your data is never locked in.", style = MaterialTheme.typography.bodySmall)
     }
     if (restoreUri != null && !confirmReplace) AlertDialog({ restoreUri = null }, title = { Text("Restore this backup?") },
         text = { Text("Merge adds the backup's recipes to what you have now (newer versions win). Replace swaps your current recipes, plans and lists for the backup's.") },
@@ -311,8 +316,7 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
     val openShared = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) c.pendingRecipeFile.value = u }
     suspend fun planText(): String { val meals = c.repo.mealsFor(week, week.plusDays(6)).associateBy { it.date }
         return buildString { appendLine("Meal plan: ${Planner.rangeLabel(week)}"); Planner.days(week).forEach { d -> val m = meals[d.toString()]; val r = m?.let { x -> recipes.firstOrNull { it.id == x.recipeId } }; appendLine("${Planner.dayLabel(d)} ${Planner.dateLabel(d)}: ${r?.title ?: "—"}${m?.servings?.let { " ($it servings)" } ?: ""}") } } }
-    suspend fun groceryText(): String { val items = c.db.grocery().week(week.toString()).map { it.toModel() }
-        return buildString { appendLine("Grocery list: ${Planner.rangeLabel(week)}"); (DEFAULT_AISLES + items.map { it.aisle }.distinct().filter { it !in DEFAULT_AISLES }).forEach { a -> val l = items.filter { it.aisle == a }; if (l.isNotEmpty()) { appendLine(); appendLine(aisleName(a)); l.forEach { appendLine((if (it.checked) "[x] " else "[ ] ") + it.name + if (it.quantityText.isNotEmpty()) " — ${it.quantityText}" else "") } } } } }
+    suspend fun groceryText(): String { c.migrateEarlierList(); return Suggest.shareText(c.shoppingList().live()) }
     fun print(title: String, text: String) = printText(context, title, text)
     UtilityPage("Print & Share", { nav.goBackOr("drawer") }) {
         Text("Share as text with any app, or print through Android's print service (or save as PDF).", style = MaterialTheme.typography.bodyMedium)

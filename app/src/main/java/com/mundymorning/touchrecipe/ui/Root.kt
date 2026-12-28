@@ -43,7 +43,7 @@ object Routes {
     const val COOK = "cook/{id}?servings={servings}"; fun cook(id: String, servings: Int? = null) = "cook/$id?servings=${servings ?: -1}"
     const val IMPORT = "import"; const val MARKUP = "markup"; const val BROWSER = "browser"
     const val REVIEW = "review?edit={edit}"; fun review(editId: String? = null) = "review?edit=${editId ?: ""}"
-    const val PLANNER = "planner"; const val GROCERY = "grocery"; const val DRAWER = "drawer"
+    const val PLANNER = "planner"; const val DRAWER = "drawer"
     const val SETTINGS = "settings"; const val CATEGORIES = "categories"; const val BACKUP = "backup"; const val THEMES = "themes"
     const val HELP = "help"; const val TOOLS = "tools"; const val PRINT = "print"
     const val RESCUE = "rescue/{id}"; fun rescue(draftId: String) = "rescue/$draftId"
@@ -85,6 +85,14 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
         }
     }
 
+    val route by c.pendingRoute.collectAsState()
+    LaunchedEffect(route) {
+        val wanted = route ?: return@LaunchedEffect
+        c.pendingRoute.value = null
+        val target = when (wanted) { "planner" -> Routes.PLANNER; "import" -> Routes.IMPORT; "collection" -> Routes.collection(); else -> wanted.takeIf { it.startsWith("detail/") } }
+        if (target != null && nav.currentDestination?.route != Routes.SPLASH) nav.navigate(target) { launchSingleTop = true }
+    }
+
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
     TouchRecipeTheme(theme, reduced, glow) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, (baseDensity.fontScale * textSize.scale).coerceAtMost(2.2f)), LocalArt provides c.art, LocalGlowController provides remember { PrefsGlow(c) }, LocalSnack provides snack) {
@@ -102,7 +110,6 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                     composable(Routes.BROWSER) { BrowserScreen(c, nav) }
                     composable(Routes.REVIEW, listOf(navArgument("edit") { type = NavType.StringType; defaultValue = "" })) { ReviewScreen(c, nav, it.arguments?.getString("edit").orEmpty().ifEmpty { null }) }
                     composable(Routes.PLANNER) { PlannerScreen(c, nav) }
-                    composable(Routes.GROCERY) { GroceryScreen(c, nav) }
                     composable(Routes.DRAWER) { DrawerScreen(c, nav) }
                     composable(Routes.SETTINGS) { SettingsScreen(c, nav) }
                     composable(Routes.CATEGORIES) { CategoriesScreen(c, nav) }

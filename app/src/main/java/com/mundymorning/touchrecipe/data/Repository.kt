@@ -1,7 +1,6 @@
 package com.mundymorning.touchrecipe.data
 
 import com.mundymorning.touchrecipe.core.categories.*
-import com.mundymorning.touchrecipe.core.grocery.*
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.timer.CookTimer
 import kotlinx.coroutines.flow.Flow
@@ -105,87 +104,6 @@ class Repository(val db: AppDatabase, private val clock: () -> Long = System::cu
     suspend fun mealsFor(from: LocalDate, to: LocalDate) = db.meals().range(from.toString(), to.toString()).map { it.toModel() }
     suspend fun assignMeal(date: LocalDate, recipeId: String, servings: Int?) = db.meals().upsert(MealEntry(date.toString(), recipeId, servings).toEntity())
     suspend fun removeMeal(date: LocalDate) = db.meals().delete(date.toString())
-
-    // ---- grocery ----
-    fun groceryItems(week: LocalDate): Flow<List<GroceryItem>> = db.grocery().observeWeek(week.toString()).map { l -> l.map { it.toModel() } }
-    fun customAisles(): Flow<List<String>> = db.grocery().observeAisles().map { l -> l.map { it.name } }
-    suspend fun addAisle(name: String): Boolean {
-        val n = CategoryRules.clean(name)
-        val builtin = listOf("Produce", "Meat & Seafood", "Dairy & Eggs", "Pantry", "Bakery")
-        if (n.isEmpty() || n.length > 30 || builtin.any { it.equals(n, true) } || db.grocery().aisles().any { it.name.equals(n, true) }) return false
-        db.grocery().upsertAisle(AisleEntity(n, db.grocery().aisles().size)); return true
-    }
-    suspend fun deleteAisle(name: String, week: LocalDate) {
-        db.grocery().week(week.toString()).filter { it.aisle == name }.forEach { db.grocery().upsert(it.copy(aisle = AISLE_PANTRY)) }
-        db.grocery().deleteAisle(name)
-    }
-
-    suspend fun addGroceryItem(week: LocalDate, name: String, qty: String, aisle: String): GroceryItem? {
-        val n = name.trim(); if (n.isEmpty()) return null
-        val existing = db.grocery().week(week.toString()).map { it.toModel() }
-        val key = GroceryEngine.normalizeKey(n)
-        // avoid duplicates: same ingredient already listed -> don't add a second line
-        existing.firstOrNull { key.isNotEmpty() && GroceryEngine.normalizeKey(it.name) == key && it.aisle == aisle }?.let { return it }
-        val item = GroceryItem(weekStart = week.toString(), name = n, quantityText = qty.trim(), aisle = aisle, sortIndex = (existing.maxOfOrNull { it.sortIndex } ?: -1) + 1, edited = true)
-        db.grocery().upsert(item.toEntity()); return item
-    }
-    suspend fun updateGroceryItem(item: GroceryItem) = db.grocery().upsert(item.toEntity())
-    suspend fun deleteGroceryItem(id: String) = db.grocery().delete(id)
-    suspend fun clearChecked(week: LocalDate): List<GroceryItem> {
-        val removed = db.grocery().week(week.toString()).filter { it.checked }.map { it.toModel() }
-        db.grocery().clearChecked(week.toString()); return removed
-    }
-    suspend fun restoreGroceryItems(items: List<GroceryItem>) = db.grocery().upsertAll(items.map { it.toEntity() })
-
-    /** Reorders items within an aisle by rewriting sortIndex for the whole week's list. */
-    suspend fun reorderGrocery(week: LocalDate, aisle: String, orderedIds: List<String>) {
-        val all = db.grocery().week(week.toString()).map { it.toModel() }
-        val others = all.filter { it.aisle != aisle }
-        val mine = orderedIds.mapNotNull { id -> all.firstOrNull { it.id == id } }
-        (mine + others).forEachIndexed { i, it -> db.grocery().upsert(it.copy(sortIndex = i).toEntity()) }
-    }
-
-    /** Builds the week's list from planned meals; returns number of contributing meals. */
-    suspend fun generateGroceries(week: LocalDate): Int {
-        val meals = mealsFor(week, week.plusDays(6))
-        val planned = meals.mapNotNull { m -> getRecipe(m.recipeId)?.let { PlannedMeal(it, m.servings) } }
-        val existing = db.grocery().week(week.toString()).map { it.toModel() }
-        val merged = GroceryMerge.merge(week.toString(), existing, GroceryEngine.generate(planned))
-        db.grocery().clearWeek(week.toString())
-        db.grocery().upsertAll(merged.map { it.toEntity() })
-        return planned.size
-    }
-
-    suspend fun addIngredientsToGroceries(week: LocalDate, recipe: Recipe, servings: Int?, lines: List<Ingredient>? = null): Int {
-        val src = recipe.copy(ingredients = lines ?: recipe.ingredients)
-        val gen = GroceryEngine.generate(listOf(PlannedMeal(src, servings)))
-        val existing = db.grocery().week(week.toString()).map { it.toModel() }
-        // keep existing generated items from other recipes; merge this recipe's lines by key
-        val byKey = existing.filter { it.key.isNotEmpty() }.associateBy { it.key }
-        var next = (existing.maxOfOrNull { it.sortIndex } ?: -1) + 1
-        var added = 0
-        for (g in gen) {
-            val old = byKey[g.key]
-            if (old == null) { db.grocery().upsert(GroceryItem(weekStart = week.toString(), name = g.name, quantityText = g.quantityText, aisle = g.aisle, sortIndex = next++, key = g.key, generated = true, sources = g.sources).toEntity()); added++ }
-            else if (g.sources.none { s -> old.sources.any { it.recipeId == s.recipeId } }) {
-                val q = if (old.edited || old.quantityText.isEmpty()) old.quantityText else combineText(old.quantityText, g.quantityText)
-                db.grocery().upsert(old.copy(quantityText = q, sources = old.sources + g.sources).toEntity()); added++
-            }
-        }
-        return added
-    }
-
-    private fun combineText(a: String, b: String): String {
-        val pa = GroceryEngine.parse(a + " x"); val pb = GroceryEngine.parse(b + " x")
-        val qa = pa.quantity; val qb = pb.quantity
-        if (qa != null && qb != null && pa.unit?.family == pb.unit?.family && pa.unitText == pb.unitText) {
-            val fam = pa.unit?.family ?: Family.COUNT
-            val base = qa * (pa.unit?.factor ?: 1.0) + qb * (pb.unit?.factor ?: 1.0)
-            val (q, u) = if (fam == Family.COUNT) base to pa.unitText else Units.best(fam, base)
-            return com.mundymorning.touchrecipe.core.quantity.Quantities.format(q) + if (u.isNotEmpty()) " $u" else ""
-        }
-        return "$a + $b"
-    }
 
     // ---- cook mode ----
     data class CookSession(val recipeId: String, val stepIndex: Int, val completed: Set<Int>, val timer: CookTimer, val timerStep: Int, val finished: Boolean)

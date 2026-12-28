@@ -24,7 +24,7 @@ class SmokeInstrumentedTest {
         rule.waitUntil(20_000) { rule.onAllNodesWithText("Let's cook").fetchSemanticsNodes().isNotEmpty() || rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Kitchen Hub")).fetchSemanticsNodes().isNotEmpty() }
         if (rule.onAllNodesWithText("Let's cook").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithText("Let's cook").performClick()
         page("Kitchen Hub")
-        for ((id, title) in listOf("calendar" to "Meal Planner", "new_recipe" to "Import Recipe", "search" to "Recipe Collection", "grocery" to "Grocery List", "drawer" to "Kitchen Junk Drawer", "rolodex" to "Recipe Collection")) {
+        for ((id, title) in listOf("calendar" to "Meal Planner", "new_recipe" to "Import Recipe", "search" to "Recipe Collection", "drawer" to "Kitchen Junk Drawer", "rolodex" to "Recipe Collection")) {
             tap(id); page(title); rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; page("Kitchen Hub")
         }
     }

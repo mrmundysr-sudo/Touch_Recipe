@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.core
 
+import com.mundymorning.touchrecipe.shop.quantities
 import com.mundymorning.touchrecipe.core.grocery.GroceryEngine
 import com.mundymorning.touchrecipe.core.importer.*
 import com.mundymorning.touchrecipe.core.model.*
@@ -63,9 +64,11 @@ class ImporterCorpusTest {
 
     @Test fun duplicateIngredientsAcrossSectionsAreMergedInGroceries() {
         val r = Recipe(ingredients = listOf(Ingredient(text = "1 cup sugar"), Ingredient(text = "For the glaze", header = true), Ingredient(text = "1/2 cup sugar"), Ingredient(text = "Sugar, to taste")))
-        val items = GroceryEngine.generate(listOf(com.mundymorning.touchrecipe.core.grocery.PlannedMeal(r, null)))
-        assertTrue("measured sugar is merged across sections: ${items.map { it.name + "=" + it.quantityText }}", items.any { it.quantityText == "1 1/2 cups" })
-        assertEquals("the unmeasured 'to taste' line stays separate rather than corrupting the total", 2, items.size)
+        val list = com.mundymorning.touchrecipe.shop.GroceryCore()
+        com.mundymorning.touchrecipe.shop.RecipeShopping.add(list, r, null)
+        val rows = list.live()
+        assertEquals("one sugar line; 'to taste' adds no amount", 1, rows.size)
+        assertEquals("1.5 cup", rows.single().quantities().display())
     }
 
     /** Opt-in: `gradlew testDebugUnitTest -Dtr.live.urls=https://site/a,https://site/b` on a machine with internet access. */

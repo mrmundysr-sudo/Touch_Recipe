@@ -9,9 +9,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import com.mundymorning.touchrecipe.data.ImportInput
+import com.mundymorning.touchrecipe.shop.openShopping
 import com.mundymorning.touchrecipe.ui.TouchRecipeRoot
 
 class MainActivity : ComponentActivity() {
+    companion object { const val EXTRA_ROUTE = "route" }
+
     private val container get() = (application as TouchRecipeApplication).container
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,11 +29,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+        // Tapping the app icon mid-shop: this activity is singleTask, so the list was just cleared off the top. Bring it back.
+        if (intent.action == Intent.ACTION_MAIN && container.shoppingOpen) openShopping(this)
     }
 
     /** "Import to Touch Recipe" (Android Share): text/links, images and PDFs go to the Import screen, never straight to the library. */
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        intent.getStringExtra(EXTRA_ROUTE)?.let { container.pendingRoute.value = it; intent.removeExtra(EXTRA_ROUTE) }
         // a Touch Recipe share file (from Messages, email, Drive, ...) opens the add-recipes preview, never the web/photo importer
         val fileUri: Uri? = when (intent.action) {
             Intent.ACTION_VIEW -> intent.data

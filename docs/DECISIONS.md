@@ -101,6 +101,12 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 - **Not in this step:** screen recording, joining overlapping pages (Android pages are separate photos or PDF pages and never overlap).
 - **Limits:** the rules and the model are unit tested; swipe feel, box dragging and scrolling can only be judged on a phone.
 
+### DEC-023 — Touch Grocery becomes Touch Recipe's grocery list
+- **Decision (owner, 2026-12-28):** The polished Touch Grocery app is combined into Touch Recipe on a new branch and replaces the previous weekly Grocery List everywhere; the owner delegated the design decisions.
+- **Implemented as (Android only):** one running shopping list (scan, receipts, stores, prices, budget, coupons, staples, aisles, undo) under `shop/`, dressed in the grocery page artwork and the app's palette and fonts. Recipes and the Meal Planner feed it; each line says which recipe it is for. Unbought items from the old weekly list move over on first opening. The old weekly list screen and its engine are removed; the Room tables stay so old data and backups still load.
+- **Changes to earlier decisions:** `CAMERA` is now declared (DEC-014) for barcode/receipt/coupon scanning; it is requested only when the camera is used. The painted "Add Item" and "Clear Checked" buttons are no longer used (the list has its own composer and "Finish trip"). The shopping screens are Android Views rather than Compose, kept as built and tested in Touch Grocery.
+- **Not done:** the iOS/web app (`www/`) keeps its previous grocery list.
+
 ## Open questions
 | ID | Question | Status |
 |---|---|---|

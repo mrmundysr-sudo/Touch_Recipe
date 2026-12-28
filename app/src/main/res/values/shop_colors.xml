@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shopping screens: the Touch Recipe parchment, forest and tomato palette. -->
+<resources>
+    <color name="paper">#F6EBD6</color>
+    <color name="card">#FDF8EC</color>
+    <color name="ink">#2A2118</color>
+    <color name="muted">#5F5246</color>
+    <color name="line">#DCC9A4</color>
+    <color name="green">#1F4D3A</color>
+    <color name="on_green">#FFF8EA</color>
+    <color name="soft">#E2E8D2</color>
+    <color name="dark">#143426</color>
+    <color name="on_dark">#FFF6E4</color>
+    <color name="on_dark_muted">#C9DCC9</color>
+    <color name="amber">#80500F</color>
+    <color name="danger">#B0321B</color>
+    <color name="bar">#FBF3E1</color>
+    <color name="snack">#20302A</color>
+    <color name="wood">#5B3F28</color>
+</resources>

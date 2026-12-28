@@ -5,6 +5,10 @@ import android.net.Uri
 import com.mundymorning.touchrecipe.BuildConfig
 import com.mundymorning.touchrecipe.core.backup.*
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.shop.GrocerySession
+import com.mundymorning.touchrecipe.shop.PlannerSession
+import com.mundymorning.touchrecipe.shop.RecipeShopping
+import com.mundymorning.touchrecipe.shop.Backup as ShoppingBackup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -14,7 +18,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 enum class RestoreMode { MERGE, REPLACE }
-data class RestoreSummary(val recipes: Int, val categories: Int, val meals: Int, val groceries: Int, val photos: Int)
+data class RestoreSummary(val recipes: Int, val categories: Int, val meals: Int, val groceries: Int, val photos: Int, val keptList: Boolean = false)
 
 /** Local backup/restore. Files only move when the user picks a destination or source (Storage Access Framework). */
 class BackupManager(private val context: Context, private val repo: Repository, private val photos: PhotoStore, private val prefs: Prefs) {
@@ -23,7 +27,9 @@ class BackupManager(private val context: Context, private val repo: Repository, 
         BackupFile(
             exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME,
             recipes = db.recipes().all().map { it.toModel() }, categories = db.categories().all().map { it.toModel() },
-            mealPlan = db.meals().all().map { it.toModel() }, groceryItems = db.grocery().all().map { it.toModel() },
+            mealPlan = db.meals().all().map { it.toModel() },
+            // Only a list not yet moved to the shopping list; that one is saved as shopping.json.
+            groceryItems = if (prefs.shoppingMigrated) emptyList() else db.grocery().all().map { it.toModel() },
             preferences = prefs.exportable(),
         )
     }
@@ -34,6 +40,7 @@ class BackupManager(private val context: Context, private val repo: Repository, 
         context.contentResolver.openOutputStream(uri, "w")?.use { raw ->
             ZipOutputStream(raw).use { z ->
                 z.putNextEntry(ZipEntry("data.json")); z.write(BackupCodec.encode(file).toByteArray()); z.closeEntry()
+                z.putNextEntry(ZipEntry(SHOPPING)); z.write(ByteArrayOutputStream().also { ShoppingBackup.write(context, budget(), it) }.toByteArray()); z.closeEntry()
                 if (withPhotos) file.recipes.mapNotNull { it.photo }.distinct().forEach { name ->
                     val f = photos.file(name)
                     if (f.exists()) { z.putNextEntry(ZipEntry("photos/$name")); f.inputStream().use { it.copyTo(z) }; z.closeEntry(); count++ }
@@ -54,6 +61,7 @@ class BackupManager(private val context: Context, private val repo: Repository, 
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw BackupException("The backup could not be opened.")
         if (bytes.size > 400 * 1024 * 1024) throw BackupException("This backup is too large.")
         var json: String? = null
+        var shopping: String? = null
         val photoData = HashMap<String, ByteArray>()
         if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
             ZipInputStream(bytes.inputStream()).use { z ->
@@ -61,6 +69,7 @@ class BackupManager(private val context: Context, private val repo: Repository, 
                 while (e != null) {
                     val name = e.name
                     if (name == "data.json") json = z.readBytes().toString(Charsets.UTF_8)
+                    else if (name == SHOPPING) shopping = z.readBytes().toString(Charsets.UTF_8)
                     else if (name.startsWith("photos/") && !name.contains("..") && name.length > 7) { val out = ByteArrayOutputStream(); z.copyTo(out); photoData[name.removePrefix("photos/")] = out.toByteArray() }
                     e = z.nextEntry
                 }
@@ -82,8 +91,28 @@ class BackupManager(private val context: Context, private val repo: Repository, 
         val have = db.recipes().all().associateBy { it.id }
         db.recipes().upsertAll(file.recipes.filter { mode == RestoreMode.REPLACE || have[it.id] == null || have.getValue(it.id).updatedAt < it.updatedAt }.map { it.toEntity() })
         db.meals().upsertAll(file.mealPlan.map { it.toEntity() })
-        db.grocery().upsertAll(file.groceryItems.map { it.toEntity() })
+        val list = restoreShopping(shopping, file, mode)
         if (mode == RestoreMode.REPLACE) prefs.restore(file.preferences)
-        RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, file.groceryItems.size, photoCount)
+        RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, list.first, photoCount, list.second)
     }
+
+    private fun budget() = context.getSharedPreferences("shopping", Context.MODE_PRIVATE).getLong("budget_cents", 0L)
+
+    /** Returns how many list items came from the backup, and whether the current list was left in place instead. */
+    private fun restoreShopping(json: String?, file: BackupFile, mode: RestoreMode): Pair<Int, Boolean> {
+        if (json != null) {
+            val current = GrocerySession.open(context).state
+            // Merging never overwrites a list that is in use.
+            if (mode == RestoreMode.MERGE && current.lines.isNotEmpty()) return 0 to true
+            val budget = ShoppingBackup.restore(context, json)
+            context.getSharedPreferences("shopping", Context.MODE_PRIVATE).edit().putLong("budget_cents", budget).apply()
+            GrocerySession.close(); PlannerSession.reset()
+            return GrocerySession.open(context).live().size to false
+        } else {
+            // Backups from earlier versions keep the list inside data.json; it is added to what is there.
+            return (if (file.groceryItems.isEmpty()) 0 else RecipeShopping.importLegacy(GrocerySession.open(context), file.groceryItems)) to false
+        }
+    }
+
+    private companion object { const val SHOPPING = "shopping.json" }
 }

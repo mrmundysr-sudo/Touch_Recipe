@@ -19,6 +19,11 @@ class Prefs(private val sp: SharedPreferences) {
 
     private val _theme = MutableStateFlow(runCatching { ThemeMode.valueOf(sp.getString("theme", "SYSTEM")!!) }.getOrDefault(ThemeMode.SYSTEM))
     val theme: StateFlow<ThemeMode> = _theme.asStateFlow()
+    /** Set once a list from an earlier version has been moved into the shopping list. */
+    var shoppingMigrated: Boolean
+        get() = sp.getBoolean("shopping_migrated", false)
+        set(v) { sp.edit().putBoolean("shopping_migrated", v).apply() }
+
     fun setTheme(m: ThemeMode) { sp.edit().putString("theme", m.name).apply(); _theme.value = m }
 
     private val _textSize = MutableStateFlow(runCatching { TextSize.valueOf(sp.getString("text_size", "LARGE")!!) }.getOrDefault(TextSize.LARGE))

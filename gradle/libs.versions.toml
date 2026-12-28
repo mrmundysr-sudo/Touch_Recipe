@@ -18,6 +18,10 @@ junit = "4.13.2"
 testExt = "1.2.1"
 
 [libraries]
+mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version = "17.3.0" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.4.2" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version = "1.4.2" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version = "1.4.2" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }

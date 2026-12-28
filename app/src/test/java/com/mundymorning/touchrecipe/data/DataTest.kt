@@ -1,5 +1,7 @@
 package com.mundymorning.touchrecipe.data
 
+import com.mundymorning.touchrecipe.shop.quantities
+import com.mundymorning.touchrecipe.shop.shoppingList
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
@@ -35,8 +37,6 @@ class DataTest {
         assertTrue(res is CategoryResult.Ok)
         repo.saveRecipe(saved.copy(categoryIds = listOf(catId!!)))
         repo.assignMeal(LocalDate.of(2026, 11, 2), "r1", 6)
-        val item = repo.addGroceryItem(LocalDate.of(2026, 10, 26), "Milk", "1 l", "dairy")!!
-        repo.updateGroceryItem(item.copy(checked = true))
         repo.saveCookSession(Repository.CookSession("r1", 2, setOf(0, 1), CookTimer(600_000, 480_000, 123456789L), 1, false))
         val prefs = Prefs(ctx); prefs.setTheme(ThemeMode.DARK); prefs.setGlowGuide(false)
         db.close()   // "process death": every in-memory object is gone
@@ -45,7 +45,6 @@ class DataTest {
         val r = repo.getRecipe("r1")!!
         assertTrue(r.favorite); assertEquals(catId, r.categoryIds.single()); assertEquals(5, r.ingredients.size); assertEquals(3, r.directions.size)
         assertEquals(6, repo.mealsFor(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 2)).single().servings)
-        assertTrue(db.grocery().week("2026-10-26").single().checked)
         val s = repo.cookSession("r1")!!
         assertEquals(2, s.stepIndex); assertEquals(setOf(0, 1), s.completed); assertEquals(123456789L, s.timer.endAtMs); assertEquals(1, s.timerStep)
         assertEquals("Sunday Roasts", repo.categories().first().single { !it.builtIn }.name)
@@ -81,19 +80,23 @@ class DataTest {
         val a = testContainer(ctx)
         val photo = a.photos.saveBytes(jpegBytes())!!
         a.repo.saveRecipe(sampleRecipe("r1", photo = photo).copy(favorite = true)); a.repo.saveRecipe(sampleRecipe("r2", "Second"))
-        a.repo.assignMeal(LocalDate.of(2026, 11, 2), "r1", 3); a.repo.addGroceryItem(LocalDate.of(2026, 10, 26), "Eggs", "12", "dairy")
+        a.repo.assignMeal(LocalDate.of(2026, 11, 2), "r1", 3); a.shoppingList().add(com.mundymorning.touchrecipe.shop.Parse.quick("12 eggs"))
         val zip = File(ctx.cacheDir, "backup.zip"); val uri = Uri.fromFile(zip)
         assertEquals(2, a.backup.export(uri)); assertTrue(zip.length() > 100)
         a.photos.file(photo).delete()   // simulate a new phone: the photo must come back from the backup
 
         val b = testContainer(ctx)
+        assertTrue(b.shoppingList().live().isEmpty())
         b.repo.saveRecipe(sampleRecipe("local", "Only here"))
         val sum = b.backup.restore(uri, RestoreMode.MERGE)
         assertEquals(2, sum.recipes); assertEquals(1, sum.photos)
         assertEquals(setOf("local", "r1", "r2"), b.repo.recipes().first().map { it.id }.toSet())
         assertTrue(b.repo.getRecipe("r1")!!.favorite); assertTrue(b.photos.file(photo).exists())
         assertEquals(3, b.repo.mealsFor(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 2)).single().servings)
-        assertEquals("Eggs", b.db.grocery().week("2026-10-26").single().name)
+        assertEquals("the shopping list travels with the backup", "12 each", b.shoppingList().live().single().quantities().display())
+        b.shoppingList().add(com.mundymorning.touchrecipe.shop.Parse.quick("candles"))
+        assertTrue("merging keeps a list that is in use", b.backup.restore(uri, RestoreMode.MERGE).keptList)
+        assertEquals(2, b.shoppingList().live().size)
         b.backup.restore(uri, RestoreMode.REPLACE)
         assertEquals(setOf("r1", "r2"), b.repo.recipes().first().map { it.id }.toSet())
 

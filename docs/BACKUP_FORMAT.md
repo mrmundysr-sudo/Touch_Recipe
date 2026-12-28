@@ -5,6 +5,7 @@ A backup is a ZIP archive. Nothing in it is encrypted or proprietary, so a user'
 ```
 touch-recipe-backup-YYYYMMDD.zip
 ├── data.json            everything below
+├── shopping.json        the shopping list, price history, stores and coupons (since 1.3.0)
 └── photos/<uuid>.jpg    one file per recipe photo referenced by recipes[].photo
 ```
 
@@ -41,6 +42,13 @@ touch-recipe-backup-YYYYMMDD.zip
 ```
 
 Unknown fields are ignored on restore, so later versions can add data without breaking older readers of the same major version.
+
+## shopping.json
+The shopping list's own format, `{"format":"touch-grocery-backup","version":1,…}`, unchanged from the separate
+Touch Grocery app, so a Touch Grocery backup file can also be restored from the Grocery List's ⋮ menu.
+`groceryItems` in data.json is only filled by versions before 1.3.0 (or a list not yet moved over); on restore
+those unchecked items are added to the shopping list. **Merge** restores shopping.json only when the list on
+the phone is empty; **Replace** replaces it.
 
 ## Restore behaviour
 - **Merge**: adds recipes that are new or newer (`updatedAt`) than what the phone has; categories keep the more-enabled state; plans and lists are upserted by key.

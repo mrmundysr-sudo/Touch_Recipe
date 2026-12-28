@@ -3,4 +3,7 @@
     <include domain="database" path="touch_recipe.db" />
     <include domain="file" path="photos/" />
     <include domain="sharedpref" path="touch_recipe_prefs.xml" />
+    <include domain="database" path="grocery.db" />
+    <include domain="file" path="coupon-wallet/" />
+    <include domain="sharedpref" path="shopping.xml" />
 </full-backup-content>

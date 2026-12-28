@@ -1,5 +1,10 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.shop.shoppingList
+import com.mundymorning.touchrecipe.shop.openShopping
+import com.mundymorning.touchrecipe.shop.RecipeShopping
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -280,7 +285,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
             if (removed != null) snack.undoable("Deleted “${removed.title}”") { c.repo.restoreRecipe(removed) }
         }
     })
-    if (groceryPicker) GroceryAddSheet(r, servings, c, onDismiss = { groceryPicker = false }, onOpenList = { groceryPicker = false; nav.navigate(Routes.GROCERY) })
+    if (groceryPicker) GroceryAddSheet(r, servings, c, onDismiss = { groceryPicker = false }, onOpenList = { groceryPicker = false; openShopping(context) })
     if (planPicker) DayPickerSheet("Add “${r.title}” to which day?", onDismiss = { planPicker = false }, onPick = { date ->
         planPicker = false
         scope.launch { c.repo.assignMeal(date, r.id, servings ?: r.servings); snack.showSnackbar("Planned for ${Planner.dayLabel(date)}, ${Planner.dateLabel(date)}.") }
@@ -306,31 +311,28 @@ object RecipeText {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroceryAddSheet(r: Recipe, servings: Int?, c: AppContainer, onDismiss: () -> Unit, onOpenList: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val sunday by c.prefs.sundayStart.collectAsState()
-    var week by remember { mutableStateOf(Planner.weekStart(LocalDate.now(), if (sunday) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY)) }
     val checked = r.ingredients.filter { it.checked && !it.header }
     var onlyChecked by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismiss) {
-        Column(Modifier.padding(20.dp).navigationBarsPadding().padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp).navigationBarsPadding().padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Add to Grocery List", style = MaterialTheme.typography.headlineSmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ week = week.minusWeeks(1) }) { Text("‹ Earlier") }
-                Text(Planner.rangeLabel(week), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-                TextButton({ week = week.plusWeeks(1) }) { Text("Later ›") }
-            }
+            (servings ?: r.servings)?.let { Text("Amounts for $it ${if (it == 1) "serving" else "servings"}", style = MaterialTheme.typography.bodyMedium) }
             Chip("All ${r.ingredients.count { !it.header }} ingredients", !onlyChecked, { onlyChecked = false }, Modifier.fillMaxWidth())
             Chip("Only the ${checked.size} I ticked", onlyChecked, { if (checked.isNotEmpty()) onlyChecked = true }, Modifier.fillMaxWidth())
             if (checked.isEmpty()) Text("Tick ingredients in the recipe first to add just those.", style = MaterialTheme.typography.bodySmall)
-            val msg = result
-            if (msg != null) Text(msg, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall)
+            result?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("grocery-result"), style = MaterialTheme.typography.titleSmall) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Add", { scope.launch {
-                    val n = c.repo.addIngredientsToGroceries(week, r, servings ?: r.servings, if (onlyChecked) checked else null)
-                    c.selectedWeek.value = week   // so "Open list" (and the Grocery page) show the week these were added to
-                    result = if (n == 0) "Everything is already on the list for ${Planner.rangeLabel(week)}." else "Added or updated $n ${if (n == 1) "item" else "items"} on the list for ${Planner.rangeLabel(week)}. Tap Open list to see them."
-                } }, Modifier.weight(1f))
+                BigButton("Add", {
+                    result = try {
+                        val added = RecipeShopping.add(c.shoppingList(), r, servings ?: r.servings, if (onlyChecked) checked else null)
+                        fun items(n: Int) = "$n ${if (n == 1) "ingredient" else "ingredients"}"
+                        listOfNotNull(
+                            if (added.added > 0) "Added ${items(added.added)} to your list." else "Everything is already on the list.",
+                            if (added.alreadyBought > 0) "${items(added.alreadyBought)} already in the cart." else null,
+                        ).joinToString(" ")
+                    } catch (e: Exception) { "Couldn’t save to the list. Nothing was changed." }
+                }, Modifier.weight(1f))
                 BigButton("Open list", onOpenList, Modifier.weight(1f), primary = false)
             }
         }

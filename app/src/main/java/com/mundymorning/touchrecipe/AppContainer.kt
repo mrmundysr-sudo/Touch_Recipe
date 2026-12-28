@@ -43,6 +43,10 @@ class AppContainer(
     val selectedWeek = MutableStateFlow(com.mundymorning.touchrecipe.core.planner.Planner.weekStart(java.time.LocalDate.now(), if (prefs.sundayStart.value) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY))
     /** Content handed over by the Android share sheet, consumed by the Import screen. */
     val pendingShare = MutableStateFlow<ImportInput?>(null)
+    /** A screen asked for by the shopping list, e.g. "planner" or "detail/<id>". */
+    val pendingRoute = MutableStateFlow<String?>(null)
+    /** True while the shopping list is what the person last had open, so the app icon returns to it. */
+    var shoppingOpen = false
     val markup = MarkupHolder()
     val browser = BrowserHolder()
     /** A `.touchrecipe` file opened from another app (or picked in Print & Share): shown as a preview sheet before anything is added. */

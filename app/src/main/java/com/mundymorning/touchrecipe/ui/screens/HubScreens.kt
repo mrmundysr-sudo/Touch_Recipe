@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.shop.openShopping
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,6 +37,7 @@ fun SplashScreen(c: AppContainer, onDone: () -> Unit) {
 @Composable
 fun HubScreen(c: AppContainer, nav: NavController) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showWelcome by remember { mutableStateOf(!c.prefs.welcomeSeen) }
     var chooser by remember { mutableStateOf<List<Recipe>?>(null) }
     ArtScreen("hub", title = "Kitchen Hub", onTarget = { id ->
@@ -49,7 +51,7 @@ fun HubScreen(c: AppContainer, nav: NavController) {
             "calendar" -> nav.navigate(Routes.PLANNER)
             "new_recipe" -> nav.navigate(Routes.IMPORT)
             "search" -> nav.navigate(Routes.collection(true))
-            "grocery" -> nav.navigate(Routes.GROCERY)
+            "grocery" -> openShopping(context)
             "drawer" -> nav.navigate(Routes.DRAWER)
             "rolodex" -> nav.navigate(Routes.collection())
         }

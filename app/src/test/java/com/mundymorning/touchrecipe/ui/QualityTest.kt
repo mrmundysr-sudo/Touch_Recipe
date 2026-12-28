@@ -59,13 +59,14 @@ class ManifestTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, info.screenOrientation)
     }
 
-    @Test fun onlyInternetPermissionIsDeclaredUpFrontAndNoStorageOrCamera() {
+    @Test fun noStorageLocationOrContactPermissionsAreDeclared() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val perms = ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!.toSet()
         assertTrue(perms.containsAll(setOf("android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS")))
         // RECORD_AUDIO is declared for optional Cook Mode voice control (DEC-021): it is only requested at runtime, after an explanation, when the person turns voice control on.
         assertTrue(perms.contains("android.permission.RECORD_AUDIO"))
-        val forbidden = listOf("CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA", "ACCESS_FINE_LOCATION", "READ_CONTACTS", "MANAGE_EXTERNAL_STORAGE")
+        // CAMERA is for barcode, receipt and coupon scanning (and recipe photos); it is only requested at the moment of use.
+        val forbidden = listOf("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA", "ACCESS_FINE_LOCATION", "READ_CONTACTS", "MANAGE_EXTERNAL_STORAGE")
         assertTrue("unexpected permissions: $perms", perms.none { p -> forbidden.any { p.contains(it) } })
     }
 }
@@ -92,8 +93,7 @@ abstract class ResponsiveBase {
         rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.shot("${tag}_import"); inBounds()
         rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save"); rule.shot("${tag}_review"); inBounds()
         rule.tapArt("back"); rule.onNodeWithText("Discard").performClick(); rule.tapArt("back"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.shot("${tag}_planner"); inBounds()
-        rule.backChip(); rule.tapArt("grocery"); rule.assertPage("Grocery List"); rule.shot("${tag}_grocery"); inBounds()
-        rule.tapArt("back"); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds()
+        rule.backChip(); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds()
     }
 
     /** No illustrated control may be pushed off-screen. */

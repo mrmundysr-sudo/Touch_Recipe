@@ -28,17 +28,18 @@ fun rememberPhotoPickers(onPicked: (Uri) -> Unit, onError: (String) -> Unit = {}
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(onPicked) }
     var pending by remember { mutableStateOf<Uri?>(null) }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pending?.let(onPicked) }
+    val allowed = rememberCameraPermission(onError)
     return remember {
         PhotoPickers(
             gallery = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            camera = {
+            camera = { allowed {
                 try {
                     val dir = File(context.cacheDir, "captures").apply { mkdirs() }
                     val f = File(dir, "capture-${newId().take(8)}.jpg")
                     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", f)
                     pending = uri; take.launch(uri)
                 } catch (e: Exception) { onError("The camera couldn't be opened. You can choose a photo from your gallery instead.") }
-            },
+            } },
         )
     }
 }
@@ -50,20 +51,38 @@ fun rememberPageImagePickers(onGallery: (List<Uri>) -> Unit, onCamera: (Uri) -> 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PAGES)) { if (it.isNotEmpty()) onGallery(it) }
     var pending by remember { mutableStateOf<Uri?>(null) }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pending?.let(onCamera) }
+    val allowed = rememberCameraPermission(onError)
     return remember {
         PhotoPickers(
             gallery = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            camera = {
+            camera = { allowed {
                 try {
                     val dir = File(context.cacheDir, "captures").apply { mkdirs() }
                     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", File(dir, "capture-${newId().take(8)}.jpg"))
                     pending = uri; take.launch(uri)
                 } catch (e: Exception) { onError("The camera couldn't be opened. You can choose photos from your gallery instead.") }
-            },
+            } },
         )
     }
 }
 const val MAX_PAGES = 10
+
+/** Runs an action once the camera may be used. The app declares CAMERA for barcode scanning, so Android requires it for photos too. */
+@Composable
+private fun rememberCameraPermission(onError: (String) -> Unit): (() -> Unit) -> Unit {
+    val context = LocalContext.current
+    var waiting by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) waiting?.invoke() else onError("Camera access is off. You can choose photos from your gallery instead.")
+        waiting = null
+    }
+    return remember {
+        { action ->
+            if (context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) action()
+            else { waiting = action; ask.launch(android.Manifest.permission.CAMERA) }
+        }
+    }
+}
 
 fun shareText(context: Context, title: String, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, text)

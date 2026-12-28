@@ -15,7 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("TR_VERSION_CODE") ?: "1").toInt()
-        versionName = "1.2.0"
+        versionName = "1.3.0"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ksp { arg("room.schemaLocation", "$projectDir/schemas") }
     }
@@ -42,7 +43,9 @@ android {
             if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // -PsideBySide makes a test copy that installs next to an existing one, leaving its recipes alone.
+            if (providers.gradleProperty("sideBySide").isPresent) manifestPlaceholders["appLabel"] = "Recipe Beta"
+            applicationIdSuffix = if (providers.gradleProperty("sideBySide").isPresent) ".beta" else ".debug"
             versionNameSuffix = "-debug"
         }
     }
@@ -52,6 +55,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    // -PstudioAbi=arm64-v8a builds for one processor type (a much smaller APK).
+    providers.gradleProperty("studioAbi").orNull?.let { abi -> defaultConfig.ndk.abiFilters += abi }
     packaging { resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES") }
     testOptions {
         unitTests {
@@ -91,6 +96,11 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.jsoup)
     implementation(libs.mlkit.text.recognition)
+    // Shopping list: barcode scanning with the live camera.
+    implementation(libs.mlkit.barcode)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
     // Reads the text a PDF already contains (Apache-2.0). Used before any OCR.
     implementation(libs.pdfbox.android)
 

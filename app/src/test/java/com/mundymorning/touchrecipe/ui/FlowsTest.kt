@@ -1,23 +1,42 @@
 package com.mundymorning.touchrecipe.ui
 
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.activity.ComponentActivity
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.compose.ui.semantics.SemanticsActions
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.compose.ui.semantics.SemanticsProperties
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.compose.ui.semantics.getOrNull
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.compose.ui.test.*
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.test.core.app.ApplicationProvider
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.data.*
+import com.mundymorning.touchrecipe.shop.shoppingList
 import kotlinx.coroutines.flow.first
+import com.mundymorning.touchrecipe.shop.shoppingList
 import kotlinx.coroutines.runBlocking
+import com.mundymorning.touchrecipe.shop.shoppingList
 import org.junit.Assert.*
+import com.mundymorning.touchrecipe.shop.shoppingList
 import org.junit.Rule
+import com.mundymorning.touchrecipe.shop.shoppingList
 import org.junit.Test
+import com.mundymorning.touchrecipe.shop.shoppingList
 import org.junit.runner.RunWith
+import com.mundymorning.touchrecipe.shop.shoppingList
 import org.robolectric.annotation.Config
+import com.mundymorning.touchrecipe.shop.shoppingList
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
@@ -50,11 +69,18 @@ class FlowsTest {
         return c
     }
 
+    private fun shoppingOpened() {
+        val activity = org.robolectric.Shadows.shadowOf(rule.activity)
+        rule.waitUntil(20000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); activity.peekNextStartedActivity()?.component?.className == com.mundymorning.touchrecipe.shop.ShoppingActivity::class.java.name }
+        activity.nextStartedActivity
+    }
+
     // ---------- navigation through every illustrated object ----------
     @Test fun hubObjectsOpenTheirPages() {
         start()
-        val routes = listOf("calendar" to "Meal Planner", "new_recipe" to "Import Recipe", "search" to "Recipe Collection", "grocery" to "Grocery List", "drawer" to "Kitchen Junk Drawer", "rolodex" to "Recipe Collection")
+        val routes = listOf("calendar" to "Meal Planner", "new_recipe" to "Import Recipe", "search" to "Recipe Collection", "drawer" to "Kitchen Junk Drawer", "rolodex" to "Recipe Collection")
         for ((id, page) in routes) { rule.tapArt(id); rule.assertPage(page); rule.systemBack(); rule.assertPage("Kitchen Hub") }
+        rule.tapArt("grocery"); shoppingOpened()
         rule.tapArt("stove"); rule.waitText("What are we cooking?"); rule.waitText("Spaghetti al Pomodoro"); rule.onNodeWithText("Spaghetti al Pomodoro").performClick(); rule.assertPage("Cook Mode: Spaghetti al Pomodoro")
     }
 
@@ -280,9 +306,10 @@ class FlowsTest {
     @Test fun addToGroceryListFromDetail() {
         start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
         rule.tapArt("grocery"); rule.waitText("Add to Grocery List"); rule.onNodeWithText("Add", useUnmergedTree = true).performClick()
-        rule.waitText("Added or updated", substring = true)
-        val items = runBlocking { c.db.grocery().all() }
-        assertTrue(items.any { it.name.startsWith("Spaghetti") }); assertTrue(items.size >= 4)
+        rule.waitText("to your list", substring = true)
+        val items = c.shoppingList().live()
+        assertTrue(items.any { it.label.startsWith("Spaghetti", true) }); assertTrue(items.size >= 4)
+        assertTrue("every line remembers its recipe", items.all { row -> row.portions.all { it.mealOrigin?.recipeId == "r1" } })
     }
 
     // ---------- cook mode ----------
@@ -346,73 +373,20 @@ class FlowsTest {
         assertNotEquals(firstDate, rule.textOf("day-date:0")); rule.waitUntil(20000) { rule.textOf("day-title:0") == "Nothing planned" }
         rule.tapArt("calendar"); rule.waitTag("week-prev"); rule.onNodeWithTag("week-prev").performClick(); rule.onNodeWithText("Done").performClick(); rule.waitUntil(20000) { rule.textOf("day-title:0") == "Lentil Stew" }
         // groceries combine the planned meals
-        rule.tapArt("grocery"); rule.assertPage("Grocery List"); rule.waitUntil(8000) { runBlocking { c.db.grocery().all() }.isNotEmpty() }
-        val names = runBlocking { c.db.grocery().all() }.map { it.name }
-        assertEquals(1, names.count { it.startsWith("Spaghetti") }); assertTrue(names.any { it.startsWith("Lentils") }); assertEquals(1, names.count { it.startsWith("Garlic") })
-        val garlic = runBlocking { c.db.grocery().all() }.single { it.name.startsWith("Garlic") }
-        assertEquals("both recipes are referenced", 2, garlic.sourcesJson.split("recipeId").size - 1)
-    }
-
-    @Test fun groceryPurchasedStateClearAndDedupe() {
-        start(); runBlocking { c.repo.addGroceryItem(c.selectedWeek.value, "Milk", "1 l", "dairy"); c.repo.addGroceryItem(c.selectedWeek.value, "Bread", "", "bakery") }
-        rule.tapArt("grocery"); rule.assertPage("Grocery List")
-        val milk = runBlocking { c.db.grocery().all() }.first { it.name == "Milk" }
-        rule.waitTag("grocery-check:${milk.id}"); rule.onNodeWithTag("grocery-check:${milk.id}", useUnmergedTree = true).performClick()
-        rule.waitUntil(20000) { runBlocking { c.db.grocery().all() }.first { it.name == "Milk" }.checked }
-        rule.tapArt("add"); rule.waitTag("add-name"); rule.onNodeWithTag("add-name").performTextInput("milk"); rule.onNodeWithTag("add-confirm").performClick()
-        rule.waitText("already on the list", substring = true); rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
-        assertEquals(1, runBlocking { c.db.grocery().all() }.count { it.name.equals("milk", true) })
-        rule.tapArt("clear"); rule.waitText("Clear checked items?"); rule.onNodeWithText("Clear").performClick()
-        rule.waitUntil(20000) { runBlocking { c.db.grocery().all() }.none { it.name == "Milk" } }
-        assertTrue(runBlocking { c.db.grocery().all() }.any { it.name == "Bread" })
-        rule.waitText("Undo"); rule.onNodeWithText("Undo").performClick(); rule.waitUntil(20000) { runBlocking { c.db.grocery().all() }.any { it.name == "Milk" && it.checked } }
-    }
-
-    @Test fun groceryCollapseHidesRows() {
-        start(); runBlocking { c.repo.addGroceryItem(c.selectedWeek.value, "Apples", "3", "produce") }
-        rule.tapArt("grocery"); rule.assertPage("Grocery List"); rule.waitTag("aisle-head:produce")
-        val apples = runBlocking { c.db.grocery().all() }.first { it.name == "Apples" }
-        rule.waitTag("grocery-row:${apples.id}")
-        rule.onNodeWithTag("aisle-head:produce", useUnmergedTree = true).performClick(); rule.waitTag("aisle-summary:produce")
-        rule.waitUntil(20000) { rule.onAllNodesWithTag("grocery-row:${apples.id}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithTag("aisle-head:produce", useUnmergedTree = true).performClick(); rule.waitTag("grocery-row:${apples.id}")
+        rule.tapArt("grocery"); shoppingOpened()
+        val rows = c.shoppingList().live()
+        val names = rows.map { it.label.lowercase() }
+        assertEquals(names.toString(), 1, names.count { it.startsWith("spaghetti") }); assertTrue(names.any { it.startsWith("lentil") }); assertEquals(1, names.count { it.startsWith("garlic") })
+        val garlic = rows.single { it.label.startsWith("Garlic", true) }
+        assertEquals("both recipes are referenced", 2, garlic.portions.mapNotNull { it.mealOrigin?.recipeId }.distinct().size)
     }
 
     @Test fun addFromRecipeThenOpenListShowsTheItems() {
         start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
         rule.tapArt("grocery"); rule.waitText("Add to Grocery List"); rule.onNodeWithText("Add", useUnmergedTree = true).performClick()
-        rule.waitText("Tap Open list to see them", substring = true)
-        rule.onNodeWithText("Open list").performClick(); rule.assertPage("Grocery List")
-        val total = runBlocking { c.db.grocery().all() }.size
-        assertTrue(total >= 4)
-        // the page must actually show them: at least one category heading appears in the open list
-        rule.waitUntil(20000) { listOf("produce", "meat", "dairy", "pantry", "bakery").any { a -> rule.onAllNodesWithTag("aisle-head:$a", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } }
-    }
-
-    @Test fun groceryOpenListGroupsItemsUnderCategoryHeadings() {
-        start(); runBlocking { c.repo.addGroceryItem(c.selectedWeek.value, "Apples", "3", "produce"); c.repo.addGroceryItem(c.selectedWeek.value, "Milk", "1 l", "dairy"); c.repo.addGroceryItem(c.selectedWeek.value, "Basil", "", "produce") }
-        rule.tapArt("grocery"); rule.assertPage("Grocery List"); rule.waitTag("grocery-list"); rule.waitTag("aisle-head:produce"); rule.waitTag("aisle-head:dairy")
-        val all = runBlocking { c.db.grocery().all() }
-        all.forEach { rule.waitTag("grocery-row:${it.id}") }
-        // empty categories are not drawn, and the old per-category cards controls are gone
-        assertTrue(rule.onAllNodesWithTag("aisle-head:meat", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithTag("aisle-open:produce", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithText("Add an item…", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
-        // the heading reports its counts for screen readers
-        val d = rule.onNodeWithTag("aisle-head:produce", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
-        assertTrue(d.orEmpty(), d.orEmpty().startsWith("Produce: 2 items, 0 bought"))
-    }
-
-    @Test fun groceryEmptyListExplainsAndLongListScrolls() {
-        start(); rule.tapArt("grocery"); rule.assertPage("Grocery List"); rule.waitTag("grocery-empty")
-        runBlocking { for (i in 1..40) c.repo.addGroceryItem(c.selectedWeek.value, "Pickle${'a' + i / 26}${'a' + i % 26}", "", if (i % 2 == 0) "pantry" else "produce") }
-        val last = runBlocking { c.db.grocery().all() }.first { it.name == "Pickle${'a' + 40 / 26}${'a' + 40 % 26}" }
-        assertTrue(runBlocking { c.db.grocery().all() }.size == 40)
-        rule.waitTag("aisle-head:produce")
-        rule.onNodeWithTag("grocery-list", useUnmergedTree = true).performScrollToNode(hasTestTag("grocery-row:${last.id}"))
-        rule.waitTag("grocery-row:${last.id}")
-        // the bottom controls stay available while the list is long
-        rule.waitTag("art:add"); rule.waitTag("art:clear")
+        rule.waitText("to your list", substring = true)
+        rule.onNodeWithText("Open list").performClick(); shoppingOpened()
+        assertTrue(c.shoppingList().live().size >= 4)
     }
 
     @Test fun settingsThemesAndCategoryManagement() {

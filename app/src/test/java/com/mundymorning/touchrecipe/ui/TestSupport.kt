@@ -32,6 +32,9 @@ class TestClock(var now: Long = 1_700_000_000_000L) : () -> Long { override fun 
 
 fun testContainer(context: Context, fetcher: FakeFetcher = FakeFetcher(), ocr: FakeOcr = FakeOcr(), clock: TestClock = TestClock(), db: AppDatabase = AppDatabase.inMemory(context)): AppContainer {
     context.getSharedPreferences("touch_recipe_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    // The shopping list is one per process; every test starts with an empty one.
+    com.mundymorning.touchrecipe.shop.GrocerySession.erase(context)
+    com.mundymorning.touchrecipe.shop.PlannerSession.reset()
     val c = AppContainer(context, db = db, fetcher = fetcher, ocr = ocr, prefs = Prefs(context), clock = clock)
     c.prefs.welcomeSeen = true
     c.prefs.setMarkupReview(false)   // the older flows go straight to the review; the word-picking page has its own tests

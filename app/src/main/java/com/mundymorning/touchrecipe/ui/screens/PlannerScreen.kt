@@ -1,5 +1,9 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.shop.openShopping
+import com.mundymorning.touchrecipe.shop.RecipeShopping
+import com.mundymorning.touchrecipe.shop.plannedMeals
+import com.mundymorning.touchrecipe.shop.shoppingList
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,6 +58,7 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
     val byDate = meals.associateBy { it.date }
     fun recipeFor(i: Int): Recipe? = byDate[days[i].toString()]?.let { m -> recipes.firstOrNull { it.id == m.recipeId } }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     ArtScreen("planner", "Meal Planner", describe = { t ->
         val i = t.id.removePrefix("day").toIntOrNull()?.takeIf { t.id.startsWith("day") }
         val a = t.id.removePrefix("act").toIntOrNull()?.takeIf { t.id.startsWith("act") }
@@ -66,7 +71,14 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
     }, onTarget = { id ->
         when {
             id == "week" || id == "calendar" -> weekSheet = true
-            id == "grocery" -> scope.launch { c.repo.generateGroceries(week); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) { nav.navigate(Routes.GROCERY) } }
+            id == "grocery" -> scope.launch {
+                // The basket brings this week's meals onto the shopping list and opens it.
+                val meals = c.plannedMeals(week)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                    if (meals.isNotEmpty()) RecipeShopping.syncWeek(c.shoppingList(), week, meals)
+                    openShopping(context)
+                }
+            }
             id.startsWith("day") -> { val i = id.removePrefix("day").toInt(); val r = recipeFor(i); if (r != null) nav.navigate(Routes.detail(r.id)) else if (recipes.isEmpty()) daySheet = i else picker = i }
             id.startsWith("act") -> daySheet = id.removePrefix("act").toInt()
         }
