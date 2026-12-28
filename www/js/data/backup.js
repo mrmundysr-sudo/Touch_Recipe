@@ -106,12 +106,12 @@ export const fromB64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt
 export const toB64 = (bytes) => { let s = ''; const CH = 0x8000; for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH)); return btoa(s); };
 
 /** Saves/shares a file: iOS share sheet (Save to Files, AirDrop, …) when native; a download in a plain browser. */
-export async function saveFile(name, bytesOrText, mime) {
+export async function saveFile(name, bytesOrText, mime, title = 'Save your backup') {
   const bytes = typeof bytesOrText === 'string' ? te.encode(bytesOrText) : bytesOrText;
   const fs = plugin('Filesystem'), share = plugin('Share');
   if (isNative() && fs && share) {
     const r = await fs.writeFile({ path: name, data: toB64(bytes), directory: 'CACHE' });
-    await share.share({ title: name, url: r.uri, dialogTitle: 'Save your backup' });
+    await share.share({ title: name, url: r.uri, dialogTitle: title });
     return true;
   }
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }));

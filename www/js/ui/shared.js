@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { sheet, bigButton, chip, textButton, say } from './widgets.js';
 import * as Planner from '../engine/planner.js';
+import { MealSlot } from '../engine/meals.js';
 import * as Q from '../engine/quantity.js';
 import { minutesLabel } from './dom.js';
 
@@ -41,39 +42,44 @@ export function pickFile({ accept = '*/*', capture = null, multiple = false } = 
 }
 
 export function groceryAddSheet(ctx, r, servings, onOpenList) {
-  const sunday = ctx.prefs.sundayStart;
-  let week = Planner.weekStart(Planner.today(), sunday ? 0 : 1);
-  const checked = r.ingredients.filter((i) => i.checked && !i.header);
+  const all = r.ingredients.filter((i) => !i.header);
+  const checked = all.filter((i) => i.checked);
   let onlyChecked = false;
+  const serves = servings ?? r.servings;
   const result = h('p', { class: 'sheet-note', 'aria-live': 'polite', 'data-testid': 'grocery-result' });
   return sheet({ label: 'Add to Grocery List', content: (close) => {
-    const weekLabel = h('div', { style: 'flex:1;text-align:center;font-weight:600;font-size:17px' }, Planner.rangeLabel(week));
     const chips = h('div', { style: 'display:flex;flex-direction:column;gap:8px' });
-    const draw = () => { weekLabel.textContent = Planner.rangeLabel(week);
-      chips.replaceChildren(chip(`All ${r.ingredients.filter((i) => !i.header).length} ingredients`, !onlyChecked, () => { onlyChecked = false; draw(); }),
-        chip(`Only the ${checked.length} I ticked`, onlyChecked, () => { if (checked.length) { onlyChecked = true; draw(); } })); };
+    const draw = () => chips.replaceChildren(chip(`All ${all.length} ingredients`, !onlyChecked, () => { onlyChecked = false; draw(); }),
+      chip(`Only the ${checked.length} I ticked`, onlyChecked, () => { if (checked.length) { onlyChecked = true; draw(); } }));
     draw();
     return h('div', { class: 'sheet-col' },
       h('h2', { class: 'sheet-title' }, 'Add to Grocery List'),
-      h('div', { class: 'row-line' }, textButton('‹ Earlier', () => { week = Planner.addDays(week, -7); draw(); }), weekLabel, textButton('Later ›', () => { week = Planner.addDays(week, 7); draw(); })),
+      serves ? h('p', { class: 'sheet-note' }, `Amounts for ${serves} ${serves === 1 ? 'serving' : 'servings'}.`) : null,
       chips,
       checked.length === 0 ? h('p', { class: 'sheet-note' }, 'Tick ingredients in the recipe first to add just those.') : null,
       result,
       h('div', { class: 'sheet-row' },
-        bigButton('Add', async () => {
-          const n = await ctx.repo.addIngredientsToGroceries(week, r, servings ?? r.servings, onlyChecked ? checked : null);
-          ctx.week.set(week);
-          result.textContent = n === 0 ? `Everything is already on the list for ${Planner.rangeLabel(week)}.` : `Added or updated ${n} ${n === 1 ? 'item' : 'items'} on the list for ${Planner.rangeLabel(week)}. Tap Open list to see them.`;
+        bigButton('Add', () => {
+          const { added, alreadyBought } = ctx.repo.addToShopping(r, serves, onlyChecked ? new Set(checked.map((i) => i.id)) : null);
+          const bought = alreadyBought ? ` ${alreadyBought} already in the cart.` : '';
+          result.textContent = (added === 0 ? 'Everything is already on your list.' : `Added or updated ${added} ${added === 1 ? 'item' : 'items'} on your list.`) + bought;
         }, { testid: 'grocery-add' }),
         bigButton('Open list', () => { close(false); onOpenList(); }, { primary: false, testid: 'grocery-open' })));
   } });
 }
 
-export function dayPickerSheet(title, onPick) {
+/** Picks a meal and one of the next 14 days. */
+export function dayPickerSheet(title, onPick, slots = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'], initial = 'DINNER') {
   const today = Planner.today();
-  return sheet({ label: title, content: (close) => h('div', null, h('h2', { class: 'sheet-title' }, title),
-    ...Array.from({ length: 14 }, (_, i) => { const d = Planner.addDays(today, i);
-      return h('button', { class: 'listrow', type: 'button', onclick: () => { close(false); onPick(d); } }, `${i === 0 ? 'Today' : Planner.dayLabel(d)}, ${Planner.dateLabel(d)}`); })) });
+  let slot = initial;
+  return sheet({ label: title, content: (close) => {
+    const chips = h('div', { class: 'chips', style: 'margin:8px 0' });
+    const draw = () => mount(chips, slots.map((s) => chip(MealSlot[s], s === slot, () => { slot = s; draw(); }, { 'data-testid': `slot:${s}` })));
+    draw();
+    return h('div', null, h('h2', { class: 'sheet-title' }, title), chips,
+      ...Array.from({ length: 14 }, (_, i) => { const d = Planner.addDays(today, i);
+        return h('button', { class: 'listrow', type: 'button', 'data-testid': `day:${i}`, onclick: () => { close(false); onPick(d, slot); } }, `${i === 0 ? 'Today' : Planner.dayLabel(d)}, ${Planner.dateLabel(d)}`); }));
+  } });
 }
 
 /** Re-renders `fn` when the repository or prefs change, but never while the user is typing in `root` (it re-runs on blur). */

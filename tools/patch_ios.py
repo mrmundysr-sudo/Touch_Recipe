@@ -26,8 +26,8 @@ pl["UIStatusBarHidden"] = True
 pl["UIViewControllerBasedStatusBarAppearance"] = False
 pl["ITSAppUsesNonExemptEncryption"] = False
 pl["CFBundleDisplayName"] = "Touch Recipe"
-pl["NSCameraUsageDescription"] = "Touch Recipe uses the camera to photograph a recipe or add a photo to one."
-pl["NSPhotoLibraryUsageDescription"] = "Touch Recipe lets you choose a photo or scan for a recipe from your library."
+pl["NSCameraUsageDescription"] = "Touch Recipe uses the camera to photograph a recipe or add a photo to one, and to scan barcodes, receipts and coupons for your shopping."
+pl["NSPhotoLibraryUsageDescription"] = "Touch Recipe lets you choose a photo or scan for a recipe, receipt, barcode or coupon from your library."
 pl["NSPhotoLibraryAddUsageDescription"] = "Touch Recipe can save recipe photos you take."
 # Cook Mode voice control (optional, off by default): the microphone and Apple speech recognition, used only while Cook Mode is open and the microphone toggle is on
 pl["NSMicrophoneUsageDescription"] = "Touch Recipe listens through the microphone only while Cook Mode is open and voice control is turned on, so you can say \u2018Recipe\u2019 followed by a command such as \u2018next step\u2019 with messy hands."
@@ -91,7 +91,9 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "recognizeImage", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "recognizePdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "renderPdfPage", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "extractPdfImages", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "extractPdfImages", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "detectBarcodes", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBrightness", returnType: CAPPluginReturnPromise)
     ]
 
     /// Recognised lines with their boxes (Vision's normalised box: origin bottom-left).
@@ -174,7 +176,38 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let text = self.recognize(cg)
-            call.resolve(["text": text])
+            // where each line sits, so a receipt price can be joined back to the item printed on the same row
+            let lines = (trReadLines(cg, split: false) ?? []).map { l -> [String: Any] in
+                ["text": l["text"] ?? "", "x": l["x"] ?? 0, "y": l["y"] ?? 0, "w": l["w"] ?? 0, "h": l["h"] ?? 0]
+            }
+            call.resolve(["text": text, "lines": lines])
+        }
+    }
+
+    /// Product barcodes in a picture (UPC, EAN, ITF-14), read on the device. Boxes are fractions of the picture, origin top-left.
+    @objc func detectBarcodes(_ call: CAPPluginCall) {
+        guard let b64 = call.getString("image"),
+              let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters),
+              let cg = UIImage(data: data)?.cgImage else { call.reject("The image could not be read."); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let request = VNDetectBarcodesRequest()
+            do { try VNImageRequestHandler(cgImage: cg, options: [:]).perform([request]) } catch { call.reject("The barcode could not be read."); return }
+            let codes = (request.results ?? []).compactMap { r -> [String: Any]? in
+                guard let payload = r.payloadStringValue else { return nil }
+                let b = r.boundingBox
+                return ["payload": payload, "left": Double(b.minX), "top": Double(1.0 - b.maxY), "width": Double(b.width), "height": Double(b.height)]
+            }
+            call.resolve(["codes": codes])
+        }
+    }
+
+    /// Turns the screen up for showing a coupon at the till; answers with the level it had, so it can be put back.
+    @objc func setBrightness(_ call: CAPPluginCall) {
+        let value = min(1.0, max(0.0, call.getDouble("value") ?? 1.0))
+        DispatchQueue.main.async {
+            let previous = Double(UIScreen.main.brightness)
+            UIScreen.main.brightness = CGFloat(value)
+            call.resolve(["previous": previous])
         }
     }
 
@@ -750,7 +783,7 @@ public class TouchRecipeBrowserPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func open(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let host = self.bridge?.viewController else { call.reject("The browser could not be shown."); return }
-            let vc = TRBrowserViewController(startURL: call.getString("url") ?? "")
+            let vc = TRBrowserViewController(startURL: call.getString("url") ?? "", store: call.getBool("store") ?? false)
             vc.modalPresentationStyle = .fullScreen
             vc.onFinish = { result in call.resolve(result) }
             host.present(vc, animated: true)
@@ -824,6 +857,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     private let tomato = UIColor(red: 0.81, green: 0.29, blue: 0.15, alpha: 1)
 
     private let live: Bool                 // live page word selection instead of picture capture
+    private let store: Bool                // boxing a store's product or list for the shopping list, not a recipe
     private let undoButton = UIButton(type: .system)
     private let redoButton = UIButton(type: .system)
     private let doneButton = UIButton(type: .system)
@@ -831,7 +865,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     private var liveSelected = 0
     private let cream = UIColor(red: 0.98, green: 0.96, blue: 0.9, alpha: 1)
 
-    init(startURL: String, live: Bool = false) { self.startURL = startURL; self.live = live; super.init(nibName: nil, bundle: nil) }
+    init(startURL: String, live: Bool = false, store: Bool = false) { self.startURL = startURL; self.live = live; self.store = store; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override var prefersStatusBarHidden: Bool { return false }
 
@@ -890,7 +924,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
         status.textColor = .white
         status.textAlignment = .center
         status.numberOfLines = 2
-        status.text = "Open the recipe page, tap Box, then drag a box over the whole recipe."
+        status.text = store ? "Open a product or list page, tap Box, then drag a box over what you want." : "Open the recipe page, tap Box, then drag a box over the whole recipe."
         var bottomButtons: [UIView] = [boxButton, captureButton, stopButton]
         if live {
             // the live toolbar: the box icon, undo, redo and Done (icons, with spoken labels)
@@ -1034,7 +1068,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
         boxMode.toggle()
         overlay.interactive = boxMode
         boxButton.setTitle(boxMode ? "Done" : "Box", for: .normal)
-        status.text = boxMode ? "Drag a box over the whole recipe. The page scrolls as you reach the edge. Drag a corner to adjust." : (boxPage == nil ? "Tap Box to draw a box." : "Tap Capture when the box covers the whole recipe.")
+        status.text = boxMode ? (store ? "Drag a box over the product or list. Drag a corner to adjust." : "Drag a box over the whole recipe. The page scrolls as you reach the edge. Drag a corner to adjust.") : (boxPage == nil ? "Tap Box to draw a box." : (store ? "Tap Capture when the box covers it." : "Tap Capture when the box covers the whole recipe."))
     }
 
     private func viewRect(_ page: CGRect) -> CGRect { return page.offsetBy(dx: 0, dy: -webView.scrollView.contentOffset.y) }

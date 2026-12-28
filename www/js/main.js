@@ -18,14 +18,15 @@ export const routes = {
   [Routes.COLLECTION]: collectionScreen, [Routes.DETAIL]: detailScreen,
 };
 export async function registerLateRoutes() {
-  const mods = await Promise.allSettled([import('./screens/cook.js'), import('./screens/import.js'), import('./screens/review.js'), import('./screens/planner.js'), import('./screens/grocery.js'), import('./screens/utility.js'), import('./screens/rescue.js'), import('./screens/unfinished.js'), import('./screens/photoreview.js'), import('./screens/recording.js')]);
-  const [cook, imp, review, planner, grocery, util, rescue, unf, photo, rec] = mods.map((m) => (m.status === 'fulfilled' ? m.value : {}));
+  const mods = await Promise.allSettled([import('./screens/cook.js'), import('./screens/import.js'), import('./screens/review.js'), import('./screens/planner.js'), import('./screens/grocery.js'), import('./screens/utility.js'), import('./screens/rescue.js'), import('./screens/unfinished.js'), import('./screens/photoreview.js'), import('./screens/recording.js'), import('./screens/coupons.js')]);
+  const [cook, imp, review, planner, grocery, util, rescue, unf, photo, rec, coupons] = mods.map((m) => (m.status === 'fulfilled' ? m.value : {}));
   Object.assign(routes, {
     ...(rescue.rescueScreen ? { [Routes.RESCUE]: rescue.rescueScreen } : {}), ...(unf.unfinishedScreen ? { [Routes.UNFINISHED]: unf.unfinishedScreen, [Routes.ORIGINAL]: unf.originalScreen } : {}),
     ...(cook.cookScreen ? { [Routes.COOK]: cook.cookScreen } : {}), ...(imp.importScreen ? { [Routes.IMPORT]: imp.importScreen } : {}), ...(review.reviewScreen ? { [Routes.REVIEW]: review.reviewScreen } : {}),
     ...(planner.plannerScreen ? { [Routes.PLANNER]: planner.plannerScreen } : {}), ...(grocery.groceryScreen ? { [Routes.GROCERY]: grocery.groceryScreen } : {}),
     ...(util.settingsScreen ? { [Routes.SETTINGS]: util.settingsScreen, [Routes.CATEGORIES]: util.categoriesScreen, [Routes.BACKUP]: util.backupScreen, [Routes.THEMES]: util.themesScreen, [Routes.HELP]: util.helpScreen, [Routes.TOOLS]: util.toolsScreen, [Routes.PRINT]: util.printScreen } : {}),
     ...(photo.photoReviewScreen ? { [Routes.PHOTO_REVIEW]: photo.photoReviewScreen } : {}),
+    ...(coupons.couponsScreen ? { [Routes.COUPONS]: coupons.couponsScreen } : {}),
     ...(rec.recordingScreen ? { [Routes.RECORDING]: rec.recordingScreen } : {}),
   });
 }
@@ -69,6 +70,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   ctx.nav = nav;
   import('./screens/sharing.js').then((m) => m.listenForOpenedFiles(ctx)).catch((e) => console.error(e));
   window.__app = { ctx, nav };
+  import('./data/reminders.js').then((m) => m.watchReminders(ctx, nav)).catch((e) => console.error(e));
   nav.go(Routes.SPLASH, {}, { root: true });
   if (window.__TOUR__) setTimeout(() => import('./tour.js').then((m) => m.runTour({ ctx, nav })).catch((e) => console.error(e)), 2500);
   return { ctx, nav };

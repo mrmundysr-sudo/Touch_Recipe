@@ -7,6 +7,7 @@ import { Ingredient, Direction } from '../engine/models.js';
 import { effectiveTotal } from '../engine/models.js';
 import * as Q from '../engine/quantity.js';
 import * as Planner from '../engine/planner.js';
+import { MealSlot } from '../engine/meals.js';
 import { timerSeconds } from '../engine/durations.js';
 import { recipeText, shareText, openLink, pickFile, groceryAddSheet, dayPickerSheet, live } from '../ui/shared.js';
 
@@ -53,7 +54,7 @@ export function detailScreen(params, ctx, nav) {
     sheet({ label: 'More options', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('h2', { class: 'sheet-title' }, r.title.trim() || 'Recipe'),
       bigButton('Edit details', () => { close(false); nav.go(Routes.REVIEW, { edit: r.id }); }, { primary: false }),
       hasOriginal ? bigButton('View the original', () => { close(false); nav.go(Routes.ORIGINAL, { id: r.id }); }, { primary: false, testid: 'view-original' }) : null,
-      bigButton('Add to meal plan', () => { close(false); dayPickerSheet(`Add “${r.title}” to which day?`, async (date) => { await ctx.repo.assignMeal(date, r.id, st.servings ?? r.servings); say(`Planned for ${Planner.dayLabel(date)}, ${Planner.dateLabel(date)}.`); }); }, { primary: false }),
+      bigButton('Add to meal plan', () => { close(false); dayPickerSheet(`Add “${r.title}” to which day?`, async (date, slot) => { await ctx.repo.addMeal(date, r, ctx.prefs.planServings || (st.servings ?? r.servings), slot); say(`Planned for ${MealSlot[slot].toLowerCase()} on ${Planner.dayLabel(date)}, ${Planner.dateLabel(date)}.`); }); }, { primary: false }),
       bigButton('Share as text', () => { close(false); shareText(r.title, recipeText(r, st.servings)); }, { primary: false }),
       bigButton('Delete recipe', () => { close(false); confirmDialog('Delete this recipe?', `“${r.title}” will be removed from your collection and meal plan. You can undo right after.`, 'Delete', async () => {
         const removed = await ctx.repo.deleteRecipe(r.id); nav.backOr(Routes.COLLECTION); if (removed) undoable(`Deleted “${removed.title}”`, () => ctx.repo.restoreRecipe(removed)); }, true); }, { primary: false, testid: 'delete-recipe' })) });

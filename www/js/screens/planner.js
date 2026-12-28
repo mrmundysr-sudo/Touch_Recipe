@@ -1,94 +1,154 @@
-// Port of ui/screens/PlannerScreen.kt: the weekly meal planner.
+// Port of ui/screens/PlannerScreen.kt: the meal planner. Any number of dishes for breakfast, lunch, dinner and snacks,
+// a week and a month view, and the plan becomes the shopping list.
 import { h, mount, minutesLabel } from '../ui/dom.js';
-import { ArtPage, place, dp, sp } from '../ui/art.js';
 import { Routes } from '../ui/nav.js';
-import { backChip, bigButton, sheet, fitText, photoImg, undoable, say } from '../ui/widgets.js';
-import * as Planner from '../engine/planner.js';
+import { backChip, bigButton, chip, fitText, photoImg, say } from '../ui/widgets.js';
 import { effectiveTotal } from '../engine/models.js';
-import { weekSheet, recipePickerSheet, live } from '../ui/shared.js';
+import * as P from '../engine/planner.js';
+import * as M from '../engine/meals.js';
+import { plannerSheets, copyWeek } from './plannersheets.js';
 
-const SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const INITIAL = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthStart = (iso) => iso.slice(0, 8) + '01';
+const shiftMonth = (iso, n) => { const d = P.fromIso(iso); return P.toIso(new Date(d.getFullYear(), d.getMonth() + n, 1, 12)); };
+export const recipeMap = (repo) => new Map(repo.recipes().map((r) => [r.id, r]));
 
 export function plannerScreen(params, ctx, nav) {
+  const st = (params.__vm ||= { month: null, scroll: 0, show: params.day ?? null });
+  const first = () => (ctx.prefs.sundayStart ? 0 : 1);
   const week = () => ctx.week.value;
-  const days = () => Planner.days(week());
-  const recipeFor = (i) => { const e = ctx.repo.meals(week(), Planner.addDays(week(), 6)).find((m) => m.date === days()[i]); return e ? ctx.repo.recipe(e.recipeId) : null; };
-  const entryFor = (i) => ctx.repo.meals(week(), Planner.addDays(week(), 6)).find((m) => m.date === days()[i]) ?? null;
+  const sheets = plannerSheets(ctx, nav, () => shop());
 
-  const art = ArtPage(ctx.art, 'planner', {
-    title: 'Meal Planner', prefs: ctx.prefs,
-    describe: (t) => {
-      const m = /^(day|act)(\d)$/.exec(t.id);
-      if (m) {
-        const i = +m[2], d = days()[i];
-        if (m[1] === 'day') { const r = recipeFor(i), e = entryFor(i); return `${Planner.dayLabel(d)}, ${Planner.dateLabel(d)}: ` + (r ? `${r.title}, ${minutesLabel(r.cookMinutes) ?? 'no cook time'}, ${e?.servings ?? r.servings ?? '?'} servings. Opens the recipe` : 'no meal planned. Opens the recipe chooser'); }
-        return `${Planner.dayLabel(d)} options: ${recipeFor(i) ? 'replace or remove the meal' : 'assign a recipe'}`;
-      }
-      return t.id === 'week' ? `Week selector, ${Planner.rangeLabel(week())}` : null;
-    },
-    onTarget: async (id) => {
-      if (id === 'week' || id === 'calendar') weekSheet(ctx, week(), (w) => ctx.week.set(w));
-      else if (id === 'grocery') { await ctx.repo.generateGroceries(week()); nav.go(Routes.GROCERY); }
-      else if (id.startsWith('day')) { const i = +id.slice(3); const r = recipeFor(i); if (r) nav.go(Routes.DETAIL, { id: r.id }); else if (!ctx.repo.recipes().length) daySheet(i); else picker(i); }
-      else if (id.startsWith('act')) daySheet(+id.slice(3));
-    },
-  });
-  const { content, page } = art;
-  const dyn = h('div'); content.append(dyn);
-  const back = backChip(() => nav.backOr(Routes.HUB)); Object.assign(back.style, { position: 'absolute', right: '12px', top: dp(14), pointerEvents: 'auto' });
-  content.append(back);
+  const head = h('header', { class: 'plan-head' });
+  const body = h('div', { class: 'plan-body' });
+  const scroll = h('div', { class: 'plan-scroll', 'data-testid': 'planner-list', onscroll: () => { st.scroll = scroll.scrollTop; } }, head, body);
+  const bar = h('div', { class: 'plan-bar' });
+  const el = h('div', { class: 'plan', 'data-testid': 'planner' }, scroll, bar);
 
-  function picker(i) { recipePickerSheet(ctx.repo.recipes(), `Choose a recipe for ${Planner.dayLabel(days()[i])}`, async (r) => { await ctx.repo.assignMeal(days()[i], r.id, r.servings); }, () => nav.go(Routes.IMPORT)); }
-  function daySheet(i) {
-    const date = days()[i];
-    sheet({ label: 'Day', content: (close) => {
-      const body = h('div', { style: 'display:flex;flex-direction:column;gap:8px' });
-      const draw = () => {
-        const r = recipeFor(i), e = entryFor(i), recipes = ctx.repo.recipes();
-        const kids = [h('h2', { class: 'sheet-title' }, `${Planner.dayLabel(date)}, ${Planner.dateLabel(date)}`)];
-        if (!recipes.length) kids.push(h('p', null, "You haven't saved any recipes yet. Import one first, then plan it here."), bigButton('Import a recipe', () => { close(false); nav.go(Routes.IMPORT); }));
-        else if (!r) kids.push(bigButton('Assign a recipe', () => { close(false); picker(i); }), h('p', { class: 'sheet-note' }, "Leave the day empty if you don't want to plan a meal."));
-        else {
-          const cur = e?.servings ?? r.servings ?? 4;
-          kids.push(h('div', { style: 'font-weight:600;font-size:17px' }, r.title),
-            h('div', { class: 'row-line' }, h('div', { style: 'flex:1;font-weight:600' }, 'Servings'),
-              h('button', { class: 'big-btn outline', type: 'button', style: 'width:48px;min-height:48px;padding:0;font-size:22px', 'aria-label': 'Fewer servings', onclick: async () => { await ctx.repo.assignMeal(date, r.id, Math.max(1, cur - 1)); draw(); } }, '−'),
-              h('div', { style: 'min-width:48px;text-align:center;font-size:20px;font-weight:700', 'data-testid': 'day-servings' }, String(cur)),
-              h('button', { class: 'big-btn outline', type: 'button', style: 'width:48px;min-height:48px;padding:0;font-size:22px', 'aria-label': 'More servings', onclick: async () => { await ctx.repo.assignMeal(date, r.id, Math.min(99, cur + 1)); draw(); } }, '+')),
-            bigButton('Open recipe', () => { close(false); nav.go(Routes.DETAIL, { id: r.id }); }),
-            bigButton('Replace recipe', () => { close(false); picker(i); }, { primary: false }),
-            bigButton('Remove from this day', async () => { close(false); const prev = e; await ctx.repo.removeMeal(date); if (prev) undoable(`Removed ${r.title} from ${Planner.dayLabel(date)}`, () => ctx.repo.assignMeal(date, prev.recipeId, prev.servings)); }, { primary: false, testid: 'remove-meal' }));
-        }
-        mount(body, kids);
-      };
-      draw(); return body;
-    } });
+  async function shop(days = null) {
+    try { await ctx.repo.shopWeek(week(), days); nav.go(Routes.GROCERY); }
+    catch (e) { console.error(e); say('The grocery list couldn’t be updated. Your plan is unchanged.'); }
+  }
+
+  // The painted calendar-and-basket scene; its week box, calendar and basket stay tappable.
+  const area = (node, x0, y0, x1, y1) => { Object.assign(node.style, { left: `${(x0 / 841) * 100}%`, top: `${(y0 / 525) * 100}%`, width: `${((x1 - x0) / 841) * 100}%`, height: `${((y1 - y0) / 525) * 100}%` }); return node; };
+  const hot = (label, testid, run, ...box) => area(h('button', { type: 'button', class: 'hot', 'aria-label': label, 'data-testid': testid, onclick: run }), ...box);
+  function drawHeader() {
+    const back = backChip(() => nav.backOr(Routes.HUB)); back.classList.add('plan-back');
+    mount(head,
+      area(h('button', { type: 'button', class: 'plan-week', 'data-testid': 'week-label', 'aria-label': `${P.rangeLabel(week())}. Choose a week.`, onclick: () => sheets.pickWeek() }, fitText(P.rangeLabel(week()), {})), 133, 194, 407, 253),
+      hot('Cat calendar: choose a week', 'plan-calendar', () => sheets.pickWeek(), 262, 376, 514, 520),
+      hot('Grocery basket: shop this week', 'plan-basket', () => sheets.shopDays(), 530, 150, 841, 505),
+      back);
   }
 
   function render() {
-    mount(dyn);
-    const wk = place(h('div', { 'aria-hidden': 'true', 'data-testid': 'week-label', style: 'display:flex;align-items:center;justify-content:center;pointer-events:none' }), page.target('week').box);
-    wk.append(fitText(Planner.rangeLabel(week()), { style: `font-weight:700;font-size:${sp(24)};color:var(--ink);text-align:center;max-width:100%` }));
-    dyn.append(wk);
-    page.days.forEach((d, i) => {
-      const date = days()[i], r = recipeFor(i), e = entryFor(i);
-      const box = (rect, child, extra = '') => { const el = place(h('div', { 'aria-hidden': 'true', style: `display:flex;align-items:center;pointer-events:none;${extra}` }), rect); if (child) el.append(child); dyn.append(el); return el; };
-      const center = 'justify-content:center;';
-      box(d.label, fitText(SHORT[Planner.fromIso(date).getDay()], { minScale: 0.8, style: `font-weight:700;font-size:${sp(24)};color:var(--forest);text-align:center;max-width:100%` }), center).firstChild.dataset.testid = `day-label:${i}`;
-      box(d.date, fitText(Planner.dateLabel(date), { style: `font-weight:600;font-size:${sp(21)};color:var(--ink);text-align:center;max-width:100%` }), center).firstChild.dataset.testid = `day-date:${i}`;
-      const pb = box(d.photo, null, `border-radius:${dp(12)};overflow:hidden;`);
-      if (r) { const ph = photoImg(ctx.photos, r.photo, { fallback: r.title }); ph.style.cssText = 'position:absolute;inset:0'; pb.append(ph); } else pb.append(h('div', { style: `width:100%;text-align:center;font-size:${sp(52)};color:rgba(181,138,60,.8)` }, '＋'));
-      const tb = box(d.title, fitText(r?.title ?? 'Nothing planned', { minScale: 0.5, style: `font-family:var(--display);font-weight:${r ? 700 : 400};font-size:${sp(28)};color:${r ? 'var(--ink)' : 'rgba(42,33,24,.55)'};max-width:100%` }), `padding-left:${dp(10)};padding-right:${dp(64)};`);
-      tb.firstChild.dataset.testid = `day-title:${i}`;
-      box(d.cook, fitText(minutesLabel(r?.cookMinutes ?? (r ? effectiveTotal(r) : null)) ?? '—', { style: `font-weight:600;font-size:${sp(21)};color:var(--ink);text-align:center;max-width:100%` }), center);
-      box(d.servings, fitText(String(e?.servings ?? r?.servings ?? '—'), { style: `font-weight:600;font-size:${sp(21)};color:var(--ink);text-align:center;max-width:100%` }), center);
-      box(d.action, h('div', { style: `width:${dp(58)};height:${dp(58)};border-radius:50%;background:rgba(251,244,230,.92);border:1.5px solid var(--brass);display:flex;align-items:center;justify-content:center;font-size:${sp(34)};font-weight:700;color:var(--ink)` }, r ? '⋯' : '＋'), center);
-    });
-    art.refreshLabels();
+    const from = week(), to = P.addDays(from, 6), today = P.today();
+    const entries = ctx.repo.mealsFor(from, to), recipes = recipeMap(ctx.repo);
+    const month = st.month;
+    drawHeader();
+
+    const step = (n) => { if (month) { st.month = shiftMonth(month, n); render(); } else ctx.week.set(P.addDays(week(), 7 * n)); };
+    const arrow = (label, glyph, n) => h('button', { type: 'button', class: 'plan-icon', 'aria-label': label, onclick: () => step(n) }, glyph);
+    const title = month ? `${MONTHS[P.fromIso(month).getMonth()]} ${P.fromIso(month).getFullYear()}` : P.rangeLabel(from);
+    const kids = [
+      h('div', { class: 'plan-range' }, arrow(month ? 'Previous month' : 'Previous week', '‹', -1),
+        h('button', { type: 'button', class: 'plan-title', 'data-testid': 'range-label', 'aria-live': 'polite', onclick: () => sheets.pickWeek() }, fitText(title, { minScale: 0.45 })),
+        arrow(month ? 'Next month' : 'Next week', '›', 1)),
+      h('div', { class: 'plan-views' },
+        chip('Week', !month, () => { st.month = null; render(); }, { 'data-testid': 'view-week' }),
+        chip('Month', !!month, () => { st.month = monthStart(today >= from && today <= to ? today : P.addDays(from, 3)); render(); }, { 'data-testid': 'view-month' }),
+        h('span', { style: 'flex:1' }),
+        h('button', { type: 'button', class: 'text-btn', 'data-testid': 'plan-today', onclick: () => { st.month = null; st.show = today; const w = P.weekStart(today, first()); if (w === week()) render(); else ctx.week.set(w); } }, 'Today'),
+        h('button', { type: 'button', class: 'plan-icon', 'aria-label': 'Week options', 'data-testid': 'week-menu', onclick: () => sheets.weekMenu() }, '⋮')),
+    ];
+
+    if (month) kids.push(monthView(month, from));
+    else {
+      kids.push(h('div', { class: 'day-strip' }, P.days(from).map((d, i) => {
+        const n = entries.filter((e) => e.date === d).length;
+        return h('button', { type: 'button', class: d === today ? 'now' : '', 'data-testid': `strip:${i}`, 'aria-label': `${P.dayLabel(d)} ${P.dateLabel(d)}, ${n} planned`, onclick: () => { st.show = d; scrollTo(); } },
+          h('small', null, INITIAL[P.fromIso(d).getDay()]), h('b', null, String(P.fromIso(d).getDate())), h('i', { class: n ? 'on' : '' }));
+      })));
+      if (!entries.length) kids.push(h('div', { class: 'plan-card empty' }, h('h2', null, 'Nothing planned this week'), h('p', null, 'Tap “＋ Add” on any meal, or start with a few suggestions.'),
+        bigButton('Plan it for me', () => sheets.autoFill(), { testid: 'plan-autofill' }), bigButton('Copy last week', () => copyWeek(ctx, P.addDays(week(), -7), week(), 'Last week has nothing planned.'), { primary: false })));
+      kids.push(...P.days(from).map((d, i) => dayCard(d, i, d === today, entries.filter((e) => e.date === d), ctx.repo.notes(from, to)[d], recipes)));
+    }
+    mount(body, kids);
+    drawBar(entries, recipes);
+    scroll.scrollTop = st.scroll;
   }
+
+  function dayCard(date, i, isToday, entries, note, recipes) {
+    const time = entries.filter((e) => !e.cooked && !e.leftover).reduce((n, e) => n + (recipes.has(e.recipeId) ? effectiveTotal(recipes.get(e.recipeId)) ?? 0 : 0), 0);
+    const slots = ctx.prefs.planSlots;
+    return h('section', { class: 'plan-card' + (isToday ? ' today' : ''), 'data-testid': `day-card:${i}`, 'data-date': date },
+      h('div', { class: 'day-top' }, h('div', { style: 'flex:1;min-width:0' },
+        h('h2', null, isToday ? `Today · ${P.dayLabel(date)}` : P.dayLabel(date)),
+        h('p', { 'data-testid': `day-date:${i}` }, [P.dateLabel(date), time > 0 && `${minutesLabel(time)} of cooking`].filter(Boolean).join(' · '))),
+        h('button', { type: 'button', class: 'plan-icon', 'aria-label': `${P.dayLabel(date)} options`, 'data-testid': `day-menu:${i}`, onclick: () => sheets.dayMenu(date) }, '⋮')),
+      M.SLOTS.map((slot) => {
+        const dishes = entries.filter((e) => M.slotOf(e.slot) === slot);
+        if (!dishes.length && !slots.has(slot)) return null;
+        return h('div', { class: 'slot' }, h('div', { class: 'slot-head' }, h('h3', null, M.MealSlot[slot]),
+          h('button', { type: 'button', class: 'text-btn', 'aria-label': `Add to ${P.dayLabel(date)} ${M.MealSlot[slot].toLowerCase()}`, 'data-testid': `add:${i}:${slot}`, onclick: () => sheets.add(date, slot) }, '＋ Add')),
+          dishes.map((e, n) => dishRow(e, recipes, `dish:${i}:${slot}:${n}`)));
+      }),
+      note ? h('button', { type: 'button', class: 'plan-note', 'data-testid': `note:${i}`, 'aria-label': `Edit note: ${note}`, onclick: () => sheets.note(date) }, '✎ ' + note) : null);
+  }
+
+  function dishRow(e, recipes, testid) {
+    const r = recipes.get(e.recipeId), title = M.titleOf(e, recipes);
+    const facts = [e.cooked && '✓ Cooked', e.leftover && 'Leftovers', e.course && e.course !== 'MAIN' && M.Course[e.course],
+      !e.leftover && r && minutesLabel(effectiveTotal(r)), !e.leftover && r && (e.servings ?? r.servings) && `serves ${e.servings ?? r.servings}`].filter(Boolean).join(' · ');
+    const picture = r ? photoImg(ctx.photos, r.photo, { fallback: r.title }) : h('div', { class: 'photo' }, h('span', { class: 'photo-fallback' }, '✎'));
+    picture.classList.add('dish-pic');
+    return h('div', { class: 'dish' + (e.cooked ? ' cooked' : ''), 'data-testid': testid },
+      h('button', { type: 'button', class: 'dish-main', onclick: () => (r && !e.leftover ? nav.go(Routes.DETAIL, { id: r.id }) : sheets.dish(e.id)) },
+        picture, h('span', { class: 'dish-text' }, h('strong', null, title), facts ? h('small', null, facts) : null)),
+      h('button', { type: 'button', class: 'plan-icon', 'aria-label': `Options for ${title}`, 'data-testid': 'dish-options', onclick: () => sheets.dish(e.id) }, '⋯'));
+  }
+
+  function monthView(month, shown) {
+    const grid = M.monthGrid(month, first()), today = P.today();
+    const all = ctx.repo.mealsFor(grid[0], grid[grid.length - 1]);
+    return h('div', { 'data-testid': 'month-grid' },
+      h('div', { class: 'month' },
+        grid.slice(0, 7).map((d) => h('span', { class: 'month-day', 'aria-hidden': 'true' }, P.dayLabel(d).slice(0, 3))),
+        grid.map((d) => {
+          const meals = all.filter((e) => e.date === d);
+          const cls = ['month-cell', P.weekStart(d, first()) === shown && 'shown', d === today && 'now', d.slice(0, 7) !== month.slice(0, 7) && 'out'].filter(Boolean).join(' ');
+          return h('button', { type: 'button', class: cls, 'data-testid': `month:${d}`, 'aria-label': `${P.dayLabel(d)} ${P.dateLabel(d)}, ${meals.length} planned`, onclick: () => { st.month = null; st.show = d; const w = P.weekStart(d, first()); if (w === week()) render(); else ctx.week.set(w); } },
+            h('b', null, String(P.fromIso(d).getDate())),
+            h('span', { class: 'dots' }, M.SLOTS.filter((s) => meals.some((e) => M.slotOf(e.slot) === s)).map((s) => h('i', { class: 'm-' + s.toLowerCase() }))),
+            meals.length ? h('small', null, String(meals.length)) : null);
+        })),
+      h('p', { class: 'month-key' }, M.SLOTS.map((s) => h('span', null, h('i', { class: 'm-' + s.toLowerCase() }), ' ', M.MealSlot[s]))));
+  }
+
+  // ---- the plan becomes the shopping list ----
+  function drawBar(entries, recipes) {
+    const signature = M.shoppingSignature(entries);
+    const count = new Set(entries.filter((e) => recipes.has(e.recipeId) && !e.leftover).map((e) => e.recipeId)).size;
+    const shopped = ctx.repo.shop.shopped[week()] ?? null;
+    const stale = shopped != null && shopped !== signature;
+    const label = stale ? 'Plan changed · Update Grocery List' : shopped != null && count ? 'Grocery List is up to date · Open' : count ? `Add to Grocery List · ${count} ${count === 1 ? 'recipe' : 'recipes'}` : 'Open Grocery List';
+    mount(bar, bigButton(label, () => { if (stale) shop(); else if (shopped != null || !count) nav.go(Routes.GROCERY); else sheets.shopDays(); }, { primary: stale || (shopped == null && count > 0), testid: 'plan-shop' }));
+  }
+
+  function scrollTo() {
+    const card = st.show && body.querySelector(`[data-date="${st.show}"]`);
+    if (!card) return;
+    st.show = null;
+    scroll.scrollTo({ top: card.offsetTop - 8, behavior: document.documentElement.classList.contains('reduce-motion') ? 'auto' : 'smooth' });
+  }
+
   render();
-  const unWeek = ctx.week.subscribe(render);
-  const un = live(ctx, art.el, render);
-  art.destroy = () => { un(); unWeek(); };
-  return art;
+  requestAnimationFrame(() => { if (st.show) scrollTo(); else scroll.scrollTop = st.scroll; });
+  let lastWeek = week();
+  const unWeek = ctx.week.subscribe(() => { if (week() !== lastWeek) lastWeek = week(); render(); if (st.show) requestAnimationFrame(scrollTo); });
+  const unRepo = ctx.repo.subscribe(render);
+  const unPrefs = ctx.prefs.subscribe(render);
+  return { el, destroy() { unWeek(); unRepo(); unPrefs(); } };
 }

@@ -13,8 +13,8 @@ export class BrowserNative {
   /** The live page needs the newer native method; an older build of the app only has `open`. */
   get liveAvailable() { const p = this.plugin; return !!p && typeof p.openLive === 'function'; }
   /** @returns {{ files: [{path,width,height}], url, title } | null} null when the person closed the browser without capturing */
-  async open(url = '') {
-    const r = await this.plugin.open({ url });
+  async open(url = '', { store = false } = {}) {
+    const r = await this.plugin.open({ url, store });
     if (!r || r.cancelled || !Array.isArray(r.files) || !r.files.length) return null;
     return { files: r.files, url: r.url || '', title: r.title || '' };
   }

@@ -29,7 +29,7 @@ const seed = `(async () => {
 
 const assert = require('assert');
 (async () => {
-  const t = await start();
+  const t = await start(); global.__t = t;
   const { page } = t;
   const ok = (m) => console.log('ok  -', m);
   await page.evaluate(seed);
@@ -47,26 +47,49 @@ const assert = require('assert');
     const [, cx, cy] = hub.find((h) => h[0] === id); await tapXY(cx, cy);
     assert.equal(await route(), expectRoute, `tap ${id}`); ok(`hub tap on ${id} object -> ${expectRoute}`);
   }
-  // Grocery: add, check, clear, undo
-  await page.evaluate(() => window.__app.nav.go('grocery', {}, { root: true })); await page.waitForTimeout(600);
-  assert.ok(await page.locator('[data-testid=grocery-empty]').count()); ok('empty grocery state');
-  await tap('add'); await page.fill('[data-testid=add-name]', 'Apples'); await page.fill('[data-testid=add-qty]', '3'); await page.click('[data-testid=add-confirm]'); await page.waitForTimeout(300);
-  await page.fill('[data-testid=add-name]', 'Chicken thighs'); await page.click('[data-testid=add-confirm]'); await page.waitForTimeout(300);
-  await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelector('.sheet-backdrop')?.click()); await page.waitForTimeout(400);
-  assert.ok(await page.locator('[data-testid^="aisle-head:produce"]').count() && await page.locator('[data-testid^="aisle-head:meat"]').count()); ok('add item: auto-categorised under bold headings');
-  const check = page.locator('[data-testid^="grocery-check:"]').first(); await check.click(); await page.waitForTimeout(300);
-  const items = await page.evaluate(() => window.__app.ctx.repo.groceryItems(window.__app.ctx.week.value).map((i) => [i.name, i.checked]));
-  assert.ok(items.some(([, c]) => c)); ok('check item off');
-  await tap('clear'); await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(400);
-  assert.equal(await page.evaluate(() => window.__app.ctx.repo.groceryItems(window.__app.ctx.week.value).length), 1); ok('clear checked removes it');
-  await page.click('.snack-action'); await page.waitForTimeout(300);
-  assert.equal(await page.evaluate(() => window.__app.ctx.repo.groceryItems(window.__app.ctx.week.value).length), 2); ok('undo clear');
-  // scrolling long list
-  await page.evaluate(async () => { const c = window.__app.ctx; for (let i = 0; i < 40; i++) await c.repo.addGroceryItem(c.week.value, 'Pickle' + String.fromCharCode(97 + i % 26) + String.fromCharCode(97 + (i / 26 | 0)), '', 'pantry'); });
-  await page.waitForTimeout(400);
-  const sc = await page.evaluate(() => { const l = document.querySelector('[data-testid=grocery-list]'); return [l.scrollHeight, l.clientHeight]; });
-  assert.ok(sc[0] > sc[1] * 2); await page.evaluate(() => { document.querySelector('[data-testid=grocery-list]').scrollTop = 99999; }); ok(`list scrolls (${sc[0]} > ${sc[1]})`);
-  assert.ok(await page.locator('[data-art=add]').count() && await page.locator('[data-art=clear]').count()); ok('bottom controls remain');
+  // Grocery: type, swipe / tap to check, undo, rail, item sheet, rescue, budget
+  const tid = (x) => page.locator(`[data-testid="${x}"]`);
+  const wait = (n = 350) => page.waitForTimeout(n);
+  const list = () => page.evaluate(() => window.__app.ctx.repo.shopList().live().map((l) => [l.key, l.label, l.checked]));
+  await page.evaluate(() => window.__app.nav.go('grocery', {}, { root: true })); await wait(600);
+  assert.ok(await tid('grocery-empty').count()); ok('empty grocery state');
+  await tid('shop-entry').fill('Apples, 2 lbs chicken thighs, milk'); await tid('shop-entry').press('Enter'); await wait();
+  assert.equal((await list()).length, 3); assert.equal(await page.locator('h3.aisle').count() >= 2, true); ok('quick add: three items sorted into aisles');
+  await page.locator('[data-testid^="check:"]').first().click(); await wait();
+  assert.equal((await list()).filter((l) => l[2]).length, 1); ok('check off');
+  await tid('shop-undo').click(); await wait(); assert.equal((await list()).filter((l) => l[2]).length, 0); ok('undo');
+  const first = await page.locator('[data-testid^="item:"]').first().boundingBox();
+  const swipe = async (x0, x1, y) => { await page.mouse.move(x0, y); await page.mouse.down(); await page.mouse.move((x0 + x1) / 2, y); await page.mouse.move(x1, y); await page.mouse.up(); await wait(); };
+  await swipe(first.x + 30, first.x + 160, first.y + first.height / 2);
+  assert.ok(await tid('rail-apply').count() && (await tid('rail-apply').innerText()).includes('1')); ok('swipe a name right to select');
+  await tid('rail-clear').click(); await wait();
+  await page.locator('[data-testid^="item:"]').first().click(); await wait();
+  await tid('step-more').click(); await wait(); assert.ok((await tid('step-value').innerText()).includes('2')); ok('item sheet stepper');
+  await tid('item-delete').click(); await wait(); assert.equal((await list()).length, 2); ok('delete from item sheet');
+  await tid('shop-more').click(); await wait(); await tid('menu-rescue').click(); await wait(); await tid('rescue-trash').click(); await wait();
+  await page.locator('.sheet .listrow').first().click(); await wait(); assert.equal((await list()).length, 3); ok('restore from trash');
+  await tid('nav-paste').click(); await wait(); await page.locator('.sheet textarea').fill('2 cups flour\n3 tbsp flour\n6 eggs'); await tid('form-save').click(); await wait();
+  assert.equal((await list()).length, 5); ok('paste a list combines repeats');
+  await tid('shop-summary').click(); await wait(); await tid('menu-budget').click(); await wait(); await page.locator('.sheet input').fill('50'); await tid('form-save').click(); await wait();
+  assert.ok((await tid('shop-money').innerText()).includes('Budget $50')); ok('trip budget shown');
+  await tid('nav-receipt').click(); await wait(); await tid('receipt-manual').click(); await wait();
+  await tid('receipt-name').fill('Whole milk'); await tid('receipt-price').fill('3.49'); await page.locator('.receipt-line select').first().selectOption('milk'); await tid('receipt-save').click(); await wait(700);
+  assert.equal((await list()).filter((l) => l[2]).length, 1); assert.ok((await tid('shop-money').innerText()).includes('Spent $3.49')); ok('manual receipt: price saved, item checked off, spending counted');
+  await tid('finish-trip').click(); await wait(); await tid('dialog-confirm').click(); await wait(); assert.equal((await list()).length, 4); ok('finish trip');
+  await tid('nav-scan').click(); await wait(); await tid('scan-type').click(); await wait(); await page.locator('.sheet input').fill('036000291452'); await tid('form-save').click(); await wait(500);
+  await page.locator('.sheet select').selectOption('egg'); await tid('form-save').click(); await wait(500);
+  assert.equal((await list()).filter((l) => l[2]).length, 1); ok('typed barcode is learned and checks the item off');
+  await page.evaluate(() => { const c = window.__app.ctx.repo.shopList(); c.add(Array.from({ length: 40 }, (_, i) => ({ raw: 'Pickle' + String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + ((i / 26) | 0)), quantity: 1, unit: 'EACH' }))); });
+  await wait(500);
+  const sc = await tid('grocery-list').evaluate((l) => [l.scrollHeight, l.clientHeight]);
+  assert.ok(sc[0] > sc[1] * 2); ok(`list scrolls (${sc[0]} > ${sc[1]})`);
+  await tid('nav-coupons').click(); await wait(600); assert.equal(await route(), 'coupons');
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } });
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tid('coupon-import').click()]);
+  await chooser.setFiles({ name: 'c.png', mimeType: 'image/png', buffer: png }); await wait(700);
+  await page.locator('.sheet input[name=title]').fill('$1 off eggs'); await tid('form-save').click(); await wait(500);
+  assert.ok((await page.locator('.coupon-card h2').innerText()).includes('$1 off')); ok('coupon added');
+  await tid('coupon-used').click(); await wait(); assert.ok((await tid('coupon-empty').count()) === 1); ok('coupon marked used leaves Active');
 
   // Import text -> review -> save
   await page.evaluate(() => window.__app.nav.go('import', {}, { root: true })); await page.waitForTimeout(600);
@@ -98,12 +121,21 @@ const assert = require('assert');
   assert.equal((await page.locator('[data-testid=timer-label]').innerText()).trim(), 'Pause timer'); ok('timer + step persisted across leaving the screen');
   await tap('next'); await page.waitForTimeout(300); assert.ok(await page.locator('.dialog').count()); await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(500); ok('last step -> finish dialog');
 
-  // Planner assign + remove + grocery
-  await page.evaluate(() => window.__app.nav.go('planner', {}, { root: true })); await page.waitForTimeout(700);
+  // Planner: many dishes a meal, written entries, month, menus, shopping
+  await page.evaluate(() => window.__app.nav.go('planner', {}, { root: true })); await wait(700);
   const todayIdx = await page.evaluate(() => (new Date().getDay() + 6) % 7);
-  await tap('day' + todayIdx); await page.waitForTimeout(400); assert.ok(await page.locator('[data-testid=picker-list]').count()); await page.click('[data-testid^="pick:r1"]'); await page.waitForTimeout(500);
-  assert.equal((await page.locator(`[data-testid="day-title:${todayIdx}"]`).innerText()).trim(), 'Spaghetti al Pomodoro'); ok('planner: assign recipe to a day');
-  await tap('grocery'); await page.waitForTimeout(800); assert.equal(await route(), 'grocery'); assert.ok(await page.evaluate(() => window.__app.ctx.repo.groceryItems(window.__app.ctx.week.value).some((i) => i.name.startsWith('Spaghetti')))); ok('planner basket -> grocery list from meals');
+  const meals = () => page.evaluate(() => window.__app.ctx.repo.allMeals().map((m) => [m.date, m.slot, m.recipeId, m.title, m.cooked]));
+  await tid(`add:${todayIdx}:DINNER`).click(); await wait(); await tid('pick:r1').click(); await tid('pick:r2').click(); await tid('written-field').fill('Garlic bread'); await tid('add-go').click(); await wait(600);
+  assert.equal((await meals()).length, 3); assert.equal(await page.locator(`[data-testid^="dish:${todayIdx}:DINNER:"]`).count(), 3); ok('planner: two recipes and a written dish on one dinner');
+  await tid(`add:${todayIdx}:BREAKFAST`).click(); await wait(); await tid('quick:Eating out').click(); await wait(500); assert.equal((await meals()).length, 4); ok('quick entry');
+  await page.locator(`[data-testid="dish:${todayIdx}:DINNER:0"] [data-testid=dish-options]`).click(); await wait(); await tid('dish-leftovers').click(); await wait(500); assert.equal((await meals()).length, 5); ok('plan leftovers');
+  await tid('view-month').click(); await wait(); assert.ok(await tid('month-grid').count()); await tid('view-week').click(); await wait(); ok('month view');
+  await tid('week-menu').click(); await wait(); await tid('week-save').click(); await wait(); await page.locator('.sheet input').fill('Busy week'); await tid('form-save').click(); await wait(500);
+  assert.equal(await page.evaluate(() => window.__app.ctx.repo.menus().length), 1); ok('week saved as a menu');
+  await tid('week-menu').click(); await wait(); await tid('week-reminders').click(); await wait(); await tid('remind:DINNER').locator('input').check(); await wait(400); assert.ok(await tid('remind-time:DINNER').count()); await page.evaluate(() => document.querySelector('.sheet-backdrop')?.click()); await wait(); ok('reminder turned on with a time');
+  await tid('plan-shop').click(); await wait(); await tid('shop-go').click(); await wait(900); assert.equal(await route(), 'grocery');
+  assert.ok((await list()).some((l) => l[1].toLowerCase().includes('spaghetti'))); ok('plan -> grocery list');
+  await page.evaluate(() => window.__app.nav.go('planner', {}, { root: true })); await wait(600); assert.ok((await tid('plan-shop').innerText()).includes('up to date')); ok('shop button says up to date');
 
   // Drawer pages: settings text size, themes, tools timer, backup export
   await page.evaluate(() => window.__app.nav.go('settings', {}, { root: true })); await page.waitForTimeout(500);
@@ -116,4 +148,4 @@ const assert = require('assert');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-testid=backup-export]')]); assert.ok(dl.suggestedFilename().endsWith('.zip')); ok('backup export downloads a .zip');
   console.log('errors:', JSON.stringify(t.errors));
   await t.close();
-})().catch((e) => { console.error('FAIL', e.message); process.exit(1); });
+})().catch(async (e) => { console.error('FAIL', e.message); if (global.__t) { console.error(JSON.stringify(global.__t.errors)); await global.__t.page.screenshot({ path: process.env.FAIL_SHOT || 'e2e-fail.png' }); } process.exit(1); });

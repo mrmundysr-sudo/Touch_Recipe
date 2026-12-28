@@ -7,12 +7,12 @@ import { categoryCatalogContent } from './categoryparts.js';
 import * as Planner from '../engine/planner.js';
 import * as T from '../engine/timer.js';
 import * as Conv from '../engine/convert.js';
-import { DEFAULT_AISLES } from '../engine/grocery.js';
+import * as M from '../engine/meals.js';
+import { shareText as shoppingText } from '../engine/shop/rules.js';
 import { BackupManager, BackupException, saveFile } from '../data/backup.js';
 import { notifier } from '../data/notify.js';
 import { recipeText, shareText, pickFile } from '../ui/shared.js';
 import { sendSheet, openSharedFileFromPicker } from './sharing.js';
-import { aisleName } from './grocery.js';
 
 function utilityPage(nav, title, build, { back = Routes.DRAWER } = {}) {
   const body = h('div', { class: 'plain-body', 'data-testid': `utility:${title}` });
@@ -71,7 +71,7 @@ export function themesScreen(params, ctx, nav) {
     ['BERRY', 'Berry Night', 'Dark plum with pink and apricot accents.', ['#241421', '#E6A8D7', '#FFB68A', '#D9C27A']],
   ];
   return utilityPage(nav, 'Themes', (body, s) => {
-    const draw = () => mount(body, p('Themes restyle the menus, sheets, timer, tools and settings pages. The illustrated pages (kitchen, recipes, planner, grocery) are fixed artwork and keep their warm look in every theme.'),
+    const draw = () => mount(body, p('Themes restyle the menus, sheets, timer, tools and settings pages. The illustrated pages (kitchen, recipes, planner, grocery) use fixed artwork and keep their warm look in every theme.'),
       opts.map(([mode, title, detail, sw]) => { const sel = ctx.prefs.theme === mode;
         return h('button', { type: 'button', class: 'swatch' + (sel ? ' sel' : ''), role: 'radio', 'aria-checked': String(sel), 'data-testid': `theme:${mode}`, style: 'background:var(--surface);color:var(--on-surface);border:2px solid ' + (sel ? 'var(--primary)' : 'var(--outline)'), onclick: () => ctx.prefs.setTheme(mode) },
           h('span', { class: 'dots' }, sw.map((c) => h('i', { style: `background:${c}` }))), h('span', { style: 'flex:1' }, h('div', null, title), h('div', { style: 'font-weight:400;font-size:13px;opacity:.8' }, detail)), h('span', { style: 'font-size:14px' }, sel ? '✓ Selected' : '')); }));
@@ -84,8 +84,8 @@ export function helpScreen(params, ctx, nav) {
     ['Bring a recipe in', 'Tap the “New Recipe” card on the fridge. Paste a web link, paste or type text, scan a printed recipe with the camera, or choose a PDF or photo. Every import is shown for review before it is saved. Tip: copy a link anywhere, then use “Paste from clipboard”.'],
     ['Fix what the import got wrong', 'On the review page, tap any field to edit it. Yellow ! marks show where the import was unsure. Add, remove and reorder ingredients and directions; tap “Ingredients” or “Directions” for a bigger editor. Removed a row by mistake? Tap Undo.'],
     ['Cook step by step', 'Open a recipe and tap Cook Mode, or tap the stove. Your place and timer are remembered if you leave.'],
-    ['Plan the week', 'Tap the cat calendar. Tap a day to choose a recipe, then tap the grocery basket to build one combined shopping list.'],
-    ['Shop', 'On the Grocery List tick items as you buy them. Tick state is kept. “Clear Checked” removes what you bought (with undo).'],
+    ['Plan the week', 'Tap the cat calendar. Every day has breakfast, lunch and dinner, and each can hold as many dishes as you like. “Add to Grocery List” puts the whole week on your list; change the plan and it offers to update. The ⋮ menu can plan the week for you, save menus, and set meal reminders.'],
+    ['Shop', 'Type, speak or paste items at the bottom of the Grocery List. Tap the circle or swipe it to check something off; swipe a name right to select several. ↶ undoes. “Finish trip” clears the cart. Scan barcodes and receipts to remember prices, and keep coupons in the wallet. ⋯ holds staples, budget, Rescue and backup.'],
     ['Back up your recipes', 'Open the notebook in the junk drawer. Export a backup file, then keep it somewhere safe. Restore it on any phone with Touch Recipe.'],
     ["Sites that won't import", 'Some sites block automatic reading or hide recipes behind a login. Open the page in your browser, copy the recipe text, and use Paste or Type Recipe.'],
   ];
@@ -101,7 +101,7 @@ export function backupScreen(params, ctx, nav) {
     const busy = (b) => { buttons.forEach((x) => { x.disabled = b; }); };
     const run = async (fn) => { busy(true); try { msg.textContent = await fn(); } catch (e) { msg.textContent = e instanceof BackupException ? e.message : "That didn't work. Please try again."; } busy(false); };
     const mk = (label, fn, primary, tid) => { const b = bigButton(label, fn, { primary, testid: tid }); buttons.push(b); return b; };
-    async function doRestore(bytes, mode) { const s = await mgr.restore(bytes, mode); return `Restored ${s.recipes} recipes, ${s.meals} planned meals and ${s.groceries} grocery items.`; }
+    async function doRestore(bytes, mode) { const s = await mgr.restore(bytes, mode); return `Restored ${s.recipes} recipes, ${s.meals} planned meals and ${s.groceries} grocery items.` + (s.keptList ? ' Your current shopping list was kept; choose Replace to use the backup’s list.' : ''); }
     mount(body,
       p('Your recipes live only on this phone. A backup file lets you move to a new phone or recover from loss. Files are saved where you choose and are never uploaded by Touch Recipe.'),
       mk('Back up everything', () => run(async () => { const r = await mgr.exportZip(); await saveFile(`touch-recipe-backup-${stamp}.zip`, r.bytes, 'application/zip'); return `Backup ready: ${r.recipes} recipes and their photos. Choose where to save it.`; }), true, 'backup-export'),
@@ -193,11 +193,9 @@ export function toolsScreen(params, ctx, nav) {
 export function printScreen(params, ctx, nav) {
   return utilityPage(nav, 'Print & Share', (body, s) => {
     const week = () => ctx.week.value;
-    const planText = () => { const meals = new Map(ctx.repo.mealsFor(week(), Planner.addDays(week(), 6)).map((m) => [m.date, m]));
-      return [`Meal plan: ${Planner.rangeLabel(week())}`, ...Planner.days(week()).map((d) => { const m = meals.get(d), r = m ? ctx.repo.recipe(m.recipeId) : null; return `${Planner.dayLabel(d)} ${Planner.dateLabel(d)}: ${r?.title ?? '—'}${m?.servings ? ` (${m.servings} servings)` : ''}`; })].join('\n'); };
-    const groceryText = () => { const items = ctx.repo.groceryItems(week()); const out = [`Grocery list: ${Planner.rangeLabel(week())}`];
-      [...DEFAULT_AISLES, ...new Set(items.map((i) => i.aisle).filter((a) => !DEFAULT_AISLES.includes(a)))].forEach((a) => { const l = items.filter((i) => i.aisle === a); if (l.length) { out.push('', aisleName(a)); l.forEach((i) => out.push((i.checked ? '[x] ' : '[ ] ') + i.name + (i.quantityText ? ` — ${i.quantityText}` : ''))); } });
-      return out.join('\n'); };
+    const planText = () => { const to = Planner.addDays(week(), 6);
+      return M.planText(week(), ctx.repo.mealsFor(week(), to), ctx.repo.notes(week(), to), new Map(ctx.repo.recipes().map((r) => [r.id, r]))); };
+    const groceryText = () => shoppingText(ctx.repo.shopList().live());
     const draw = () => {
       const recipes = ctx.repo.recipes().sort((a, b) => (a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1));
       mount(body, p('Share as text with any app. In the share sheet, choose Print to print it or Save to Files for a PDF.'), h2('Meal plan and grocery list'), p(Planner.rangeLabel(week())),

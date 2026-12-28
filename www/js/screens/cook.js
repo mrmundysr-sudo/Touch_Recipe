@@ -1,4 +1,5 @@
 // Port of ui/screens/CookScreen.kt: step-by-step Cook Mode with a wall-clock timer that survives leaving the screen.
+import * as Planner from '../engine/planner.js';
 import { h, mount } from '../ui/dom.js';
 import { ScrollPage } from '../ui/page.js';
 import { Routes } from '../ui/nav.js';
@@ -29,7 +30,7 @@ export function cookScreen(params, ctx, nav) {
     reset() { update((x) => ({ ...x, timer: T.reset(x.timer), timerStep: x.index })); },
     setDuration(s) { update((x) => ({ ...x, timer: T.withDuration(s), timerStep: x.index })); },
     timerFinished() { update((x) => ({ ...x, timer: { ...x.timer, remainingMs: 0, endAtMs: null } })); },
-    finish() { const u = ui; ui = { ...u, finished: true }; ctx.repo.saveCookSession({ recipeId: id, stepIndex: u.index, completed: [...u.completed], timer: T.CookTimer(), timerStep: u.timerStep, finished: true }); },
+    finish() { const u = ui; ui = { ...u, finished: true }; ctx.repo.markCooked(id, Planner.today()); ctx.repo.saveCookSession({ recipeId: id, stepIndex: u.index, completed: [...u.completed], timer: T.CookTimer(), timerStep: u.timerStep, finished: true }); },
   };
 
   const scheduleAlarm = (t) => { if (!ui) return; if (t?.endAtMs != null) notifier.schedule(id, `${ui.recipe.title} — step ${ui.timerStep + 1} timer is done`, t.endAtMs); else notifier.cancel(id); };

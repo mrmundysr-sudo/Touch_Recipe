@@ -12,9 +12,10 @@ export async function runTour({ ctx, nav }) {
     directions: [['Boil the pasta in salted water for 10 minutes.', 600], ['Warm the oil and garlic, add tomatoes and simmer for 15 minutes.', 900], ['Toss everything together with basil.', null]].map(([text, timerSeconds]) => Direction({ text, timerSeconds })) });
   await ctx.repo.saveRecipe(r);
   await ctx.repo.saveRecipe(Recipe({ id: 'r2', title: 'Lemon Cake', servings: 8, categoryIds: ['b_desserts'], favorite: true, ingredients: [Ingredient({ text: '2 cups flour' })], directions: [Direction({ text: 'Bake.' })] }));
-  await ctx.repo.assignMeal(Planner.today(), 'r1', 4);
-  await ctx.repo.generateGroceries(ctx.week.value);
-  for (const [n, q, a] of [['Milk', '1 l', 'dairy'], ['Eggs', '12', 'dairy'], ['Sourdough loaf', '', 'bakery'], ['Chicken thighs', '1.5 lb', 'meat'], ['Lemons', '3', 'produce']]) await ctx.repo.addGroceryItem(ctx.week.value, n, q, a);
-  const steps = [['hub'], ['collection'], ['detail', { id: 'r1' }], ['cook', { id: 'r1' }], ['import'], ['review', { edit: 'r1' }], ['planner'], ['grocery'], ['drawer'], ['settings'], ['tools'], ['themes']];
+  await ctx.repo.addMeal(Planner.today(), ctx.repo.recipe('r1'), 4);
+  await ctx.repo.shopWeek(ctx.week.value);
+  ctx.repo.shopList().add([['Milk', 1, 'L'], ['Eggs', 12, 'EACH'], ['Sourdough loaf', 1, 'EACH'], ['Chicken thighs', 1.5, 'LB'], ['Lemons', 3, 'EACH']].map(([raw, quantity, unit]) => ({ raw, quantity, unit })));
+  await ctx.repo.addMeal(Planner.today(), ctx.repo.recipe('r2'), 8);
+  const steps = [['hub'], ['collection'], ['detail', { id: 'r1' }], ['cook', { id: 'r1' }], ['import'], ['review', { edit: 'r1' }], ['planner'], ['grocery'], ['coupons'], ['drawer'], ['settings'], ['tools'], ['themes']];
   for (const [name, params] of steps) { nav.go(name, params || {}, { root: true }); await sleep(4500); }
 }
