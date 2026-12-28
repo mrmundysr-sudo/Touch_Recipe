@@ -17,7 +17,7 @@
 | Check | Environment | Result |
 |---|---|---|
 | Unit and Robolectric tests | local | 282 run, 0 failed, 2 skipped |
-| `lintDebug` | local | 2 errors, both in the untouched `RescueScreen.kt`; build passes |
+| `lintDebug` | local | 0 errors (two false positives in `RescueScreen.kt` suppressed after the test build) |
 | `assembleRelease` (R8) | local | builds |
 | Launch, shopping screen, add an item | API 34 x86_64 emulator, no acceleration | works; no app crash (the emulator's system services were unstable) |
 | GitHub Actions run 52247905107 | GitHub | **did not start**: account billing / spending limit |

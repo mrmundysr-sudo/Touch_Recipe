@@ -395,7 +395,11 @@ fun OriginalPane(
                     val hasCleaned = !pdf && source.cleaned.getOrNull(page)?.let { it.isNotBlank() && c.originals.exists(it) } == true
                     // a photograph has two faces: exactly as taken, and straightened for reading. Neither replaces the other.
                     val name = if (pdf) files.firstOrNull() else (if (showCleaned && hasCleaned) source.cleaned[page] else source.files.getOrNull(page))?.takeIf { c.originals.exists(it) }
+                    // Lint false positive: the producer below does assign `value`.
+                    @Suppress("ProduceStateDoesNotAssignValue")
                     val pageCount by produceState(if (pdf) 0 else source.files.size, files, pdf) { if (pdf) value = files.firstOrNull()?.let { PdfPages.pageCount(c.originals.file(it)) } ?: 0 }
+                    // Lint false positive: the producer below does assign `value`.
+                    @Suppress("ProduceStateDoesNotAssignValue")
                     val bmp by produceState<Bitmap?>(null, name, page, pdf) {
                         value = null
                         value = if (name == null) null else if (pdf) PdfPages.renderPage(c.originals.file(name), page)
