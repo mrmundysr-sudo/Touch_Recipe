@@ -53,6 +53,14 @@ class BringingInTest {
         assertTrue("nothing may be saved by itself", recipes().isEmpty())
     }
 
+    @Test fun carryingOnWithACardOpensThatCardEvenWhileAnImportWaits() {
+        start(); rule.tapArt("text"); rule.clickTag("write-blank"); rule.assertPage("New recipe"); rule.onNodeWithTag("title-field").performTextInput("Half a Pie"); rule.systemBack(); rule.clickTag("keep-for-later"); rule.assertPage("Import Recipe")
+        rule.runOnUiThread { c.importSession.draft.value = ImportDraft(Recipe(title = "Porch Lemonade", ingredients = listOf(Ingredient(text = "6 lemons"))), ImportMethod.JSON_LD, Confidence.HIGH) }
+        rule.waitText("Porch Lemonade"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.waitTag("unfinished-waiting"); rule.clickTag("unfinished-open")
+        rule.waitTag("title-field"); rule.onNodeWithTag("title-field").assertTextContains("Half a Pie")
+        assertEquals("the import waits in the list", listOf("Porch Lemonade"), c.drafts.all().map { it.recipe.title }); assertNull(c.importSession.draft.value)
+    }
+
     @Test fun aCardNobodyCanReadIsKeptAndTypedInWhileItStaysInView() {
         start(); ocr.text = ""
         rule.runOnUiThread { c.pendingShare.value = ImportInput.Image(fileUri(ctx, "card.jpg", jpegBytes())) }

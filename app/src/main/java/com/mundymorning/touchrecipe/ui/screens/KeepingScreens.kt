@@ -168,13 +168,18 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
 fun UnfinishedScreen(c: AppContainer, nav: NavController) {
     val p = paperNow; val tick by c.drafts.changes.collectAsState(); val open by c.editor.open.collectAsState(); val waiting by c.importSession.draft.collectAsState()
     val drafts = remember(tick) { c.drafts.all() }
-    var deleting by remember { mutableStateOf<RescueDraft?>(null) }
+    var deleting by remember { mutableStateOf<RescueDraft?>(null) }; val scope = rememberCoroutineScope(); val snack = LocalSnack.current
+    // an import that waits comes first on the page for new recipes, so it moves to this list before another one is opened there
+    fun open(e: com.mundymorning.touchrecipe.data.OpenEdit) {
+        val other = e.editId == null && waiting?.let { !e.isOf(it) } == true
+        if (other && draftFromImport(c) == null) scope.launch { snack.say("It can’t be opened right now. The phone may be full. Nothing was lost.") } else nav.navigate(Routes.review(e.editId))
+    }
     PlainPage("Unfinished Recipes", { nav.goBackOr(Routes.IMPORT) }) {
         if (drafts.isEmpty() && open == null && waiting == null) EmptyPage("Nothing is waiting", "When you put a recipe aside before it is finished, it is kept here together with its original.", Modifier.align(Alignment.Center).testTag("unfinished-empty"))
         else LazyColumn(Modifier.fillMaxSize().testTag("unfinished-list"), contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             open?.takeIf { !it.isEmpty }?.let { e ->
                 item(key = "open") {
-                    Begun(c, e.recipe, if (e.editId != null) "Changes that are not saved yet" else "Still being written", momentText(e.savedAt), null, "Carry on writing", Modifier.testTag("unfinished-open")) { nav.navigate(Routes.review(e.editId)) }
+                    Begun(c, e.recipe, if (e.editId != null) "Changes that are not saved yet" else "Still being written", momentText(e.savedAt), null, "Carry on writing", Modifier.testTag("unfinished-open")) { open(e) }
                 }
             }
             waiting?.takeIf { open?.isOf(it) != true }?.let { d ->
