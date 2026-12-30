@@ -1,0 +1,66 @@
+name: Deliver Recipe premium Android preview
+on:
+  push:
+    branches: [delivery/premium-preview-20261230]
+    paths: ['.github/workflows/deliver-premium-preview.yml']
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: mrmundysr-sudo/Touch_Recipe
+      TR_VERSION_CODE: '120'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ddf9c65a44dfaf887e95133e58c537813401629f
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build side-by-side Android preview
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assemblePreview -PstudioAbi=arm64-v8a --console=plain
+          mkdir -p delivery
+          cp app/build/outputs/apk/preview/app-preview.apk delivery/Touch-Recipe-Premium-Preview-1.5.1-arm64.apk
+      - name: Check APK manifest, signature and ABI
+        working-directory: delivery
+        run: |
+          set -euo pipefail
+          apk=Touch-Recipe-Premium-Preview-1.5.1-arm64.apk
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$signer"
+          "$signer" verify --print-certs "$apk"
+          "$(dirname "$signer")/aapt" dump badging "$apk" > badging.txt
+          grep -E "^package:|^native-code:" badging.txt
+          grep -q "name='com.mundymorning.touchrecipe.preview' versionCode='120' versionName='1.5.1'" badging.txt
+          grep -q "native-code: 'arm64-v8a'" badging.txt
+          sha256sum "$apk" | tee "$apk.sha256"
+          stat -c '%n %s bytes' "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Touch-Recipe-Premium-Preview-ARM64
+          path: delivery/Touch-Recipe-Premium-Preview-1.5.1-arm64.apk*
+          retention-days: 7
+      - name: Deliver owner-only draft
+        working-directory: delivery
+        run: |
+          set -euo pipefail
+          apk=Touch-Recipe-Premium-Preview-1.5.1-arm64.apk
+          tag=premium-preview-20261230-build120
+          gh release create "$tag" "$apk" "$apk.sha256" --draft \
+            --target ddf9c65a44dfaf887e95133e58c537813401629f \
+            --title 'Touch Recipe Premium Preview 1.5.1 (build 120)' \
+            --notes 'ARM64 side-by-side preview for Matthew. Android snapshot ddf9c65 from claude-premium-polish. Does not replace the regular Touch Recipe. No iOS or production release.'
+          gh api --paginate repos/"$GH_REPO"/releases --jq '.[] | select(.tag_name=="premium-preview-20261230-build120" and .draft==true) | {id,tag_name,draft,assets:[.assets[]|{id,name,size,digest}]}'
+          asset="$(gh api --paginate repos/"$GH_REPO"/releases --jq '.[] | select(.tag_name=="premium-preview-20261230-build120" and .draft==true) | .assets[] | select(.name=="Touch-Recipe-Premium-Preview-1.5.1-arm64.apk") | .id')"
+          test -n "$asset"
+          gh api -H 'Accept: application/octet-stream' repos/"$GH_REPO"/releases/assets/"$asset" > verified.apk
+          cmp "$apk" verified.apk
+          echo 'Authenticated release download byte-for-byte verified.'
