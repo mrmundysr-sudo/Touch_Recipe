@@ -485,6 +485,14 @@
     1870
    ]
   },
+  "grocery_top": {
+   "file": "art/pieces/grocery_top.webp",
+   "size": [
+    839,
+    420
+   ],
+   "from": "page_09_grocery_list/clean.png and other_1.png"
+  },
   "paper_grain": {
    "file": "art/pieces/paper_grain.webp",
    "size": [

@@ -9,6 +9,7 @@ import android.widget.Toast
 
 /** "Share → Add to Grocery List" from notes, messages or a recipe app. Nothing is added without review. */
 class ShareActivity:Activity() {
+    override fun attachBaseContext(base:android.content.Context)=super.attachBaseContext(ShopLook.themed(base))
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         val shared=intent.takeIf{it.action==Intent.ACTION_SEND}?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty().take(30000)
@@ -16,7 +17,7 @@ class ShareActivity:Activity() {
         val lines=shared.lineSequence().map(String::trim)
             .filter{it.isNotEmpty() && !it.contains("://") && !it.endsWith(":") && !it.equals("Grocery list",true)}
             .filter{it !in Names.standardAisles}
-            .map{it.removePrefix("• ").replace(Regex("""\s\((\d+(?:\.\d+)?)\)$""")," x$1")}
+            .map{it.removePrefix("• ").replace(Regex("""^(.*\S)\s\((\d+(?:\.\d+)?(?: [a-z]+)?)\)$"""),"$2 $1")}
             .take(250).toList()
         if(lines.isEmpty()) { done("There was nothing to add in that text.");return }
         val core=try{GrocerySession.open(this)}catch(e:Exception){done("Couldn’t open your saved list.");return}

@@ -30,8 +30,9 @@ class ImportActivity : ComponentActivity() {
     private var loaded=false
     private var mode="browse"
     private var command=0
-    private lateinit var boxButton: Button
-    private var markButton: Button?=null
+    private lateinit var ui: Ui
+    private lateinit var boxButton: TextView
+    private var markButton: TextView?=null
     private var generation=0
     private val selection by lazy { assets.open("recipe-livepage.js").bufferedReader().use { it.readText() } }
 
@@ -39,53 +40,36 @@ class ImportActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ShopLook.onBack(this) { back() }
-        val ui=Ui(this)
-        val box=ui.column().apply { setBackgroundColor(ui.paper) }
+        ui=Ui(this)
+        val box=ui.column()
         address=ui.field(if(virtual) "Paste a store website URL" else "Paste a recipe or grocery page URL",type=17).apply {
             setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_GO;setSelectAllOnFocus(true)
             setOnEditorActionListener { _, id, _ -> if(id==EditorInfo.IME_ACTION_GO) { go();true } else false }
         }
-        info=ui.text("",13f,ui.muted).apply {setPadding(ui.dp(16),ui.dp(6),ui.dp(16),ui.dp(8))}
-        val top=ui.row().apply{setPadding(ui.dp(4),ui.dp(8),ui.dp(8),ui.dp(4))}
+        info=ui.text("",14f,ui.muted).apply {setPadding(ui.dp(16),ui.dp(7),ui.dp(16),ui.dp(8))}
+        val top=ui.row().apply{setPadding(ui.dp(10),ui.dp(8),ui.dp(10),ui.dp(6))}
         top.addView(ui.icon(R.drawable.ic_left,"Back"){ back() })
-        top.addView(address,ui.lp(0,-2,1f))
-        top.addView(ui.button("Go",true) { go() },ui.lp(-2,-2,left=8))
-        val tools=ui.row().apply{setPadding(ui.dp(8),0,ui.dp(8),0)}
-        fun tool(button:Button,primary:Boolean=false) {
-            button.setTextColor(if(primary)ui.onGreen else ui.green)
-            button.background=ui.ripple(if(primary)ui.green else ui.card,24,if(primary)null else ui.line)
-            button.stateListAnimator=null;button.minHeight=ui.dp(48)
-            tools.addView(button,ui.lp(0,-2,1f,left=3,right=3))
+        top.addView(address,ui.lp(0,-2,1f,left=8))
+        top.addView(ui.button("Go") { go() },ui.lp(-2,-2,left=8))
+        val tools=ui.row().apply{setPadding(ui.dp(7),0,ui.dp(7),0)}
+        fun tool(button:TextView,width:Float=1f) {
+            button.setPadding(ui.dp(6),ui.dp(8),ui.dp(6),ui.dp(8));button.textSize=15f
+            tools.addView(button,ui.lp(0,-1,width,left=3,right=3))
         }
-        boxButton=btn("Box text") { if(mode=="box") browse() else captureMode("box") }
+        boxButton=ui.button("Box text") { if(mode=="box") browse() else captureMode("box") }
         tool(boxButton)
-        if(!virtual) {markButton=btn("Mark text") {if(mode=="mark") browse() else captureMode("mark")};tool(markButton!!)}
-        tool(btn("Review item") { review() },true)
-        val menu=Button(this).apply {
-            text="More";isAllCaps=false
-            setOnClickListener {anchor ->
-                PopupMenu(this@ImportActivity,anchor).apply {
-                    menu.add(0,1,0,"Back to browsing")
-                    menu.add(0,2,1,"Undo selection")
-                    menu.add(0,6,2,"Reload page")
-                    menu.add(0,3,3,"Open in phone browser")
-                    menu.add(0,5,4,"Import a list of grocery lines")
-                    menu.add(0,4,5,"Close")
-                    setOnMenuItemClickListener {i ->
-                        when(i.itemId) {
-                            1->browse()
-                            2->if(loaded) web.evaluateJavascript("window.__trLive?.undo()",null)
-                            3->openExternally()
-                            4->finish()
-                            5->review(batchMode=true)
-                            6->web.reload()
-                        };true
-                    }
-                }.show()
-            }
-        }
-        tool(menu)
-        val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;visibility=android.view.View.INVISIBLE}
+        if(!virtual) {markButton=ui.button("Mark text") {if(mode=="mark") browse() else captureMode("mark")};tool(markButton!!)}
+        tool(ui.button("Review item",true) { review() },1.25f)
+        tool(ui.button("More") {
+            ui.sheet("This page",web.url?.let{Uri.parse(it).host},listOf(
+                Ui.Item("Undo selection","Take back the last box or mark",R.drawable.ic_undo){if(loaded) web.evaluateJavascript("window.__trLive?.undo()",null)},
+                Ui.Item("Import a list of grocery lines","Several items at once, one on each line",R.drawable.ic_list){review(batchMode=true)},
+                Ui.Item("Back to browsing",null,R.drawable.ic_check){browse()},
+                Ui.Item("Reload page",null,R.drawable.ic_clock){web.reload()},
+                Ui.Item("Open in phone browser",null,R.drawable.ic_share){openExternally()},
+                Ui.Item("Close","Back to the shopping list",R.drawable.ic_close){finish()}))
+        },0.8f)
+        val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;visibility=android.view.View.INVISIBLE;progressTintList=android.content.res.ColorStateList.valueOf(ui.main)}
         box.addView(top);box.addView(tools);box.addView(info);box.addView(progress,ui.lp(-1,ui.dp(3)))
         showMode("browse")
         web=WebView(this).apply {
@@ -179,7 +163,6 @@ class ImportActivity : ComponentActivity() {
         try {startActivity(Intent(Intent.ACTION_VIEW,url))}
         catch(_:android.content.ActivityNotFoundException) { info.text="No phone browser found." }
     }
-    private fun btn(s:String,action:()->kotlin.Unit)=Button(this).apply {text=s;isAllCaps=false;setOnClickListener {action()}}
     private fun go() {
         val raw=address.text.toString().trim()
         val full=when {
@@ -215,14 +198,12 @@ class ImportActivity : ComponentActivity() {
         }
     }
     private fun batch(text:String,page:String?) {
-        val edit=EditText(this).apply {
-            hint="One grocery per line"
-            setText(BrowserProductText.listLines(text).joinToString("\n"){it.original})
-            maxLines=10;minLines=3
-        }
+        val edit=ui.field("One grocery per line",BrowserProductText.listLines(text).joinToString("\n"){it.original},
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {maxLines=10;minLines=3;gravity=android.view.Gravity.TOP}
+        val frame=FrameLayout(this).apply{setPadding(ui.dp(22),ui.dp(8),ui.dp(22),ui.dp(6));addView(edit)}
         val dialog=AlertDialog.Builder(this).setTitle("Add a grocery list")
             .setMessage("Review one ingredient or item per line. For a product and its price, use Review item instead.")
-            .setView(edit).setNegativeButton("Cancel",null).setPositiveButton("Add & keep browsing",null).create()
+            .setView(frame).setNegativeButton("Cancel",null).setPositiveButton("Add & keep browsing",null).create()
         dialog.setOnShowListener {dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val textNow=edit.text.toString()
             val clean=BrowserProductText.listLines(textNow)
@@ -234,7 +215,7 @@ class ImportActivity : ComponentActivity() {
                 .onFailure {edit.error="Could not add the list. Please try again."}
         }}
         dialog.setCanceledOnTouchOutside(false)
-        dialog.show()
+        ui.dress(dialog).show()
     }
     private fun clearCapture(message:String) {
         if(loaded)web.evaluateJavascript("(function(){const tl=window.__trLive; if(tl) for(let n=Math.min(250,tl.actions?.length??0); n>0; --n) tl.undo(); window.getSelection?.()?.removeAllRanges();})()",null)

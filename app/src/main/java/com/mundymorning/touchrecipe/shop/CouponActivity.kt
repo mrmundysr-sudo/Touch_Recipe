@@ -8,7 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
 import android.view.MotionEvent
@@ -43,7 +43,7 @@ class CouponActivity:ComponentActivity() {
     private var picture:Bitmap?=null
     private var grab=0f
     private val ui by lazy{Ui(this)}
-    private fun base()=ui.column().apply{setPadding(dp(12),dp(8),dp(12),dp(8));setBackgroundColor(ui.paper)}
+    private fun base()=ui.column().apply{setPadding(dp(12),dp(6),dp(12),dp(8))}
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private fun text(s:String,size:Float=16f)=ui.text(s,size).apply{setPadding(dp(4),dp(5),dp(4),dp(5))}
     private fun button(s:String,fire:()->Unit)=ui.button(s){guard(fire)}.apply{layoutParams=ui.lp(top=4,bottom=4)}
@@ -52,7 +52,7 @@ class CouponActivity:ComponentActivity() {
         actions.forEachIndexed{i,(s,a)->line.addView(button(s,a),ui.lp(0,-2,1f,left=if(i==0)0 else 8,top=4,bottom=4))}
         root.addView(line)
     }
-    private fun guard(action:()->Unit) { try{action()}catch(e:Exception){ AlertDialog.Builder(this).setTitle("Couldn’t finish").setMessage(e.message ?: "Please try again.").setPositiveButton("OK",null).show() } }
+    private fun guard(action:()->Unit) { try{action()}catch(e:Exception){ ui.info("Couldn’t finish",e.message ?: "Please try again.") } }
     override fun onCreate(b:Bundle?) {
         super.onCreate(b);ShopLook.onBack(this){if(camera!=null){camera?.unbindAll();camera=null;guard{show()}}else finish()};db=CouponStore(this);startupBrightness=window.attributes.screenBrightness
         filter=b?.getInt("filter") ?: 0;position=b?.getInt("position") ?: 0
@@ -68,15 +68,15 @@ class CouponActivity:ComponentActivity() {
         camera?.unbindAll();camera=null;pageToken++;picture=null
         root=base();setContentView(root);ShopLook.fitSystemBars(this)
         val head=ui.row()
-        head.addView(text("Coupon wallet",24f),ui.lp(0,-2,1f))
-        head.addView(ui.icon(R.drawable.ic_close,"Back to planner"){finish()})
-        root.addView(head)
+        head.addView(ui.icon(R.drawable.ic_left,"Back to the shopping list"){finish()})
+        head.addView(ui.title("Coupon wallet",24f),ui.lp(0,-2,1f,left=12))
+        root.addView(head,ui.lp(bottom=6))
         row("Photo coupon" to ::cameraPermission,"Import image" to ::chooseImage)
-        val tabs=ui.row().apply{background=ui.shape(ui.card,24,ui.line);setPadding(dp(3),dp(3),dp(3),dp(3))}
+        val tabs=ui.row().apply{background=ui.painted(ui.sage,14);setPadding(dp(4),dp(4),dp(4),dp(4))}
         listOf("Active","Used","Expired").forEachIndexed{i,label->
-            tabs.addView(ui.text(label,14f,if(i==filter)ui.onGreen else ui.muted,true).apply{
-                gravity=android.view.Gravity.CENTER;minHeight=dp(42);isFocusable=true;isSelected=i==filter
-                background=ui.ripple(if(i==filter)ui.green else 0,21);setOnClickListener{guard{change(i)}}
+            tabs.addView(ui.text(label,15f,if(i==filter)ui.onGreen else ui.heading,true).apply{
+                gravity=android.view.Gravity.CENTER;minHeight=dp(44);isFocusable=true;isSelected=i==filter
+                background=if(i==filter)ui.painted(ui.green,12,seed=i) else ui.ripple(0,12);setOnClickListener{guard{change(i)}}
             },ui.lp(0,-2,1f))
         }
         root.addView(tabs,ui.lp(top=6,bottom=6))
@@ -87,9 +87,10 @@ class CouponActivity:ComponentActivity() {
         val group=listOf("Active","Used","Expired")[filter]
         if(all.isEmpty()){root.addView(text("No "+group.lowercase()+" coupons."));root.addView(text(REMINDER));return}
         position=position.coerceIn(all.indices);val c=all[position]
-        val scroll=ScrollView(this);val body=base();scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val scroll=ScrollView(this).apply{isVerticalScrollBarEnabled=false};val body=ui.column().apply{background=ui.painted(ui.card,16,seed=c.title.length);setPadding(dp(14),dp(12),dp(14),dp(14))}
+        scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         body.addView(text(group+" · "+(position+1)+" of "+all.size,14f))
-        body.addView(text(c.title.ifBlank{"Coupon"},22f))
+        body.addView(ui.title(c.title.ifBlank{"Coupon"},22f).apply{setPadding(dp(4),0,dp(4),dp(8))})
         val art=runCatching{decode(db.image(c))}.getOrNull();picture=art
         if(art==null) {
             body.addView(text("The image for this coupon is missing or damaged."))
@@ -156,7 +157,7 @@ class CouponActivity:ComponentActivity() {
         val scanner=BarcodeScanning.getClient()
         val art=ImageView(this).apply{setBackgroundColor(android.graphics.Color.WHITE);setImageBitmap(original);setPadding(dp(18),dp(18),dp(18),dp(18));adjustViewBounds=true;scaleType=ImageView.ScaleType.FIT_CENTER}
         val box=base();box.addView(text("The original barcode is shown. If it isn’t detected, turn the phone sideways or use the original paper coupon.",14f));box.addView(art,LinearLayout.LayoutParams(-1,dp(250)))
-        val dlg=AlertDialog.Builder(this).setTitle("Coupon barcode").setView(box).setPositiveButton("Done",null).show()
+        val dlg=ui.dress(AlertDialog.Builder(this).setTitle("Coupon barcode").setView(box).setPositiveButton("Done",null).create()).apply{show()}
         if(bright)dlg.window?.let{w->w.attributes=w.attributes.apply{screenBrightness=1f}}
         dlg.setOnDismissListener{brightness(false)}
         box.addView(button("Brightness on / off"){
@@ -178,8 +179,7 @@ class CouponActivity:ComponentActivity() {
         art.setOnClickListener{
             if(showingCrop){art.setImageBitmap(original);showingCrop=false}
             else if(codes.size==1)showCrop(0,codes)
-            else if(codes.size>1)AlertDialog.Builder(this).setTitle("Choose the printed barcode")
-                .setItems(codes.indices.map{"Barcode "+(it+1)+" (top to bottom)"}.toTypedArray()){_,i->showCrop(i,codes)}.show()
+            else if(codes.size>1)ui.sheet("Choose the printed barcode",null,codes.indices.map{i->Ui.Item("Barcode "+(i+1)+" (top to bottom)"){showCrop(i,codes)}})
         }
         scanner.process(InputImage.fromBitmap(original,0)).addOnSuccessListener{ found->
             if(!dlg.isShowing)return@addOnSuccessListener
@@ -189,7 +189,7 @@ class CouponActivity:ComponentActivity() {
         }.addOnCompleteListener{scanner.close()}
     }
     private fun edit(c:Coupon,fresh:Boolean){
-        val body=base();val scroll=ScrollView(this);scroll.addView(body)
+        val body=ui.column().apply{setPadding(dp(22),dp(4),dp(22),dp(8))};val scroll=ScrollView(this);scroll.addView(body)
         fun field(label:String,value:String):EditText{
             body.addView(text(label,14f))
             return ui.field(label,value,android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE).also{body.addView(it,ui.lp(bottom=4))}
@@ -208,13 +208,13 @@ class CouponActivity:ComponentActivity() {
         body.addView(text("Expires (optional)",14f))
         val expires=ui.dateField("Expires (optional)",c.expires);body.addView(expires,ui.lp(bottom=4))
         val link=field("Offer activation link (optional)",c.link)
-        fun check(title:String,value:Boolean)=CheckBox(this).apply{text=title;isChecked=value;body.addView(this)}
+        fun check(title:String,value:Boolean)=ui.check(title,value).also{body.addView(it)}
         val paper=check("Paper original required",c.paper)
         val active=check("I activated this in the store account",c.activated)
         body.addView(text(REMINDER,14f))
         var saved=false
         val b=AlertDialog.Builder(this).setTitle(if(fresh)"Save coupon" else "Edit coupon").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save",null)
-        if(!fresh)b.setNeutralButton("Delete"){_,_->AlertDialog.Builder(this).setMessage("Delete this coupon and its image?").setNegativeButton("Keep",null).setPositiveButton("Delete"){_,_->guard{db.delete(c);show()}}.show()}
+        if(!fresh)b.setNeutralButton("Delete"){_,_->ui.confirm("Delete this coupon?","Its picture is deleted too.","Delete","Keep"){guard{db.delete(c);show()}}}
         val dlg=b.create()
         dlg.setCanceledOnTouchOutside(false)
         dlg.setOnDismissListener{if(fresh&&!saved)db.image(c).delete()}
@@ -226,11 +226,11 @@ class CouponActivity:ComponentActivity() {
             db.save(c.copy(title=name.text.toString().take(160),terms=terms.text.toString().take(4000),store=store.text.toString().take(200),item=item.text.toString().take(200),expires=date,link=url.take(2048),paper=paper.isChecked,activated=active.isChecked))
             saved=true;dlg.dismiss();show()
         }}}
-        dlg.show()
+        ui.dress(dlg).show()
     }
     private fun choices(body:LinearLayout,field:EditText,options:ArrayList<String>?,prompt:String){
         val values=options?.filter{it.isNotBlank()}?.distinct()?.take(200)?.toTypedArray() ?: return
-        if(values.isNotEmpty())body.addView(button(prompt){AlertDialog.Builder(this).setTitle(prompt).setItems(values){_,i->field.setText(values[i])}.setNegativeButton("Cancel",null).show()})
+        if(values.isNotEmpty())body.addView(button(prompt){ui.sheet(prompt,null,values.map{v->Ui.Item(v){field.setText(v)}})})
     }
     private fun cameraPermission(){
         if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)photo() else requestPermissions(arrayOf(Manifest.permission.CAMERA),42)
@@ -243,7 +243,7 @@ class CouponActivity:ComponentActivity() {
         val token=++pageToken
         val preview=PreviewView(this)
         val capture=ImageCapture.Builder().build()
-        root=base();setContentView(root);ShopLook.fitSystemBars(this);root.addView(text("Photograph the whole coupon",22f))
+        root=base();setContentView(root);ShopLook.fitSystemBars(this);root.addView(ui.title("Photograph the whole coupon",22f),ui.lp(bottom=8))
         root.addView(preview,LinearLayout.LayoutParams(-1,0,1f))
         val shot=button("Take photo"){}
         shot.isEnabled=false

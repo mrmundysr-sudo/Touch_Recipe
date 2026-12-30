@@ -41,10 +41,8 @@ internal object Suggest {
         val open=lines.filter{!it.trashed&&!it.checked&&!it.allHave()}
         return "Grocery list\n"+open.groupBy{it.aisle}.entries.joinToString("\n") { (aisle,items) ->
             "\n"+aisle+"\n"+items.joinToString("\n") { r ->
-                val q=r.needed().joinToString(" + "){ t ->
-                    if(t.unit==UnitSize.EACH) t.amount.pretty() else t.amount.pretty()+" "+t.unit.label
-                }
-                "• "+r.label.replaceFirstChar{it.uppercase()}+(if(q.isBlank()||q=="1")"" else " ($q)")
+                val said=ShopPages.say(r.label,r.portions.firstOrNull()?.original,r.needed())
+                "• "+said.name.replaceFirstChar{it.uppercase()}+(if(said.amount.isEmpty())"" else " (${said.amount})")
             }
         }
     }

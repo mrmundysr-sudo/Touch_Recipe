@@ -172,6 +172,13 @@ class GroceryCore(initial: GroceryState = GroceryState(), private val save: (Gro
         return true
     }
     fun update(description:String,transform:(GroceryState)->GroceryState) = change(description,transform(state))
+    /** The shopper's own order of the aisles, the way their store has them. An aisle that turns up later goes to the end. */
+    fun orderAisles(names:List<String>)=update("Order of the aisles"){it.copy(aisleRank=names.withIndex().associate{(i,n)->n to i.toLong()})}
+    /** Back to the usual order; from then on it is learned again from the way things are ticked off. */
+    fun usualOrder()=update("Order of the aisles"){it.copy(aisleRank=emptyMap())}
+    /** Every aisle there is, in the order of the list. */
+    fun aisles()=(Names.standardAisles+state.lines.values.filterNot{it.trashed}.map{it.aisle}+state.aisleRank.keys).distinct().let{all->
+        all.sortedWith(compareBy<String>{state.aisleRank[it] ?: Long.MAX_VALUE}.thenBy{Names.standardAisles.indexOf(it).let{i->if(i<0)Names.standardAisles.size else i}}.thenBy{it})}
     fun undo(): Boolean {
         val prev = undoStack.lastOrNull() ?: return false
         save(prev.second)

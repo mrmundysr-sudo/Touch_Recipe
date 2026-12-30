@@ -22,17 +22,18 @@ internal data class CaptureRow(val key:String,val label:String,val title:String,
 
 internal object BrowserOfferReview {
     fun show(a:Activity, selected:String, hints:List<String>, url:String?, groceries:List<CaptureRow>, aisles:List<String>, storeId:String?, save:(BrowserOfferDraft)->Unit): AlertDialog {
-        val content=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;val n=(a.resources.displayMetrics.density*20).toInt();setPadding(n,n/3,n,n/2) }
+        val ui=Ui(a)
+        val content=ui.column().apply { setPadding(ui.dp(22),ui.dp(2),ui.dp(22),ui.dp(8)) }
         val options=listOf("Add new item")+groceries.map { it.title }
-        val target=Spinner(a).apply { adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,options);contentDescription="Add or attach" }
-        fun label(s:String) { content.addView(TextView(a).apply{text=s;textSize=15f;setPadding(0,10,0,0)}) }
+        val target=ui.choice(options,"Add or attach")
+        fun label(s:String) { content.addView(ui.text(s,15f,ui.muted),ui.lp(top=10,bottom=4)) }
         label("Attach to an existing item, or add a new item")
         content.addView(target)
         fun field(title:String,value:String="",numeric:Boolean=false,single:Boolean=true):EditText {
             label(title)
-            return EditText(a).apply {
-                hint=title;setText(value);setSingleLine(single)
-                if(numeric) inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            return ui.field(title,value,if(numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or (if(single)0 else InputType.TYPE_TEXT_FLAG_MULTI_LINE)).apply {
+                if(single) setSingleLine(true)
                 content.addView(this)
             }
         }
@@ -43,9 +44,7 @@ internal object BrowserOfferReview {
         if(same>=0) target.setSelection(same+1)
         val name=field("Grocery or product name",guess.name)
         label("Grocery aisle")
-        val aisle=Spinner(a).apply {
-            adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,aisles)
-            contentDescription="Grocery aisle"
+        val aisle=ui.choice(aisles.map(Aisles::title),"Grocery aisle").apply {
             setSelection(aisles.indexOf(groceries.getOrNull(same)?.aisle ?: Names.aisle(Names.key(guess.name))).coerceAtLeast(0))
         }
         content.addView(aisle)
@@ -59,9 +58,7 @@ internal object BrowserOfferReview {
         val pkg=field("Package size (optional)",guess.packageSize)
         val price=field("Displayed price (optional)",guess.price,true)
         label("Price is for")
-        val basis=Spinner(a).apply {
-            adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,OfferBasis.entries.map { it.label })
-            contentDescription="Price basis"
+        val basis=ui.choice(OfferBasis.entries.map { it.label },"Price basis").apply {
             setSelection(OfferBasis.PACK.ordinal)
         }
         content.addView(basis)
@@ -96,7 +93,7 @@ internal object BrowserOfferReview {
             }
         }
         dialog.setCanceledOnTouchOutside(false)
-        dialog.show()
+        ui.dress(dialog).show()
         return dialog
     }
 }

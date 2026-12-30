@@ -66,13 +66,11 @@ internal class VoiceAdd(
     fun show() {
         val d=Dialog(a,R.style.Sheet)
         val box=ui.column().apply {
-            background=GradientDrawable().apply{
-                setColor(ui.card);val r=ui.dp(28).toFloat();cornerRadii=floatArrayOf(r,r,r,r,0f,0f,0f,0f)
-            }
+            background=PaintedDrawable(a,ui.card,22,5,wander=1.6f,topOnly=true)
             setPadding(ui.dp(20),ui.dp(18),ui.dp(20),ui.dp(16))
         }
-        box.addView(ui.text("Add by voice",20f,ui.ink,true))
-        box.addView(ui.text("Tap + after each entry to keep it and say the next.",14f,ui.muted),ui.lp(top=4))
+        box.addView(ui.title("Add by voice",22f))
+        box.addView(ui.text("Tap + after each entry to keep it and say the next.",15f,ui.muted),ui.lp(top=4))
         val words=ui.column().apply{addView(kept);addView(heard)}
         box.addView(object:ScrollView(a) {
             override fun onMeasure(w:Int,h:Int) {
@@ -81,7 +79,7 @@ internal class VoiceAdd(
         }.apply{addView(words)},ui.lp(top=8))
         val actions=ui.row()
         actions.addView(ui.button("Cancel"){d.dismiss()},ui.lp(0,-2,1f))
-        actions.addView(ui.button("+",true){next()}.apply{textSize=28f;contentDescription="Keep this entry and listen for the next"},ui.lp(ui.dp(1),-2,left=8,right=8).apply{width=ui.dp(64);height=ui.dp(56)})
+        actions.addView(ui.button("+"){next()}.apply{textSize=26f;setPadding(0,0,0,0);contentDescription="Keep this entry and listen for the next"},ui.lp(ui.dp(64),ui.dp(56),left=8,right=8))
         actions.addView(ui.button("Review items",true){
             val found=entries.inputs()
             d.dismiss()
@@ -91,10 +89,8 @@ internal class VoiceAdd(
         d.setContentView(box)
         d.setCanceledOnTouchOutside(false)
         d.setOnDismissListener{stop()}
-        d.window?.setGravity(Gravity.BOTTOM)
         dialog=d
-        d.show()
-        d.window?.setLayout(-1,-2)
+        ui.fromBelow(d,box)
         begin()
     }
 

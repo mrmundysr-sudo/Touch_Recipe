@@ -101,6 +101,7 @@ fun AndroidComposeTestRule<*, ComponentActivity>.shot(name: String) {
         if (v !== page && lp != null && lp.flags and android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0) canvas.drawColor(Color.argb((lp.dimAmount * 255).toInt(), 0, 0, 0))
         val at = IntArray(2).also { v.getLocationOnScreen(it) }
         val centred = v !== page && at[0] == 0 && at[1] == 0 && v.width < page.width
+        if (v !== page && at[1] == 0 && lp != null && lp.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK == android.view.Gravity.BOTTOM) { canvas.save(); canvas.translate((page.width - v.width) / 2f, (page.height - v.height).toFloat()); v.draw(canvas); canvas.restore(); continue }
         canvas.save(); canvas.translate(if (centred) (page.width - v.width) / 2f else at[0].toFloat(), if (centred) (page.height - v.height) / 2f else at[1].toFloat()); v.draw(canvas); canvas.restore()
     }
     File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }

@@ -345,6 +345,44 @@ def table_end(clean):
     return Image.fromarray(np.dstack([im, a * 255]).round().clip(0, 255).astype(np.uint8), "RGBA")
 
 
+def grocery_top(clean, finished):
+    """The shopping basket in its kitchen, without the lettering, the back button and the empty field: code writes the title.
+
+    Behind the letters there is only soft light, so the room's own colours are carried across them from close by.
+    """
+    img = clean[:424].astype(np.float32)
+    h, w = img.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+
+    def box(l, t, r, b):
+        return (xx >= l) & (xx < r) & (yy >= t) & (yy < b)
+
+    # the finished picture shows the room where the clean one has the field, with two thin lines of words over it
+    m = cv2.GaussianBlur(box(36, 296, 346, 372).astype(np.float32), (0, 0), 3)[..., None]
+    img = img * (1 - m) + finished[:424].astype(np.float32) * m
+    lab = cv2.cvtColor((img / 255).astype(np.float32), cv2.COLOR_RGB2LAB)
+    around = ndi.gaussian_filter(lab[..., 0], 22)
+    letters = ndi.binary_opening(box(34, 98, 412, 282) & (lab[..., 0] < 46) & (lab[..., 1] < 3), iterations=1)
+    ink = ndi.binary_dilation(letters, iterations=7) & box(30, 94, 416, 288)
+    ink |= ndi.binary_dilation(box(228, 196, 346, 298) & (lab[..., 0] < around - 2), iterations=4)
+    ink |= ndi.binary_dilation(box(36, 300, 336, 372) & (lab[..., 0] < around - 1.6), iterations=4)
+    ink |= (xx - 74) ** 2 + (yy - 62) ** 2 < 44 ** 2
+    for _ in range(2):   # the second look finds the specks of ink the first one missed
+        out, done = np.zeros_like(img), np.zeros((h, w), bool)
+        for s in (5, 12, 30, 80):
+            near = ndi.gaussian_filter((~ink).astype(np.float32), s)
+            here = (near > 0.05) & ~done
+            for c in range(3):
+                out[..., c][here] = (ndi.gaussian_filter(img[..., c] * ~ink, s) / np.maximum(near, 1e-4))[here]
+            done |= here
+        m = cv2.GaussianBlur(ink.astype(np.float32), (0, 0), 1.6)[..., None]
+        img = img * (1 - m) + out * m
+        light = cv2.cvtColor((img / 255).astype(np.float32), cv2.COLOR_RGB2LAB)[..., 0]
+        specks = box(36, 98, 330, 296) & (light < ndi.median_filter(light, 13) - 3)
+        ink = ndi.binary_dilation(specks, iterations=3)
+    return Image.fromarray(img[:420, 2:].clip(0, 255).round().astype(np.uint8), "RGB")
+
+
 def main():
     src = Path(sys.argv[1]) / "pages"
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / "app/src/main/assets/art/pieces"
@@ -372,6 +410,10 @@ def main():
     table.save(out / "table_end.webp", "WEBP", quality=86, alpha_quality=92, method=6)
     info["planner_top"] = {"file": "art/pieces/planner_top.webp", "size": list(scene.size), "from": "page_08_meal_planner/clean.png and other_1.png", "added_above": WALL}
     info["table_end"] = {"file": "art/pieces/table_end.webp", "size": list(table.size), "from": "page_08_meal_planner/clean.png", "box": [0, 1680, 841, 1870]}
+    grocery = [np.asarray(Image.open(src / "page_09_grocery_list" / f"{n}.png").convert("RGB")) for n in ("clean", "other_1")]
+    basket = grocery_top(*grocery)
+    basket.save(out / "grocery_top.webp", "WEBP", quality=86, method=6)
+    info["grocery_top"] = {"file": "art/pieces/grocery_top.webp", "size": list(basket.size), "from": "page_09_grocery_list/clean.png and other_1.png"}
     grain().save(out / "paper_grain.webp", "WEBP", quality=80, method=6)
     info["paper_grain"] = {"file": "art/pieces/paper_grain.webp", "size": [512, 512], "from": "drawn by tools/build_pieces.py"}
     (out / "pieces.json").write_text(json.dumps({"schema": "touch-recipe/pieces@1", "pieces": info}, indent=1) + "\n")

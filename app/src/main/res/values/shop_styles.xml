@@ -21,6 +21,10 @@
         <item name="android:windowMinWidthMinor">100%</item>
         <item name="android:colorAccent">@color/green</item>
     </style>
+    <style name="SheetMotion">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
+    </style>
     <style name="ShareTheme" parent="android:Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">@color/green</item>
         <item name="android:windowBackground">@android:color/transparent</item>

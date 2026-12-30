@@ -1,0 +1,207 @@
+package com.mundymorning.touchrecipe.shop
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import com.mundymorning.touchrecipe.TouchRecipeApplication
+import com.mundymorning.touchrecipe.core.model.Ingredient
+import com.mundymorning.touchrecipe.core.model.Recipe
+import com.mundymorning.touchrecipe.data.TextSize
+import com.mundymorning.touchrecipe.data.ThemeMode
+import com.mundymorning.touchrecipe.ui.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+/** Opens the real shopping list when a test asks for it, after the test has put something on it. */
+class ShopDoor : ExternalResource() {
+    var scenario: ActivityScenario<ShoppingActivity>? = null
+    lateinit var activity: ComponentActivity
+    fun open() { scenario = ActivityScenario.launch(ShoppingActivity::class.java); scenario!!.onActivity { activity = it } }
+    override fun after() { scenario?.close() }
+}
+
+abstract class ShopBase {
+    @get:Rule val rule = AndroidComposeTestRule<ShopDoor, ComponentActivity>(ShopDoor()) { it.activity }
+    protected val app get() = RuntimeEnvironment.getApplication() as TouchRecipeApplication
+    protected val core get() = GrocerySession.open(app)
+
+    @Before fun fresh() { GrocerySession.close(); PlannerSession.reset(); app.getSharedPreferences("shopping", 0).edit().clear().commit() }
+
+    protected fun fill() {
+        core.add(Parse.quick("6 bananas, 2 avocados, spinach, sourdough bread, 2 lbs chicken thighs, milk, a dozen eggs, butter, pasta, olive oil, paper towels, coffee"))
+        core.staple(setOf("milk", "egg", "coffee")); core.strike("butter", System.currentTimeMillis())
+    }
+    protected fun open() { rule.activityRule.open(); rule.waitTag("shop-list"); settle() }
+    protected fun settle(ms: Long = 0) { ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS); rule.waitForIdle() }
+    protected fun to(tag: String) { rule.onNodeWithTag("shop-list").performScrollToNode(hasTestTag(tag)); rule.waitForIdle() }
+    protected fun tap(tag: String) { rule.onNodeWithTag(tag).performClick(); settle() }
+    protected fun hold(key: String) { to("shop-row:$key"); rule.onNodeWithTag("shop-row:$key").performTouchInput { longClick() }; settle() }
+    protected fun has(tag: String) = rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    protected fun line(key: String) = core.state.lines.getValue(key)
+    protected fun views(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i))) }
+    protected fun sheet(): View = ShadowDialog.getLatestDialog().window!!.decorView
+    protected fun choose(text: String) { var v: View? = views(sheet()).filterIsInstance<TextView>().first { it.text.toString() == text }; while (v != null && !v.hasOnClickListeners()) v = v.parent as? View; v!!.performClick(); settle() }
+    protected fun shot(name: String) = rule.shot(name)
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h832dp-xxhdpi")
+class ShopPageTest : ShopBase() {
+    @Test fun whatIsTypedGoesOnTheListAndCanBeTakenBack() {
+        fill(); open()
+        rule.onNodeWithTag("shop-entry").performTextInput("tortillas, salsa"); tap("shop-add-now")
+        assertTrue(core.live().map { it.key }.containsAll(listOf("tortilla", "salsa")))
+        assertEquals("the field is empty for the next one", "", rule.onNodeWithTag("shop-entry").fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text)
+        rule.onNodeWithContentDescription("Undo Add / merge").performClick(); settle()
+        assertTrue(core.live().none { it.key == "salsa" })
+    }
+
+    @Test fun whatIsTickedWaitsAMomentAndThenGoesIntoTheCart() {
+        fill(); open()
+        fun above(a: String, b: String) = rule.onNodeWithTag(a).fetchSemanticsNode().positionInRoot.y < rule.onNodeWithTag(b).fetchSemanticsNode().positionInRoot.y
+        rule.onNodeWithTag("shop-list").performTouchInput { swipeUp(centerY + 200, centerY) }; settle()
+        to("shop-row:banana"); tap("shop-check:banana")
+        assertTrue("saved at once", line("banana").checked)
+        rule.onNodeWithTag("shop-check:banana").assertIsOn()
+        assertTrue("still in its place under Produce", above("shop-row:avocado", "shop-row:banana") && above("shop-row:banana", "shop-row:spinach"))
+        settle(3000)
+        assertTrue("then it leaves the aisle", rule.onAllNodesWithTag("shop-row:banana").fetchSemanticsNodes().none { it.positionInRoot.y < rule.onNodeWithTag("shop-row:spinach").fetchSemanticsNode().positionInRoot.y })
+        to("shop-row:banana"); rule.onNodeWithText("In the cart · 2").assertExists()
+        tap("shop-check:banana"); assertFalse("a second tap takes it out again", line("banana").checked)
+        to("shop-row:banana"); rule.onNodeWithTag("shop-check:banana").assertIsOff()
+    }
+
+    @Test fun theItemSheetChangesTheAmountAndDeletes() {
+        fill(); open(); to("shop-row:milk"); tap("shop-row:milk")
+        views(sheet()).first { it.contentDescription == "One more" }.performClick()
+        assertEquals("2 each", line("milk").quantities().display())
+        choose("Delete"); assertTrue(line("milk").trashed)
+    }
+
+    @Test fun severalLinesCanBePickedAndSharedWithoutThem() {
+        fill(); open(); hold("milk")
+        rule.onNodeWithText("1 picked").assertIsDisplayed()
+        rule.onNodeWithTag("pick:TRASH").performScrollTo(); tap("pick:TRASH")
+        assertTrue(line("milk").trashed); assertFalse("nothing is picked any more", has("shop-picked"))
+        tap("shop-share")
+        val chooser = shadowOf(app).nextStartedActivity
+        @Suppress("DEPRECATION") val text = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+        assertTrue(text, text.contains("Bananas (6)") && !text.contains("Butter"))
+    }
+
+    @Test fun aSwipePicksALineAndSwipingTheBoxTicksIt() {
+        fill(); open(); to("shop-row:banana")
+        rule.onNodeWithTag("shop-row:banana").performTouchInput { swipeRight(left + 40, left + 420, 200) }; settle()
+        rule.onNodeWithText("1 picked").assertIsDisplayed()
+        rule.onNodeWithTag("shop-row:banana").performTouchInput { swipeLeft(left + 420, left + 40, 200) }; settle()
+        assertFalse(has("shop-picked"))
+        rule.onNodeWithTag("shop-check:banana").performTouchInput { swipe(center, center + Offset(320f, 0f), 200) }; settle()
+        assertTrue(line("banana").checked)
+    }
+
+    @Test fun aDragDownTheLeftEdgePicksEveryLineItPasses() {
+        fill(); open(); to("shop-row:spinach")
+        val list = rule.onNodeWithTag("shop-list"); val top = list.fetchSemanticsNode().positionInRoot.y
+        val a = rule.onNodeWithTag("shop-row:avocado").fetchSemanticsNode().boundsInRoot; val b = rule.onNodeWithTag("shop-row:spinach").fetchSemanticsNode().boundsInRoot
+        list.performTouchInput { swipe(Offset(36f, a.center.y - top), Offset(60f, b.center.y - top), 400) }; settle()
+        rule.onNodeWithText("3 picked").assertIsDisplayed()
+        tap("pick:CHECK"); assertTrue(listOf("avocado", "banana", "spinach").all { line(it).checked })
+    }
+
+    @Test fun whatIsPickedAndHalfTypedSurvivesTheScreenBeingBuiltAgain() {
+        fill(); open(); hold("milk")
+        rule.activityRule.scenario!!.recreate(); rule.activityRule.scenario!!.onActivity { rule.activityRule.activity = it }; settle()
+        rule.onNodeWithText("1 picked").assertExists(); tap("shop-unpick")
+        rule.onNodeWithTag("shop-entry").performTextInput("half typed"); settle()
+        rule.activityRule.scenario!!.recreate(); rule.activityRule.scenario!!.onActivity { rule.activityRule.activity = it }; settle()
+        assertEquals("half typed", rule.onNodeWithTag("shop-entry").fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text)
+    }
+
+    /** Android 16 no longer asks an app made for it through onBackPressed: every page has to answer the back swipe itself. */
+    @Test fun backUnpicksLinesFirstAndThenLeaves() {
+        fill(); open(); hold("milk"); assertTrue(has("shop-picked"))
+        rule.systemBack(); settle(); assertFalse("nothing is picked any more", has("shop-picked")); assertFalse("still on the list", rule.activity.isFinishing)
+        rule.systemBack(); assertTrue(rule.activity.isFinishing)
+        for (c in listOf(ShoppingActivity::class.java, ImportActivity::class.java, CouponActivity::class.java, ScanActivity::class.java, ShareActivity::class.java))
+            assertTrue(c.simpleName, c.declaredMethods.none { it.name == "onBackPressed" })
+    }
+
+    @Test fun clearingTheCartAsksFirstAndCanBeUndone() {
+        fill(); open(); to("shop-clear"); tap("shop-clear")
+        val d = ShadowDialog.getLatestDialog() as AlertDialog; assertFalse(line("butter").trashed)
+        d.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); settle()
+        assertTrue(line("butter").trashed); assertFalse(has("shop-clear")); rule.waitText("Trip finished")
+        rule.onNodeWithText("Undo").performClick(); settle(); assertFalse(line("butter").trashed)
+    }
+
+    @Test fun theLineUnderTheTitleKeepsUpWithThePlan() {
+        val c = app.container; val week = c.selectedWeek.value
+        runBlocking { c.repo.saveRecipe(Recipe(id = "soup", title = "Tomato Soup", servings = 4, ingredients = listOf(Ingredient("a", "6 tomatoes"), Ingredient("b", "1 onion")))); c.repo.addMeal(week.plusDays(1), c.repo.getRecipe("soup")!!, 4) }
+        open(); fun week(label: String) = rule.waitUntil(10000) { settle(50); rule.onAllNodes(hasTestTag("shop-week") and hasContentDescription(label, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        week("Add this week’s 1 planned meal"); tap("shop-week"); week("on the list"); assertTrue(core.live().any { it.key == "tomato" })
+        to("shop-row:tomato"); rule.onAllNodesWithText("For Tomato Soup", useUnmergedTree = true).onFirst().assertExists()
+        // taking the meals back makes the week one that still waits to be shopped for
+        tap("shop-undo"); assertTrue(core.live().none { it.key == "tomato" }); to("shop-week"); week("Add this week’s 1 planned meal")
+        tap("shop-week"); week("on the list")
+        runBlocking { c.repo.addMeal(week.plusDays(2), c.repo.getRecipe("soup")!!, 8) }
+        rule.activityRule.scenario!!.moveToState(Lifecycle.State.STARTED); rule.activityRule.scenario!!.moveToState(Lifecycle.State.RESUMED)
+        week("The plan changed")
+    }
+
+    /** A list left in the old weekly grocery table shows up the first time the new list is opened. */
+    @Test fun anEarlierWeeklyListMovesOver() {
+        app.container.prefs.shoppingMigrated = false
+        runBlocking { app.container.db.grocery().upsert(com.mundymorning.touchrecipe.data.GroceryEntity("old", "2026-12-21", "Old flour", "2 cups", "pantry", false, 0, "", false, false, "[]")) }
+        open(); rule.waitUntil(10000) { settle(20); core.live().any { it.label == "Old flour" } }
+        settle(100); rule.onNodeWithTag("shop-list").performScrollToNode(hasText("Old flour")); rule.onNodeWithText("Old flour", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun theAislesCanBePutInTheOrderOfTheStore() {
+        fill(); core.add(Parse.quick("cough drops")); core.move(setOf("cough drop"), "Pharmacy"); open()
+        fun shown() = core.aisles().filter { a -> core.live().any { it.aisle == a && !it.checked } }
+        val before = shown(); assertEquals("Pharmacy", before.last { it != "Dairy" })
+        tap("shop-more"); choose("Order of the aisles"); rule.waitTag("aisle-order")
+        repeat(core.aisles().indexOf("Pharmacy")) { rule.onNodeWithTag("aisle-up:Pharmacy").performScrollTo(); tap("aisle-up:Pharmacy") }
+        assertEquals("Pharmacy", shown().first()); rule.onNodeWithTag("aisle-up:Pharmacy").assertIsNotEnabled()
+        GrocerySession.close(); assertEquals("kept", "Pharmacy", core.aisles().first())
+    }
+
+    @Test fun amountsReadTheWayPeopleSayThem() {
+        fun said(text: String, label: String = Parse.item(text)!!.raw): String { val i = Parse.item(text)!!; val s = ShopPages.say(label, i.original, listOf(Total(i.quantity, i.unit))); return listOf(s.name, s.amount, s.size).filter { it.isNotEmpty() }.joinToString("|") }
+        assertEquals("garlic|4 cloves", said("4 garlic", "garlic · clove")); assertEquals("cilantro|1 bunch", said("cilantro", "cilantro · bunch"))
+        assertEquals("crushed tomatoes|2 cans|14 oz", said("2 crushed tomatoes", "crushed tomatoes · 14 oz can"))
+        assertEquals("milk|1 gallon", said("1 gallon milk")); assertEquals("rice|1 bag", said("bag of rice")); assertEquals("spinach|2 bunches", said("2 bunches of spinach"))
+        assertEquals("heavy cream|2 cups", said("2 cups heavy cream")); assertEquals("flour|1/2 cup".replace("1/2", "0.5"), said("1/2 cup flour")); assertEquals("chicken|1.5 lb", said("1.5 lbs chicken"))
+        assertEquals("a tool is not a tin of openers", "can opener", said("can opener")); assertEquals("bananas|6", said("6 bananas")); assertEquals("milk", said("milk"))
+    }
+
+    @Test fun theListFollowsTheTextSizeChosenInTheApp() {
+        app.container.prefs.setTextSize(TextSize.XLARGE)
+        try { fill(); open(); assertEquals(1.4f, rule.activity.resources.configuration.fontScale, 0.01f) } finally { app.container.prefs.setTextSize(TextSize.LARGE) }
+    }
+}

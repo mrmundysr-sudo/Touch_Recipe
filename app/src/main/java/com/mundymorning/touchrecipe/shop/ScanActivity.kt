@@ -55,33 +55,29 @@ class ScanActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         core=try{GrocerySession.open(this)}catch(e:Exception){finish();return}
         ui=Ui(this)
-        val base=ui.column().apply {setBackgroundColor(ui.paper)}
-        val top=ui.row().apply {setBackgroundColor(ui.dark);setPadding(ui.dp(20),ui.dp(8),ui.dp(10),ui.dp(8))}
-        top.addView(ui.text(if(receipt) "Receipt" else "Scan & check off",22f,ui.onDark,true),ui.lp(0,-2,1f))
-        torch=ui.icon(R.drawable.ic_torch,"Flashlight",ui.onDark) {toggleTorch()}.apply{visibility=View.GONE}
+        val base=ui.column()
+        val top=ui.row().apply {setPadding(ui.dp(12),ui.dp(6),ui.dp(12),ui.dp(2))}
+        top.addView(ui.icon(R.drawable.ic_left,"Done") {finish()})
+        top.addView(ui.title(if(receipt) "Read a receipt" else "Scan and check off",22f),ui.lp(0,-2,1f,left=12,right=8))
+        torch=ui.icon(R.drawable.ic_torch,"Flashlight") {toggleTorch()}.apply{visibility=View.GONE}
         top.addView(torch)
-        top.addView(ui.icon(R.drawable.ic_close,"Done",ui.onDark) {finish()})
         status=ui.text(if(receipt) "Fill the frame with the prices, then tap Read receipt. No photo is saved."
             else "Aim at a package barcode. For new products, show the label to get a suggestion.",16f).apply {
-            setPadding(ui.dp(20),ui.dp(14),ui.dp(20),ui.dp(14));accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(12));minLines=2;accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         preview=PreviewView(this).apply {scaleType=PreviewView.ScaleType.FILL_CENTER;implementationMode=PreviewView.ImplementationMode.COMPATIBLE}
         val frame=android.widget.FrameLayout(this).apply {setBackgroundColor(0xff000000.toInt());clipChildren=true}
         frame.addView(preview,android.widget.FrameLayout.LayoutParams(-1,-1))
         frame.addView(View(this).apply {background=ui.shape(0,18).apply{setStroke(ui.dp(3),0xccffffff.toInt())}},
             android.widget.FrameLayout.LayoutParams(ui.dp(280),ui.dp(if(receipt) 300 else 170),Gravity.CENTER))
-        confirm=ui.text(if(receipt) "Read receipt" else "Choose item",16f,ui.onGreen,true).apply {
-            gravity=Gravity.CENTER;minHeight=ui.dp(54);isFocusable=true;background=ui.ripple(ui.green,27)
-            setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8));maxLines=2
-            setOnClickListener {
-                if(receipt) {receiptRequested=true;status.text="Reading the next camera frame…"}
-                else if(capture.pending!=null) reviewProduct()
-                else if(addCode!=null) addKnown()
-                else if(found!=null && !capture.blocked) {val (k,c)=found!!;doStrike(k,c)}
-                else listPicker()
-            }
-        }
-        val controls=ui.column().apply {setPadding(ui.dp(16),ui.dp(12),ui.dp(16),ui.dp(12));setBackgroundColor(ui.bar)}
+        confirm=ui.button(if(receipt) "Read receipt" else "Choose item",true) {
+            if(receipt) {receiptRequested=true;status.text="Reading the next camera frame…"}
+            else if(capture.pending!=null) reviewProduct()
+            else if(addCode!=null) addKnown()
+            else if(found!=null && !capture.blocked) {val (k,c)=found!!;doStrike(k,c)}
+            else listPicker()
+        }.apply {textSize=17f;minHeight=ui.dp(54);maxLines=2}
+        val controls=ui.column().apply {setPadding(ui.dp(14),ui.dp(12),ui.dp(14),ui.dp(10))}
         controls.addView(confirm,ui.lp())
         val more=ui.row();controls.addView(more,ui.lp(top=10))
         if(receipt) more.addView(ui.button("Enter purchase manually") {showReceipt(listOf(ReceiptLine("",0L,null)))},ui.lp(0,-2,1f))
@@ -93,7 +89,7 @@ class ScanActivity : ComponentActivity() {
                 capture.next();addCode=null;found=null;productLabel="";productSize="";recentKnown=null;confirm.text="Choose item";status.text="Aim at the next product’s barcode."
             },ui.lp(0,-2,1f,left=10))
         }
-        controls.addView(ui.text("Camera processing stays on this phone.",12f,ui.muted).apply{gravity=Gravity.CENTER},ui.lp(top=8))
+        controls.addView(ui.text("What the camera sees stays on this phone.",13f,ui.muted).apply{gravity=Gravity.CENTER},ui.lp(top=8))
         base.addView(top);base.addView(status);base.addView(frame,ui.lp(-1,0,1f));base.addView(controls)
         setContentView(base);ShopLook.fitSystemBars(this)
         if(!receipt && savedInstanceState!=null){
@@ -137,7 +133,8 @@ class ScanActivity : ComponentActivity() {
     private fun toggleTorch() {
         torchOn=!torchOn
         controller?.enableTorch(torchOn)
-        torch.background=ui.ripple(if(torchOn) 0x66ffffff else 0,24)
+        torch.background=ui.painted(if(torchOn)ui.main else ui.lifted,24)
+        torch.imageTintList=android.content.res.ColorStateList.valueOf(if(torchOn)ui.onMain else ui.heading)
         torch.contentDescription=if(torchOn) "Flashlight on" else "Flashlight off"
     }
     private fun addKnown() {
@@ -250,9 +247,8 @@ class ScanActivity : ComponentActivity() {
         val candidates=core.live().filterNot {it.checked || it.allHave()}
         if(candidates.isEmpty()) {status.text="There are no unstruck groceries to match.";return}
         reviewing=true
-        AlertDialog.Builder(this).setTitle("Check off an item")
-            .setItems(candidates.map {it.label}.toTypedArray()) {_,i->doStrike(candidates[i].key,null)}
-            .setNegativeButton("Cancel",null).create().apply {setOnDismissListener {reviewing=false};show()}
+        ui.sheet("Check off an item",null,candidates.map {r->Ui.Item(r.label.replaceFirstChar{it.uppercase()},r.quantities().display().removeSuffix(" each"),aisle=r.aisle) {doStrike(r.key,null)}})
+            .setOnDismissListener {reviewing=false}
     }
     private fun knownProduct(code:String)=planner.productForCode(code)?.code==code || core.state.codes.containsKey(code)
     private fun knownIngredient(code:String):String? {
@@ -267,13 +263,8 @@ class ScanActivity : ComponentActivity() {
         else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).apply{
         layoutParams=ui.lp(top=8);setSingleLine(true)
     }
-    private fun spinner(options:List<String>)=Spinner(this).apply {
-        adapter=ArrayAdapter(this@ScanActivity,android.R.layout.simple_spinner_dropdown_item,options)
-        minimumHeight=(48*resources.displayMetrics.density).toInt()
-    }
-    private fun column()=LinearLayout(this).apply {
-        orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8)
-    }
+    private fun spinner(options:List<String>)=ui.choice(options).apply{layoutParams=ui.lp(top=8)}
+    private fun column()=ui.column().apply {setPadding(ui.dp(22),ui.dp(4),ui.dp(22),ui.dp(8))}
     private fun scroll(box:LinearLayout)=ScrollView(this).apply{addView(box)}
     private fun reviewProduct(){
         val code=capture.pending ?: return
@@ -306,7 +297,7 @@ class ScanActivity : ComponentActivity() {
                 dialog.dismiss()
             }catch(e:Exception){name.error="Could not save product"}
         }}
-        dialog.show()
+        ui.dress(dialog).show()
     }
     private fun optional(field:EditText)=field.text.toString().trim().take(100).ifBlank{null}
     private fun dollar(cents:Long)=BigDecimal.valueOf(cents,2).toPlainString()
@@ -333,7 +324,7 @@ class ScanActivity : ComponentActivity() {
         val units=listOf(UnitSize.EACH,UnitSize.OZ,UnitSize.LB,UnitSize.G,UnitSize.CUP,UnitSize.PACK)
         val options=listOf("Skip this line","Save as an off-list purchase")+groceries.map {(if(it.checked) "✓ " else "")+it.label}
         val candidates=parsed.map { rec ->
-            container.addView(TextView(this).apply {text=rec.name.ifEmpty{"Purchase details"};textSize=18f;setPadding(0,24,0,4)})
+            container.addView(ui.title(rec.name.ifEmpty{"Purchase details"},19f),ui.lp(top=20,bottom=2))
             val selector=spinner(options)
             val confirmedKey=rec.code?.let(::knownIngredient)
             val match=groceries.indexOfFirst { it.key==confirmedKey }
@@ -347,12 +338,9 @@ class ScanActivity : ComponentActivity() {
             val size=field("Package size (optional)")
             val itemId=field("Store item number (not a UPC)")
             val discount=field("Identified discount (optional)","",true)
-            val useCode=CheckBox(this).apply {
-                text="Confirm UPC / GTIN: "+rec.code.orEmpty()
-                isChecked=false
-            }
+            val useCode=ui.check("Confirm UPC / GTIN: "+rec.code.orEmpty())
             if(rec.code!=null)extra.addView(useCode)
-            val usePlannedProduct=CheckBox(this).apply {text="This is the exact product selected on the plan"}
+            val usePlannedProduct=ui.check("This is the exact product selected on the plan")
             extra.addView(usePlannedProduct)
             listOf(brand,size,itemId,discount).forEach{extra.addView(it)}
             listOf(selector,name,price,qty,unit).forEach{container.addView(it)}
@@ -414,7 +402,7 @@ class ScanActivity : ComponentActivity() {
                 } else dialog.setTitle("This receipt is already saved")
             } catch(e:Exception) {dialog.setTitle("Couldn’t save this receipt")}
         }}
-        dialog.show()
+        ui.dress(dialog).show()
     }
     override fun onDestroy() {
         ready=false

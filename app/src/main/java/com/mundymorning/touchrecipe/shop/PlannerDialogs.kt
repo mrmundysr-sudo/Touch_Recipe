@@ -23,7 +23,7 @@ internal class PlannerDialogs(val a:Activity,val core:GroceryCore,val repo:Plann
     fun form(title:String,items:List<Triple<String,String?,Int>>,action:String,instructions:String?=null,save:(List<String?>)->Unit){
         val box=ui.column()
         val fs=items.map{(label,value,type)->
-            box.addView(ui.text(label,13f,ui.muted),ui.lp(top=8,bottom=4))
+            box.addView(ui.text(label,15f,ui.heading).apply{with(ui){face(600)}},ui.lp(top=10,bottom=4))
             ui.field(label,value.orEmpty(),type).also{box.addView(it,ui.lp())}
         }
         ui.form(title,box,action,instructions){
@@ -166,7 +166,7 @@ internal class PlannerDialogs(val a:Activity,val core:GroceryCore,val repo:Plann
                         val p=b.lines[k]
                         val msg=listOfNotNull(p.brand,p.size,p.code?.let{"UPC/GTIN: "+it},p.storeItemId?.let{"Store item: "+it},
                             p.discountCents?.let{"Reported discount: "+Smart.money(it)}).joinToString("\n")
-                        AlertDialog.Builder(a).setTitle(p.name).setMessage(msg.ifBlank{"No additional details saved."}).setPositiveButton("Done",null).show()
+                        ui.info(p.name,msg.ifBlank{"No additional details saved."})
                     }
                 }
                 1->choose("Earlier matched receipt prices",legacy.asReversed().take(60).map{date(it.time)+" · "+it.store+" · "+it.key+" · "+Smart.money(it.cents)}){}
