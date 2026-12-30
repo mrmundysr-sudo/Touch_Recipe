@@ -131,6 +131,35 @@ abstract class PagesBase(private val tag: String) {
         rule.waitTag("result-continue"); shot("import_found")
     }
 
+    /** A week in the middle of being cooked: seen on its Wednesday. */
+    @Test fun planningPages() {
+        val monday = java.time.LocalDate.of(2026, 12, 14)
+        val c = testContainer(ctx, clock = TestClock(monday.plusDays(2).atTime(15, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())); c.fill(); c.selectedWeek.value = monday
+        runBlocking {
+            fun r(id: String) = runBlocking { c.repo.getRecipe(id)!! }
+            c.repo.addMeals(listOf(MealEntry(monday.toString(), "soup", 4, cooked = true), MealEntry(monday.plusDays(1).toString(), "tacos", 6, cooked = true),
+                MealEntry(monday.plusDays(2).toString(), slot = "BREAKFAST", title = "Yogurt and berries"), MealEntry(monday.plusDays(2).toString(), "soup", slot = "LUNCH", leftover = true),
+                MealEntry(monday.plusDays(2).toString(), "roast", 6), MealEntry(monday.plusDays(2).toString(), title = "Garlic bread", course = "SIDE")))
+            c.repo.addMeal(monday.plusDays(3), r("pasta"), 4); c.repo.addMeal(monday.plusDays(5), r("salmon"), 4)
+            c.repo.setNote(monday.plusDays(2), "Grandma is coming at six")
+            for ((d, id) in listOf(-9 to "roast", -7 to "lasagna", -4 to "soup", -2 to "tacos", 10 to "roast", 11 to "pasta", 14 to "salmon")) c.repo.addMeal(monday.plusDays(d.toLong()), r(id), 4)
+        }
+        fun press(tag: String) { rule.waitTag(tag); rule.onAllNodesWithTag(tag)[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle() }
+        fun show(tag: String) { rule.onNodeWithTag(tag).performScrollTo(); rule.waitForIdle() }
+        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.waitTag("dish:2:DINNER:0"); shot("plan")
+        show("day-card:4"); shot("plan_days"); show("add:6:LUNCH"); rule.onNodeWithTag("planner-list").performTouchInput { swipeUp() }; shot("plan_end")
+        press("add:4:DINNER"); rule.waitTag("pick:pasta"); press("pick:pasta"); shot("plan_add"); rule.sheetBack()
+        rule.onNodeWithContentDescription("Options for Sunday Pot Roast").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitTag("dish-cooked"); shot("plan_dish"); rule.sheetBack()
+        fun week() { rule.onNodeWithContentDescription("Week options").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitTag("week-autofill") }
+        week(); shot("plan_week"); press("week-autofill"); rule.waitTag("fill-go"); shot("plan_fill"); rule.sheetBack()
+        week(); press("week-reminders"); press("remind:DINNER"); rule.waitTag("remind-time:DINNER"); shot("plan_remind"); rule.sheetBack()
+        week(); press("week-settings"); shot("plan_settings"); rule.sheetBack()
+        press("plan-shop"); rule.waitTag("shop-go"); shot("plan_shop"); rule.sheetBack()
+        press("plan-calendar"); rule.waitTag("week-done"); shot("plan_pick"); rule.sheetBack()
+        press("view-month"); rule.waitTag("month-grid"); shot("plan_month"); press("view-week")
+        c.selectedWeek.value = monday.plusWeeks(3); rule.waitTag("plan-autofill"); shot("plan_empty")
+    }
+
     @Test fun writingPages() {
         val c = start(); c.go("detail/roast", "Sunday Pot Roast"); rule.clickTag("detail-more"); shot("recipe_menu")
     }

@@ -244,6 +244,104 @@
     1496
    ]
   },
+  "day_sage": {
+   "file": "art/pieces/day_sage.webp",
+   "size": [
+    86,
+    74
+   ],
+   "from": "page_08_meal_planner/other_1.png",
+   "box": [
+    694,
+    584,
+    806,
+    672
+   ]
+  },
+  "day_garlic": {
+   "file": "art/pieces/day_garlic.webp",
+   "size": [
+    60,
+    69
+   ],
+   "from": "page_08_meal_planner/other_1.png",
+   "box": [
+    722,
+    750,
+    800,
+    850
+   ]
+  },
+  "day_olive": {
+   "file": "art/pieces/day_olive.webp",
+   "size": [
+    81,
+    72
+   ],
+   "from": "page_08_meal_planner/other_1.png",
+   "box": [
+    694,
+    938,
+    806,
+    1024
+   ]
+  },
+  "day_parsley": {
+   "file": "art/pieces/day_parsley.webp",
+   "size": [
+    71,
+    79
+   ],
+   "from": "page_08_meal_planner/other_1.png",
+   "box": [
+    704,
+    1094,
+    806,
+    1194
+   ]
+  },
+  "day_basil": {
+   "file": "art/pieces/day_basil.webp",
+   "size": [
+    91,
+    97
+   ],
+   "from": "page_08_meal_planner/other_1.png",
+   "box": [
+    686,
+    1258,
+    806,
+    1372
+   ]
+  },
+  "day_cilantro": {
+   "file": "art/pieces/day_cilantro.webp",
+   "size": [
+    75,
+    98
+   ],
+   "from": "page_08_meal_planner/other_1.png",
+   "box": [
+    696,
+    1428,
+    800,
+    1544
+   ]
+  },
+  "day_rosemary": {
+   "file": "art/pieces/day_rosemary.webp",
+   "size": [
+    67,
+    94
+   ],
+   "from": "page_08_meal_planner/other_1.png",
+   "box": [
+    702,
+    1604,
+    786,
+    1704
+   ]
+  },
   "kitchen_cat": {
    "file": "art/pieces/kitchen_cat.webp",
    "size": [
@@ -292,6 +390,29 @@
     1655,
     622,
     1746
+   ]
+  },
+  "planner_top": {
+   "file": "art/pieces/planner_top.webp",
+   "size": [
+    841,
+    655
+   ],
+   "from": "page_08_meal_planner/clean.png and other_1.png",
+   "added_above": 130
+  },
+  "table_end": {
+   "file": "art/pieces/table_end.webp",
+   "size": [
+    841,
+    190
+   ],
+   "from": "page_08_meal_planner/clean.png",
+   "box": [
+    0,
+    1680,
+    841,
+    1870
    ]
   },
   "paper_grain": {

@@ -403,7 +403,7 @@ fun DayPickerSheet(title: String, onDismiss: () -> Unit, onPick: (LocalDate, Mea
     val today = LocalDate.now()
     var slot by remember { mutableStateOf(MealSlot.DINNER) }
     PaperSheet(title, onDismiss) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MealSlot.entries.forEach { s -> PlanChip(s.label, slot == s, { slot = s }, Modifier.testTag("day-slot:${s.name}")) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MealSlot.entries.forEach { s -> Chip(s.label, slot == s, { slot = s }, Modifier.testTag("day-slot:${s.name}")) } }
             Spacer(Modifier.height(8.dp))
             (0..13).forEach { i ->
                 val d = today.plusDays(i.toLong())

@@ -51,7 +51,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private fun msgOf(e: Throwable) = if (e is BackupException) (e.message ?: "That didn't work. Nothing was changed.") else "That didn't work. Nothing was changed."
-private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 private const val MAIL_LIMIT = 20L * 1024 * 1024
 
 /**

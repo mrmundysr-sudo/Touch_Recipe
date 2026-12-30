@@ -74,6 +74,14 @@ PIECES = {
     "rosemary": ("detail", "clean", (676, 1570, 812, 1756), dict(tol=16)),
     "dutch_oven": ("detail", "clean", (42, 1360, 208, 1478), dict(tol=16, fill=[(124, 1391, 60, 19), [(70, 1400), (178, 1400), (173, 1458), (150, 1468), (98, 1468), (76, 1458)]])),
     "grocery_bag": ("detail", "clean", (452, 1344, 600, 1496), dict(tol=16, fill=[[(492, 1397), (567, 1397), (565, 1471), (534, 1474), (493, 1467)]])),
+    # one herb for every day of the planner's week, in the order the finished picture has them
+    "day_sage": ("planner", "other_1", (694, 584, 806, 672), dict(tol=9)),
+    "day_garlic": ("planner", "other_1", (722, 750, 800, 850), dict(tol=9)),
+    "day_olive": ("planner", "other_1", (694, 938, 806, 1024), dict(tol=9)),
+    "day_parsley": ("planner", "other_1", (704, 1094, 806, 1194), dict(tol=9)),
+    "day_basil": ("planner", "other_1", (686, 1258, 806, 1372), dict(tol=9)),
+    "day_cilantro": ("planner", "other_1", (696, 1428, 800, 1544), dict(tol=9)),
+    "day_rosemary": ("planner", "other_1", (702, 1604, 786, 1704), dict(tol=9)),
     "kitchen_cat": ("planner", "clean", (170, 226, 510, 526), dict(shape=[CAT], soft=1.6)),
 }
 
@@ -246,6 +254,61 @@ def ring(rgb, box):
     return Image.fromarray(np.dstack([im, alpha * 255]).round().clip(0, 255).astype(np.uint8), "RGBA")
 
 
+WALL = 130   # how much wall is added above the planner's picture, for the status bar and the back control
+
+
+def planner_top(clean, finished):
+    """The planner's kitchen without its painted date, and with more wall above it.
+
+    The date is drawn by code, so its printed box (and the sample date of the finished picture) go. The added wall carries
+    the picture on: leaves and sunlight are mirrored, the framed painting simply hangs a little higher.
+    """
+    img = clean[:525].copy()
+    l, t, r, b = 122, 192, 418, 252
+    img[t:b, l:r] = finished[t:b, l:r]
+    lab = cv2.cvtColor(img[195:232, 140:405].astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    around = cv2.GaussianBlur(lab, (0, 0), 14)
+    ink = np.zeros(img.shape[:2], np.uint8)
+    ink[195:232, 140:405] = (lab[..., 0] < around[..., 0] - 7).astype(np.uint8) * 255
+    ink = cv2.dilate(ink, np.ones((7, 7), np.uint8))
+    ink[228:] = 0   # the cat's ears begin here
+    wall = cv2.inpaint(img, ink, 9, cv2.INPAINT_TELEA).astype(np.float32)
+    rnd = np.random.default_rng(7).normal(0, 1, (525, 841, 1)).astype(np.float32)
+    fibre = (cv2.GaussianBlur(rnd, (0, 0), 0.8) * 3.2 + cv2.GaussianBlur(rnd, (0, 0), 2.4) * 5)[..., None]   # the wall's own fine unevenness
+    m = cv2.GaussianBlur(ink.astype(np.float32) / 255, (0, 0), 1.6)[..., None]
+    img = wall * m + img * (1 - m) + fibre * m
+    # the lettering must not be mirrored with the wall
+    letters = np.zeros(img.shape[:2], np.uint8)
+    letters[88:200, 55:505] = (img[88:200, 55:505].max(-1) < 135).astype(np.uint8) * 255
+    letters = cv2.dilate(letters, np.ones((9, 9), np.uint8))
+    bare = cv2.inpaint(img.clip(0, 255).astype(np.uint8), letters, 7, cv2.INPAINT_TELEA).astype(np.float32)
+    lm = cv2.GaussianBlur(letters.astype(np.float32) / 255, (0, 0), 2)[..., None]
+    bare = cv2.GaussianBlur(bare, (0, 0), 5) * lm + bare * (1 - lm) + fibre * lm
+    mirrored = bare[1:WALL + 1][::-1]
+    carried = np.repeat(cv2.GaussianBlur(img[:7], (0, 0), 1.2).mean(0, keepdims=True), WALL, 0) + fibre[:WALL]
+    x = np.arange(841, dtype=np.float32)
+    k = np.clip((x - 440) / 60, 0, 1)[None, :, None]
+    above = mirrored * (1 - k) + carried * k
+    return Image.fromarray(np.concatenate([above, img], 0).clip(0, 255).round().astype(np.uint8), "RGB")
+
+
+def table_end(clean):
+    """The near edge of the kitchen table, with the towel and the tomatoes, for the foot of a long page."""
+    top, l = 1680, 0
+    im = clean[top:].astype(np.float32)
+    h, w = im.shape[:2]
+    lab = cv2.cvtColor((im / 255).astype(np.float32), cv2.COLOR_RGB2LAB)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    towel = np.zeros((h, w), np.uint8)
+    cv2.fillPoly(towel, [np.array([(x, y - top) for x, y in [(0, 1683), (15, 1685), (31, 1689), (44, 1697), (58, 1704), (74, 1712), (88, 1719), (100, 1726), (100, 1870), (0, 1870)]], np.int32)], 255)
+    # the last day card ends at 1723; whatever is darker than its paper there is a leaf or a stem that lies over it
+    leaf = (lab[..., 0] < 62) & (xx > 636) & (yy + top > 1701) & ((xx < 810) | (yy + top > 1716))
+    leaf = ndi.binary_opening(leaf, iterations=1)
+    wood = np.clip((yy + top - 1724) / 14, 0, 1) * (yy + top >= 1724)
+    a = np.maximum(np.maximum(cv2.GaussianBlur(towel, (0, 0), 1.1).astype(np.float32) / 255, cv2.GaussianBlur(leaf.astype(np.float32), (0, 0), 0.8)), wood)
+    return Image.fromarray(np.dstack([im, a * 255]).round().clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def main():
     src = Path(sys.argv[1]) / "pages"
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / "app/src/main/assets/art/pieces"
@@ -267,6 +330,12 @@ def main():
     for name, box in RINGS.items():
         ring(rolodex, box).save(out / f"{name}.webp", "WEBP", quality=88, alpha_quality=92, method=6)
         info[name] = {"file": f"art/pieces/{name}.webp", "size": [box[2] - box[0], box[3] - box[1]], "from": "page_03_recipe_collection/clean.png", "box": list(box)}
+    planner = [np.asarray(Image.open(src / "page_08_meal_planner" / f"{n}.png").convert("RGB")) for n in ("clean", "other_1")]
+    scene, table = planner_top(*planner), table_end(planner[0])
+    scene.save(out / "planner_top.webp", "WEBP", quality=86, method=6)
+    table.save(out / "table_end.webp", "WEBP", quality=86, alpha_quality=92, method=6)
+    info["planner_top"] = {"file": "art/pieces/planner_top.webp", "size": list(scene.size), "from": "page_08_meal_planner/clean.png and other_1.png", "added_above": WALL}
+    info["table_end"] = {"file": "art/pieces/table_end.webp", "size": list(table.size), "from": "page_08_meal_planner/clean.png", "box": [0, 1680, 841, 1870]}
     grain().save(out / "paper_grain.webp", "WEBP", quality=80, method=6)
     info["paper_grain"] = {"file": "art/pieces/paper_grain.webp", "size": [512, 512], "from": "drawn by tools/build_pieces.py"}
     (out / "pieces.json").write_text(json.dumps({"schema": "touch-recipe/pieces@1", "pieces": info}, indent=1) + "\n")

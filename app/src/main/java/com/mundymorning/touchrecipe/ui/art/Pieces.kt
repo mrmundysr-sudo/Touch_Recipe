@@ -49,13 +49,17 @@ object Pieces {
 
     fun load(context: Context, name: String): ImageBitmap? = images[name] ?: ArtLoader.busy { read(context, name) }
 
+    /** A picture as wide as the page: kept with the pages' art, which is given back when the phone runs short of memory. */
+    fun isScene(context: Context, name: String): Boolean = (info(context, name)?.width ?: 0) >= 800
+    fun path(name: String) = "art/pieces/$name.webp"
+
     private fun read(context: Context, name: String): ImageBitmap? = runCatching {
         context.assets.open("art/pieces/$name.webp").use { BitmapFactory.decodeStream(it) }!!
             .let { if (name == GRAIN) speckle(it) else it }.asImageBitmap()
     }.getOrNull()?.also { images[name] = it }
 
     /** Read while the opening picture is up, so no page ever waits for its decorations. */
-    fun loadAll(context: Context) { info(context, GRAIN); known?.keys?.forEach { load(context, it) } }
+    fun loadAll(context: Context) { info(context, GRAIN); known?.keys?.filterNot { isScene(context, it) }?.forEach { load(context, it) } }
 
     const val GRAIN = "paper_grain"
 
@@ -70,6 +74,7 @@ object Pieces {
 @Composable
 fun rememberPiece(name: String): ImageBitmap? {
     val context = LocalContext.current
+    if (Pieces.isScene(context, name)) return rememberArt(Pieces.path(name))
     val image by produceState(Pieces.ready(name), name) { if (value == null) value = withContext(Dispatchers.IO) { Pieces.load(context.applicationContext, name) } }
     return image
 }

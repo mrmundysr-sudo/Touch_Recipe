@@ -81,6 +81,8 @@ abstract class ResponsiveBase {
         runBlocking {
             c.repo.saveRecipe(sampleRecipe("r1", photo = photo, categories = listOf("b_dinner")))
             c.repo.saveRecipe(sampleRecipe("r2", "An extremely long recipe title that goes on and on and on to make sure nothing overflows its card or its page", null).copy(favorite = true, description = "Notes ".repeat(60)))
+            val week = c.selectedWeek.value
+            c.repo.addMeal(week, c.repo.getRecipe("r1")!!, 4); c.repo.addMeal(week.plusDays(1), c.repo.getRecipe("r2")!!, 12); c.repo.addMeals(listOf(MealEntry(week.toString(), slot = "LUNCH", title = "Soup and bread"))); c.repo.setNote(week, "Grandma is coming at six")
         }
         c.importSession.draft.value = ImportDraft(sampleRecipe("n1", "Draft"), ImportMethod.HTML, Confidence.LOW, listOf(ImportWarning("directions", "Check.")))
         rule.setContent { TouchRecipeRoot(c) }
@@ -92,7 +94,8 @@ abstract class ResponsiveBase {
         rule.tapArt("back"); rule.tapArt("back"); rule.backChip(); rule.assertPage("Kitchen Hub")
         rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.shot("${tag}_import"); inBounds()
         rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save"); rule.shot("${tag}_review"); inBounds()
-        rule.tapArt("back"); rule.onNodeWithText("Discard").performClick(); rule.tapArt("back"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.shot("${tag}_planner"); inBounds()
+        rule.tapArt("back"); rule.onNodeWithText("Discard").performClick(); rule.tapArt("back"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.waitTag("dish:0:DINNER:0"); rule.shot("${tag}_planner"); inBounds()
+        rule.onNodeWithTag("add:1:DINNER").performScrollTo(); rule.shot("${tag}_planner_days"); rule.onNodeWithTag("view-month").performScrollTo().performClick(); rule.waitTag("month-grid"); rule.shot("${tag}_planner_month")
         rule.backChip(); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds()
     }
 

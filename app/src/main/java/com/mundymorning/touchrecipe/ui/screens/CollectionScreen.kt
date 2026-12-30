@@ -173,7 +173,7 @@ private fun ShelfHeader(n: Int, want: Shelving, cats: List<Category>, onFilter: 
     else Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) { what(Modifier.weight(1f)); order() }
 }
 
-internal fun count(n: Int, what: String) = "$n $what${if (n == 1) "" else "s"}"
+internal fun count(n: Int, what: String, many: String = what + "s") = "$n ${if (n == 1) what else many}"
 
 /** The rows, and beside a long alphabetical list the letters to jump by. */
 @Composable

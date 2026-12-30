@@ -243,9 +243,21 @@ internal fun DrawScope.drawArtPage(clean: ImageBitmap?, around: ImageBitmap?, at
             drawImage(clean, IntOffset(0, if (fromTop) 0 else clean.height - n), IntSize(clean.width, n), IntOffset(x, if (fromTop) edge.toInt() else (edge - rows).toInt()), IntSize(dst.width, rows.toInt() + 1), filterQuality = FilterQuality.High)
         }
     }
-    if (at.y > 0.5f) mirrored(at.y, at.y, true)
-    if (at.y + at.h < size.height - 0.5f) mirrored(at.y + at.h, size.height - at.y - at.h, false)
-    drawImage(clean, IntOffset.Zero, whole, IntOffset(x, at.y.toInt()), dst, filterQuality = FilterQuality.High)
+    melting(at.x, at.w) {
+        if (at.y > 0.5f) mirrored(at.y, at.y, true)
+        if (at.y + at.h < size.height - 0.5f) mirrored(at.y + at.h, size.height - at.y - at.h, false)
+        drawImage(clean, IntOffset.Zero, whole, IntOffset(x, at.y.toInt()), dst, filterQuality = FilterQuality.High)
+    }
+}
+
+/** On a screen wider than the picture its sides melt into what lies behind them, instead of ending at a line. */
+internal fun DrawScope.melting(x: Float, w: Float, draw: DrawScope.() -> Unit) {
+    if (x <= 1f) { draw(); return }
+    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(x, 0f, x + w, size.height), androidx.compose.ui.graphics.Paint())
+    draw()
+    val soft = minOf(46.dp.toPx() / w, 0.2f)
+    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, soft to Color.Black, 1f - soft to Color.Black, 1f to Color.Transparent, startX = x, endX = x + w), Offset(x, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
+    drawContext.canvas.restore()
 }
 
 /** One object lighting up; drawn in the coordinates of the artwork's own box. */
