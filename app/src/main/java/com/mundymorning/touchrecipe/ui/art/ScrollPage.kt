@@ -97,26 +97,32 @@ enum class Tone { MAIN, GREEN, PAPER, SAGE, APRICOT }
 @Composable
 fun PaintedButton(
     label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: Tone = Tone.MAIN, icon: ImageVector? = null, enabled: Boolean = true,
-    description: String? = null, hint: String? = null, minHeight: Dp = 54.dp, fontSize: TextUnit = 18.sp, maxLines: Int = 3, trailing: ImageVector? = null, labelModifier: Modifier = Modifier,
+    description: String? = null, hint: String? = null, minHeight: Dp = 54.dp, fontSize: TextUnit = 18.sp, maxLines: Int = 3, trailing: ImageVector? = null, labelModifier: Modifier = Modifier, padding: Dp = 14.dp,
 ) {
     val p = paperNow; val source = remember { MutableInteractionSource() }
     val (fill, ink) = when (tone) {
         Tone.MAIN -> p.button to p.onButton; Tone.GREEN -> p.green to p.onGreen; Tone.PAPER -> p.lifted to p.heading; Tone.SAGE -> p.sage to p.heading; Tone.APRICOT -> p.apricot to p.heading
     }
     Row(
-        modifier.pressed(source).tour().heightIn(min = minHeight).graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+        modifier.asWideAsItsWords().pressed(source).tour().heightIn(min = minHeight).graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .painted(fill, seed = label.length * 7 + tone.ordinal, lift = if (tone == Tone.MAIN || tone == Tone.GREEN) 1.5.dp else 1.dp, strength = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.55f else 0.4f, pool = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.075f else 0.022f)
             .then(if (tone == Tone.PAPER) Modifier.border(1.2.dp, p.rule, TornShape(label.length * 7 + tone.ordinal, 1.1.dp, 14.dp)) else Modifier)
             .clip(RoundedCornerShape(14.dp))
             .clickable(source, LocalIndication.current, enabled = enabled, onClickLabel = hint ?: label, role = Role.Button, onClick = onClick)
             .semantics { if (description != null) contentDescription = description }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = padding, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Ink(icon, ink, 22.dp)
         Text(label, labelModifier.weight(1f, fill = false).wholeWords(), color = ink, fontWeight = FontWeight.SemiBold, fontSize = fontSize, lineHeight = fontSize * 1.18f, textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         if (trailing != null) Ink(trailing, ink, 22.dp)
     }
+}
+
+/** In a row that scrolls sideways there is no width to share out, and a label that only takes its share would get none: there the button is as wide as its words. */
+private fun Modifier.asWideAsItsWords() = layout { m, c ->
+    val r = m.measure(if (c.hasBoundedWidth) c else c.copy(maxWidth = m.maxIntrinsicWidth(c.maxHeight).coerceAtLeast(c.minWidth)))
+    layout(r.width, r.height) { r.place(0, 0) }
 }
 
 /** A round control on a small paper seal: back, more, favourite. Always at least 48 dp to touch. */

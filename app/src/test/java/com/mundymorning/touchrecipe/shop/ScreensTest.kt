@@ -152,6 +152,20 @@ class ScreensTest {
         assertEquals("4 each",core.state.lines.getValue("lime").quantities().display())
     }
 
+    /** Android 16 no longer asks an app made for it through onBackPressed: every page has to answer the back swipe itself. */
+    @Test fun backUnpicksLinesFirstAndThenLeaves() {
+        seed();val a=main()
+        all(a).first{it.contentDescription?.startsWith("milk,")==true}.performLongClick();idle()
+        fun picking()=all(a).any{it.contentDescription?.toString()=="Delete selected"&&it.isShown}
+        assertTrue("a long press picks the line",picking())
+        a.onBackPressedDispatcher.onBackPressed();idle()
+        assertTrue("still on the list",!a.isFinishing)
+        assertTrue("nothing is picked any more",!picking())
+        a.onBackPressedDispatcher.onBackPressed();idle();assertTrue(a.isFinishing)
+        for(c in listOf(ShoppingActivity::class.java,ImportActivity::class.java,CouponActivity::class.java,ScanActivity::class.java,ShareActivity::class.java))
+            assertTrue(c.simpleName,c.declaredMethods.none{it.name=="onBackPressed"})
+    }
+
     @Test fun otherScreensOpen() {
         seed()
         val coupons=Robolectric.buildActivity(CouponActivity::class.java).setup().get();idle()

@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -23,6 +24,8 @@ import com.mundymorning.touchrecipe.core.model.Kept
 import com.mundymorning.touchrecipe.core.model.KeptVersion
 import com.mundymorning.touchrecipe.core.model.Recipe
 import com.mundymorning.touchrecipe.core.model.RecipeCompare
+import com.mundymorning.touchrecipe.core.model.SourceKind
+import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
@@ -155,4 +158,67 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
         ConfirmDialog(if (l.size == 1) "Remove “${l[0].title}” for good?" else "Remove ${l.size} recipes for good?", "The recipe, its story, its photos and the original card are deleted from this phone. This can’t be undone.".let { if (l.size == 1) it else it.replace("The recipe, its story, its photos and the original card are", "The recipes, their stories, their photos and the original cards are") },
             "Remove for good", destructive = true, onDismiss = { forget = null }, onConfirm = { forget = null; scope.launch { withContext(Dispatchers.IO) { c.housekeeping.removeForGood(l.map { it.id }) }; snack.say(if (l.size == 1) "Removed for good." else "${l.size} recipes removed for good.") } })
     }
+}
+
+/** Everything that was begun and not finished: a page still open in the editor, an import nobody has looked over yet, and what was put aside for later. */
+@Composable
+fun UnfinishedScreen(c: AppContainer, nav: NavController) {
+    val p = paperNow; val tick by c.drafts.changes.collectAsState(); val open by c.editor.open.collectAsState(); val waiting by c.importSession.draft.collectAsState()
+    val drafts = remember(tick) { c.drafts.all() }
+    var deleting by remember { mutableStateOf<RescueDraft?>(null) }
+    PlainPage("Unfinished Recipes", { nav.goBackOr(Routes.IMPORT) }) {
+        if (drafts.isEmpty() && open == null && waiting == null) EmptyPage("Nothing is waiting", "When you put a recipe aside before it is finished, it is kept here together with its original.", Modifier.align(Alignment.Center).testTag("unfinished-empty"))
+        else LazyColumn(Modifier.fillMaxSize().testTag("unfinished-list"), contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            open?.takeIf { !it.isEmpty }?.let { e ->
+                item(key = "open") {
+                    Begun(c, e.recipe, if (e.editId != null) "Changes that are not saved yet" else "Still being written", momentText(e.savedAt), null, "Carry on writing", Modifier.testTag("unfinished-open")) { nav.navigate(Routes.review(e.editId)) }
+                }
+            }
+            waiting?.let { d ->
+                item(key = "waiting") { Begun(c, d.recipe.copy(photo = c.importSession.photoFile ?: d.recipe.photo), "Just brought in, not looked over yet", null, null, "Look it over", Modifier.testTag("unfinished-waiting")) { nav.navigate(Routes.review()) } }
+            }
+            items(drafts, key = { it.id }) { d ->
+                val from = when (d.source.kind) { SourceKind.WEB -> "From a website"; SourceKind.PDF -> "From a PDF"; SourceKind.IMAGE -> "From a photo or scan"; SourceKind.TEXT -> "From pasted text"; else -> null }
+                Begun(c, d.recipe, listOfNotNull(from, "changes to a saved recipe".takeIf { d.recipeId != null }).joinToString(", ").replaceFirstChar { it.uppercase() }, momentText(d.updatedAt),
+                    if (d.openQuestions > 0) "${count(d.openQuestions, "question")} for the family" else null, "Carry on", Modifier.testTag("unfinished:${d.id}"), d.source.files.firstOrNull().takeIf { d.source.kind == SourceKind.IMAGE }, { deleting = d }) { nav.navigate(Routes.rescue(d.id)) }
+            }
+            item(key = "room") { Text("The pages, photos and PDFs your recipes came from take up ${sizeText(c.originals.bytesUsed())} on this phone. They go only when you remove them.", Modifier.padding(top = 6.dp).testTag("originals-usage"), color = p.soft, fontSize = 15.sp, lineHeight = 21.sp) }
+        }
+    }
+    deleting?.let { d ->
+        ConfirmDialog("Delete “${d.recipe.title.ifBlank { "Untitled recipe" }}”?", "The unfinished work is removed, and so is the stored copy of its original (${sizeText(c.originals.bytesOf(d.source.allFiles))}) unless a saved recipe uses it. This cannot be undone.", "Delete", destructive = true,
+            onDismiss = { deleting = null }, onConfirm = { c.drafts.delete(d.id); c.originals.deleteUnreferenced(d.source.allFiles, c.drafts); deleting = null })
+    }
+}
+
+/** One recipe that was begun: how far it is, where it came from, and the way back into it. */
+@Composable
+private fun Begun(c: AppContainer, r: Recipe, state: String, at: String?, asks: String?, go: String, modifier: Modifier = Modifier, page: String? = null, onDelete: (() -> Unit)? = null, onOpen: () -> Unit) {
+    val p = paperNow; val lines = r.ingredients.count { !it.header && it.text.isNotBlank() }; val steps = r.directions.count { !it.header && it.text.isNotBlank() }
+    Column(modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = r.id.hashCode() and 0xff).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = go, role = Role.Button, onClick = onOpen).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val photo = r.photo?.takeIf { c.photos.exists(it) }; val card = page?.takeIf { photo == null && c.originals.exists(it) }
+            if (card != null) OriginalThumb(c, card, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp))) else PhotoImage(c.photos, photo, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp)), r.title, 300)
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.title.ifBlank { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 23.sp, color = p.heading, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(if (lines + steps == 0) "No ingredients or steps yet" else "${count(lines, "ingredient")}, ${count(steps, "step")}", color = p.ink, fontSize = 15.sp, lineHeight = 20.sp)
+                listOfNotNull(state.ifBlank { null }, at).forEach { Text(it, color = p.soft, fontSize = 14.sp, lineHeight = 19.sp) }
+                if (asks != null) Text(asks, color = p.accent, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            InkLink(go, onOpen, Modifier.weight(1f), Glyph.Forward)
+            if (onDelete != null) IconButtonBox("Delete this unfinished recipe", Glyph.Trash, p.soft, iconSize = 20.dp) { onDelete() }
+        }
+    }
+}
+
+/** A small look at a scanned page. */
+@Composable
+private fun OriginalThumb(c: AppContainer, file: String, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    @Suppress("ProduceStateDoesNotAssignValue")
+    val bmp by produceState<android.graphics.Bitmap?>(null, file) { value = withContext(Dispatchers.IO) { runCatching { com.mundymorning.touchrecipe.data.ImageLoader.decode(context, android.net.Uri.fromFile(c.originals.file(file)), 300) }.getOrNull() } }
+    Box(modifier.paper(paperNow.lifted)) { bmp?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) } }
 }

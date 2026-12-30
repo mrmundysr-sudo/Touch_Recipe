@@ -355,11 +355,13 @@ private class Waiting(val icon: ImageVector, val lead: String, val title: String
 private fun rememberWaiting(c: AppContainer, nav: NavController, before: () -> Unit): Waiting? {
     val arrived by c.importSession.draft.collectAsState(); val open by c.editor.open.collectAsState(); val tick by c.drafts.changes.collectAsState()
     val kept by produceState(0, tick) { value = withContext(Dispatchers.IO) { c.drafts.count() } }
-    val more = if (kept > 0) "and $kept more unfinished" else ""
-    val a = arrived; val o = open
+    val a = arrived; val o = open?.takeIf { !it.isEmpty }
+    // one thing opens by itself; with more than one waiting, the page that lists them all is the honest place to land
+    val others = kept + (if (a != null && o != null) 1 else 0); val more = if (others > 0) "and $others more unfinished" else ""
+    val all = { before(); nav.navigate(Routes.UNFINISHED) }
     return when {
-        a != null -> Waiting(Glyph.Note, "Just brought in", a.recipe.title.ifBlank { "A new recipe" }, more.ifEmpty { "look it over and save it" }) { before(); nav.navigate(Routes.review()) }
-        o != null -> Waiting(Glyph.Pencil, "Still being written", o.recipe.title.ifBlank { "A new recipe" }, more) { nav.navigate(Routes.review(o.editId)) }
+        a != null -> Waiting(Glyph.Note, "Just brought in", a.recipe.title.ifBlank { "A new recipe" }, more.ifEmpty { "look it over and save it" }, if (others > 0) all else { { before(); nav.navigate(Routes.review()) } })
+        o != null -> Waiting(Glyph.Pencil, "Still being written", o.recipe.title.ifBlank { "A new recipe" }, more, if (others > 0) all else { { nav.navigate(Routes.review(o.editId)) } })
         kept > 0 -> Waiting(Glyph.Folder, "To finish", count(kept, "unfinished recipe"), "") { nav.navigate(Routes.UNFINISHED) }
         else -> null
     }

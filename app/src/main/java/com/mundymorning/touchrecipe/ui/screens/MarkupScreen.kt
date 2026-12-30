@@ -21,11 +21,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,10 +50,8 @@ import com.mundymorning.touchrecipe.core.markup.*
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.data.PdfPages
 import com.mundymorning.touchrecipe.ui.Routes
-import com.mundymorning.touchrecipe.ui.art.ArtButton
-import com.mundymorning.touchrecipe.ui.art.PageFrame
+import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
-import com.mundymorning.touchrecipe.ui.theme.Palette
 import com.mundymorning.touchrecipe.ui.vmOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -157,7 +157,7 @@ internal enum class Ic { BACK, BOX, ERASE, PAGE, UNDO, REDO, MORE }
 /** The small vector icons of the tool row (drawn here, so they stay crisp at any size and need no extra library). */
 @Composable
 internal fun ToolIcon(ic: Ic, label: String, tag: String, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) {
-    val paper = com.mundymorning.touchrecipe.ui.art.paperNow; val fg = if (on) paper.onButton else paper.heading
+    val paper = paperNow; val fg = if (on) paper.onButton else paper.heading
     Box(Modifier.size(48.dp).clip(CircleShape).background(if (on) paper.button else Color.Transparent).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; if (ic == Ic.BOX) stateDescription = if (on) "On" else "Off" }.testTag(tag).alpha(if (enabled) 1f else 0.3f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(26.dp)) {
@@ -194,12 +194,12 @@ fun MarkupScreen(c: AppContainer, nav: NavController) {
     val base = LocalDensity.current
     // the tools keep one size however large the phone's text setting is: this is a drawing surface, not a page of reading
     CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density, 1f)) {
-        Box(Modifier.fillMaxSize().background(Palette.Parchment).statusBarsPadding().navigationBarsPadding()) {
+        Box(Modifier.fillMaxSize().paper(paperNow.page).statusBarsPadding().navigationBarsPadding()) {
             when (st) {
-                is MarkupState.Loading -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text(st.message, color = Palette.Ink) }
+                is MarkupState.Loading -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(color = paperNow.accent); Spacer(Modifier.height(14.dp)); Text(st.message, color = paperNow.ink, fontSize = 19.sp) }
                 is MarkupState.Failed -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(st.message, color = Palette.Ink, fontSize = 17.sp); BigButton("Use the automatic reading", { useAutomatic() }, Modifier.testTag("markup-auto"))
-                    TextButton({ leave = true }) { Text("Back", color = Palette.Forest) }
+                    Text(st.message, color = paperNow.ink, fontSize = 19.sp, lineHeight = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center); PaintedButton("Use the automatic reading", { useAutomatic() }, Modifier.testTag("markup-auto"), Tone.GREEN)
+                    InkLink("Back", { leave = true })
                 }
                 is MarkupState.Ready -> MarkupWorkspace(vm, st, onLeave = { leave = true }, onAutomatic = { useAutomatic() },
                     onDone = { res -> val made = vm.finish(res); if (made != null) { c.importSession.draft.value = made; c.markup.request.value = null; nav.popBackStack() }; made != null })
@@ -215,7 +215,7 @@ fun MarkupScreen(c: AppContainer, nav: NavController) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave: () -> Unit, onAutomatic: () -> Unit, onDone: (Resolved) -> Boolean) {
-    val density = LocalDensity.current
+    val density = LocalDensity.current; val paper = paperNow
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     var boxMode by remember { mutableStateOf(false) }
@@ -310,11 +310,11 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                                 if (fl.top + fl.height < s - 60f || fl.top > s + viewport + 60f) continue
                                 val f = res.view.frames.first { it.fi == fl.fi }
                                 val bmp = st.bitmaps[f.page.id]
-                                if (f.page.isText || bmp == null) drawRect(Color(0xFFFBF4E6), Offset(0f, fl.top), Size(w, fl.height))
+                                if (f.page.isText || bmp == null) drawRect(paper.card, Offset(0f, fl.top), Size(w, fl.height))
                                 else drawImage(bmp.asImageBitmap(), dstOffset = IntOffset(0, fl.top.toInt()), dstSize = IntSize(w.toInt(), fl.height.toInt()))
                                 for (l in f.lines) {
                                     // plain words of a typed or pasted page are drawn as text; every unbroken run of kept words of one category is one rounded bubble behind its words
-                                    if (f.page.isText) for (wd in l.words) if (!res.kept(wd.id)) { val r = res.layout.wordPx[wd.id] ?: continue; drawWord(native, paint, wd.text, r, 0xFF3A2D20.toInt()) }
+                                    if (f.page.isText) for (wd in l.words) if (!res.kept(wd.id)) { val r = res.layout.wordPx[wd.id] ?: continue; drawWord(native, paint, wd.text, r, paper.ink.toArgb()) }
                                     var i = 0
                                     while (i < l.words.size) {
                                         val cat = res.cats[l.words[i].id]; if (cat == null) { i++; continue }
@@ -328,7 +328,7 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                                         i = j + 1
                                     }
                                 }
-                                if (fl.fi != targetFi && frames.size > 1) drawRect(Palette.Parchment.copy(alpha = 0.38f), Offset(0f, fl.top), Size(w, fl.height))
+                                if (fl.fi != targetFi && frames.size > 1) drawRect(paper.page.copy(alpha = 0.38f), Offset(0f, fl.top), Size(w, fl.height))
                                 if (fl != frames.last()) drawRect(Color(0xFF8C7A5B), Offset(0f, fl.top + fl.height), Size(w, Markup.SEAM_GAP), alpha = 0.55f)
                             }
                             if (trail.size > 1) {
@@ -348,23 +348,24 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                 if (res.layout.height > viewport) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(22.dp).alpha(if (boxMode) 0.35f else 1f)
                     .pointerInput(boxMode) { if (!boxMode) detectVerticalDragGestures { change, _ -> change.consume(); scope.launch { scroll.scrollTo(((change.position.y / size.height).coerceIn(0f, 1f) * scroll.maxValue).toInt()) } } }.testTag("markup-scrub")) {
                     val thumbH = max(36f, viewport * viewport / res.layout.height)
-                    Box(Modifier.align(Alignment.TopEnd).offset { IntOffset(-4, if (scroll.maxValue > 0) ((viewport - thumbH) * scroll.value / scroll.maxValue).toInt() else 0) }.width(8.dp).height(with(density) { thumbH.toDp() }).clip(RoundedCornerShape(4.dp)).background(Palette.Forest.copy(alpha = 0.55f)))
+                    Box(Modifier.align(Alignment.TopEnd).offset { IntOffset(-4, if (scroll.maxValue > 0) ((viewport - thumbH) * scroll.value / scroll.maxValue).toInt() else 0) }.width(8.dp).height(with(density) { thumbH.toDp() }).clip(RoundedCornerShape(4.dp)).background(paper.green.copy(alpha = 0.6f)))
                 }
-                // which page the tools act on, and moving it
-                val n = frames.indexOfFirst { it.fi == targetFi }
-                if (frames.size > 1 && n >= 0) Row(Modifier.align(Alignment.BottomStart).padding(bottom = if (endShown) 104.dp else 12.dp, start = 12.dp).clip(RoundedCornerShape(22.dp)).background(Palette.Cream.copy(alpha = 0.94f)).alpha(if (boxMode) 0.5f else 1f).testTag("markup-pager"), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ targetFi?.let { fi -> vm.act(MAction.MovePage(fi, -1)) } }, enabled = n > 0 && !boxMode, modifier = Modifier.testTag("markup-up").semantics { contentDescription = "Move this page up" }) { Text("▲", color = Palette.Forest) }
-                    Text("Page ${n + 1} of ${frames.size}", fontSize = 14.sp, color = Palette.Ink, modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
-                    TextButton({ targetFi?.let { fi -> vm.act(MAction.MovePage(fi, 1)) } }, enabled = n < frames.size - 1 && !boxMode, modifier = Modifier.testTag("markup-down").semantics { contentDescription = "Move this page down" }) { Text("▼", color = Palette.Forest) }
-                }
-                // a short message at the top for what just happened
-                toast?.let { m -> Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(Palette.Ink.copy(alpha = 0.88f)).padding(horizontal = 16.dp, vertical = 8.dp).testTag("markup-toast")) { Text(m, color = Palette.Cream, fontSize = 14.sp) } }
-                // the floating category picker for the latest box: swipe the label or tap an arrow to change it, tap the label to accept
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = if (endShown) 104.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // a short message for what just happened: at the lower edge, because reading and picking start at the top
+                    toast?.let { m -> Box(Modifier.align(Alignment.CenterHorizontally).shadow(5.dp, RoundedCornerShape(12.dp)).background(paper.card, RoundedCornerShape(12.dp)).border(1.dp, paper.rule.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 9.dp).testTag("markup-toast")) { Text(m, color = paper.ink, fontSize = 16.sp, lineHeight = 21.sp) } }
+                    // which page the tools act on, and moving it
+                    val n = frames.indexOfFirst { it.fi == targetFi }
+                    if (frames.size > 1 && n >= 0 && vm.pickerBox == null) Row(Modifier.align(Alignment.Start).shadow(4.dp, RoundedCornerShape(24.dp)).background(paper.card, RoundedCornerShape(24.dp)).alpha(if (boxMode) 0.5f else 1f).testTag("markup-pager"), verticalAlignment = Alignment.CenterVertically) {
+                        IconButtonBox("Move this page up", Glyph.Up, if (n > 0 && !boxMode) paper.heading else paper.rule, modifier = Modifier.testTag("markup-up")) { if (n > 0 && !boxMode) targetFi?.let { fi -> vm.act(MAction.MovePage(fi, -1)) } }
+                        Text("Page ${n + 1} of ${frames.size}", fontSize = 16.sp, color = paper.ink, modifier = Modifier.padding(horizontal = 2.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                        IconButtonBox("Move this page down", Glyph.Down, if (n < frames.size - 1 && !boxMode) paper.heading else paper.rule, modifier = Modifier.testTag("markup-down")) { if (n < frames.size - 1 && !boxMode) targetFi?.let { fi -> vm.act(MAction.MovePage(fi, 1)) } }
+                    }
+                    // the floating category picker for the latest box: swipe the label or tap an arrow to change it, tap the label to accept
                 vm.pickerBox?.let { bid ->
                     val cat = Cats.of(vm.categoryOfBox(bid))
-                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = if (endShown) 104.dp else 16.dp).clip(RoundedCornerShape(50)).background(Palette.Cream).border(1.5.dp, Palette.Brass, RoundedCornerShape(50)).padding(horizontal = 4.dp).testTag("markup-picker"),
+                    Row(Modifier.align(Alignment.CenterHorizontally).shadow(6.dp, RoundedCornerShape(50)).background(paper.card, RoundedCornerShape(50)).border(1.2.dp, paper.rule, RoundedCornerShape(50)).padding(horizontal = 4.dp).testTag("markup-picker"),
                         verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({ vm.act(MAction.Cat(bid, Cats.cycle(cat.id, -1))) }, Modifier.semantics { contentDescription = "Previous category" }) { Text("‹", fontSize = 26.sp, color = Palette.Ink) }
+                        IconButtonBox("Previous category", Glyph.ChevronLeft, paper.heading) { vm.act(MAction.Cat(bid, Cats.cycle(cat.id, -1))) }
                         Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(Color(cat.color)).clickable(onClickLabel = "Accept ${cat.label}") { vm.pickerBox = null }
                             .pointerInput(bid) {
                                 awaitEachGesture {
@@ -375,33 +376,29 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                                     if (abs(dx) > 40f) vm.act(MAction.Cat(bid, Cats.cycle(Cats.of(vm.categoryOfBox(bid)).id, if (dx < 0) 1 else -1)))
                                 }
                             }.padding(horizontal = 22.dp, vertical = 8.dp).testTag("markup-picker-label"), contentAlignment = Alignment.Center) { Text(cat.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-                        TextButton({ vm.act(MAction.Cat(bid, Cats.cycle(cat.id, 1))) }, Modifier.semantics { contentDescription = "Next category" }) { Text("›", fontSize = 26.sp, color = Palette.Ink) }
+                        IconButtonBox("Next category", Glyph.Chevron, paper.heading) { vm.act(MAction.Cat(bid, Cats.cycle(cat.id, 1))) }
                     }
                 }
+                }
                 // the check shows once the end of the last page is on screen: it accepts everything that is picked and makes the recipe
-                if (endShown) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Palette.Parchment))).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(68.dp).clip(CircleShape).background(Palette.Forest).border(3.dp, Palette.Forest, CircleShape).alpha(if (res.keptWords == 0) 0.45f else 1f)
-                        .clickable(onClickLabel = "Accept and make my recipe", role = Role.Button) { finishNow() }.testTag("markup-done"), contentAlignment = Alignment.Center) { Text("✓", color = Palette.Cream, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold) }
-                    Text("Accept and make my recipe", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (endShown) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(paper.page.copy(alpha = 0f), paper.page, paper.page))).padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
+                    PaintedButton("Make my recipe", { finishNow() }, Modifier.widthIn(max = 420.dp).fillMaxWidth().alpha(if (res.keptWords == 0) 0.45f else 1f).testTag("markup-done"), Tone.MAIN, Glyph.Check, hint = "Takes the words you picked and makes the recipe", minHeight = 60.dp, fontSize = 20.sp)
                 }
             }
         }
-        if (more) ModalBottomSheet({ more = false }) {
-            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("More", style = MaterialTheme.typography.headlineSmall)
-                BigButton("Type text onto this page", { more = false; typeDialog = true }, Modifier.fillMaxWidth().testTag("markup-type"), primary = false)
-                BigButton("Accept and make my recipe", { more = false; finishNow() }, Modifier.fillMaxWidth().testTag("markup-make"))
-                BigButton("Use the automatic reading instead", { more = false; onAutomatic() }, Modifier.fillMaxWidth().testTag("markup-auto"), primary = false)
-                Text("Swipe right along a line to keep its words, left to drop them. Turn on the box tool and draw around a block to give it a category; swipe the label that appears to change it.", color = Palette.Ink.copy(alpha = 0.75f), fontSize = 14.sp)
-            }
+        if (more) PaperSheet("Pick the words", { more = false }, "Swipe right along a line to keep its words, left to drop them. With the box tool you draw around a block and say what it is; swipe the label that appears to change it.") {
+            SheetAction(Glyph.Check, "Make my recipe", { more = false; finishNow() }, Modifier.testTag("markup-make"))
+            SheetAction(Glyph.Pencil, "Type something onto this page", { more = false; typeDialog = true }, Modifier.testTag("markup-type"), "For words the page doesn’t show.")
+            SheetAction(Glyph.Repeat, "Use the automatic reading instead", { more = false; onAutomatic() }, Modifier.testTag("markup-auto"))
         }
-        if (typeDialog) AlertDialog(onDismissRequest = { typeDialog = false }, title = { Text("Type text onto this page") },
-            text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth().testTag("markup-type-field"), label = { Text("One line per row") }, minLines = 3) },
-            confirmButton = { TextButton({
+        if (typeDialog) PaperSheet("Type onto this page", { typeDialog = false }) {
+            PaperField(typed, { typed = it }, "One line per row", lines = 3, maxLines = 10, fieldTag = "markup-type-field")
+            PaintedButton("Add", {
                 val fl = frames.firstOrNull { it.fi == targetFi }
                 if (targetFi != null && fl != null && typed.isNotBlank()) vm.act(MAction.Typed(targetFi, nowId(), typed.trim(), ((centre - fl.top) / fl.height).coerceIn(0.02f, 0.95f)))
                 typed = ""; typeDialog = false
-            }) { Text("Add") } }, dismissButton = { TextButton({ typeDialog = false }) { Text("Cancel") } })
+            }, Modifier.fillMaxWidth(), Tone.GREEN, enabled = typed.isNotBlank())
+        }
     }
 }
 

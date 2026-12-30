@@ -1,5 +1,7 @@
 package com.mundymorning.touchrecipe.shop
 
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
@@ -30,6 +32,13 @@ internal object ShopLook {
 
     fun night(context: Context) =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    /**
+     * What Back does on a page, for the button and for the swipe from the edge. From Android 16 on, apps made for it are no longer asked
+     * through `onBackPressed`, so every page has to say here what it does.
+     */
+    fun onBack(a: ComponentActivity, go: () -> kotlin.Unit) =
+        a.onBackPressedDispatcher.addCallback(a, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() = go() })
 
     /** Android 15 draws apps behind the system bars; keep controls clear of them and of the keyboard. */
     fun fitSystemBars(a: Activity) {

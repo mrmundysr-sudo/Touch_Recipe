@@ -4,26 +4,17 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.graphics.Bitmap
-import android.net.Uri
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,18 +25,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -58,10 +46,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
@@ -74,13 +60,11 @@ import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.rescue.Rescue
 import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.core.rescue.RescueState
-import com.mundymorning.touchrecipe.data.ImageLoader
-import com.mundymorning.touchrecipe.data.PdfPages
 import com.mundymorning.touchrecipe.ui.Routes
+import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
-import com.mundymorning.touchrecipe.ui.theme.Palette
 import com.mundymorning.touchrecipe.ui.vmOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,15 +72,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import java.io.File
-import java.text.DateFormat
-import java.util.Date
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Recipe Rescue: the original on one side, the recipe on the other. Temporary code-drawn visuals throughout; see
-// docs/ART_WIRING.md for the artwork slots this screen will take.
+// Recipe Rescue: the original on one side, the recipe on the other, on the same paper as every other page.
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Turns the import that is waiting for review into an unfinished recipe, so it can be repaired now or later. */
@@ -192,8 +170,8 @@ class RescueViewModel(private val c: AppContainer, private val draftId: String) 
 
 private fun Context.findActivity(): Activity? { var x: Context? = this; while (x is ContextWrapper) { if (x is Activity) return x; x = x.baseContext }; return null }
 
-private val fieldText = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 23.sp, color = Palette.Ink)
-private val paneHead = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.Forest)
+internal val fieldText: TextStyle @Composable get() = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 23.sp, color = paperNow.ink)
+internal val paneHead: TextStyle @Composable get() = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp, color = paperNow.heading)
 
 /** A text field that hands its text over when it is left or when Done is pressed: one edit, one undo step.
  *  With [onSplit] an Enter key splits the line at the cursor; with [onJoin] Backspace at the very start joins the line onto the one above.
@@ -211,7 +189,7 @@ private fun CommitField(
     val commit by rememberUpdatedState(onCommit)
     val split by rememberUpdatedState(onSplit)
     val join by rememberUpdatedState(onJoin)
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(10.dp); val p = paperNow
     BasicTextField(
         tfv,
         { nv ->
@@ -229,296 +207,37 @@ private fun CommitField(
         },
         modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).semantics { if (label != null) contentDescription = label }
             .onFocusChanged { f -> if (focused && !f.isFocused && text != value) commit(text); focused = f.isFocused },
-        textStyle = style, singleLine = singleLine, cursorBrush = SolidColor(Palette.Tomato),
+        textStyle = style, singleLine = singleLine, cursorBrush = SolidColor(p.accent),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = if (singleLine) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = { if (text != value) commit(text) }),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().clip(shape).background(Color(0xFFFBF4E6)).border(1.dp, Palette.Brass.copy(alpha = 0.6f), shape).padding(horizontal = 10.dp, vertical = 9.dp)) {
-                if (text.isEmpty()) Text(hint, style = style, color = Palette.Ink.copy(alpha = 0.4f))
+            Box(Modifier.fillMaxWidth().clip(shape).background(p.lifted).border(if (focused) 2.dp else 1.dp, if (focused) p.accent else p.rule.copy(alpha = 0.6f), shape).padding(horizontal = 10.dp, vertical = 9.dp)) {
+                if (text.isEmpty()) Text(hint, style = style, color = p.soft.copy(alpha = 0.8f))
                 inner()
             }
         },
     )
 }
 
+/** A small painted control for the narrow bars of this page. */
 @Composable
-private fun SmallButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null, enabled: Boolean = true, strong: Boolean = false) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier.heightIn(min = 48.dp).clip(shape).background(if (strong) Palette.Forest else Color(0xFFFBF4E6)).border(1.5.dp, if (enabled) Palette.Brass else Palette.Brass.copy(alpha = 0.3f), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier).padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = (if (strong) Palette.Cream else Palette.Ink).copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1) }
-}
+internal fun SmallButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null, enabled: Boolean = true, strong: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) =
+    PaintedButton(label, onClick, modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier), if (strong) Tone.GREEN else Tone.PAPER, icon, enabled, minHeight = 48.dp, fontSize = 15.sp, maxLines = 2, padding = 8.dp)
 
+/** The round butter-coloured mark for something the family still has to answer. */
 @Composable
-private fun CheckMark(on: Boolean) {
-    Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).border(2.dp, Palette.Forest, RoundedCornerShape(6.dp)).background(if (on) Palette.Forest else Color.Transparent), contentAlignment = Alignment.Center) {
-        if (on) Text("✓", color = Palette.Cream, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+internal fun QuestionMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 27.dp) {
+    val p = paperNow
+    Box(modifier.size(size).clip(CircleShape).background(if (p.dark) p.apricot else p.butter).border(1.8.dp, p.heading, CircleShape), contentAlignment = Alignment.Center) {
+        Text("?", fontWeight = FontWeight.ExtraBold, fontFamily = DisplayFont, color = p.heading, fontSize = with(LocalDensity.current) { (size * 0.6f).toSp() }, lineHeight = with(LocalDensity.current) { (size * 0.7f).toSp() })
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The original (left side)
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** Reads the text currently selected in the page. The value arrives as a JSON string literal. */
-private fun WebView.selectedText(onText: (String) -> Unit) {
-    evaluateJavascript("(function(){var s=window.getSelection();return s?s.toString():'';})()") { v ->
-        onText(runCatching { (Json.parseToJsonElement(v ?: "\"\"") as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty() }.getOrDefault(""))
-    }
-}
-
+/** A note pinned to the page: what a check found, or what is still open. */
 @Composable
-private fun ZoomableImage(bmp: Bitmap, pins: List<HelpNote>, modifier: Modifier, onLongPress: ((Float, Float) -> Unit)?) {
-    var scale by remember(bmp) { mutableFloatStateOf(1f) }
-    var offset by remember(bmp) { mutableStateOf(Offset.Zero) }
-    Box(
-        modifier.clipToBounds().background(Color(0xFF3A342B)).pointerInput(bmp) {
-            detectTransformGestures { _, pan, zoom, _ ->
-                scale = (scale * zoom).coerceIn(1f, 6f)
-                val o = offset + pan
-                offset = Offset(o.x.coerceIn(-size.width * scale, size.width * scale), o.y.coerceIn(-size.height * scale * 3f, size.height * scale))
-            }
-        },
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
-                .pointerInput(bmp, onLongPress) {
-                    detectTapGestures(
-                        onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; offset = Offset.Zero },
-                        onLongPress = { p -> onLongPress?.invoke((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f)) },
-                    )
-                },
-        ) {
-            Image(bmp.asImageBitmap(), "The original", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            pins.forEachIndexed { i, n ->
-                Box(Modifier.align(BiasAlignment((n.x ?: 0.5f) * 2f - 1f, (n.y ?: 0.5f) * 2f - 1f)).size(26.dp).clip(CircleShape).background(Color(0xFFFFD23F)).border(2.dp, Palette.Ink, CircleShape).semantics { contentDescription = "Question ${i + 1}: ${n.text}" }, contentAlignment = Alignment.Center) {
-                    Text("?", fontWeight = FontWeight.ExtraBold, color = Palette.Ink, fontSize = 14.sp)
-                }
-            }
-        }
-    }
-}
-
-/**
- * Shows the original: the page, PDF or photo itself, and the text read from it as selectable lines.
- * With [onTransfer] it also offers the buttons that send the selection into the recipe; without it the pane is read-only.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun OriginalPane(
-    c: AppContainer, source: OriginalSource, helpNotes: List<HelpNote>, modifier: Modifier = Modifier,
-    onTransfer: ((String, String) -> String)? = null, onAskAbout: ((Int, Float, Float) -> Unit)? = null, onReadPage: ((String, String?) -> Unit)? = null,
-    onEditSource: ((OriginalSource) -> Unit)? = null, onCover: ((String) -> Unit)? = null,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val snack = LocalSnack.current
-    val lines = remember(source.text) { source.lines }
-    val hasVisual = source.files.any { c.originals.exists(it) } || (source.kind == SourceKind.WEB && source.url != null)
-    var tab by rememberSaveable { mutableIntStateOf(if (hasVisual && (source.kind == SourceKind.IMAGE || source.kind == SourceKind.PDF || lines.isEmpty())) 0 else 1) }
-    var picked by rememberSaveable { mutableStateOf(setOf<Int>()) }
-    var editFirst by rememberSaveable { mutableStateOf(source.kind == SourceKind.IMAGE) }
-    var pending by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var more by remember { mutableStateOf(false) }
-    var web by remember { mutableStateOf<WebView?>(null) }
-    var page by rememberSaveable { mutableIntStateOf(0) }
-    var savedCopy by rememberSaveable { mutableStateOf(source.url == null) }
-    var showCleaned by rememberSaveable { mutableStateOf(true) }
-    var cropPage by remember { mutableStateOf<Bitmap?>(null) }      // the photo as taken, opened for marking the card's corners
-    var cropDish by remember { mutableStateOf<Bitmap?>(null) }      // the page as shown, opened for cutting out the dish photo
-    var confirmReread by remember { mutableStateOf<Bitmap?>(null) }
-    var busy by remember { mutableStateOf(false) }
-
-    fun send(target: String, text: String) {
-        if (text.isBlank()) { scope.launch { snack.say(if (tab == 1) "Tap one or more lines on the left first." else "Select some text in the page first.") }; return }
-        if (editFirst) pending = target to text
-        else { val msg = onTransfer?.invoke(target, text).orEmpty(); picked = emptySet(); if (msg.isNotEmpty()) scope.launch { snack.say(msg) } }
-    }
-    fun transfer(target: String) {
-        if (tab == 1) send(target, picked.sorted().mapNotNull { lines.getOrNull(it) }.joinToString("\n"))
-        else if (source.kind == SourceKind.WEB) web?.selectedText { t -> send(target, t) } ?: send(target, "")
-        else scope.launch { snack.say("Switch to Text, tap the lines you want, then choose where they go.") }
-    }
-
-    Column(modifier.background(Color(0xFFEDE3CF))) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Original", style = paneHead, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.weight(1f))
-            if (hasVisual) Chip(when (source.kind) { SourceKind.WEB -> "Page"; SourceKind.PDF -> "PDF"; else -> "Picture" }, tab == 0, { tab = 0 }, Modifier.testTag("orig-tab-visual"))
-            Chip("Text", tab == 1, { tab = 1 }, Modifier.testTag("orig-tab-text"))
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (tab == 1) {
-                if (lines.isEmpty()) Text("No text was read from the original. ${if (hasVisual) "Look at it under ${if (source.kind == SourceKind.WEB) "Page" else "Picture"} and type what you see on the right." else "Type the recipe on the right."}", Modifier.padding(16.dp), style = fieldText)
-                else LazyColumn(Modifier.fillMaxSize().testTag("orig-lines"), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = 8.dp)) {
-                    itemsIndexed(lines) { i, line ->
-                        val on = i in picked
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 44.dp).background(if (on) Color(0xFFFFF1C2) else Color.Transparent)
-                                .toggleable(on, enabled = onTransfer != null, role = Role.Checkbox, onValueChange = { picked = if (on) picked - i else picked + i }).padding(horizontal = 10.dp, vertical = 5.dp).testTag("orig-line:$i"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (onTransfer != null) { CheckMark(on); Spacer(Modifier.width(10.dp)) }
-                            Text(line, style = fieldText)
-                        }
-                    }
-                }
-            } else when (source.kind) {
-                SourceKind.WEB -> {
-                    val snapshot = source.files.firstOrNull { c.originals.exists(it) }?.let { c.originals.file(it) }
-                    Column(Modifier.fillMaxSize()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (source.url != null) Chip("Live page", !savedCopy, { savedCopy = false })
-                            if (snapshot != null) Chip("Saved copy", savedCopy, { savedCopy = true })
-                            if (onReadPage != null) TextButton({ web?.evaluateJavascript("document.documentElement.outerHTML") { v ->
-                                val html = runCatching { (Json.parseToJsonElement(v ?: "\"\"") as? JsonPrimitive)?.content.orEmpty() }.getOrDefault("")
-                                if (html.length < 200) scope.launch { snack.say("The page hasn't finished loading yet.") } else onReadPage(html, web?.url ?: source.url)
-                            } }, Modifier.testTag("orig-read-page")) { Text("Read recipe from this page", color = Palette.Forest) }
-                        }
-                        key(savedCopy) {
-                            AndroidView(modifier = Modifier.fillMaxSize().testTag("orig-web"), factory = { ctx ->
-                                WebView(ctx).apply {
-                                    settings.allowFileAccess = false; settings.allowContentAccess = false
-                                    settings.builtInZoomControls = true; settings.displayZoomControls = false
-                                    settings.loadWithOverviewMode = true; settings.useWideViewPort = true
-                                    webViewClient = WebViewClient()
-                                    if (!savedCopy && source.url != null) { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(source.url) }
-                                    else if (snapshot != null) { settings.javaScriptEnabled = true; loadDataWithBaseURL(source.url, runCatching { snapshot.readText() }.getOrDefault(""), "text/html", "utf-8", null) }
-                                    web = this
-                                }
-                            }, onRelease = { if (web === it) web = null; it.destroy() })
-                        }
-                    }
-                }
-                SourceKind.IMAGE, SourceKind.PDF -> {
-                    val pdf = source.kind == SourceKind.PDF
-                    val files = source.files.filter { c.originals.exists(it) }
-                    val hasCleaned = !pdf && source.cleaned.getOrNull(page)?.let { it.isNotBlank() && c.originals.exists(it) } == true
-                    // a photograph has two faces: exactly as taken, and straightened for reading. Neither replaces the other.
-                    val name = if (pdf) files.firstOrNull() else (if (showCleaned && hasCleaned) source.cleaned[page] else source.files.getOrNull(page))?.takeIf { c.originals.exists(it) }
-                    // Lint false positive: the producer below does assign `value`.
-                    @Suppress("ProduceStateDoesNotAssignValue")
-                    val pageCount by produceState(if (pdf) 0 else source.files.size, files, pdf) { if (pdf) value = files.firstOrNull()?.let { PdfPages.pageCount(c.originals.file(it)) } ?: 0 }
-                    // Lint false positive: the producer below does assign `value`.
-                    @Suppress("ProduceStateDoesNotAssignValue")
-                    val bmp by produceState<Bitmap?>(null, name, page, pdf) {
-                        value = null
-                        value = if (name == null) null else if (pdf) PdfPages.renderPage(c.originals.file(name), page)
-                        else withContext(Dispatchers.IO) { ImageLoader.decode(context, Uri.fromFile(c.originals.file(name)), 2400) }
-                    }
-                    Column(Modifier.fillMaxSize()) {
-                        val shown = bmp
-                        if (shown != null) ZoomableImage(shown, helpNotes.filter { !it.resolved && it.x != null && it.page == page }, Modifier.weight(1f).fillMaxWidth().testTag("orig-image"), onAskAbout?.let { ask -> { x: Float, y: Float -> ask(page, x, y) } })
-                        else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (name == null) "The original file is no longer stored. The text read from it is under Text." else "Opening the original…", Modifier.padding(16.dp), style = fieldText) }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (pageCount > 1) {
-                                TextButton({ page = (page - 1).coerceAtLeast(0) }, enabled = page > 0) { Text("‹ Previous") }
-                                Text("${page + 1} of $pageCount", Modifier.weight(1f), style = fieldText.copy(fontSize = 14.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                TextButton({ page = (page + 1).coerceAtMost(pageCount - 1) }, enabled = page < pageCount - 1) { Text("Next ›") }
-                            } else Text("Pinch to zoom, double-tap to enlarge${if (onAskAbout != null) ", press and hold to leave a question" else ""}.", Modifier.weight(1f).padding(vertical = 6.dp), style = fieldText.copy(fontSize = 13.sp), color = Palette.Ink.copy(alpha = 0.75f))
-                        }
-                        if (!pdf) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (hasCleaned) { Chip("Straightened", showCleaned, { showCleaned = true }, Modifier.testTag("orig-cleaned")); Chip("As photographed", !showCleaned, { showCleaned = false }, Modifier.testTag("orig-as-taken")) }
-                            if (onEditSource != null && !busy) {
-                                TextButton({ scope.launch { val f = source.files.getOrNull(page); cropPage = if (f == null) null else withContext(Dispatchers.IO) { ImageLoader.decode(context, Uri.fromFile(c.originals.file(f)), 2400) } } }, Modifier.testTag("orig-straighten")) { Text(if (hasCleaned) "Adjust the crop" else "Straighten and crop", color = Palette.Forest) }
-                                if (shown != null) TextButton({ confirmReread = shown }, Modifier.testTag("orig-reread")) { Text("Read the text again", color = Palette.Forest) }
-                            }
-                            if (onCover != null && shown != null && !busy) TextButton({ cropDish = shown }, Modifier.testTag("orig-dish")) { Text("Cut out the dish photo", color = Palette.Forest) }
-                            if (busy) Text("Working…", style = fieldText.copy(fontSize = 13.sp))
-                        }
-                    }
-                }
-                else -> Text("No original is stored for this recipe.", Modifier.padding(16.dp), style = fieldText)
-            }
-        }
-        if (onTransfer != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (tab == 1) "${picked.size} selected" else "Send the selection to:", Modifier.weight(1f), style = fieldText.copy(fontSize = 13.sp))
-                if (tab == 1 && lines.isNotEmpty()) TextButton({ picked = if (picked.size == lines.size) emptySet() else lines.indices.toSet() }, Modifier.testTag("orig-select-all")) { Text(if (picked.size == lines.size) "Clear" else "Select all", color = Palette.Forest) }
-                Row(Modifier.toggleable(editFirst, role = Role.Checkbox, onValueChange = { editFirst = it }).heightIn(min = 44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CheckMark(editFirst); Spacer(Modifier.width(6.dp)); Text("Correct first", style = fieldText.copy(fontSize = 13.sp))
-                }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallButton("+ Ingredients", { transfer("ingredients") }, tag = "transfer:ingredients", strong = true)
-                SmallButton("+ Steps", { transfer("steps") }, tag = "transfer:steps", strong = true)
-                SmallButton("Title", { transfer("title") }, tag = "transfer:title")
-                SmallButton("+ Notes", { transfer("notes") }, tag = "transfer:notes")
-                SmallButton("More…", { more = true }, tag = "transfer:more")
-            }
-        }
-    }
-
-    if (more) ModalBottomSheet({ more = false }) {
-        Column(Modifier.padding(20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Send the selection to", style = MaterialTheme.typography.headlineSmall)
-            listOf("servings" to "Servings", "prep" to "Preparation time", "cook" to "Cooking time", "total" to "Total time", "description" to "Description").forEach { (k, label) ->
-                BigButton(label, { more = false; transfer(k) }, Modifier.fillMaxWidth().testTag("transfer:$k"), primary = false)
-            }
-        }
-    }
-    pending?.let { (target, text) ->
-        var edited by remember(target, text) { mutableStateOf(text) }
-        AlertDialog({ pending = null }, title = { Text("Check before adding") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Correct anything that was read wrongly. ${if (target == "ingredients" || target == "steps") "Each line becomes one ${if (target == "steps") "step" else "ingredient"}." else ""}")
-                OutlinedTextField(edited, { edited = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 300.dp).testTag("transfer-edit"))
-            } },
-            confirmButton = { TextButton({ val msg = onTransfer?.invoke(target, edited).orEmpty(); pending = null; picked = emptySet(); if (msg.isNotEmpty()) scope.launch { snack.say(msg) } }, Modifier.testTag("transfer-confirm")) { Text("Add") } },
-            dismissButton = { TextButton({ pending = null }) { Text("Cancel") } })
-    }
-
-    cropPage?.let { photo ->
-        CropDialog(photo, remember(photo) { com.mundymorning.touchrecipe.data.PageImageTools.findDocument(photo) ?: com.mundymorning.touchrecipe.core.image.Region(0.05f, 0.05f, 0.95f, 0.95f).toQuad() },
-            "Straighten and crop", "Drag the four corners onto the corners of the card or page. The photo as you took it is kept unchanged.", rectangle = false, offerSharpen = true,
-            onFindEdges = { com.mundymorning.touchrecipe.data.PageImageTools.findDocument(photo) }, onDismiss = { cropPage = null },
-            onApply = { q, sharpen ->
-                cropPage = null; busy = true
-                scope.launch {
-                    val saved = withContext(Dispatchers.Default) { runCatching { c.originals.saveBytes(com.mundymorning.touchrecipe.data.PageImageTools.jpeg(com.mundymorning.touchrecipe.data.PageImageTools.enhance(com.mundymorning.touchrecipe.data.PageImageTools.warp(photo, q), sharpen)), "jpg") }.getOrNull() }
-                    busy = false
-                    if (saved == null) snack.say("That crop couldn't be made. Try moving the corners.") else {
-                        val list = MutableList(source.files.size) { i -> source.cleaned.getOrNull(i).orEmpty() }
-                        val old = list.getOrNull(page).orEmpty(); if (page in list.indices) list[page] = saved
-                        onEditSource?.invoke(source.copy(cleaned = list)); showCleaned = true
-                        if (old.isNotBlank()) c.originals.file(old).delete()   // only the previous straightened copy; never the photo itself
-                        snack.say("Straightened. Use Read the text again to re-read it.")
-                    }
-                }
-            })
-    }
-    cropDish?.let { shownPage ->
-        CropDialog(shownPage, remember(shownPage) { (com.mundymorning.touchrecipe.data.PageImageTools.findDishPhoto(shownPage) ?: com.mundymorning.touchrecipe.core.image.Region(0.15f, 0.12f, 0.85f, 0.55f)).toQuad() },
-            "Cut out the dish photo", "Drag the corners around the picture of the finished dish. It becomes the recipe's cover; the page itself is not changed.", rectangle = true, offerSharpen = false,
-            onDismiss = { cropDish = null },
-            onApply = { q, _ ->
-                cropDish = null; busy = true
-                scope.launch {
-                    val bytes = withContext(Dispatchers.Default) { runCatching { com.mundymorning.touchrecipe.data.PageImageTools.jpeg(com.mundymorning.touchrecipe.data.PageImageTools.crop(shownPage, com.mundymorning.touchrecipe.core.image.Region(q.tl.x, q.tl.y, q.br.x, q.br.y)), 92) }.getOrNull() }
-                    val cover = bytes?.let { c.photos.saveBytes(it) }
-                    busy = false
-                    if (cover == null) snack.say("That picture couldn't be cut out.") else {
-                        val kept = bytes?.let { b -> c.originals.saveBytes(b, "jpg") }; val old = source.dishPhoto
-                        if (kept != null) { onEditSource?.invoke(source.copy(dishPhoto = kept)); if (old != null) c.originals.file(old).delete() }
-                        onCover?.invoke(cover); snack.say("Set as the recipe's cover picture.")
-                    }
-                }
-            })
-    }
-    confirmReread?.let { picture ->
-        ConfirmDialog("Read the text again?", "The text on the left is replaced by a fresh reading of this picture${if (source.files.size > 1) " (added below the other pages' text)" else ""}. The recipe on the right is not changed.", "Read again",
-            onDismiss = { confirmReread = null }, onConfirm = {
-                confirmReread = null; busy = true
-                scope.launch {
-                    val text = runCatching { com.mundymorning.touchrecipe.core.importer.LayoutReader.read(c.ocr.recognizeLines(picture, page)) }.getOrDefault("")
-                    busy = false
-                    if (text.isBlank()) snack.say("No text could be read from this picture.") else { onEditSource?.invoke(source.copy(text = if (source.files.size > 1) source.text + "\n\n" + text else text)); picked = emptySet(); tab = 1 }
-                }
-            })
-    }
+internal fun PinnedNote(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val p = paperNow
+    Column(modifier.fillMaxWidth().tornPaper(p.butter, p.fiber, seed = 23, corner = 10.dp).padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -539,23 +258,31 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
     val numbers = remember(r.directions) { var n = 0; r.directions.map { if (it.header) 0 else ++n } }
 
     @Composable fun selectBox(key: String) {
-        if (s.selecting) Box(Modifier.size(48.dp).toggleable(key in s.selection, role = Role.Checkbox, onValueChange = { vm.update { st -> Rescue.toggle(st, key) } }).testTag("select:$key"), contentAlignment = Alignment.Center) { CheckMark(key in s.selection) }
+        if (s.selecting) Box(Modifier.size(48.dp).toggleable(key in s.selection, role = Role.Checkbox, onValueChange = { vm.update { st -> Rescue.toggle(st, key) } }).testTag("select:$key"), contentAlignment = Alignment.Center) { PaperCheck(key in s.selection) }
     }
     @Composable fun flag(key: String) {
         val open = Rescue.helpFor(s, key)
-        if (open.isNotEmpty()) Box(Modifier.size(40.dp).clickable(onClickLabel = "Show the question", role = Role.Button) { helpFor = key }.semantics { contentDescription = "Needs help: ${open.first().text}" }.testTag("help-flag:$key"), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(26.dp).clip(CircleShape).background(Color(0xFFFFD23F)).border(2.dp, Palette.Ink, CircleShape), contentAlignment = Alignment.Center) { Text("?", fontWeight = FontWeight.ExtraBold, color = Palette.Ink, fontSize = 14.sp) }
-        }
+        if (open.isNotEmpty()) Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Show the question", role = Role.Button) { helpFor = key }.semantics { contentDescription = "Needs help: ${open.first().text}" }.testTag("help-flag:$key"), contentAlignment = Alignment.Center) { QuestionMark() }
     }
+    @Composable fun options(key: String, label: String, says: String) =
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = label, role = Role.Button) { rowMenu = key }.semantics { contentDescription = says }.testTag("row-menu:$key"), contentAlignment = Alignment.Center) { Ink(Glyph.MoreVertical, paperNow.soft, 22.dp) }
 
-    LazyColumn(modifier.testTag("rescue-editor"), state = rememberLazyListState(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item(key = "head") { Text(if (s.draft.recipeId != null) "Your recipe" else "Touch Recipe", style = paneHead, modifier = Modifier.padding(top = 4.dp).semantics { heading() }) }
+    // choosing lines starts at the lines
+    val list = rememberLazyListState()
+    LaunchedEffect(s.selecting) { if (s.selecting && s.selection.isEmpty()) list.animateScrollToItem(4 + (if (s.draft.findings.isNotEmpty()) 1 else 0)) }
+    LazyColumn(modifier.testTag("rescue-editor"), state = list, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item(key = "head") {
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Your recipe", Modifier.weight(1f).semantics { heading() }, style = paneHead)
+                if (!s.selecting) InkLink("Select lines", { vm.update { x -> Rescue.startSelecting(x) } }, Modifier.testTag("rescue-select"), Glyph.Check, hint = "Lets you remove or replace several lines at once", size = 15.sp)
+            }
+        }
         if (s.draft.findings.isNotEmpty()) item(key = "findings") {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFE9A8)).padding(10.dp).testTag("rescue-findings")) {
-                Text("The import check found:", fontWeight = FontWeight.Bold, color = Palette.Ink)
-                s.draft.findings.take(8).forEach { Text("• $it", style = fieldText.copy(fontSize = 14.sp, lineHeight = 19.sp)) }
-                if (s.draft.findings.size > 8) Text("…and ${s.draft.findings.size - 8} more", style = fieldText.copy(fontSize = 14.sp))
-                TextButton({ vm.update { st -> st.copy(draft = st.draft.copy(findings = emptyList())) } }) { Text("Hide this list", color = Palette.Forest) }
+            PinnedNote(Modifier.testTag("rescue-findings")) {
+                Text("Worth a look", style = paneHead.copy(fontSize = 18.sp))
+                s.draft.findings.take(8).forEach { Text("• $it", style = fieldText.copy(fontSize = 15.sp, lineHeight = 20.sp)) }
+                if (s.draft.findings.size > 8) Text("…and ${s.draft.findings.size - 8} more", style = fieldText.copy(fontSize = 15.sp))
+                InkLink("Put this note away", { vm.update { st -> st.copy(draft = st.draft.copy(findings = emptyList())) } }, icon = Glyph.Close, size = 15.sp)
             }
         }
         item(key = "title") {
@@ -575,44 +302,44 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
         item(key = "meta") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 selectBox(Rescue.SERVINGS)
-                Column(Modifier.weight(1f)) { Text("Servings", fontSize = 12.sp, color = Palette.Ink); CommitField(r.servings?.toString().orEmpty(), { v -> vm.update { st -> if (v.isBlank()) Rescue.clearServings(st) else Rescue.setServings(st, v) } }, singleLine = true, keyboardType = KeyboardType.Number, hint = "—", tag = "rescue-servings", label = "Servings") }
+                Column(Modifier.weight(1f)) { Text("Servings", Modifier.wholeWords(true), fontSize = 14.sp, color = paperNow.soft, maxLines = 1); CommitField(r.servings?.toString().orEmpty(), { v -> vm.update { st -> if (v.isBlank()) Rescue.clearServings(st) else Rescue.setServings(st, v) } }, singleLine = true, keyboardType = KeyboardType.Number, hint = "—", tag = "rescue-servings", label = "Servings") }
                 selectBox(Rescue.TIMES)
                 listOf(Triple("prep", "Prep min", r.prepMinutes), Triple("cook", "Cook min", r.cookMinutes), Triple("total", "Total min", r.totalMinutes)).forEach { (k, label, v) ->
-                    Column(Modifier.weight(1f)) { Text(label, fontSize = 12.sp, color = Palette.Ink, maxLines = 1); CommitField(v?.toString().orEmpty(), { t -> vm.update { st -> Rescue.setTime(st, k, t) } }, singleLine = true, keyboardType = KeyboardType.Number, hint = "—", tag = "rescue-$k", label = label) }
+                    Column(Modifier.weight(1f)) { Text(label, Modifier.wholeWords(true), fontSize = 14.sp, color = paperNow.soft, maxLines = 1); CommitField(v?.toString().orEmpty(), { t -> vm.update { st -> Rescue.setTime(st, k, t) } }, singleLine = true, keyboardType = KeyboardType.Number, hint = "—", tag = "rescue-$k", label = label) }
                 }
             }
         }
         item(key = "ing-head") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Ingredients (${r.ingredients.count { !it.header }})", Modifier.weight(1f).semantics { heading() }, style = paneHead)
-                TextButton({ vm.update { st -> Rescue.edit(st) { x -> x.copy(ingredients = x.ingredients + Ingredient(text = "")) } } }, Modifier.testTag("rescue-add-ingredient")) { Text("+ Add line", color = Palette.Forest) }
+                InkLink("Add line", { vm.update { st -> Rescue.edit(st) { x -> x.copy(ingredients = x.ingredients + Ingredient(text = "")) } } }, Modifier.testTag("rescue-add-ingredient"), Glyph.Plus, size = 15.sp)
             }
         }
-        if (r.ingredients.isEmpty()) item(key = "ing-empty") { Text("No ingredients yet. Select them in the original and tap + Ingredients, or add a line.", style = fieldText.copy(fontSize = 14.sp), color = Palette.Ink.copy(alpha = 0.7f)) }
+        if (r.ingredients.isEmpty()) item(key = "ing-empty") { Text("No ingredients yet. Under Text, tap their lines in the original and send them here, or add a line yourself.", style = fieldText.copy(fontSize = 15.sp, lineHeight = 21.sp), color = paperNow.soft) }
         itemsIndexed(r.ingredients, key = { _, i -> "i:" + i.id }) { _, ing ->
             Row(Modifier.testTag("rescue-ing:${ing.id}"), verticalAlignment = Alignment.CenterVertically) {
                 selectBox(ing.id)
-                CommitField(ing.text, { v -> vm.update { st -> Rescue.editIngredient(st, ing.id, v) } }, Modifier.weight(1f), hint = "Ingredient", style = if (ing.header) fieldText.copy(fontWeight = FontWeight.Bold, color = Palette.Forest) else fieldText, label = if (ing.header) "Ingredient heading" else "Ingredient",
+                CommitField(ing.text, { v -> vm.update { st -> Rescue.editIngredient(st, ing.id, v) } }, Modifier.weight(1f), hint = "Ingredient", style = if (ing.header) fieldText.copy(fontWeight = FontWeight.Bold, color = paperNow.heading) else fieldText, label = if (ing.header) "Ingredient heading" else "Ingredient",
                     onSplit = { bf, af -> vm.update { st -> Rescue.splitLine(st, ing.id, bf, af, newId()) } }, onJoin = { cur -> vm.update { st -> Rescue.joinPrev(st, ing.id, cur)?.state ?: st } })
                 flag(ing.id)
-                Box(Modifier.size(44.dp).clickable(onClickLabel = "Line options", role = Role.Button) { rowMenu = ing.id }.semantics { contentDescription = "Options for ${ing.text.ifBlank { "this line" }}" }.testTag("row-menu:${ing.id}"), contentAlignment = Alignment.Center) { Text("⋮", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.Ink) }
+                options(ing.id, "Line options", "Options for ${ing.text.ifBlank { "this line" }}")
             }
         }
         item(key = "dir-head") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Steps (${r.directions.count { !it.header }})", Modifier.weight(1f).semantics { heading() }, style = paneHead)
-                TextButton({ vm.update { st -> Rescue.edit(st) { x -> x.copy(directions = x.directions + Direction(text = "")) } } }, Modifier.testTag("rescue-add-step")) { Text("+ Add step", color = Palette.Forest) }
+                InkLink("Add step", { vm.update { st -> Rescue.edit(st) { x -> x.copy(directions = x.directions + Direction(text = "")) } } }, Modifier.testTag("rescue-add-step"), Glyph.Plus, size = 15.sp)
             }
         }
-        if (r.directions.isEmpty()) item(key = "dir-empty") { Text("No steps yet. Select them in the original and tap + Steps, or add a step.", style = fieldText.copy(fontSize = 14.sp), color = Palette.Ink.copy(alpha = 0.7f)) }
+        if (r.directions.isEmpty()) item(key = "dir-empty") { Text("No steps yet. Under Text, tap their lines in the original and send them here, or add a step yourself.", style = fieldText.copy(fontSize = 15.sp, lineHeight = 21.sp), color = paperNow.soft) }
         itemsIndexed(r.directions, key = { _, d -> "d:" + d.id }) { i, d ->
             Row(Modifier.testTag("rescue-step:${d.id}"), verticalAlignment = Alignment.Top) {
                 selectBox(d.id)
-                if (!d.header) Box(Modifier.padding(top = 6.dp, end = 6.dp).size(28.dp).clip(CircleShape).background(Palette.Forest), contentAlignment = Alignment.Center) { Text("${numbers.getOrElse(i) { 0 }}", color = Palette.Cream, fontSize = 13.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold) }
-                CommitField(d.text, { v -> vm.update { st -> Rescue.editStep(st, d.id, v) } }, Modifier.weight(1f), hint = "Describe this step", style = if (d.header) fieldText.copy(fontWeight = FontWeight.Bold, color = Palette.Forest) else fieldText, label = if (d.header) "Step heading" else "Step",
+                if (!d.header) NumberSeal(numbers.getOrElse(i) { 0 }, Modifier.padding(top = 6.dp, end = 8.dp), 30.dp)
+                CommitField(d.text, { v -> vm.update { st -> Rescue.editStep(st, d.id, v) } }, Modifier.weight(1f), hint = "Describe this step", style = if (d.header) fieldText.copy(fontWeight = FontWeight.Bold, color = paperNow.heading) else fieldText, label = if (d.header) "Step heading" else "Step",
                     onSplit = { bf, af -> vm.update { st -> Rescue.splitLine(st, d.id, bf, af, newId()) } }, onJoin = { cur -> vm.update { st -> Rescue.joinPrev(st, d.id, cur)?.state ?: st } })
                 flag(d.id)
-                Box(Modifier.size(44.dp).clickable(onClickLabel = "Step options", role = Role.Button) { rowMenu = d.id }.semantics { contentDescription = "Options for this step" }.testTag("row-menu:${d.id}"), contentAlignment = Alignment.Center) { Text("⋮", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.Ink) }
+                options(d.id, "Step options", "Options for this step")
             }
         }
         item(key = "notes") {
@@ -626,16 +353,17 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
             }
         }
         if (s.draft.helpNotes.isNotEmpty()) item(key = "questions") {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF1C2)).padding(10.dp).testTag("rescue-questions")) {
-                Text("Questions for the family (${s.draft.openQuestions} open)", fontWeight = FontWeight.Bold, color = Palette.Ink)
+            PinnedNote(Modifier.testTag("rescue-questions")) {
+                Text("Questions for the family", style = paneHead.copy(fontSize = 18.sp))
+                Text(if (s.draft.openQuestions == 0) "All answered" else "${s.draft.openQuestions} still open", style = fieldText.copy(fontSize = 15.sp), color = paperNow.soft)
                 s.draft.helpNotes.forEach { q ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).toggleable(q.resolved, role = Role.Checkbox, onValueChange = { v -> vm.update { st -> Rescue.resolveHelp(st, q.id, v) } }).semantics { contentDescription = "Answered" }.testTag("question-done:${q.id}"), contentAlignment = Alignment.Center) { CheckMark(q.resolved) }
+                        Box(Modifier.size(48.dp).toggleable(q.resolved, role = Role.Checkbox, onValueChange = { v -> vm.update { st -> Rescue.resolveHelp(st, q.id, v) } }).semantics { contentDescription = "Answered" }.testTag("question-done:${q.id}"), contentAlignment = Alignment.Center) { PaperCheck(q.resolved) }
                         Text(q.text, Modifier.weight(1f), style = fieldText.copy(fontSize = 15.sp, textDecoration = if (q.resolved) androidx.compose.ui.text.style.TextDecoration.LineThrough else null))
-                        TextButton({ vm.update { st -> Rescue.deleteHelp(st, q.id) } }) { Text("Remove", color = Palette.Tomato) }
+                        IconButtonBox("Remove this question", Glyph.Close, paperNow.soft, iconSize = 18.dp) { vm.update { st -> Rescue.deleteHelp(st, q.id) } }
                     }
                 }
-                Text("Tick a question once it is answered. Open questions stay with the recipe when you save it.", style = fieldText.copy(fontSize = 13.sp), color = Palette.Ink.copy(alpha = 0.75f))
+                Text("Tick a question once it is answered. Open questions stay with the recipe when you save it.", style = fieldText.copy(fontSize = 14.sp, lineHeight = 19.sp), color = paperNow.soft)
             }
         }
     }
@@ -643,48 +371,40 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
     rowMenu?.let { id ->
         val isIng = r.ingredients.any { it.id == id }
         val header = r.ingredients.firstOrNull { it.id == id }?.header ?: r.directions.firstOrNull { it.id == id }?.header ?: false
-        ModalBottomSheet({ rowMenu = null }) {
-            Column(Modifier.padding(20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (isIng) "Ingredient line" else "Step", style = MaterialTheme.typography.headlineSmall)
-                BigButton("Needs family help…", { rowMenu = null; helpFor = id }, Modifier.fillMaxWidth().testTag("row-help"))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigButton("Move up", { vm.update { st -> Rescue.move(st, id, -1) } }, Modifier.weight(1f), primary = false)
-                    BigButton("Move down", { vm.update { st -> Rescue.move(st, id, 1) } }, Modifier.weight(1f), primary = false)
-                }
-                BigButton("Join with the line above", { rowMenu = null; val cur = r.ingredients.firstOrNull { it.id == id }?.text ?: r.directions.firstOrNull { it.id == id }?.text.orEmpty()
-                    if (vm.state.value?.let { Rescue.joinPrev(it, id, cur) } != null) { vm.update { st -> Rescue.joinPrev(st, id, cur)?.state ?: st }; scope.launch { snack.undoable("Joined with the line above") { vm.update { st -> Rescue.undo(st) } } } } else scope.launch { snack.say("There is no line above to join with") } },
-                    Modifier.fillMaxWidth().testTag("row-join"), primary = false)
-                BigButton(if (header) "Make it a normal line" else "Make it a section heading", { rowMenu = null; vm.update { st -> Rescue.toggleHeader(st, id) } }, Modifier.fillMaxWidth(), primary = false)
-                BigButton("Select this and others…", { rowMenu = null; vm.update { st -> Rescue.toggle(st, id) } }, Modifier.fillMaxWidth(), primary = false)
-                BigButton("Remove this line", { rowMenu = null; vm.update { st -> Rescue.delete(st, id) }; scope.launch { snack.undoable("Line removed") { vm.update { st -> Rescue.undo(st) } } } }, Modifier.fillMaxWidth().testTag("row-delete"), primary = false)
+        PaperSheet(if (isIng) "Ingredient line" else "Step", { rowMenu = null }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PaintedButton("Move up", { vm.update { st -> Rescue.move(st, id, -1) } }, Modifier.weight(1f), Tone.PAPER, Glyph.Up, minHeight = 50.dp, fontSize = 16.sp)
+                PaintedButton("Move down", { vm.update { st -> Rescue.move(st, id, 1) } }, Modifier.weight(1f), Tone.PAPER, Glyph.Down, minHeight = 50.dp, fontSize = 16.sp)
             }
+            SheetAction(Glyph.Help, "Ask the family", { rowMenu = null; helpFor = id }, Modifier.testTag("row-help"), "Leaves a question that stays with the recipe until it is answered.")
+            SheetAction(Glyph.Undo, "Join with the line above", { rowMenu = null; val cur = r.ingredients.firstOrNull { it.id == id }?.text ?: r.directions.firstOrNull { it.id == id }?.text.orEmpty()
+                if (vm.state.value?.let { Rescue.joinPrev(it, id, cur) } != null) { vm.update { st -> Rescue.joinPrev(st, id, cur)?.state ?: st }; scope.launch { snack.undoable("Joined with the line above") { vm.update { st -> Rescue.undo(st) } } } } else scope.launch { snack.say("There is no line above to join with") } },
+                Modifier.testTag("row-join"))
+            SheetAction(Glyph.Quill, if (header) "Make it a normal line" else "Make it a section heading", { rowMenu = null; vm.update { st -> Rescue.toggleHeader(st, id) } }, note = if (header) null else "Like “For the sauce”.")
+            SheetAction(Glyph.Check, "Select this and others", { rowMenu = null; vm.update { st -> Rescue.toggle(st, id) } })
+            SheetAction(Glyph.Trash, "Remove this line", { rowMenu = null; vm.update { st -> Rescue.delete(st, id) }; scope.launch { snack.undoable("Line removed") { vm.update { st -> Rescue.undo(st) } } } }, Modifier.testTag("row-delete"), danger = true)
         }
     }
     helpFor?.let { key ->
         val existing = Rescue.helpFor(s, key).firstOrNull()
         var text by remember(key) { mutableStateOf(existing?.text.orEmpty()) }
-        AlertDialog({ helpFor = null }, title = { Text("Needs family help") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Write what needs checking. It stays with this recipe until you tick it off. Nothing is guessed for you.")
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().testTag("help-text"), placeholder = { Text("Ask Mom whether this says 1 cup or 1/2 cup.") })
-            } },
-            confirmButton = { TextButton({ vm.update { st -> if (existing != null) Rescue.editHelp(st, existing.id, text) else Rescue.addHelp(st, key, text) }; helpFor = null }, Modifier.testTag("help-save")) { Text("Keep") } },
-            dismissButton = { Row { if (existing != null) TextButton({ vm.update { st -> Rescue.resolveHelp(st, existing.id) }; helpFor = null }) { Text("Answered") }; TextButton({ helpFor = null }) { Text("Cancel") } } })
-    }
-    if (photoMenu) ModalBottomSheet({ photoMenu = false }) {
-        Column(Modifier.padding(20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Recipe picture", style = MaterialTheme.typography.headlineSmall)
-            val firstImage = s.draft.source.files.firstOrNull { s.draft.source.kind == SourceKind.IMAGE && c.originals.exists(it) }
-            if (firstImage != null) BigButton("Use the original photo", { photoMenu = false; scope.launch { c.photos.saveBytes(withContext(Dispatchers.IO) { c.originals.file(firstImage).readBytes() })?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That picture couldn't be used.") } }, Modifier.fillMaxWidth())
-            BigButton("Choose from gallery", { photoMenu = false; pickers.gallery() }, Modifier.fillMaxWidth(), primary = firstImage == null)
-            BigButton("Take a photo", { photoMenu = false; pickers.camera() }, Modifier.fillMaxWidth(), primary = false)
-            val others = s.draft.imageCandidates
-            if (others.size > 1 || (others.size == 1 && r.photo == null)) BigButton("Try another picture from the page", { photoMenu = false; scope.launch {
-                candidateIndex = (candidateIndex + 1) % others.size
-                c.importer.fetchPhoto(listOf(others[candidateIndex]), s.draft.source.url)?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That picture couldn't be downloaded.")
-            } }, Modifier.fillMaxWidth().testTag("rescue-next-picture"), primary = false)
-            if (r.photo != null) BigButton("Remove picture", { photoMenu = false; vm.update { st -> Rescue.setPhoto(st, null) } }, Modifier.fillMaxWidth(), primary = false)
+        PaperSheet("Ask the family", { helpFor = null }, "Write what needs checking. It stays with this recipe until you tick it off. Nothing is guessed for you.") {
+            PaperField(text, { text = it }, "Your question", example = "Ask Mom whether this says 1 cup or 1/2 cup.", lines = 2, fieldTag = "help-text")
+            PaintedButton("Keep the question", { vm.update { st -> if (existing != null) Rescue.editHelp(st, existing.id, text) else Rescue.addHelp(st, key, text) }; helpFor = null }, Modifier.fillMaxWidth().testTag("help-save"), Tone.GREEN, enabled = text.isNotBlank())
+            if (existing != null) InkLink("It is answered", { vm.update { st -> Rescue.resolveHelp(st, existing.id) }; helpFor = null }, Modifier.align(Alignment.CenterHorizontally), Glyph.Check)
         }
+    }
+    if (photoMenu) PaperSheet("The recipe’s picture", { photoMenu = false }) {
+        val firstImage = s.draft.source.files.firstOrNull { s.draft.source.kind == SourceKind.IMAGE && c.originals.exists(it) }
+        if (firstImage != null) SheetAction(Glyph.Copies, "Use the original photo", { photoMenu = false; scope.launch { c.photos.saveBytes(withContext(Dispatchers.IO) { c.originals.file(firstImage).readBytes() })?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That picture couldn't be used.") } })
+        SheetAction(Glyph.Picture, "Choose from your photos", { photoMenu = false; pickers.gallery() })
+        SheetAction(Glyph.Camera, "Take a photo", { photoMenu = false; pickers.camera() })
+        val others = s.draft.imageCandidates
+        if (others.size > 1 || (others.size == 1 && r.photo == null)) SheetAction(Glyph.Globe, "Try another picture from the page", { photoMenu = false; scope.launch {
+            candidateIndex = (candidateIndex + 1) % others.size
+            c.importer.fetchPhoto(listOf(others[candidateIndex]), s.draft.source.url)?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That picture couldn't be downloaded.")
+        } }, Modifier.testTag("rescue-next-picture"))
+        if (r.photo != null) SheetAction(Glyph.Trash, "Take the picture off", { photoMenu = false; vm.update { st -> Rescue.setPhoto(st, null) } }, danger = true)
     }
 }
 
@@ -742,22 +462,22 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
         vm.saveRecipe({ scope.launch { snack.say("This couldn't be saved. The phone may be out of space. Your work is still here.") } }) { id -> nav.navigate(Routes.detail(id)) { popUpTo(Routes.HUB) }; scope.launch { snack.say(if (now.draft.recipeId != null) "Recipe updated" else "Saved to your collection") } }
     }
 
-    Box(Modifier.fillMaxSize().background(Palette.Parchment).semantics { paneTitle = "Recipe Rescue" }) {
+    val p = paperNow; val orig = rememberOriginalState(c, s.draft.source)
+    val sending = !s.selecting && orig.tab == 1 && orig.picked.isNotEmpty()
+    Box(Modifier.fillMaxSize().paper(p.page).semantics { paneTitle = "Recipe Rescue" }) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding()) {
             val wide = maxWidth > maxHeight
             val totalPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Leave; your work is kept", role = Role.Button) { leave() }.semantics { contentDescription = "Back" }.testTag("rescue-back"), contentAlignment = Alignment.Center) { Text("←", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Palette.Ink) }
-                    Text("Recipe Rescue", Modifier.weight(1f).semantics { heading() }, style = paneHead.copy(fontSize = 19.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    SmallButton("Undo", { focus.clearFocus(); vm.update { x -> Rescue.undo(x) } }, tag = "rescue-undo", enabled = s.canUndo)
-                    SmallButton("Redo", { vm.update { x -> Rescue.redo(x) } }, tag = "rescue-redo", enabled = s.canRedo)
-                    SmallButton(if (s.selecting) "Done" else "Select", { vm.update { x -> if (x.selecting) Rescue.cancelSelection(x) else Rescue.startSelecting(x) } }, tag = "rescue-select")
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "More", role = Role.Button) { menu = true }.semantics { contentDescription = "More" }.testTag("rescue-more"), contentAlignment = Alignment.Center) { Text("⋯", fontSize = 24.sp, color = Palette.Ink) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SealButton(Glyph.Back, "Back", { leave() }, Modifier.testTag("rescue-back"), hint = "Leave; your work is kept")
+                    Text("Recipe Rescue", Modifier.weight(1f).padding(start = 3.dp).wholeWords(true).semantics { heading() }, style = paneHead.copy(fontSize = 23.sp, lineHeight = 28.sp), maxLines = 1)
+                    SealButton(Glyph.Undo, "Undo", { focus.clearFocus(); vm.update { x -> Rescue.undo(x) } }, Modifier.testTag("rescue-undo"), enabled = s.canUndo)
+                    SealButton(Glyph.Undo, "Redo", { vm.update { x -> Rescue.redo(x) } }, Modifier.testTag("rescue-redo"), enabled = s.canRedo, iconModifier = Modifier.graphicsLayer { scaleX = -1f })
+                    SealButton(Glyph.More, "More", { menu = true }, Modifier.testTag("rescue-more"))
                 }
                 val original: @Composable (Modifier) -> Unit = { m ->
-                    OriginalPane(c, s.draft.source, s.draft.helpNotes, m,
-                        onTransfer = { target, text -> vm.transfer(target, text) },
+                    OriginalPane(c, s.draft.source, s.draft.helpNotes, orig, m, picking = true,
                         onAskAbout = { p, x, y -> pinAt = Triple(p, x, y) },
                         onEditSource = { src -> vm.update { x -> x.copy(draft = x.draft.copy(source = src)) } },
                         onCover = { name -> vm.update { x -> Rescue.setPhoto(x, name) } },
@@ -771,87 +491,80 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
                 }
                 if (wide) Row(Modifier.weight(1f).fillMaxWidth()) {
                     original(Modifier.weight(1f).fillMaxHeight())
-                    Box(Modifier.fillMaxHeight().width(3.dp).background(Palette.Brass))
+                    Box(Modifier.fillMaxHeight().width(3.dp).background(p.rule.copy(alpha = 0.7f)))
                     EditorPane(c, vm, s, Modifier.weight(1f).fillMaxHeight())
                 } else Column(Modifier.weight(1f).fillMaxWidth()) {
                     original(Modifier.weight(split).fillMaxWidth())
                     // drag the bar to give either side more room
-                    Box(Modifier.fillMaxWidth().height(22.dp).background(Palette.Brass.copy(alpha = 0.85f))
+                    Box(Modifier.fillMaxWidth().height(26.dp).background(p.card).drawBehind { val y = 0.75.dp.toPx(); for (e in listOf(y, size.height - y)) drawLine(p.rule, Offset(0f, e), Offset(size.width, e), 1.5.dp.toPx()) }
                         .draggable(rememberDraggableState { dy -> split = (split + dy / totalPx).coerceIn(0.15f, 0.8f) }, Orientation.Vertical)
                         .clickable(onClickLabel = "Change how the screen is shared", role = Role.Button) { split = when { split < 0.3f -> 0.42f; split < 0.5f -> 0.62f; else -> 0.22f } }
-                        .semantics { contentDescription = "Divider. Drag or tap to resize." }.testTag("rescue-divider"), contentAlignment = Alignment.Center) { Text("• • •", color = Palette.Cream, fontSize = 12.sp) }
+                        .semantics { contentDescription = "Divider. Drag or tap to resize." }.testTag("rescue-divider"), contentAlignment = Alignment.Center) { Box(Modifier.size(52.dp, 6.dp).clip(RoundedCornerShape(3.dp)).background(p.rule)) }
                     EditorPane(c, vm, s, Modifier.weight(1f - split).fillMaxWidth())
                 }
-                if (s.selecting) Column(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.9f)).padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // every selection action stays on screen at any width: nothing hides off the edge
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SmallButton("All ingredients", { vm.update { x -> Rescue.selectAllIngredients(x) } }, Modifier.weight(1.3f), tag = "rescue-all-ingredients")
-                        SmallButton("All steps", { vm.update { x -> Rescue.selectAllSteps(x) } }, Modifier.weight(1f), tag = "rescue-all-steps")
-                        SmallButton("Cancel", { vm.update { x -> Rescue.cancelSelection(x) } }, Modifier.weight(1f), tag = "rescue-cancel-selection")
+                Column(Modifier.fillMaxWidth().shadow(8.dp, ambientColor = Color(0x553A2A14), spotColor = Color(0x553A2A14)).paper(p.card).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (s.selecting) {
+                        // every selection action stays on screen at any width: nothing hides off the edge
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallButton("All ingredients", { vm.update { x -> Rescue.selectAllIngredients(x) } }, Modifier.weight(1.5f), tag = "rescue-all-ingredients")
+                            SmallButton("All steps", { vm.update { x -> Rescue.selectAllSteps(x) } }, Modifier.weight(1f), tag = "rescue-all-steps")
+                            SmallButton("Done", { vm.update { x -> Rescue.cancelSelection(x) } }, Modifier.weight(0.75f), tag = "rescue-cancel-selection")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallButton("Remove (${s.selection.size})", { vm.update { x -> Rescue.removeSelected(x) }; scope.launch { snack.undoable("Removed") { vm.update { x -> Rescue.undo(x) } } } }, Modifier.weight(1f), tag = "rescue-remove-selected", enabled = s.selection.isNotEmpty(), strong = s.selection.isNotEmpty())
+                            SmallButton("Replace…", { replaceOpen = true }, Modifier.weight(1f), tag = "rescue-replace-selected", enabled = s.selection.any { k -> !k.startsWith("f:") })
+                        }
+                    } else if (sending || (orig.tab == 0 && s.draft.source.kind == SourceKind.WEB)) TransferBar(s.draft.source, orig) { target, text -> vm.transfer(target, text) }
+                    if (!s.selecting && !sending) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PaintedButton("Later", { leave(); scope.launch { snack.say("Kept in Unfinished recipes") } }, Modifier.weight(0.8f).testTag("rescue-later"), Tone.PAPER, Glyph.Clock, hint = "Keeps it with the unfinished recipes", minHeight = 50.dp, fontSize = 17.sp)
+                        PaintedButton(if (s.draft.recipeId != null) "Update recipe" else "Save recipe", { save() }, Modifier.weight(1.2f).testTag("rescue-save"), Tone.MAIN, minHeight = 50.dp, fontSize = 17.sp)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SmallButton("Remove (${s.selection.size})", { vm.update { x -> Rescue.removeSelected(x) }; scope.launch { snack.undoable("Removed") { vm.update { x -> Rescue.undo(x) } } } }, Modifier.weight(1f), tag = "rescue-remove-selected", enabled = s.selection.isNotEmpty(), strong = s.selection.isNotEmpty())
-                        SmallButton("Replace…", { replaceOpen = true }, Modifier.weight(1f), tag = "rescue-replace-selected", enabled = s.selection.any { k -> !k.startsWith("f:") })
-                    }
-                } else Row(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.9f)).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallButton("Save for later", { leave(); scope.launch { snack.say("Kept in Unfinished Recipes") } }, Modifier.weight(1f), tag = "rescue-later")
-                    SmallButton(if (s.draft.recipeId != null) "Update recipe" else "Save recipe", { save() }, Modifier.weight(1f), tag = "rescue-save", strong = true)
                 }
             }
         }
     }
 
-    if (menu) ModalBottomSheet({ menu = false }) {
-        Column(Modifier.padding(20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Recipe Rescue", style = MaterialTheme.typography.headlineSmall)
-            BigButton("Smart Paste…", { menu = false; pasteOpen = true }, Modifier.fillMaxWidth().testTag("rescue-paste"), primary = false)
-            BigButton("Add a question for the family…", { menu = false; pinAt = Triple(0, -1f, -1f) }, Modifier.fillMaxWidth(), primary = false)
-            BigButton("Start fresh…", { menu = false; freshOpen = true }, Modifier.fillMaxWidth().testTag("rescue-fresh"), primary = false)
-            BigButton("Delete this unfinished recipe…", { menu = false; confirmDelete = true }, Modifier.fillMaxWidth(), primary = false)
-            Text("Your work is saved automatically. Turn the phone sideways to see the original and the recipe side by side.", style = MaterialTheme.typography.bodySmall)
-        }
+    if (menu) PaperSheet("Recipe Rescue", { menu = false }, "Everything you do here is kept as you go. Turn the phone sideways to see the original and the recipe side by side.") {
+        SheetAction(Glyph.Note, "Smart Paste", { menu = false; pasteOpen = true }, Modifier.testTag("rescue-paste"), "Sorts copied text into ingredients and steps.")
+        SheetAction(Glyph.Help, "Ask the family", { menu = false; pinAt = Triple(0, -1f, -1f) }, note = "Leaves a question with this recipe.")
+        SheetAction(Glyph.Repeat, "Start fresh", { menu = false; freshOpen = true }, Modifier.testTag("rescue-fresh"), "Clears the fields you choose. Undo brings them back.")
+        SheetAction(Glyph.Trash, "Delete this unfinished recipe", { menu = false; confirmDelete = true }, danger = true)
     }
     if (freshOpen) {
         val fields = listOf(Rescue.TITLE to "Title", Rescue.PHOTO to "Picture", Rescue.SERVINGS to "Servings", Rescue.TIMES to "Times", Rescue.INGREDIENTS to "Ingredients", Rescue.DIRECTIONS to "Steps", Rescue.NOTES to "Notes")
         var keep by remember { mutableStateOf(setOf<String>()) }
-        AlertDialog({ freshOpen = false }, title = { Text("Start fresh?") },
-            text = { Column {
-                Text("This clears the recipe fields so you can rebuild them from the original. The original is not touched, and Undo brings everything back.")
-                Text("Keep:", Modifier.padding(top = 8.dp), fontWeight = FontWeight.Bold)
+        PaperSheet("Start fresh?", { freshOpen = false }, "This clears the recipe so you can rebuild it from the original. The original is not touched, and Undo brings everything back.") {
+            Text("Keep", style = paneHead.copy(fontSize = 18.sp))
+            Column {
                 fields.forEach { (k, label) ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(k in keep, role = Role.Checkbox, onValueChange = { keep = if (k in keep) keep - k else keep + k }).testTag("fresh-keep:$k"), verticalAlignment = Alignment.CenterVertically) { CheckMark(k in keep); Spacer(Modifier.width(10.dp)); Text(label) }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).toggleable(k in keep, role = Role.Checkbox, onValueChange = { keep = if (k in keep) keep - k else keep + k }).testTag("fresh-keep:$k"), verticalAlignment = Alignment.CenterVertically) { PaperCheck(k in keep); Spacer(Modifier.width(12.dp)); Text(label, style = fieldText) }
                 }
-            } },
-            confirmButton = { TextButton({ freshOpen = false; vm.update { x -> Rescue.startFresh(x, keep) }; scope.launch { snack.undoable("Fields cleared") { vm.update { x -> Rescue.undo(x) } } } }, Modifier.testTag("fresh-confirm")) { Text("Clear the rest") } },
-            dismissButton = { TextButton({ freshOpen = false }) { Text("Cancel") } })
+            }
+            PaintedButton(if (keep.isEmpty()) "Clear everything" else "Clear the rest", { freshOpen = false; vm.update { x -> Rescue.startFresh(x, keep) }; scope.launch { snack.undoable("Fields cleared") { vm.update { x -> Rescue.undo(x) } } } }, Modifier.fillMaxWidth().testTag("fresh-confirm"))
+        }
     }
     if (pasteOpen) {
         var text by remember { mutableStateOf("") }
         var plan by remember { mutableStateOf<Rescue.PastePlan?>(null) }
-        AlertDialog({ pasteOpen = false }, title = { Text("Smart Paste") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val p = plan
-                if (p == null) {
-                    Text("Paste recipe text from anywhere. You will see what would be added before anything changes.")
-                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp).testTag("paste-text"))
-                    TextButton({ text = clipboard.getText()?.text.orEmpty() }) { Text("Paste from clipboard") }
-                } else if (p.isEmpty) Text("Nothing usable was found in that text.")
+        PaperSheet("Smart Paste", { pasteOpen = false }, if (plan == null) "Paste recipe text from anywhere. You see what would be added before anything changes." else null) {
+            val p2 = plan
+            if (p2 == null) {
+                PaperField(text, { text = it }, "Recipe text", lines = 5, maxLines = 10, fieldTag = "paste-text")
+                InkLink("Paste what I copied", { text = clipboard.getText()?.text.orEmpty() }, icon = Glyph.Copies)
+                PaintedButton("Look at it first", { plan = Rescue.planSmartPaste(text) }, Modifier.fillMaxWidth().testTag("paste-preview"), Tone.GREEN, enabled = text.isNotBlank())
+            } else {
+                if (p2.isEmpty) Text("Nothing usable was found in that text.", style = fieldText)
                 else {
-                    Text("This would be added:", fontWeight = FontWeight.Bold)
-                    if (p.title.isNotBlank()) Text("Title: ${p.title}${if (s.recipe.title.isNotBlank()) " (not used: the recipe already has a title)" else ""}")
-                    Text("${p.ingredients.count { !it.header }} ingredient lines, ${p.directions.count { !it.header }} steps", Modifier.testTag("paste-summary"))
-                    p.ingredients.take(4).forEach { Text("• ${it.text}", fontSize = 14.sp) }
-                    if (p.ingredients.size > 4) Text("…", fontSize = 14.sp)
-                    listOfNotNull(p.servings?.let { "serves $it" }, p.prep?.let { "prep $it min" }, p.cook?.let { "cook $it min" }).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(", ")) }
-                    Text("Fields that already have a value are left as they are.", fontSize = 13.sp)
+                    if (p2.title.isNotBlank()) Text("${p2.title}${if (s.recipe.title.isNotBlank()) " (not used: the recipe already has a title)" else ""}", style = paneHead)
+                    Text("${count(p2.ingredients.count { !it.header }, "ingredient line")}, ${count(p2.directions.count { !it.header }, "step")}", Modifier.testTag("paste-summary"), style = fieldText)
+                    p2.ingredients.take(4).forEach { Text("• ${it.text}", style = fieldText.copy(fontSize = 15.sp)) }
+                    if (p2.ingredients.size > 4) Text("…", style = fieldText.copy(fontSize = 15.sp))
+                    listOfNotNull(p2.servings?.let { "serves $it" }, p2.prep?.let { "prep $it min" }, p2.cook?.let { "cook $it min" }).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(", "), style = fieldText) }
+                    Text("What the recipe already has stays as it is.", style = fieldText.copy(fontSize = 15.sp), color = paperNow.soft)
                 }
-            } },
-            confirmButton = {
-                val p = plan
-                if (p == null) TextButton({ plan = Rescue.planSmartPaste(text) }, Modifier.testTag("paste-preview"), enabled = text.isNotBlank()) { Text("Preview") }
-                else TextButton({ if (!p.isEmpty) vm.update { x -> Rescue.applySmartPaste(x, p) }; pasteOpen = false }, Modifier.testTag("paste-apply")) { Text(if (p.isEmpty) "Close" else "Add to recipe") }
-            },
-            dismissButton = { TextButton({ pasteOpen = false }) { Text("Cancel") } })
+                PaintedButton(if (p2.isEmpty) "Close" else "Add to the recipe", { if (!p2.isEmpty) vm.update { x -> Rescue.applySmartPaste(x, p2) }; pasteOpen = false }, Modifier.fillMaxWidth().testTag("paste-apply"), Tone.GREEN)
+            }
+        }
     }
     pagePlan?.let { p ->
         AlertDialog({ pagePlan = null }, title = { Text("Read from the page") },
@@ -861,79 +574,21 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
     }
     if (replaceOpen) {
         var text by remember { mutableStateOf("") }
-        AlertDialog({ replaceOpen = false }, title = { Text("Replace the selected lines") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Type or paste what should stand there instead. Each line becomes one entry, in the same place.")
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp).testTag("replace-text"))
-                TextButton({ text = clipboard.getText()?.text.orEmpty() }) { Text("Paste from clipboard") }
-            } },
-            confirmButton = { TextButton({ replaceOpen = false; vm.update { x -> Rescue.replaceSelected(x, text) } }, Modifier.testTag("replace-confirm"), enabled = text.isNotBlank()) { Text("Replace") } },
-            dismissButton = { TextButton({ replaceOpen = false }) { Text("Cancel") } })
+        PaperSheet("Replace the selected lines", { replaceOpen = false }, "Type or paste what should stand there instead. Each line becomes one entry, in the same place.") {
+            PaperField(text, { text = it }, "New lines", lines = 4, maxLines = 10, fieldTag = "replace-text")
+            InkLink("Paste what I copied", { text = clipboard.getText()?.text.orEmpty() }, icon = Glyph.Copies)
+            PaintedButton("Replace", { replaceOpen = false; vm.update { x -> Rescue.replaceSelected(x, text) } }, Modifier.fillMaxWidth().testTag("replace-confirm"), Tone.GREEN, enabled = text.isNotBlank())
+        }
     }
     pinAt?.let { (p, x, y) ->
         var text by remember { mutableStateOf("") }
-        AlertDialog({ pinAt = null }, title = { Text("Question for the family") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (x >= 0f) "A marker will be left at this spot on the original." else "The question is kept with this recipe until you tick it off.")
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().testTag("pin-text"), placeholder = { Text("What does this word say?") })
-            } },
-            confirmButton = { TextButton({ vm.update { st2 -> if (x >= 0f) Rescue.addHelp(st2, "source", text, p, x, y) else Rescue.addHelp(st2, "recipe", text) }; pinAt = null }, Modifier.testTag("pin-save"), enabled = text.isNotBlank()) { Text("Keep") } },
-            dismissButton = { TextButton({ pinAt = null }) { Text("Cancel") } })
+        PaperSheet("Ask the family", { pinAt = null }, if (x >= 0f) "A mark is left at this spot on the original." else "The question is kept with this recipe until you tick it off.") {
+            PaperField(text, { text = it }, "Your question", example = "What does this word say?", lines = 2, fieldTag = "pin-text")
+            PaintedButton("Keep the question", { vm.update { st2 -> if (x >= 0f) Rescue.addHelp(st2, "source", text, p, x, y) else Rescue.addHelp(st2, "recipe", text) }; pinAt = null }, Modifier.fillMaxWidth().testTag("pin-save"), Tone.GREEN, enabled = text.isNotBlank())
+        }
     }
     if (confirmDelete) ConfirmDialog("Delete this unfinished recipe?", "The work on it is removed, and so is the stored copy of its original unless a saved recipe uses it. This cannot be undone.", "Delete", destructive = true,
         onDismiss = { confirmDelete = false }, onConfirm = { confirmDelete = false; vm.deleteDraft(); nav.popBackStack() })
     if (confirmUpdate) ConfirmDialog("Update the saved recipe?", "“${s.recipe.title}” in your collection will be replaced by this repaired version.", "Update",
         onDismiss = { confirmUpdate = false }, onConfirm = { save() })
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Unfinished Recipes and the stored original of a saved recipe
-// ---------------------------------------------------------------------------------------------------------------------
-
-private fun megabytes(bytes: Long) = if (bytes < 1024 * 1024) "${(bytes / 1024).coerceAtLeast(if (bytes > 0) 1 else 0)} KB" else "%.1f MB".format(bytes / 1048576.0)
-
-@Composable
-fun UnfinishedScreen(c: AppContainer, nav: NavController) {
-    val tick by c.drafts.changes.collectAsState()
-    val drafts = remember(tick) { c.drafts.all() }
-    var deleting by remember { mutableStateOf<RescueDraft?>(null) }
-    UtilityPage("Unfinished Recipes", { nav.popBackStack() }) {
-        if (drafts.isEmpty()) Text("Nothing is waiting. When an import needs more work, choose Save for later and it will be kept here with its original.", Modifier.testTag("unfinished-empty"))
-        drafts.forEach { d ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClickLabel = "Continue this recipe", role = Role.Button) { nav.navigate(Routes.rescue(d.id)) }.padding(14.dp).testTag("unfinished:${d.id}")) {
-                Text(d.recipe.title.ifBlank { "Untitled recipe" }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${d.recipe.ingredients.count { !it.header }} ingredients · ${d.recipe.directions.count { !it.header }} steps" + (if (d.openQuestions > 0) " · ${d.openQuestions} question${if (d.openQuestions == 1) "" else "s"} open" else ""), style = MaterialTheme.typography.bodyMedium)
-                Text(listOfNotNull(when (d.source.kind) { SourceKind.WEB -> "From a web page"; SourceKind.PDF -> "From a PDF"; SourceKind.IMAGE -> "From a photo or scan"; SourceKind.TEXT -> "From pasted text"; else -> null },
-                    if (d.recipeId != null) "repair of a saved recipe" else null, "last worked on " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(d.updatedAt))).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                Row { TextButton({ nav.navigate(Routes.rescue(d.id)) }) { Text("Continue") }; TextButton({ deleting = d }) { Text("Delete", color = MaterialTheme.colorScheme.error) } }
-            }
-        }
-        HorizontalDivider()
-        Text("Stored originals (page copies, PDFs, photos and scans) use ${megabytes(c.originals.bytesUsed())} on this phone. They are only removed when you delete them: here for unfinished recipes, or under View the original on a saved recipe.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("originals-usage"))
-    }
-    deleting?.let { d ->
-        ConfirmDialog("Delete “${d.recipe.title.ifBlank { "Untitled recipe" }}”?", "The unfinished work is removed, and so is the stored copy of its original (${megabytes(c.originals.bytesOf(d.source.allFiles))}) unless a saved recipe uses it. This cannot be undone.", "Delete", destructive = true,
-            onDismiss = { deleting = null }, onConfirm = { c.drafts.delete(d.id); c.originals.deleteUnreferenced(d.source.allFiles, c.drafts); deleting = null })
-    }
-}
-
-/** The original kept with a saved recipe, read-only, with the control to remove the stored copy. */
-@Composable
-fun OriginalScreen(c: AppContainer, nav: NavController, recipeId: String) {
-    val tick by c.originals.changes.collectAsState()
-    val o = remember(recipeId, tick) { c.originals.forRecipe(recipeId) }
-    var confirm by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(Palette.Parchment).semantics { paneTitle = "Original" }) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
-            Row(Modifier.fillMaxWidth().background(Palette.CreamDeep.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Go back", role = Role.Button) { nav.popBackStack() }.semantics { contentDescription = "Back" }.testTag("original-back"), contentAlignment = Alignment.Center) { Text("←", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Palette.Ink) }
-                Text("The original", Modifier.weight(1f), style = paneHead)
-                if (o != null && o.source.files.isNotEmpty()) TextButton({ confirm = true }, Modifier.testTag("original-remove")) { Text("Remove stored copy", color = Palette.Tomato) }
-            }
-            if (o == null || o.source.isEmpty) Text("No original is stored for this recipe.", Modifier.padding(20.dp), style = fieldText)
-            else OriginalPane(c, o.source, o.helpNotes, Modifier.weight(1f).fillMaxWidth())
-        }
-    }
-    if (confirm && o != null) ConfirmDialog("Remove the stored original?", "The copy kept on this phone (${megabytes(c.originals.bytesOf(o.source.allFiles))}) is deleted. The recipe itself, its text and its web address are kept. This cannot be undone.", "Remove", destructive = true,
-        onDismiss = { confirm = false }, onConfirm = { confirm = false; c.originals.link(recipeId, o.source.copy(files = emptyList(), cleaned = emptyList(), dishPhoto = null), o.helpNotes); c.originals.deleteUnreferenced(o.source.allFiles, c.drafts) })
 }

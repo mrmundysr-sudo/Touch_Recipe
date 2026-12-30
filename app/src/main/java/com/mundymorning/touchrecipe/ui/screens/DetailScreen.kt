@@ -54,11 +54,16 @@ import java.time.LocalDate
 
 class DetailViewModel(private val c: AppContainer, val id: String) : ViewModel() {
     val recipe: StateFlow<Recipe?> = c.repo.recipe(id).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** What was chosen on this page, or what the pot already on the stove is for. Null means: as the recipe says. */
     val servings = MutableStateFlow<Int?>(null)
     val loaded = MutableStateFlow(false)
-    init { viewModelScope.launch { c.repo.recipe(id).first().let { servings.value = it?.servings }; loaded.value = true } }
+    init { viewModelScope.launch {
+        c.repo.recipe(id).first(); loaded.value = true
+        // someone in the middle of cooking for eight must not find amounts for four here; a choice made in the meantime wins
+        c.repo.cookSession(id)?.takeIf { !it.finished }?.servings?.let { servings.compareAndSet(null, it) }
+    } }
 
-    fun step(delta: Int) { val base = recipe.value?.servings ?: servings.value ?: 4; servings.value = ((servings.value ?: base) + delta).coerceIn(1, 99) }
+    fun step(delta: Int) { servings.value = ((servings.value ?: recipe.value?.servings ?: 4) + delta).coerceIn(1, 99) }
     fun toggleIngredient(i: Ingredient) = viewModelScope.launch { c.repo.updateIngredients(id) { l -> l.map { if (it.id == i.id) it.copy(checked = !it.checked) else it } } }
     // every change starts from what is stored, never from the copy on screen, so two quick changes can't undo each other
     fun saveIngredients(rows: List<EditRow>) = viewModelScope.launch { c.repo.editRecipe(id) { it.withIngredientRows(rows) } }
@@ -226,7 +231,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
             PinnedBar {
                 Row(Modifier.widthIn(max = PAGE).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     ActionCard("cook", if (session != null) "Keep cooking" else "Cook Mode", "dutch_oven", p.sage, Modifier.weight(1f).fillMaxHeight(), seed = 3, note = session?.let { "Step ${it.stepIndex + 1}" }, hint = "Step by step cooking",
-                        onClick = { if (r.directions.none { !it.header }) scope.launch { snack.showSnackbar("Add directions first, then Cook Mode can guide you.") } else nav.navigate(Routes.cook(r.id, servings)) })
+                        onClick = { if (r.directions.none { !it.header }) scope.launch { snack.showSnackbar("Add directions first, then Cook Mode can guide you.") } else nav.navigate(Routes.cook(r.id, servings ?: r.servings.takeIf { session == null })) })
                     ActionCard("grocery", "Add to Grocery List", "grocery_bag", p.apricot, Modifier.weight(1f).fillMaxHeight(), seed = 9, hint = "Adds ingredients to the grocery list",
                         onClick = { if (r.ingredients.none { !it.header }) scope.launch { snack.showSnackbar("This recipe has no ingredients yet.") } else sheet = DetailSheet.GROCERY })
                 }

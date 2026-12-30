@@ -538,7 +538,7 @@ class FlowsTest {
         // a question on one ingredient, written the way the editor does it
         c.drafts.save(com.mundymorning.touchrecipe.core.rescue.Rescue.addHelp(com.mundymorning.touchrecipe.core.rescue.RescueState(d), d.recipe.ingredients[2].id, "Ask Mom whether this says 1 cup or 1/2 cup.").draft)
         rule.tapArt("new_recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick()
-        rule.waitTag("unfinished:${d.id}"); rule.onNodeWithText("1 question open", substring = true).assertExists()
+        rule.waitTag("unfinished:${d.id}"); rule.onNodeWithText("1 question for the family", substring = true).assertExists()
         rule.onNodeWithTag("unfinished:${d.id}", useUnmergedTree = true).performClick(); rule.assertPage("Recipe Rescue")
         rule.onNodeWithTag("rescue-editor").performScrollToNode(hasTestTag("help-flag:${d.recipe.ingredients[2].id}")); rule.waitTag("help-flag:${d.recipe.ingredients[2].id}")
         // Start Fresh, keeping the title
@@ -555,6 +555,20 @@ class FlowsTest {
         val saved = recipes().single()
         assertEquals(1, c.originals.forRecipe(saved.id)!!.helpNotes.count { !it.resolved })
         rule.waitTag("detail-questions"); rule.onNodeWithText("Ask Mom whether this says 1 cup or 1/2 cup.", substring = true).assertExists()
+    }
+
+    /** A card is looked at closely with two fingers or a double tap; both must reach it through everything that lies over it. */
+    @Test fun theOriginalPictureCanBeLookedAtClosely() {
+        start()
+        val page = c.originals.saveBytes(jpegBytes(), "jpg")!!
+        assertTrue(c.originals.link("r1", com.mundymorning.touchrecipe.core.model.OriginalSource(SourceKind.IMAGE, files = listOf(page), text = "3 tomatoes"), emptyList()))
+        rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
+        rule.onNodeWithTag("ingredient-list").performScrollToNode(hasTestTag("view-original")); rule.clickTag("view-original"); rule.assertPage("Original"); rule.waitTag("orig-image"); rule.waitTag("orig-zoom")
+        fun says(state: String) = rule.onNodeWithTag("orig-zoom").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state))
+        says("Whole picture")
+        rule.onNodeWithTag("orig-zoom").performTouchInput { pinch(center - androidx.compose.ui.geometry.Offset(30f, 0f), center - androidx.compose.ui.geometry.Offset(300f, 0f), center + androidx.compose.ui.geometry.Offset(30f, 0f), center + androidx.compose.ui.geometry.Offset(300f, 0f)) }; rule.waitForIdle(); says("Enlarged")
+        rule.onNodeWithTag("orig-zoom").performTouchInput { doubleClick(center) }; rule.waitForIdle(); says("Whole picture")
+        rule.onNodeWithTag("orig-zoom").performTouchInput { doubleClick(center) }; rule.waitForIdle(); says("Enlarged")
     }
 
     @Test fun savedRecipeCanBeRepairedAndUpdatesOnlyAfterConfirmation() {

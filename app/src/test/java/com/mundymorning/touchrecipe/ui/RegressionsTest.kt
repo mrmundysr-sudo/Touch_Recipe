@@ -60,4 +60,25 @@ class RegressionsTest {
         rule.tapArt("stove"); rule.assertPage("Cook Mode: Spaghetti al Pomodoro")
         rule.waitText("2 lb spaghetti")
     }
+
+    /** Two taps on "+" right after a recipe opened could be written over by the recipe's own number a moment later. */
+    @Test fun servingsChosenWhileTheRecipeIsStillOpeningAreKept() {
+        start()
+        val vm = com.mundymorning.touchrecipe.ui.screens.DetailViewModel(c, "r1"); vm.step(+1); vm.step(+1)
+        rule.waitUntil(20000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); vm.loaded.value }
+        repeat(20) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+        assertEquals(6, vm.servings.value)
+    }
+
+    /** The recipe page opened while its pot is on the stove shows the amounts being cooked, and carrying on keeps them. */
+    @Test fun theRecipePageKnowsHowManyTheStoveIsCookingFor() {
+        start()
+        rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
+        repeat(4) { rule.tapArt("serv_inc") }
+        rule.tapArt("cook"); rule.assertPage("Cook Mode: Spaghetti al Pomodoro"); rule.waitText("2 lb spaghetti")
+        rule.tapArt("back"); rule.assertPage("Spaghetti al Pomodoro"); rule.tapArt("back"); rule.assertPage("Recipe Collection")
+        rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
+        rule.waitUntil(20000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.onAllNodes(androidx.compose.ui.test.hasTestTag("servings-value") and androidx.compose.ui.test.hasText("8"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.tapArt("cook"); rule.assertPage("Cook Mode: Spaghetti al Pomodoro"); rule.waitText("2 lb spaghetti")
+    }
 }

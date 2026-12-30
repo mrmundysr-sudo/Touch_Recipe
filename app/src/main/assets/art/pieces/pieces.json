@@ -342,6 +342,76 @@
     1704
    ]
   },
+  "aisle_produce": {
+   "file": "art/pieces/aisle_produce.webp",
+   "size": [
+    342,
+    251
+   ],
+   "from": "page_09_grocery_list/other_1.png",
+   "box": [
+    466,
+    428,
+    816,
+    696
+   ]
+  },
+  "aisle_meat": {
+   "file": "art/pieces/aisle_meat.webp",
+   "size": [
+    332,
+    223
+   ],
+   "from": "page_09_grocery_list/other_1.png",
+   "box": [
+    484,
+    730,
+    820,
+    957
+   ]
+  },
+  "aisle_dairy": {
+   "file": "art/pieces/aisle_dairy.webp",
+   "size": [
+    313,
+    237
+   ],
+   "from": "page_09_grocery_list/other_1.png",
+   "box": [
+    496,
+    978,
+    816,
+    1224
+   ]
+  },
+  "aisle_pantry": {
+   "file": "art/pieces/aisle_pantry.webp",
+   "size": [
+    347,
+    265
+   ],
+   "from": "page_09_grocery_list/other_1.png",
+   "box": [
+    466,
+    1244,
+    823,
+    1512
+   ]
+  },
+  "aisle_bakery": {
+   "file": "art/pieces/aisle_bakery.webp",
+   "size": [
+    332,
+    197
+   ],
+   "from": "page_09_grocery_list/other_1.png",
+   "box": [
+    500,
+    1534,
+    841,
+    1731
+   ]
+  },
   "kitchen_cat": {
    "file": "art/pieces/kitchen_cat.webp",
    "size": [

@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.shop
 
+import androidx.activity.ComponentActivity
 import com.mundymorning.touchrecipe.R
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -17,7 +18,7 @@ import android.widget.*
 import org.json.JSONObject
 
 /** Untrusted HTTPS pages never get a native JS bridge or direct access to the list database. */
-class ImportActivity : Activity() {
+class ImportActivity : ComponentActivity() {
     override fun attachBaseContext(base:android.content.Context)=super.attachBaseContext(ShopLook.themed(base))
     internal var activeProductReview:AlertDialog?=null
         private set
@@ -37,6 +38,7 @@ class ImportActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ShopLook.onBack(this) { back() }
         val ui=Ui(this)
         val box=ui.column().apply { setBackgroundColor(ui.paper) }
         address=ui.field(if(virtual) "Paste a store website URL" else "Paste a recipe or grocery page URL",type=17).apply {
@@ -196,8 +198,6 @@ class ImportActivity : Activity() {
     private fun back() {
         if(mode!="browse") browse() else if(web.canGoBack()) web.goBack() else finish()
     }
-    @Deprecated("Legacy back callback for compatibility")
-    override fun onBackPressed() { back() }
     private fun review(batchMode:Boolean=false) {
         val u=web.url
         if(!loaded) {if(!batchMode) product("",emptyList(),u) else batch("",u);return}

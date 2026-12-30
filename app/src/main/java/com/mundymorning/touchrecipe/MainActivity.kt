@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Cook Mode can use the volume buttons to turn the steps. Everywhere else, and while a step is read aloud, they stay volume buttons. */
+    @android.annotation.SuppressLint("RestrictedApi")   // lint mistakes the activity's own method for a library's inner one
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val turn = container.volumeKeys
         if (turn == null || (event.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) return super.dispatchKeyEvent(event)

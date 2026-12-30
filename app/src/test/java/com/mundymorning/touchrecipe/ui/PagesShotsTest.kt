@@ -198,6 +198,30 @@ abstract class PagesBase(private val tag: String) {
         c.selectedWeek.value = monday.plusWeeks(3); rule.waitTag("plan-autofill"); shot("plan_empty")
     }
 
+    @Test fun rescuePages() {
+        val c = start(); val card = c.originals.forRecipe("roast")!!.source.files.single(); val text = "Rose's Lemon Bars\n1 cup flour\n1/2 cup butter\n1/4 cup powdered sugar\n2 eggs\n1 c. sugar\nJuice of 2 lemons\nPress the crust into a pan and bake 20 min.\nPour the lemon mix over it and bake 25 min more."
+        val r = Recipe(id = "bars", title = "Rose’s Lemon Bars", servings = 12, ingredients = listOf(Ingredient("a", "For the crust", header = true), Ingredient("b", "1 cup flour"), Ingredient("c", "1/2 cup butter"), Ingredient("d", "1/4 cup powdered sugar"), Ingredient("e", "For the lemon layer", header = true), Ingredient("f", "2 eggs"), Ingredient("g", "1 c. sugar")), directions = listOf(Direction("s1", "Press the crust into a pan and bake 20 min.", 1200), Direction("s2", "Pour the lemon mix over it and bake 25 min more.", 1500)))
+        c.drafts.save(com.mundymorning.touchrecipe.core.rescue.RescueDraft(id = "one", recipe = r, source = OriginalSource(SourceKind.IMAGE, files = listOf(card), text = text), helpNotes = listOf(HelpNote("q1", "g", "Is this one cup of sugar, or two?"), HelpNote("q2", "source", "What does this word say?", page = 0, x = 0.62f, y = 0.4f)), findings = listOf("The oven temperature could not be read.", "Found in the original but not placed: Juice of 2 lemons"), createdAt = c.clock(), updatedAt = c.clock()))
+        c.drafts.save(com.mundymorning.touchrecipe.core.rescue.RescueDraft(id = "two", recipe = Recipe(id = "web", title = "Skillet Cornbread", ingredients = listOf(Ingredient("a", "1 cup cornmeal"))), source = OriginalSource(SourceKind.WEB, "https://example.com/cornbread", text = "Skillet Cornbread"), createdAt = c.clock(), updatedAt = c.clock() - 86_400_000L))
+        c.editor.save(com.mundymorning.touchrecipe.data.OpenEdit("tacos", runBlocking { c.repo.getRecipe("tacos")!! }.copy(title = "Beef Street Tacos"), savedAt = c.clock()))
+        rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.clickTag("waiting-bar"); rule.assertPage("Unfinished Recipes"); shot("unfinished")
+        rule.clickTag("unfinished:one"); rule.assertPage("Recipe Rescue"); rule.waitTag("orig-image"); rule.tick(400); shot("rescue_picture")
+        rule.clickTag("orig-tools"); shot("rescue_tools"); rule.sheetBack()
+        rule.clickTag("orig-tab-text"); shot("rescue_words"); list("orig-lines", hasTestTag("orig-line:2")); rule.clickTag("orig-line:2"); rule.clickTag("orig-line:3"); shot("rescue_text"); rule.clickTag("orig-line:2"); rule.clickTag("orig-line:3")
+        list("rescue-editor", hasTestTag("rescue-questions")); shot("rescue_questions"); list("rescue-editor", hasTestTag("row-menu:b")); rule.clickTag("row-menu:b"); shot("rescue_line"); rule.sheetBack()
+        list("rescue-editor", hasTestTag("rescue-select")); rule.clickTag("rescue-select"); rule.waitTag("select:b"); rule.clickTag("select:b"); shot("rescue_select"); rule.clickTag("rescue-cancel-selection")
+        rule.clickTag("rescue-more"); rule.waitTag("rescue-fresh"); shot("rescue_menu"); rule.clickTag("rescue-fresh"); shot("rescue_fresh"); rule.sheetBack()
+        rule.clickTag("rescue-later"); rule.assertPage("Unfinished Recipes"); c.go("detail/roast", "Sunday Pot Roast"); list("ingredient-list", hasTestTag("view-original")); rule.clickTag("view-original"); rule.waitTag("orig-image"); rule.tick(400); shot("original")
+    }
+
+    @Test fun pickingPages() {
+        val c = start(); c.prefs.setMarkupReview(true); rule.tapArt("new_recipe"); rule.tapArt("text")
+        rule.onNodeWithTag("text-field").performTextInput("Tomato Soup\nThis soup reminds me of rainy days at the lake.\nServes 4\nIngredients\n2 cups stock\n3 tomatoes\n1 tbsp butter\nDirections\n1. Simmer everything for 20 minutes.\n2. Blend until smooth.\nShare this page with a friend!")
+        rule.clickTag("text-import"); rule.waitTag("markup-pages"); shot("pick")
+        rule.clickTag("markup-box"); rule.onNodeWithTag("markup-pages").performTouchInput { down(androidx.compose.ui.geometry.Offset(width * 0.05f, height * 0.02f)); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.1f, height * 0.025f)) }; up() }; rule.waitForIdle(); rule.waitTag("markup-picker"); shot("pick_box")
+        rule.clickTag("markup-more"); shot("pick_more")
+    }
+
     @Test fun writingPages() {
         val c = start(); c.go("detail/roast", "Sunday Pot Roast"); rule.clickTag("detail-more"); shot("recipe_menu")
     }

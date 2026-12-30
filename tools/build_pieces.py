@@ -21,7 +21,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 PAGES = {"detail": "page_04_recipe_detail", "cook": "page_05_cook_mode", "review": "page_07_import_review",
-         "import": "page_06_import_recipe", "planner": "page_08_meal_planner"}
+         "import": "page_06_import_recipe", "planner": "page_08_meal_planner", "grocery": "page_09_grocery_list"}
 
 # name: page, picture, box(l, t, r, b), options
 #   tol    how far (Lab) a pixel must be from the paper to belong to the drawing
@@ -32,6 +32,8 @@ PAGES = {"detail": "page_04_recipe_detail", "cook": "page_05_cook_mode", "review
 #   edge   sides on which the drawing runs off the page and must stay cut straight
 #   shape  for photographs: keep exactly this outline, with an edge softened by `soft` pixels
 #   fade   for full-width strips: how many pixels the top takes to appear
+#   again  look at the paper twice, for paper that darkens towards an edge
+#   shadow how far a soft shadow may reach from the drawing (page pixels)
 #   dial   centre and radius of a face that code draws on (stored as fractions of the piece)
 PETALS = [
     [(655, 57), (664, 54), (675, 60), (685, 66), (676, 67), (664, 62)],
@@ -55,6 +57,27 @@ TOMATOES = [(0, 1762), (12, 1764), (24, 1772), (32, 1784), (35, 1797), (40, 1803
 KNOB = [(196, 1746), (214, 1737), (243, 1734), (274, 1737), (298, 1746), (302, 1757), (284, 1767), (276, 1785), (292, 1806), (292, 1816), (200, 1816), (200, 1806), (214, 1785), (208, 1767), (188, 1757)]
 
 RINGS = {"ring_left": (212, 1655, 270, 1746), "ring_right": (564, 1655, 622, 1746)}   # down to the edge of the card only: below it the page itself shows them
+
+# the pale things on the aisle cards of the grocery page, which are too close to the paper to be told apart by colour
+SHRIMP = [(498, 906), (497, 890), (506, 876), (522, 870), (538, 859), (556, 856), (576, 859), (598, 868), (614, 880), (623, 896), (626, 916), (625, 936), (612, 943),
+          (604, 933), (592, 933), (582, 931), (572, 940), (556, 940), (540, 932), (524, 921), (508, 921)]
+CHICKEN = [(587, 856), (590, 842), (606, 832), (628, 820), (646, 814), (645, 806), (662, 797), (690, 789), (712, 787), (738, 792), (760, 805), (782, 822), (800, 838), (808, 850), (804, 858),
+           (780, 858), (756, 858), (744, 868), (736, 880), (722, 892), (704, 897), (686, 890), (664, 878), (640, 876), (612, 868), (594, 864)]
+BACON = [(676, 924), (690, 914), (716, 905), (748, 896), (780, 882), (806, 874), (823, 869), (823, 916), (800, 922), (770, 934), (744, 944), (720, 955), (706, 955), (700, 946), (680, 938)]
+MILK = [(713, 990), (724, 987), (756, 987), (768, 990), (768, 1002), (764, 1006), (767, 1014), (763, 1022), (766, 1036), (776, 1056), (780, 1076), (781, 1112), (766, 1113), (742, 1124), (726, 1133), (722, 1150),
+        (712, 1166), (704, 1172), (700, 1160), (708, 1140), (711, 1127), (701, 1118), (700, 1082), (703, 1062), (712, 1040), (717, 1022), (713, 1014), (716, 1006), (713, 1000)]
+EGGS = [(636, 1097, 29, 21), (673, 1121, 26, 25), (596, 1130, 27, 20), (627, 1137, 23, 17)]
+BOWL = [(560, 1128), (570, 1122), (700, 1122), (711, 1126), (709, 1140), (700, 1156), (672, 1160), (640, 1169), (611, 1181), (611, 1188), (594, 1187), (582, 1178), (570, 1162), (562, 1146)]
+BUTTER = [(611, 1181), (640, 1170), (672, 1160), (702, 1168), (703, 1190), (672, 1204), (641, 1215), (611, 1207)]
+WRAPPER = [(582, 1196), (611, 1190), (612, 1207), (641, 1215), (702, 1190), (722, 1200), (708, 1206), (697, 1221), (672, 1217), (646, 1211), (632, 1222), (604, 1209)]
+CHEESE = [(712, 1168), (722, 1150), (725, 1132), (768, 1112), (808, 1122), (811, 1142), (812, 1192), (776, 1205), (748, 1192), (736, 1195), (702, 1199), (708, 1186)]
+OIL = [(584, 1270), (592, 1263), (590, 1249), (627, 1249), (626, 1262), (634, 1269), (627, 1282), (629, 1318), (644, 1332), (649, 1352), (649, 1474), (567, 1452), (566, 1352), (574, 1332), (588, 1318), (591, 1284)]
+SAUCE = [(654, 1294), (676, 1289), (730, 1289), (751, 1295), (751, 1312), (748, 1318), (756, 1340), (757, 1470), (650, 1470), (649, 1346), (656, 1322), (654, 1312)]
+PENNE = [(711, 1350), (728, 1339), (770, 1335), (806, 1339), (822, 1350), (820, 1372), (823, 1384), (821, 1492), (810, 1505), (770, 1511), (728, 1504), (712, 1488), (711, 1392), (707, 1378), (713, 1366)]
+GARLIC = [(664, 1424), (665, 1413), (681, 1413), (684, 1428), (698, 1438), (711, 1456), (711, 1476), (698, 1492), (672, 1499), (646, 1494), (628, 1478), (623, 1462), (632, 1446), (650, 1434)]
+SALT = [(518, 1452), (532, 1443), (560, 1434), (592, 1440), (615, 1452), (613, 1472), (600, 1496), (578, 1503), (546, 1500), (529, 1482), (520, 1466)]
+BREAD = [(572, 1654), (577, 1642), (590, 1626), (601, 1612), (612, 1598), (626, 1580), (645, 1564), (668, 1554), (700, 1549), (728, 1546), (752, 1539), (768, 1536), (790, 1541), (806, 1546), (841, 1535), (841, 1731),
+         (628, 1731), (614, 1712), (604, 1706), (596, 1690), (582, 1672), (574, 1664)]
 
 PIECES = {
     "blossom_corner": ("cook", "other_1", (606, 0, 841, 186), dict(tol=11, fill=PETALS, edge="tr", erase=[[(600, 108), (662, 108), (662, 186), (600, 186)]])),
@@ -82,6 +105,12 @@ PIECES = {
     "day_basil": ("planner", "other_1", (686, 1258, 806, 1372), dict(tol=9)),
     "day_cilantro": ("planner", "other_1", (696, 1428, 800, 1544), dict(tol=9)),
     "day_rosemary": ("planner", "other_1", (702, 1604, 786, 1704), dict(tol=9)),
+    # what the owner painted beside the aisles of the grocery list
+    "aisle_produce": ("grocery", "other_1", (466, 428, 816, 696), dict(tol=15, again=True, holes=14, shadow=9, fill=[(702, 625, 46, 44), (569, 550, 33, 33), (632, 519, 34, 27), (635, 585, 40, 35), (692, 542, 36, 34), (757, 594, 50, 42)], erase=[[(466, 424), (570, 424), (570, 503), (466, 503)], [(466, 600), (480, 600), (478, 630), (466, 630)]])),
+    "aisle_meat": ("grocery", "other_1", (484, 730, 820, 957), dict(tol=14, again=True, holes=14, shadow=9, fill=[SHRIMP, CHICKEN, BACON], erase=[[(484, 726), (722, 726), (712, 786), (690, 789), (640, 789), (484, 789)]], edge="r")),
+    "aisle_dairy": ("grocery", "other_1", (496, 978, 816, 1224), dict(tol=14, again=True, holes=14, shadow=9, fill=[MILK, BOWL, BUTTER, WRAPPER, CHEESE] + EGGS, erase=[[(496, 978), (700, 978), (690, 1054), (496, 1054)]])),
+    "aisle_pantry": ("grocery", "other_1", (466, 1244, 823, 1512), dict(tol=14, again=True, holes=14, shadow=9, fill=[OIL, SAUCE, PENNE, GARLIC, SALT], erase=[[(466, 1244), (574, 1244), (574, 1319), (466, 1319)], [(466, 1319), (482, 1319), (482, 1448), (466, 1448)]])),
+    "aisle_bakery": ("grocery", "other_1", (500, 1534, 841, 1731), dict(tol=14, again=True, shadow=9, fill=[BREAD], erase=[[(496, 1532), (524, 1532), (518, 1612), (496, 1612)]], edge="rb")),
     "kitchen_cat": ("planner", "clean", (170, 226, 510, 526), dict(shape=[CAT], soft=1.6)),
 }
 
@@ -136,6 +165,13 @@ def lift(rgb, box, opt):
     d = lab - plab
     # a shadow is darker paper of the same hue; the drawing itself changes hue too
     far = np.sqrt((d[..., 0] * 0.6) ** 2 + (d[..., 1] * 1.35) ** 2 + (d[..., 2] * 1.1) ** 2)
+    if opt.get("again"):
+        # paper that darkens towards a corner was taken for a drawing; judged by its hue it is paper, so look at the paper once more
+        hue = np.sqrt((d[..., 0] * 0.22) ** 2 + (d[..., 1] * 1.35) ** 2 + (d[..., 2] * 0.9) ** 2) > opt["tol"]
+        hue = ndi.binary_opening(hue, iterations=1) | (inside(opt.get("fill", [])) > 0.5)
+        paper = paper_behind(rgb.astype(np.float32), hue)
+        d = lab - cv2.cvtColor((paper / 255).astype(np.float32), cv2.COLOR_RGB2LAB)
+        far = np.sqrt((d[..., 0] * 0.6) ** 2 + (d[..., 1] * 1.35) ** 2 + (d[..., 2] * 1.1) ** 2)
     core = far > opt["tol"]
     core = ndi.binary_opening(core, iterations=1) | (far > opt["tol"] * 2)
     pad, side = 6, opt.get("edge", "")

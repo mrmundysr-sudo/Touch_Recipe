@@ -54,7 +54,7 @@ class CouponActivity:ComponentActivity() {
     }
     private fun guard(action:()->Unit) { try{action()}catch(e:Exception){ AlertDialog.Builder(this).setTitle("Couldn’t finish").setMessage(e.message ?: "Please try again.").setPositiveButton("OK",null).show() } }
     override fun onCreate(b:Bundle?) {
-        super.onCreate(b);db=CouponStore(this);startupBrightness=window.attributes.screenBrightness
+        super.onCreate(b);ShopLook.onBack(this){if(camera!=null){camera?.unbindAll();camera=null;guard{show()}}else finish()};db=CouponStore(this);startupBrightness=window.attributes.screenBrightness
         filter=b?.getInt("filter") ?: 0;position=b?.getInt("position") ?: 0
         guard{show()}
     }
@@ -270,6 +270,4 @@ class CouponActivity:ComponentActivity() {
             }
         },executor)
     }
-    @Deprecated("Legacy back callback for compatibility")
-    override fun onBackPressed(){if(camera!=null){camera?.unbindAll();camera=null;guard{show()}}else super.onBackPressed()}
 }

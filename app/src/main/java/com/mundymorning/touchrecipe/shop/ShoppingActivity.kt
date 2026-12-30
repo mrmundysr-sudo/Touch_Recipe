@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.shop
 
+import androidx.activity.ComponentActivity
 import com.mundymorning.touchrecipe.MainActivity
 import com.mundymorning.touchrecipe.R
 import com.mundymorning.touchrecipe.TouchRecipeApplication
@@ -40,7 +41,7 @@ private const val MIC=32
 private const val BACKUP=33
 private const val RESTORE=34
 
-class ShoppingActivity : Activity() {
+class ShoppingActivity : ComponentActivity() {
     private val scope=MainScope()
     private val app get()=application as TouchRecipeApplication
     override fun attachBaseContext(base:Context)=super.attachBaseContext(ShopLook.themed(base))
@@ -76,6 +77,7 @@ class ShoppingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ShopLook.onBack(this) { if(selected.isNotEmpty() && ::core.isInitialized) { selected.clear();render() } else leave() }
         ui=Ui(this)
         app.container.shoppingOpen=true
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -261,9 +263,6 @@ class ShoppingActivity : Activity() {
     // ---- Touch Recipe -----------------------------------------------------------------------
 
     private fun leave() { app.container.shoppingOpen=false;finish() }
-    @Deprecated("Deprecated in Java") override fun onBackPressed() {
-        if(selected.isNotEmpty()) { selected.clear();render() } else leave()
-    }
     /** Returns to a recipe screen. */
     private fun openRecipeApp(route:String) {
         app.container.shoppingOpen=false
@@ -1002,7 +1001,7 @@ class ShoppingActivity : Activity() {
             nothing={ say("Didn’t catch any items.") },
             unavailable=::noVoice).also { it.show() }
     }
-    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         if(requestCode!=MIC) return
         if(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED) startVoice()
