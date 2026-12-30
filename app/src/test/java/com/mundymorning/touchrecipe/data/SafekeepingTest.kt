@@ -1,0 +1,363 @@
+package com.mundymorning.touchrecipe.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.core.backup.BackupCodec
+import com.mundymorning.touchrecipe.core.backup.BackupException
+import com.mundymorning.touchrecipe.core.backup.BackupFile
+import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.core.rescue.RescueDraft
+import com.mundymorning.touchrecipe.core.timer.CookTimer
+import com.mundymorning.touchrecipe.shop.Parse
+import com.mundymorning.touchrecipe.shop.shoppingList
+import com.mundymorning.touchrecipe.ui.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.RandomAccessFile
+import java.time.LocalDate
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+/** What a family writes down must not be lost: upgrades, edits, deletes, backups, interruptions and damaged files. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
+class SafekeepingTest {
+    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
+    private fun blocking(block: suspend () -> Unit) { runBlocking { block() } }
+    /** For work that visits the main thread: keeps that thread running while the work is done elsewhere. */
+    private fun pumped(block: suspend () -> Unit) {
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { block() }
+        val end = System.currentTimeMillis() + 60_000
+        while (!job.isCompleted && System.currentTimeMillis() < end) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+        assertTrue("finished in time", job.isCompleted); runBlocking { job.await() }
+    }
+    private val day = LocalDate.of(2026, 11, 2)
+
+    private fun heirloom(id: String = "h1", photo: String? = null, dish: String? = null) = sampleRecipe(id, "Nonna's Sunday Gravy", photo).copy(
+        family = FamilyStory(from = "Nonna Rosa", since = "1950s", place = "Bari", occasion = "Sundays", story = "She stirred it with the same wooden spoon for forty years.",
+            photos = listOfNotNull(dish?.let { FamilyPhoto(it, "Nonna in her kitchen") }), memories = listOf(Memory(date = "2024-12-25", text = "Christmas at the lake", by = "Maria"))))
+
+    // ---- upgrades ----
+
+    /** Builds the database file exactly as the given version of the app created it. */
+    private fun oldDatabase(name: String, version: Int, fill: (android.database.sqlite.SQLiteDatabase) -> Unit) {
+        ctx.deleteDatabase(name)
+        val schema = org.json.JSONObject(File("schemas/com.mundymorning.touchrecipe.data.AppDatabase/$version.json").readText()).getJSONObject("database")
+        ctx.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+            val tables = schema.getJSONArray("entities")
+            for (i in 0 until tables.length()) {
+                val t = tables.getJSONObject(i); val table = t.getString("tableName")
+                db.execSQL(t.getString("createSql").replace("\${TABLE_NAME}", table))
+                val indices = t.optJSONArray("indices") ?: continue
+                for (j in 0 until indices.length()) db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            fill(db); db.version = version
+        }
+    }
+
+    private fun upgraded(name: String) = androidx.room.Room.databaseBuilder(ctx, AppDatabase::class.java, name).addMigrations(*AppDatabase.MIGRATIONS).allowMainThreadQueries().build()
+
+    @Test fun everyEarlierVersionUpgradesWithEveryWordIntact() = blocking {
+        for (version in 1..3) {
+            val name = "from$version.db"
+            oldDatabase(name, version) { db ->
+                val rating = if (version >= 2) ", rating" else ""; val five = if (version >= 2) ", 5" else ""
+                for (i in 1..40) db.execSQL("INSERT INTO recipes (id, title, description, notes, photo, sourceUrl, sourceName, cuisine, prepMinutes, cookMinutes, totalMinutes, servings, ingredientsJson, directionsJson, categoryIdsJson, favorite, rawSource, createdAt, updatedAt, searchText$rating) " +
+                    "VALUES (?, ?, 'Crème brûlée “à la” maman', 'Ask Aunt Jo — she''d know', 'p$i.jpg', 'https://x.test/$i', 'x.test', 'French', 10, 20, NULL, 4, ?, ?, '[\"b_dinner\"]', 1, 'raw $i', $i, ${i * 10}, 's'$five)",
+                    arrayOf<Any>("r$i", "Recipe $i", "[{\"id\":\"a\",\"text\":\"1½ cups flour\",\"checked\":true},{\"id\":\"b\",\"text\":\"Sauce\",\"header\":true}]", "[{\"id\":\"c\",\"text\":\"Bake 20 minutes\",\"timerSeconds\":1200,\"image\":\"s$i.jpg\"}]"))
+                if (version < 3) db.execSQL("INSERT INTO meal_plan (date, recipeId, servings) VALUES ('2026-11-02','r1',6)")
+                else db.execSQL("INSERT INTO meals (id, date, slot, position, recipeId, title, course, servings, cooked, leftover) VALUES ('m1','2026-11-02','DINNER',0,'r1','','MAIN',6,0,0)")
+                db.execSQL("INSERT INTO cook_state (recipeId, stepIndex, completedJson, totalMs, remainingMs, endAtMs, timerStep, updatedAt, finished) VALUES ('r2', 1, '[0]', 60000, 30000, 99, 1, 7, 0)")
+            }
+            val db = upgraded(name); val repo = Repository(db)
+            assertEquals("from $version", 40, repo.recipeCount())
+            val r = repo.getRecipe("r7")!!
+            assertEquals("Recipe 7", r.title); assertEquals("Crème brûlée “à la” maman", r.description); assertEquals("Ask Aunt Jo — she'd know", r.notes)
+            assertEquals(listOf("1½ cups flour", "Sauce"), r.ingredients.map { it.text }); assertTrue(r.ingredients[0].checked && r.ingredients[1].header)
+            assertEquals(1200, r.directions.single().timerSeconds); assertEquals("s7.jpg", r.directions.single().image)
+            assertEquals("raw 7", r.rawSource); assertTrue(r.favorite); assertEquals(70L, r.updatedAt); assertEquals(if (version >= 2) 5 else 0, r.rating)
+            assertNull("an ordinary recipe has no family part", r.family)
+            assertEquals(6, repo.mealsFor(day, day).single().servings)
+            val s = repo.cookSession("r2")!!; assertEquals(1, s.stepIndex); assertEquals(99L, s.timer.endAtMs); assertNull(s.servings); assertTrue(s.others.isEmpty())
+            // and the upgraded file takes the new things
+            repo.saveRecipe(r.copy(family = FamilyStory(from = "Maman"))); assertEquals("Maman", repo.getRecipe("r7")!!.family!!.from)
+            db.close(); ctx.deleteDatabase(name)
+        }
+    }
+
+    // ---- editing ----
+
+    @Test fun anEditKeepsWhatWasThereAndCanBeReturnedTo() = blocking {
+        val clock = TestClock(); val c = testContainer(ctx, clock = clock)
+        c.repo.saveRecipe(heirloom())
+        clock.now += 1000
+        c.repo.editRecipe("h1") { it.copy(title = "Gravy", ingredients = it.ingredients.dropLast(1), family = null) }
+        val before = c.repo.versions("h1").first().single()
+        assertEquals("Nonna's Sunday Gravy", before.recipe.title); assertEquals(5, before.recipe.ingredients.size); assertEquals("Nonna Rosa", before.recipe.family!!.from)
+        c.repo.setFavorite("h1", true)
+        val back = c.repo.returnTo(before.id)!!
+        assertEquals("Nonna Rosa", back.family!!.from); assertTrue("what is not part of the writing stays as it is now", back.favorite)
+        assertEquals("the version just left can be returned to as well", "Gravy", c.repo.versions("h1").first().single().recipe.title)
+    }
+
+    @Test fun ticksHeartsAndIdenticalSavesAreNotVersions() = blocking {
+        val c = testContainer(ctx); val r = c.repo.saveRecipe(sampleRecipe())
+        c.repo.updateIngredients("r1") { l -> l.map { it.copy(checked = true) } }
+        c.repo.setFavorite("r1", true); c.repo.setRating("r1", 4); c.repo.toggleCategory("r1", "b_dinner"); c.repo.saveRecipe(r)
+        assertTrue(c.repo.versions("r1").first().isEmpty())
+    }
+
+    @Test fun onlyTheNewestVersionsAreKeptSoHistoryCannotGrowForever() = blocking {
+        val clock = TestClock(); val c = testContainer(ctx, clock = clock); c.repo.saveRecipe(sampleRecipe())
+        repeat(45) { i -> clock.now += 10; c.repo.editRecipe("r1") { it.copy(notes = "note $i") } }
+        val v = c.repo.versions("r1").first()
+        assertEquals(30, v.size); assertEquals("note 43", v.first().recipe.notes)
+    }
+
+    @Test fun manyQuickTapsAllCount() = blocking {
+        val c = testContainer(ctx); c.repo.saveRecipe(sampleRecipe().copy(ingredients = (1..20).map { Ingredient("i$it", "$it cups flour") }))
+        kotlinx.coroutines.coroutineScope { (1..20).map { n -> async(kotlinx.coroutines.Dispatchers.Default) { c.repo.updateIngredients("r1") { l -> l.map { if (it.id == "i$n") it.copy(checked = true) else it } } } }.awaitAll() }
+        assertEquals(20, c.repo.getRecipe("r1")!!.ingredients.count { it.checked })
+    }
+
+    @Test fun oneDamagedLineNeverEmptiesARecipe() = blocking {
+        val c = testContainer(ctx); c.repo.saveRecipe(sampleRecipe())
+        val row = c.db.recipes().get("r1")!!
+        c.db.recipes().upsert(row.copy(ingredientsJson = "[{\"id\":\"i1\",\"text\":\"1 lb spaghetti\"},{\"id\":\"i2\"},{\"id\":\"i3\",\"text\":\"3 cloves garlic\"}]"))
+        assertEquals(listOf("1 lb spaghetti", "3 cloves garlic"), c.repo.getRecipe("r1")!!.ingredients.map { it.text })
+        c.repo.editRecipe("r1") { it.copy(notes = "x") }
+        assertTrue("the text that could not be read is kept, not written over", c.repo.versions("r1").first().single().extra.unreadable.getValue("ingredients").contains("\"i2\""))
+    }
+
+    // ---- deleting ----
+
+    @Test fun aDeletedRecipeWaitsWithItsPlansUntilItIsWanted() = blocking {
+        val c = testContainer(ctx); val r = c.repo.saveRecipe(heirloom()); c.repo.addMeal(day, r, 6)
+        c.repo.deleteRecipe("h1")
+        assertNull(c.repo.getRecipe("h1")); assertTrue(c.repo.mealsFor(day, day).isEmpty())
+        val kept = c.repo.deletedRecipes().first().single()
+        val back = c.repo.bringBack(kept.id)!!
+        assertEquals(r.copy(updatedAt = back.updatedAt), back); assertEquals(6, c.repo.mealsFor(day, day).single().servings)
+        assertTrue(c.repo.deletedRecipes().first().isEmpty())
+    }
+
+    @Test fun bringingBackNeverCoversARecipeThatTookItsPlace() = blocking {
+        val c = testContainer(ctx); c.repo.saveRecipe(heirloom()); c.repo.deleteRecipe("h1")
+        c.repo.saveRecipe(sampleRecipe("h1", "Something else"))
+        val back = c.repo.bringBack(c.repo.deletedRecipes().first().single().id)!!
+        assertNotEquals("h1", back.id); assertEquals("Something else", c.repo.getRecipe("h1")!!.title); assertEquals(2, c.repo.recipeCount())
+    }
+
+    @Test fun removingForGoodTakesOnlyThatRecipesPictures() = blocking {
+        val c = testContainer(ctx)
+        val shared = c.photos.saveBytes(jpegBytes())!!; val own = c.photos.saveBytes(jpegBytes())!!; val card = c.originals.saveBytes(jpegBytes(), "jpg")!!
+        c.repo.saveRecipe(heirloom("h1", shared, own)); c.repo.saveRecipe(sampleRecipe("r2", "Other", shared))
+        c.originals.link("h1", OriginalSource(SourceKind.IMAGE, files = listOf(card), capturedAt = 1), emptyList())
+        c.repo.deleteRecipe("h1")
+        c.photos.sweep(c.housekeeping.photosInUse(), System.currentTimeMillis() + 30L * 24 * 3600 * 1000)
+        assertTrue("pictures wait with a deleted recipe", c.photos.exists(own)); assertTrue(c.originals.exists(card))
+        c.housekeeping.removeForGood(c.repo.deletedRecipes().first().map { it.id })
+        assertFalse(c.photos.exists(own)); assertFalse(c.originals.exists(card)); assertTrue("still on another recipe", c.photos.exists(shared))
+    }
+
+    @Test fun tidyingNeverRemovesAPictureSomethingStillNeeds() = blocking {
+        val c = testContainer(ctx); fun pic() = c.photos.saveBytes(jpegBytes())!!
+        val cover = pic(); val step = pic(); val family = pic(); val memory = pic(); val old = pic(); val book = pic(); val draft = pic(); val undo = pic(); val editing = pic(); val orphan = pic()
+        c.repo.saveRecipe(sampleRecipe("r1", photo = old))
+        c.repo.editRecipe("r1") { it.copy(photo = cover, directions = it.directions.mapIndexed { i, d -> if (i == 0) d.copy(image = step) else d }, family = FamilyStory(from = "Dad", photos = listOf(FamilyPhoto(family)), memories = listOf(Memory(text = "x", photo = memory)))) }
+        c.repo.saveCookbook(Cookbook(title = "Ours", cover = book))
+        c.drafts.save(RescueDraft(recipe = Recipe(title = "d", photo = draft), undo = listOf(Recipe(photo = undo))))
+        c.editor.save(OpenEdit(recipe = Recipe(title = "typing", photo = editing)))
+        c.photos.sweep(c.housekeeping.photosInUse(), System.currentTimeMillis() + 30L * 24 * 3600 * 1000)
+        listOf(cover, step, family, memory, old, book, draft, undo, editing).forEachIndexed { i, n -> assertTrue("picture $i", c.photos.exists(n)) }
+        assertFalse("used by nothing", c.photos.exists(orphan))
+    }
+
+    // ---- backup ----
+
+    private class Full(val c: AppContainer, val cover: String, val family: String, val step: String, val card: String, val draftId: String)
+
+    private suspend fun full(clock: TestClock = TestClock()): Full {
+        val c = testContainer(ctx, clock = clock); c.drafts.eraseAll(); c.originals.eraseAll(); c.photos.all().forEach { it.delete() }
+        val cover = c.photos.saveBytes(jpegBytes())!!; val family = c.photos.saveBytes(jpegBytes())!!; val step = c.photos.saveBytes(jpegBytes())!!; val card = c.originals.saveBytes(jpegBytes(), "jpg")!!
+        c.repo.saveRecipe(heirloom("h1", cover, family).let { r -> r.copy(directions = r.directions.mapIndexed { i, d -> if (i == 1) d.copy(image = step) else d }) })
+        c.repo.saveRecipe(sampleRecipe("r2", "Second").copy(variationOf = "h1", variationOfTitle = "Nonna's Sunday Gravy"))
+        c.originals.link("h1", OriginalSource(SourceKind.IMAGE, files = listOf(card), text = "2 lbs tomatoes", capturedAt = 5), listOf(HelpNote(target = "source", text = "Is this a 1 or a 7?")))
+        c.repo.saveCookbook(Cookbook(id = "b1", title = "Our Family Table", dedication = "For Nonna", cover = cover, chapters = listOf(CookbookChapter(title = "Sundays", recipeIds = listOf("h1", "r2")))))
+        val draft = RescueDraft(recipe = Recipe(title = "Half-read card"), createdAt = 1, updatedAt = 1); c.drafts.save(draft)
+        c.repo.addMeals(listOf(MealEntry(day.toString(), "h1", 6))); c.shoppingList().add(Parse.quick("12 eggs"))
+        return Full(c, cover, family, step, card, draft.id)
+    }
+
+    private fun newPhone(clock: TestClock = TestClock()): AppContainer {
+        listOf("photos", "originals", "drafts", "safety", "editor").forEach { File(ctx.filesDir, it).deleteRecursively() }
+        return testContainer(ctx, clock = clock)
+    }
+
+    @Test fun aBackupCarriesEverythingToANewPhone() = blocking {
+        val f = full(); val zip = File(ctx.cacheDir, "all.zip"); val uri = Uri.fromFile(zip)
+        val report = f.c.backup.save(uri)
+        assertTrue("the finished file was read back", report.checked); assertEquals(2, report.recipes); assertEquals(3, report.photos); assertEquals(1, report.originals); assertEquals(zip.length(), report.bytes)
+        val card = f.c.originals.file(f.card).readBytes()
+        val b = newPhone(); assertFalse(b.photos.exists(f.cover))
+        val preview = b.backup.preview(uri); assertEquals(2, preview.recipes); assertEquals(0, b.repo.recipeCount())
+        val sum = b.backup.restore(uri, RestoreMode.MERGE)
+        assertEquals(2, sum.added); assertEquals(0, sum.updated); assertEquals(0, sum.missingFiles); assertFalse(sum.listProblem)
+        val r = b.repo.getRecipe("h1")!!
+        assertEquals("Nonna Rosa", r.family!!.from); assertEquals("Christmas at the lake", r.family!!.memories.single().text)
+        listOf(f.cover, f.family, f.step).forEach { assertTrue(b.photos.exists(it)) }
+        assertArrayEquals("the handwritten card comes back exactly as it was photographed", card, b.originals.file(f.card).readBytes())
+        assertEquals("Is this a 1 or a 7?", b.originals.forRecipe("h1")!!.helpNotes.single().text)
+        assertEquals("h1", b.repo.getRecipe("r2")!!.variationOf); assertEquals("For Nonna", b.repo.getCookbook("b1")!!.dedication)
+        assertEquals("Half-read card", b.drafts.get(f.draftId)!!.recipe.title); assertEquals(6, b.repo.mealsFor(day, day).single().servings); assertEquals(1, b.shoppingList().live().size)
+        assertFalse(File(ctx.filesDir, "restoring").exists())
+    }
+
+    @Test fun mergingKeepsNewerEditsAndRemembersWhatItReplaces() = blocking {
+        val clock = TestClock(); val f = full(clock); val uri = Uri.fromFile(File(ctx.cacheDir, "merge.zip")); f.c.backup.save(uri)
+        clock.now += 1000
+        f.c.repo.editRecipe("h1") { it.copy(title = "Edited after the backup") }
+        var sum = f.c.backup.restore(uri, RestoreMode.MERGE)
+        assertEquals("the newer edit on the phone stays", "Edited after the backup", f.c.repo.getRecipe("h1")!!.title); assertEquals(2, sum.unchanged); assertEquals(0, sum.updated)
+        // the other way round: the file is newer
+        val newer = Uri.fromFile(File(ctx.cacheDir, "newer.zip")); f.c.backup.save(newer)
+        val old = newPhone(TestClock(clock.now - 500)); old.repo.saveRecipe(heirloom().copy(title = "Older words here", notes = "Only on this phone"))
+        sum = old.backup.restore(newer, RestoreMode.MERGE)
+        assertEquals("Edited after the backup", old.repo.getRecipe("h1")!!.title); assertEquals(1, sum.updated); assertEquals(1, sum.added)
+        val kept = old.repo.versions("h1").first().single()
+        assertEquals(Kept.REPLACED, kept.kind); assertEquals("Only on this phone", kept.recipe.notes)
+    }
+
+    @Test fun aFileFromAnAppWithoutStoriesNeverTakesAStoryAway() = blocking {
+        val c = newPhone(TestClock(1000)); c.repo.saveRecipe(heirloom())
+        val plain = File(ctx.cacheDir, "old-app.json").apply { writeText(BackupCodec.encode(BackupFile(exportedAt = 1, recipes = listOf(sampleRecipe("h1", "New title").copy(updatedAt = 5000))))) }
+        c.backup.restore(Uri.fromFile(plain), RestoreMode.MERGE)
+        assertEquals("New title", c.repo.getRecipe("h1")!!.title); assertEquals("Nonna Rosa", c.repo.getRecipe("h1")!!.family!!.from)
+    }
+
+    @Test fun replacingMakesASafetyCopyThatBringsEverythingBack() = blocking {
+        val f = full(); val other = File(ctx.cacheDir, "one.json").apply { writeText(BackupCodec.encode(BackupFile(exportedAt = 1, recipes = listOf(sampleRecipe("x", "The only one"))))) }
+        f.c.backup.restore(Uri.fromFile(other), RestoreMode.REPLACE)
+        assertEquals(listOf("The only one"), f.c.repo.recipes().first().map { it.title })
+        val copy = f.c.backup.safety.all().single(); assertEquals(SafetyReason.BEFORE_RESTORE, copy.reason); assertEquals(2, copy.recipes)
+        f.c.photos.sweep(f.c.housekeeping.photosInUse(), System.currentTimeMillis() + 30L * 24 * 3600 * 1000)
+        assertTrue("a safety copy keeps its pictures from being tidied away", f.c.photos.exists(f.family))
+        f.c.backup.restore(f.c.backup.safety.uri(copy), RestoreMode.MERGE)
+        assertEquals("Nonna Rosa", f.c.repo.getRecipe("h1")!!.family!!.from); assertEquals(3, f.c.repo.recipeCount())
+    }
+
+    @Test fun aDamagedOrShortBackupChangesNothing() = blocking {
+        val f = full(); val good = File(ctx.cacheDir, "good.zip"); f.c.backup.save(Uri.fromFile(good)); val bytes = good.readBytes()
+        val c = newPhone(); c.repo.saveRecipe(sampleRecipe("mine", "Mine"))
+        fun check(name: String, content: ByteArray) = runBlocking {
+            val bad = File(ctx.cacheDir, name).apply { writeBytes(content) }
+            for (mode in RestoreMode.entries) try { c.backup.restore(Uri.fromFile(bad), mode); fail("$name $mode was accepted") } catch (e: BackupException) { assertTrue(e.message!!.isNotBlank()) }
+            assertEquals(name, listOf("Mine"), c.repo.recipes().first().map { it.title }); assertFalse(File(ctx.filesDir, "restoring").exists())
+        }
+        check("cut-in-data.zip", bytes.copyOf(200))
+        check("cut-in-photos.zip", bytes.copyOf(bytes.size * 2 / 3))
+        check("flipped.zip", bytes.copyOf().also { b -> val at = b.size * 6 / 10; for (i in at until at + 40) b[i] = (b[i].toInt() xor 0x55).toByte() })
+        check("empty.zip", ByteArray(0)); check("text.zip", "hello".toByteArray())
+        check("newer.json", """{"format":"touch-recipe-backup","version":99,"recipes":[]}""".toByteArray())
+        assertEquals("no safety copy is needed when nothing was replaced", 0, c.backup.safety.all().size)
+    }
+
+    @Test fun namesInsideABackupCannotReachOutsideTheApp() = blocking {
+        val c = newPhone(); val evil = File(ctx.cacheDir, "evil.zip")
+        ZipOutputStream(evil.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("data.json")); z.write(BackupCodec.encode(BackupFile(exportedAt = 1, recipes = listOf(sampleRecipe("../../escape", "Odd id")))).toByteArray()); z.closeEntry()
+            for (n in listOf("photos/../../out.jpg", "photos/..", "originals/../recipes/x.json", "photos/a/b.jpg", "photos/ok.jpg")) { z.putNextEntry(ZipEntry(n)); z.write(jpegBytes()); z.closeEntry() }
+        }
+        c.backup.restore(Uri.fromFile(evil), RestoreMode.MERGE)
+        assertTrue(c.photos.exists("ok.jpg")); assertEquals(1, c.photos.all().size); assertFalse(File(ctx.filesDir, "out.jpg").exists()); assertFalse(File(ctx.filesDir.parentFile, "out.jpg").exists())
+        val r = c.repo.recipes().first().single(); assertEquals("Odd id", r.title); assertTrue(SafeFiles.isPlainId(r.id))
+    }
+
+    @Test fun aBackupThatCannotBeWrittenIsReportedAndRemoved() = blocking {
+        val f = full(); val dir = File(ctx.cacheDir, "nowhere").apply { deleteRecursively() }
+        try { f.c.backup.save(Uri.fromFile(File(dir, "x.zip"))); fail() } catch (e: BackupException) { assertTrue(e.message!!.contains("could not be")) }
+        assertEquals("a failed backup is not recorded as one", 0L, f.c.prefs.lastBackup.value.at)
+        f.c.backup.save(Uri.fromFile(File(ctx.cacheDir, "y.zip"))); assertEquals(2, f.c.prefs.lastBackup.value.recipes)
+    }
+
+    @Test fun deletingEverythingMeansEverythingUnlessASafetyCopyIsWanted() = pumped {
+        val f = full(); f.c.repo.addCustomCategoryReturningId("Ours")
+        val copy = f.c.housekeeping.eraseEverything(keepCopy = true)!!
+        assertEquals(0, f.c.repo.recipeCount()); assertTrue(f.c.drafts.all().isEmpty()); assertTrue(f.c.repo.categories().first().all { it.builtIn }); assertTrue(f.c.shoppingList().live().isEmpty())
+        f.c.backup.restore(f.c.backup.safety.uri(copy), RestoreMode.MERGE)
+        assertEquals("Nonna Rosa", f.c.repo.getRecipe("h1")!!.family!!.from); assertTrue(f.c.photos.exists(f.family)); assertNotNull(f.c.originals.forRecipe("h1"))
+        assertNull(f.c.housekeeping.eraseEverything(keepCopy = false))
+        assertEquals(0, f.c.photos.all().size); assertEquals(0, f.c.originals.allFiles().size); assertTrue(f.c.backup.safety.all().isEmpty()); assertTrue(f.c.repo.deletedRecipes().first().isEmpty())
+    }
+
+    @Test fun safetyCopiesStaySmallAndFew() = blocking {
+        val clock = TestClock(); val f = full(clock)
+        repeat(8) { clock.now += 1000; assertNotNull(f.c.backup.safety.make(SafetyReason.AFTER_UPDATE)) }
+        assertEquals(SafetyCopies.KEEP, f.c.backup.safety.all().size)
+        ZipFile(f.c.backup.safety.all().first().file).use { z -> assertEquals(setOf("data.json", "shopping.json"), z.entries().toList().map { it.name }.toSet()) }
+        val empty = newPhone(); assertNull("nothing to protect yet", empty.backup.safety.make(SafetyReason.AFTER_UPDATE))
+    }
+
+    // ---- interruptions ----
+
+    @Test fun aFileIsEitherTheOldOneOrTheNewOneNeverHalf() {
+        val f = File(ctx.filesDir, "half/test.json"); SafeFiles.write(f, "old and whole".toByteArray())
+        try { SafeFiles.write(f) { out -> out.write("new but".toByteArray()); throw java.io.IOException("No space left on device") }; fail() } catch (e: java.io.IOException) { }
+        assertEquals("old and whole", f.readText()); assertEquals(1, f.parentFile!!.listFiles()!!.size)
+    }
+
+    @Test fun typingSurvivesTheAppBeingClosed() {
+        val c = testContainer(ctx); c.editor.clear()
+        c.editor.save(OpenEdit(recipe = Recipe(title = "Half typed", ingredients = listOf(Ingredient("a", "2 cups"))), sourceText = "Mum"))
+        val again = EditorStore(ctx, DraftStore(ctx)); assertEquals("Half typed", again.find(null)!!.recipe.title); assertNull(again.find("other"))
+        again.setAside(); assertNull(again.open.value); assertEquals("Half typed", DraftStore(ctx).all().first().recipe.title)
+        c.editor.clear(); c.drafts.eraseAll()
+    }
+
+    @Test fun cookingRemembersServingsAndEveryTimer() = blocking {
+        val c = testContainer(ctx); c.repo.saveRecipe(sampleRecipe())
+        c.repo.saveCookSession(Repository.CookSession("r1", 1, setOf(0), CookTimer(600_000, 500_000, 123L), 1, false, servings = 10, others = listOf(StepTimer(0, 60_000, 30_000, 99L))))
+        val s = c.repo.cookSession("r1")!!; assertEquals(10, s.servings); assertEquals(99L, s.others.single().endAtMs)
+    }
+
+    // ---- Android's own backup ----
+
+    @Test fun theWordsAreSavedBeforeAnyPictures() = blocking {
+        val f = full(); val db = File(ctx.dataDir, "databases").apply { mkdirs() }; File(db, "touch_recipe.db").writeText("db"); File(db, "touch_recipe.db-wal").writeText("wal")
+        val (words, pictures) = FamilyBackupAgent.plan(ctx.filesDir, db, File(ctx.dataDir, "shared_prefs"))
+        assertTrue(words.map { it.name }.containsAll(listOf("touch_recipe.db", "touch_recipe.db-wal", "h1.json", f.draftId + ".json")))
+        assertEquals(setOf(f.cover, f.family, f.step, f.card), pictures.map { it.name }.toSet())
+        assertEquals(pictures.map { it.length() }.sorted(), pictures.map { it.length() })
+        assertTrue(words.none { it in pictures })
+    }
+
+    // ---- a large family library ----
+
+    @Test fun thousandsOfRecipesSaveAndComeBack() = blocking {
+        val c = newPhone(); val n = 2500
+        c.db.recipes().upsertAll((1..n).map { sampleRecipe("r$it", "Recipe $it").copy(rawSource = "x".repeat(2000), createdAt = 1, updatedAt = it.toLong()).toEntity() })
+        val zip = File(ctx.cacheDir, "big.zip"); assertEquals(n, c.backup.save(Uri.fromFile(zip)).recipes)
+        val b = newPhone(); assertEquals(n, b.backup.restore(Uri.fromFile(zip), RestoreMode.MERGE).added)
+        assertEquals(n, b.repo.recipes().first().size); assertEquals("Recipe 77", b.repo.getRecipe("r77")!!.title)
+    }
+
+    @Test fun aHugePhotoIsKeptWithoutFillingMemory() = blocking {
+        val c = testContainer(ctx); val big = File(ctx.cacheDir, "big.bin")
+        RandomAccessFile(big, "rw").use { it.setLength(90L * 1024 * 1024) }
+        val name = c.originals.copyFromUri(Uri.fromFile(big), "jpg"); assertNotNull("a 90 MB original is kept", name); assertEquals(big.length(), c.originals.file(name!!).length())
+        c.originals.file(name).delete(); big.delete(); Unit
+    }
+}

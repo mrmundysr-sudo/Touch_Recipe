@@ -62,10 +62,10 @@ import kotlinx.coroutines.launch
 
 data class CookUi(
     val recipe: Recipe, val steps: List<Direction>, val index: Int, val completed: Set<Int>,
-    val timer: CookTimer, val timerStep: Int, val finished: Boolean,
+    val timer: CookTimer, val timerStep: Int, val finished: Boolean, val servings: Int? = null,
 ) { val step: Direction get() = steps[index.coerceIn(0, steps.lastIndex)] }
 
-class CookViewModel(private val c: AppContainer, val id: String) : ViewModel() {
+class CookViewModel(private val c: AppContainer, val id: String, private val asked: Int? = null) : ViewModel() {
     private val _ui = MutableStateFlow<CookUi?>(null)
     val ui: StateFlow<CookUi?> = _ui
     val missing = MutableStateFlow(false)
@@ -77,12 +77,12 @@ class CookViewModel(private val c: AppContainer, val id: String) : ViewModel() {
             val steps = r?.directions?.filter { !it.header }.orEmpty()
             if (r == null || steps.isEmpty()) { missing.value = true; return@launch }
             val s = c.repo.cookSession(id)
-            _ui.value = if (s != null && !s.finished) CookUi(r, steps, s.stepIndex.coerceIn(0, steps.lastIndex), s.completed.filter { it < steps.size }.toSet(), s.timer, s.timerStep, false)
-            else { val t = CookTimer().withDuration(steps[0].timerSeconds); CookUi(r, steps, 0, emptySet(), t, 0, false).also { persist(it) } }
+            _ui.value = if (s != null && !s.finished) CookUi(r, steps, s.stepIndex.coerceIn(0, steps.lastIndex), s.completed.filter { it < steps.size }.toSet(), s.timer, s.timerStep, false, asked ?: s.servings).also { if (it.servings != s.servings) persist(it) }
+            else { val t = CookTimer().withDuration(steps[0].timerSeconds); CookUi(r, steps, 0, emptySet(), t, 0, false, asked).also { persist(it) } }
         }
     }
 
-    private fun persist(u: CookUi) { viewModelScope.launch { c.repo.saveCookSession(CookSession(id, u.index, u.completed, u.timer, u.timerStep, u.finished)) } }
+    private fun persist(u: CookUi) { viewModelScope.launch { c.repo.saveCookSession(CookSession(id, u.index, u.completed, u.timer, u.timerStep, u.finished, u.servings)) } }
     private fun update(f: (CookUi) -> CookUi) { val u = _ui.value ?: return; val n = f(u); _ui.value = n; persist(n) }
 
     /** The timer belongs to the step it was started on: moving on never silently resets a timer that is running or paused mid-way. */
@@ -110,9 +110,10 @@ class CookViewModel(private val c: AppContainer, val id: String) : ViewModel() {
 }
 
 @Composable
-fun CookScreen(c: AppContainer, nav: NavController, id: String, servings: Int? = null) {
-    val vm = vmOf("cook-$id") { CookViewModel(c, id) }
+fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: Int? = null) {
+    val vm = vmOf("cook-$id") { CookViewModel(c, id, askedServings) }
     val ui by vm.ui.collectAsState()
+    val servings = ui?.servings
     val liveRecipe by remember { c.repo.recipe(id) }.collectAsState(initial = null)   // live, so ticking an ingredient here and on the recipe stay in step
     val missing by vm.missing.collectAsState()
     val context = LocalContext.current

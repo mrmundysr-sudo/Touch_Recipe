@@ -8,12 +8,12 @@ plugins {
 
 android {
     namespace = "com.mundymorning.touchrecipe"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.mundymorning.touchrecipe"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("TR_VERSION_CODE") ?: "1").toInt()
         versionName = "1.5.1"
         manifestPlaceholders["appLabel"] = "@string/app_name"
@@ -57,7 +57,11 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     // -PstudioAbi=arm64-v8a builds for one processor type (a much smaller APK).
     providers.gradleProperty("studioAbi").orNull?.let { abi -> defaultConfig.ndk.abiFilters += abi }
-    packaging { resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES") }
+    packaging {
+        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES",
+            // Tables for post-quantum ciphers that come with the PDF reader's crypto library. The app never uses them; they add about 9 MB.
+            "org/bouncycastle/pqc/**")
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

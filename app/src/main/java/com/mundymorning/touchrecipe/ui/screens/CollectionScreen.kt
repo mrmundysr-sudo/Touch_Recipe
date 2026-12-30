@@ -164,7 +164,7 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean) {
     categoryFor?.let { rid ->
         val r = all.firstOrNull { it.id == rid }
         if (r == null) categoryFor = null
-        else CategoryPickerSheet(r, cats.filter { it.enabled }, onToggle = { id -> scope.launch { c.repo.saveRecipe(r.copy(categoryIds = if (id in r.categoryIds) r.categoryIds - id else r.categoryIds + id)) } },
+        else CategoryPickerSheet(r, cats.filter { it.enabled }, onToggle = { id -> scope.launch { c.repo.toggleCategory(r.id, id) } },
             onManage = { categoryFor = null; nav.navigate(Routes.CATEGORIES) }, onDismiss = { categoryFor = null })
     }
     if (filters) FilterSheet(cats.filter { it.enabled }, category, favOnly, sort, onDismiss = { filters = false },

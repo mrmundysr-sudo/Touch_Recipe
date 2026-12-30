@@ -58,20 +58,19 @@ class DetailViewModel(private val c: AppContainer, val id: String) : ViewModel()
 
     fun step(delta: Int) { val base = recipe.value?.servings ?: servings.value ?: 4; servings.value = ((servings.value ?: base) + delta).coerceIn(1, 99) }
     fun toggleIngredient(i: Ingredient) = viewModelScope.launch { c.repo.updateIngredients(id) { l -> l.map { if (it.id == i.id) it.copy(checked = !it.checked) else it } } }
+    // every change starts from what is stored, never from the copy on screen, so two quick changes can't undo each other
     fun saveIngredients(rows: List<EditRow>) = viewModelScope.launch {
-        val old = recipe.value?.ingredients.orEmpty().associateBy { it.id }
-        c.repo.updateIngredients(id) { rows.map { r -> Ingredient(r.id, r.text.trim(), r.header, old[r.id]?.checked ?: false) } }
-        touch()
+        c.repo.editRecipe(id) { r -> val old = r.ingredients.associateBy { it.id }; r.copy(ingredients = rows.map { x -> Ingredient(x.id, x.text.trim(), x.header, old[x.id]?.checked ?: false) }) }
     }
     fun saveDirections(rows: List<EditRow>) = viewModelScope.launch {
-        val r = recipe.value ?: return@launch
-        val old = r.directions.associateBy { it.id }
-        c.repo.saveRecipe(r.copy(directions = rows.map { x -> Direction(x.id, x.text.trim(), if (x.header) null else (old[x.id]?.takeIf { it.text == x.text.trim() }?.timerSeconds ?: Durations.timerSeconds(x.text)), x.header) }))
+        c.repo.editRecipe(id) { r ->
+            val old = r.directions.associateBy { it.id }
+            r.copy(directions = rows.map { x -> val was = old[x.id]; Direction(x.id, x.text.trim(), if (x.header) null else (was?.takeIf { it.text == x.text.trim() }?.timerSeconds ?: Durations.timerSeconds(x.text)), x.header, was?.image) })
+        }
     }
-    private suspend fun touch() { recipe.value?.let { c.repo.saveRecipe(it) } }
     fun setRating(n: Int) = viewModelScope.launch { recipe.value?.let { c.repo.setRating(it.id, n) } }
     fun toggleFavorite() = viewModelScope.launch { recipe.value?.let { c.repo.setFavorite(it.id, !it.favorite) } }
-    fun setPhoto(name: String?) = viewModelScope.launch { recipe.value?.let { c.repo.saveRecipe(it.copy(photo = name)) } }
+    fun setPhoto(name: String?) = viewModelScope.launch { c.repo.editRecipe(id) { it.copy(photo = name) } }
 }
 
 private typealias Durations = com.mundymorning.touchrecipe.core.importer.Durations

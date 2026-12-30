@@ -46,7 +46,7 @@ class PlannerDataTest {
             db.version = 2
         }
         val db = androidx.room.Room.databaseBuilder(ctx, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
+            .addMigrations(*AppDatabase.MIGRATIONS).allowMainThreadQueries().build()
         val plan = Meals.ordered(db.meals().all().map { it.toModel() })
         assertEquals(listOf("r1", "r2"), plan.map { it.recipeId })
         assertEquals(listOf("DINNER", "DINNER"), plan.map { it.slot })

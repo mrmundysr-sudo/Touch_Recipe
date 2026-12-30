@@ -97,6 +97,20 @@ class Prefs(private val sp: SharedPreferences) {
     fun markGlowPlayed(page: String) { sp.edit().putInt("glow_$page", glowPlays(page) + 1).apply() }
     fun resetGlow() { val e = sp.edit(); sp.all.keys.filter { it.startsWith("glow_") }.forEach { e.remove(it) }; e.apply(); welcomeSeen = false }
 
+    /** When this phone last saved a full backup file, and how many recipes it held. Belongs to this phone, so it is not part of a backup. */
+    private val _backup = MutableStateFlow(LastBackup(sp.getLong("backup_at", 0L), sp.getInt("backup_recipes", 0)))
+    val lastBackup: StateFlow<LastBackup> = _backup.asStateFlow()
+    fun recordBackup(at: Long, recipes: Int) { sp.edit().putLong("backup_at", at).putInt("backup_recipes", recipes).apply(); _backup.value = LastBackup(at, recipes) }
+
+    /** The folder chosen for automatic backups, and the files the app made there. Belongs to this phone. */
+    private val _auto = MutableStateFlow(AutoBackupState.decode(sp.getString("auto_backup", null)))
+    val autoBackup: StateFlow<AutoBackupState> = _auto.asStateFlow()
+    fun setAutoBackup(v: AutoBackupState) { sp.edit().putString("auto_backup", AutoBackupState.encode(v)).commit(); _auto.value = v }
+
+    /** The app version that last ran here, to notice an update. */
+    var lastVersion: String get() = sp.getString("last_version", "")!!; set(v) { sp.edit().putString("last_version", v).apply() }
+    var tidiedAt: Long get() = sp.getLong("tidied_at", 0L); set(v) { sp.edit().putLong("tidied_at", v).apply() }
+
     fun exportable(): Map<String, String> = mapOf(
         "theme" to _theme.value.name, "text_size" to _textSize.value.name, "glow" to _glow.value.toString(), "motion" to _motion.value.name,
         "keep_awake" to _keepAwake.value.toString(), "sunday_start" to _sundayStart.value.toString(), "vibrate" to _vibrate.value.toString(),

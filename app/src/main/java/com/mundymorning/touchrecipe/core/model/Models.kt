@@ -25,6 +25,34 @@ data class Direction(
     val image: String? = null,
 )
 
+/** A family photo kept with a recipe: a file in the photo store, and what it shows. */
+@Serializable
+data class FamilyPhoto(val file: String, val caption: String = "")
+
+/** Something worth remembering about a time this was made. [date] is an ISO day ("2026-12-24") or "" when nobody remembers. */
+@Serializable
+data class Memory(val id: String = newId(), val date: String = "", val text: String = "", val photo: String? = null, val by: String = "")
+
+/**
+ * What makes a recipe the family's own. Every part is optional and free text, because families remember in their own words
+ * ("around 1952", "every Christmas Eve"). An ordinary recipe has none of this and never asks for it.
+ */
+@Serializable
+data class FamilyStory(
+    /** Who the recipe came from: "Grandma Rose". */
+    val from: String = "",
+    val since: String = "",
+    val place: String = "",
+    val occasion: String = "",
+    val story: String = "",
+    val photos: List<FamilyPhoto> = emptyList(),
+    val memories: List<Memory> = emptyList(),
+) {
+    val isEmpty: Boolean get() = from.isBlank() && since.isBlank() && place.isBlank() && occasion.isBlank() && story.isBlank() && photos.isEmpty() && memories.isEmpty()
+    val photoFiles: List<String> get() = photos.map { it.file } + memories.mapNotNull { it.photo }
+    val searchText: String get() = listOf(from, since, place, occasion, story).plus(photos.map { it.caption }).plus(memories.map { it.text + " " + it.by }).filter { it.isNotBlank() }.joinToString(" ")
+}
+
 @Serializable
 data class Recipe(
     val id: String = newId(),
@@ -50,13 +78,21 @@ data class Recipe(
     val updatedAt: Long = 0L,
     /** Star rating 1..5; 0 = not rated (the default). Optional in backups, so older backups and apps that lack it still load. */
     val rating: Int = 0,
+    /** Who it came from, its story, family photos and memories. Null for an ordinary recipe. Optional in backups, like [rating]. */
+    val family: FamilyStory? = null,
+    /** The recipe this one is a version of ("Anna's gluten-free one"). The title is kept too, so it still reads well when that recipe is not on this phone. */
+    val variationOf: String? = null,
+    val variationOfTitle: String? = null,
 ) {
+    /** Every file in the photo store this recipe needs. Anything that copies, backs up or tidies photos must use this. */
+    val photoFiles: List<String> get() = (listOfNotNull(photo) + directions.mapNotNull { it.image } + family?.photoFiles.orEmpty()).distinct()
     val effectiveTotal: Int? get() = totalMinutes ?: if (prepMinutes != null || cookMinutes != null) (prepMinutes ?: 0) + (cookMinutes ?: 0) else null
     val searchText: String
         get() = buildString {
             append(title).append('\n').append(description).append('\n').append(notes).append('\n')
             append(sourceUrl.orEmpty()).append('\n').append(sourceName.orEmpty()).append('\n').append(cuisine.orEmpty()).append('\n')
             ingredients.forEach { append(it.text).append('\n') }
+            family?.let { append(it.searchText).append('\n') }
         }.lowercase()
 }
 
@@ -85,6 +121,10 @@ data class OriginalSource(
 /** "Ask Mom whether this says 1 cup or 1/2 cup": a question attached to a line, a field or a spot on the original, kept until resolved. */
 @Serializable
 data class HelpNote(val id: String = newId(), val target: String, val text: String, val resolved: Boolean = false, val page: Int = 0, val x: Float? = null, val y: Float? = null)
+
+/** The original kept with a saved recipe, and the questions still open on it. */
+@Serializable
+data class RecipeOriginal(val recipeId: String, val source: OriginalSource = OriginalSource(), val helpNotes: List<HelpNote> = emptyList())
 
 enum class Confidence { HIGH, MEDIUM, LOW }
 enum class ImportMethod { JSON_LD, MICRODATA, HTML, TEXT, OCR, SOCIAL_CAPTION, MANUAL }
@@ -154,6 +194,29 @@ data class MenuItem(val day: Int, val slot: String, val recipeId: String = "", v
 /** A week saved by name, to plan again. */
 @Serializable
 data class WeekMenu(val id: String = newId(), val name: String, val items: List<MenuItem> = emptyList(), val createdAt: Long = 0L)
+
+/** One chapter of a cookbook: its recipes in the order they are read. */
+@Serializable
+data class CookbookChapter(val id: String = newId(), val title: String = "", val intro: String = "", val recipeIds: List<String> = emptyList())
+
+/**
+ * A family cookbook: chosen recipes in a chosen order, with a cover and a dedication. It only points at recipes, so deleting a
+ * cookbook never touches them, and a recipe that was deleted simply leaves its place until it is brought back.
+ */
+@Serializable
+data class Cookbook(
+    val id: String = newId(),
+    val title: String = "",
+    val subtitle: String = "",
+    val dedication: String = "",
+    /** File name in the photo store. */
+    val cover: String? = null,
+    val chapters: List<CookbookChapter> = emptyList(),
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+) {
+    val recipeIds: List<String> get() = chapters.flatMap { it.recipeIds }.distinct()
+}
 
 @Serializable
 data class SourceRef(val recipeId: String, val title: String)

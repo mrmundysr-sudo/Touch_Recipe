@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- FamilyBackupAgent decides how much of this is saved: the words always, pictures as far as Android's 25 MB cloud limit allows. These rules say what may come back. -->
 <full-backup-content>
     <include domain="database" path="touch_recipe.db" />
-    <include domain="file" path="photos/" />
-    <include domain="sharedpref" path="touch_recipe_prefs.xml" />
+    <include domain="database" path="touch_recipe.db-wal" />
     <include domain="database" path="grocery.db" />
-    <include domain="file" path="coupon-wallet/" />
+    <include domain="database" path="grocery.db-wal" />
+    <include domain="sharedpref" path="touch_recipe_prefs.xml" />
     <include domain="sharedpref" path="shopping.xml" />
+    <include domain="file" path="originals/" />
+    <include domain="file" path="drafts/" />
+    <include domain="file" path="editor/" />
+    <include domain="file" path="photos/" />
+    <include domain="file" path="coupon-wallet/" />
 </full-backup-content>

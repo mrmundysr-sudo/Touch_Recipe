@@ -149,7 +149,7 @@ class FlowsTest {
         rule.tapArt("save"); rule.assertPage("Imported Carbonara")
         val saved = recipes().single()
         assertEquals("https://example.com/carbonara", saved.sourceUrl); assertEquals(3, saved.ingredients.size); assertEquals(2, saved.directions.size); assertEquals(540, saved.directions[0].timerSeconds)
-        assertNotNull("raw source preserved for later correction", saved.rawSource)
+        assertNotNull("raw source preserved for later correction", runBlocking { c.repo.getRecipe(saved.id) }!!.rawSource)
     }
 
     @Test fun importPastedTextCorrectAndSave() {
@@ -402,6 +402,7 @@ class FlowsTest {
         tap("dish-leftovers", scroll = true); await { planned().size == 2 && planned().any { it.leftover } }
         rule.onAllNodesWithContentDescription("Options for Spaghetti al Pomodoro")[0].performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         tap("dish-remove", scroll = true); await { planned().size == 1 }
+        rule.waitText("Removed", substring = true)   // an earlier message has an Undo of its own
         rule.waitText("Undo"); rule.onNodeWithText("Undo").performClick(); await { planned().size == 2 }
     }
 

@@ -1,0 +1,65 @@
+package com.mundymorning.touchrecipe.data
+
+import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.BuildConfig
+import com.mundymorning.touchrecipe.shop.eraseShopping
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Knows which files are still needed. Removing files is always the last step, and only ever of files nothing refers to. */
+class Housekeeping(private val c: AppContainer) {
+
+    /** Every picture used by a recipe, an earlier version, a deleted recipe, a cookbook, an unfinished recipe, the open editor or a safety copy. */
+    suspend fun photosInUse(): Set<String> = withContext(Dispatchers.IO) {
+        val out = HashSet(c.repo.photoNames())
+        c.drafts.all().forEach { d -> out += d.recipe.photoFiles; (d.undo + d.redo).forEach { out += it.photoFiles } }
+        c.editor.open.value?.let { out += it.recipe.photoFiles }
+        c.importSession.photoFile?.let { out += it }
+        out += c.backup.safety.photosNeeded()
+        out
+    }
+
+    /** After the app has started, quietly: a safety copy after an update, a weekly tidy of leftover pictures, and a due automatic backup. */
+    suspend fun upkeep() = withContext(Dispatchers.IO) {
+        val before = c.prefs.lastVersion
+        if (before != BuildConfig.VERSION_NAME) {
+            // an existing library has just met a new version of the app: keep it as it is now
+            if (c.repo.recipeCount() > 0) runCatching { c.backup.safety.make(SafetyReason.AFTER_UPDATE) }
+            c.prefs.lastVersion = BuildConfig.VERSION_NAME
+        }
+        if (c.clock() - c.prefs.tidiedAt > WEEK_MS) {
+            runCatching { c.photos.sweep(photosInUse(), c.clock()) }
+            c.prefs.tidiedAt = c.clock()
+        }
+        runCatching { c.autoBackup.run() }
+        Unit
+    }
+
+    /** "Remove for good" in Recently deleted: the recipes, their earlier versions, their pictures and their originals. */
+    suspend fun removeForGood(keptIds: List<String>) = withContext(Dispatchers.IO) {
+        val gone = c.repo.forgetDeleted(keptIds)
+        val used = photosInUse()
+        gone.flatMap { it.recipe.photoFiles }.distinct().filter { it !in used }.forEach { c.photos.delete(it) }
+        gone.forEach { k -> if (c.repo.getRecipe(k.recipeId) == null) c.originals.unlink(k.recipeId, c.drafts) }
+    }
+
+    /**
+     * "Delete everything". With [keepCopy] a safety copy is made first, and the pictures it needs stay with it.
+     * Without it, nothing the person made is left on the phone.
+     */
+    suspend fun eraseEverything(keepCopy: Boolean) = withContext(Dispatchers.IO) {
+        val copy = if (keepCopy) c.backup.safety.make(SafetyReason.BEFORE_DELETE_ALL) else null
+        c.prefs.timers.value.forEach { TimerAlarm.cancel(c.context, it.id) }
+        c.repo.clearEverything()
+        c.db.categories().clear(); c.repo.ensureSeeded()
+        withContext(Dispatchers.Main.immediate) { c.eraseShopping() }
+        c.prefs.saveTimers(emptyList())
+        c.editor.clear(); c.importSession.clear(); c.drafts.eraseAll()
+        if (copy == null) { c.backup.safety.eraseAll(); c.originals.eraseAll(); c.photos.all().forEach { it.delete() } }
+        c.context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+        c.prefs.recordBackup(0L, 0)
+        copy
+    }
+
+    private companion object { const val WEEK_MS = 7L * 24 * 3600 * 1000 }
+}

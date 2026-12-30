@@ -109,7 +109,7 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
         Text("Open-source notices: Playfair Display and Source Sans 3 (SIL Open Font License 1.1), jsoup (MIT), AndroidX, Room and Kotlin libraries (Apache 2.0), Google ML Kit text recognition (on-device; Google ML Kit terms). Full license texts are bundled with the app.", style = MaterialTheme.typography.bodySmall)
     }
     if (wipe) ConfirmDialog("Delete everything?", "This permanently removes all recipes, photos, meal plans, the shopping list with its history and coupons, and cooking progress from this phone. This can't be undone. Make a backup first if you might want them back.", "Delete everything", destructive = true,
-        onDismiss = { wipe = false }, onConfirm = { wipe = false; scope.launch { c.db.recipes().clear(); c.db.meals().clear(); c.db.meals().clearNotes(); c.db.meals().clearMenus(); c.db.grocery().clear(); c.eraseShopping(); c.db.cook().clear(); c.prefs.saveTimers(emptyList()); c.photos.all().forEach { it.delete() }; snack.showSnackbar("All data deleted.") } })
+        onDismiss = { wipe = false }, onConfirm = { wipe = false; scope.launch { c.housekeeping.eraseEverything(keepCopy = false); snack.showSnackbar("All data deleted.") } })
 }
 
 @Composable

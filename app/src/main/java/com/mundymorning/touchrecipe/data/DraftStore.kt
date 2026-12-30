@@ -4,17 +4,13 @@ import android.content.Context
 import android.net.Uri
 import com.mundymorning.touchrecipe.core.model.HelpNote
 import com.mundymorning.touchrecipe.core.model.OriginalSource
+import com.mundymorning.touchrecipe.core.model.RecipeOriginal
 import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
-
-/** The original kept with a saved recipe, and the questions still open on it. */
-@Serializable
-data class RecipeOriginal(val recipeId: String, val source: OriginalSource = OriginalSource(), val helpNotes: List<HelpNote> = emptyList())
 
 /**
  * Private storage for originals: page snapshots, imported PDFs and recipe photos or scans, exactly as they were given.
@@ -33,31 +29,55 @@ class OriginalStore(context: Context) {
 
     fun saveBytes(bytes: ByteArray, extension: String, maxBytes: Int = MAX_FILE): String? = runCatching {
         if (bytes.isEmpty() || bytes.size > maxBytes) return null
-        val name = UUID.randomUUID().toString() + "." + extension.trimStart('.').lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "bin" }
-        file(name).writeBytes(bytes); name
+        val name = newName(extension)
+        SafeFiles.write(file(name), bytes); name
     }.getOrNull()
+
+    private fun newName(extension: String) = UUID.randomUUID().toString() + "." + extension.trimStart('.').lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "bin" }
+
+    /** Takes a file from a backup or a shared recipe exactly as it is. An existing original with that name is left alone. */
+    fun take(name: String, bytes: ByteArray): String? {
+        if (!SafeFiles.isPlainName(name)) return null
+        if (!exists(name)) SafeFiles.write(file(name), bytes)
+        return name
+    }
 
     fun saveText(text: String, extension: String): String? = saveBytes(text.take(MAX_TEXT).toByteArray(Charsets.UTF_8), extension)
 
     /** Copies the document or picture the user chose, unchanged. Returns null when it cannot be read or is too large to keep. */
     fun copyFromUri(uri: Uri, extension: String): String? = runCatching {
-        val name = UUID.randomUUID().toString() + "." + extension.trimStart('.').lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "bin" }
-        val target = file(name)
-        val ok = resolver.openInputStream(uri)?.use { input -> target.outputStream().use { out ->
+        val name = newName(extension)
+        resolver.openInputStream(uri)!!.use { input -> SafeFiles.write(file(name)) { out ->
             val buf = ByteArray(64 * 1024); var total = 0L
-            while (true) { val n = input.read(buf); if (n < 0) break; total += n; if (total > MAX_FILE) return@use false; out.write(buf, 0, n) }
-            total > 0
-        } } ?: false
-        if (ok) name else { target.delete(); null }
+            while (true) { val n = input.read(buf); if (n < 0) break; total += n; check(total <= MAX_FILE) { "too large to keep" }; out.write(buf, 0, n) }
+            check(total > 0) { "empty" }
+        } }
+        name
     }.getOrNull()
 
     // ---- originals of saved recipes ----
-    fun forRecipe(recipeId: String): RecipeOriginal? = runCatching { json.decodeFromString<RecipeOriginal>(File(links, "$recipeId.json").readText()) }.getOrNull()
+    fun forRecipe(recipeId: String): RecipeOriginal? = if (!SafeFiles.isPlainId(recipeId)) null else runCatching { json.decodeFromString<RecipeOriginal>(File(links, "$recipeId.json").readText()) }.getOrNull()
 
-    fun link(recipeId: String, source: OriginalSource, helpNotes: List<HelpNote>) {
-        if (source.isEmpty && helpNotes.isEmpty()) return
-        runCatching { File(links, "$recipeId.json").writeText(json.encodeToString(RecipeOriginal(recipeId, source, helpNotes))) }
+    /** Keeps an original with a recipe. False when it could not be written (a full phone), so the caller can say so. */
+    fun link(recipeId: String, source: OriginalSource, helpNotes: List<HelpNote>): Boolean {
+        if (source.isEmpty && helpNotes.isEmpty()) return true
+        if (!SafeFiles.isPlainId(recipeId)) return false
+        val ok = runCatching { SafeFiles.write(File(links, "$recipeId.json"), json.encodeToString(RecipeOriginal(recipeId, source, helpNotes)).toByteArray()) }.isSuccess
         changes.value++
+        return ok
+    }
+
+    /** Adds pictures to a recipe's original: a card's other side, or a page found later. What is already kept stays first and untouched. */
+    fun addPictures(recipeId: String, names: List<String>, now: Long): Boolean {
+        if (names.isEmpty()) return true
+        val old = forRecipe(recipeId)
+        val s = old?.source?.takeIf { !it.isEmpty }
+        val source = when {
+            s == null -> OriginalSource(com.mundymorning.touchrecipe.core.model.SourceKind.IMAGE, files = names, capturedAt = now)
+            s.kind == com.mundymorning.touchrecipe.core.model.SourceKind.IMAGE -> s.copy(files = s.files + names, cleaned = if (s.cleaned.isEmpty()) s.cleaned else s.cleaned + List(s.files.size - s.cleaned.size + names.size) { "" })
+            else -> return false
+        }
+        return link(recipeId, source, old?.helpNotes.orEmpty())
     }
 
     fun updateHelp(recipeId: String, f: (List<HelpNote>) -> List<HelpNote>) { forRecipe(recipeId)?.let { link(recipeId, it.source, f(it.helpNotes)) } }
@@ -79,7 +99,12 @@ class OriginalStore(context: Context) {
     fun bytesUsed(): Long = dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
     fun bytesOf(names: List<String>): Long = names.sumOf { file(it).takeIf { f -> f.isFile }?.length() ?: 0L }
 
-    companion object { const val MAX_FILE = 40 * 1024 * 1024; const val MAX_TEXT = 2_000_000 }
+    /** Everything kept here, without knowing whose it is: used by backups and by "Delete everything". */
+    fun allFiles(): List<File> = dir.listFiles()?.filter { it.isFile }.orEmpty()
+    fun eraseAll() { allFiles().forEach { it.delete() }; links.listFiles()?.forEach { it.delete() }; changes.value++ }
+
+    /** A photograph of a handwritten card from a 200-megapixel phone camera can pass 60 MB, and it is exactly what must not be turned away. */
+    companion object { const val MAX_FILE = 150 * 1024 * 1024; const val MAX_TEXT = 2_000_000 }
 }
 
 /** Unfinished recipes, one small file each, rewritten after every change so nothing is lost to an interruption. */
@@ -89,12 +114,7 @@ class DraftStore(context: Context) {
     val changes = MutableStateFlow(0)
 
     @Synchronized fun save(d: RescueDraft) {
-        runCatching {
-            val tmp = File(dir, d.id + ".tmp")
-            tmp.writeText(json.encodeToString(d))
-            val target = File(dir, d.id + ".json")
-            if (!tmp.renameTo(target)) { target.writeText(tmp.readText()); tmp.delete() }
-        }
+        if (SafeFiles.isPlainId(d.id)) runCatching { SafeFiles.write(File(dir, d.id + ".json"), json.encodeToString(d).toByteArray()) }
         changes.value++
     }
     fun get(id: String): RescueDraft? = runCatching { json.decodeFromString<RescueDraft>(File(dir, "$id.json").readText()) }.getOrNull()
@@ -102,4 +122,5 @@ class DraftStore(context: Context) {
     fun count(): Int = dir.listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
     /** Removes the draft record only; the caller decides what happens to its original files. */
     @Synchronized fun delete(id: String) { File(dir, "$id.json").delete(); changes.value++ }
+    @Synchronized fun eraseAll() { dir.listFiles()?.forEach { it.delete() }; changes.value++ }
 }
