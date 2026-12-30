@@ -37,6 +37,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.BuildConfig
@@ -58,9 +59,9 @@ fun PaperSheet(title: String?, onDismiss: () -> Unit, subtitle: String? = null, 
 @ExperimentalMaterial3Api
 @Composable
 fun PaperSheet(title: String?, onDismiss: () -> Unit, state: SheetState, subtitle: String? = null, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    val p = paperNow
+    val p = paperNow; val clock = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()   // a tall sheet ends below the clock
     ModalBottomSheet(
-        onDismiss, sheetState = state, containerColor = p.card, contentColor = p.ink, shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        onDismiss, Modifier.padding(top = clock + 10.dp), sheetState = state, containerColor = p.card, contentColor = p.ink, shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(p.rule.copy(alpha = 0.6f)).clearAndSetSemantics { }) } },
     ) {
         Column(Modifier.namedForTests().fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -81,6 +82,28 @@ fun SheetAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier:
         Column(Modifier.weight(1f)) {
             Text(label, color = tint, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
             if (note != null) Text(note, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+/** One of the few things done most often. [tag] names it for tests; [note] is only needed when the letters are so large that it becomes a line of its own. */
+class SheetTile(val icon: ImageVector, val label: String, val tag: String? = null, val note: String? = null, val go: () -> Unit)
+
+/** Up to four of them side by side at the top of a sheet, so the list below stays short. */
+@Composable
+fun SheetTiles(tiles: List<SheetTile>) {
+    val p = paperNow
+    if (largeText) tiles.forEach { SheetAction(it.icon, it.label, it.go, if (it.tag == null) Modifier else Modifier.testTag(it.tag), it.note) }
+    else Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.forEach { t ->
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(p.sage.copy(alpha = if (p.dark) 1f else 0.65f)).clickable(onClickLabel = t.label, role = Role.Button, onClick = t.go)
+                    .then(if (t.tag == null) Modifier else Modifier.testTag(t.tag)).padding(horizontal = 5.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Ink(t.icon, p.heading, 25.dp)
+                Text(t.label, Modifier.padding(top = 6.dp).wholeWords(), color = p.heading, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
         }
     }
 }

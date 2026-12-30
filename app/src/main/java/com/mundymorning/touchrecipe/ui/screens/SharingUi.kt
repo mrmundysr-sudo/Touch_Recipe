@@ -94,7 +94,7 @@ internal fun ChooseRecipes(
         if (recipes.isEmpty()) { EmptyPage("Nothing to send yet", "Save a recipe first. Then you can send it to anyone in the family who has Touch Recipe.", Modifier.align(Alignment.Center)); return@PlainPage }
         LazyColumn(Modifier.fillMaxSize().testTag("send-list"), contentPadding = PaddingValues(bottom = 20.dp)) {
             item {
-                Text(words, color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)
+                Text(words, Modifier.padding(end = if (largeText) 0.dp else 44.dp), color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)   // clear of the sprig in the corner
                 if (recipes.size > 12) PaperField(find, { find = it }, "Find a recipe or a person", Modifier.padding(top = 10.dp), fieldTag = "send-find")
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (family > 0 || hearts > 0) Chip("All", only == "", { only = "" })
@@ -305,7 +305,7 @@ private fun ReceivedRow(c: AppContainer, a: Arrival, row: RecipeShare.Row, choic
                 if (picture != null) FileImage(picture, Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)), 300, scale = androidx.compose.ui.layout.ContentScale.Crop) else PhotoImage(c.photos, null, Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)), title, 300)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = p.heading, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    RecipeName(title, 18.sp, 22.sp, 3)
                     r.family?.fromLine()?.let { Handwritten(it, size = 20.sp, maxLines = 1) }
                     Text(when (row.state) {
                         State.NEW -> "New to you" + if (a.hasCard(r.id)) ", with the original card" else ""

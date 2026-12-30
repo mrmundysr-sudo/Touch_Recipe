@@ -245,7 +245,7 @@ class ShoppingActivity : ComponentActivity() {
     private fun quickAdd() {
         val parsed=Parse.quick(draft.text)
         if(parsed.isEmpty()) { say("Type an item first");return }
-        val what=if(parsed.size==1) parsed[0].raw.replaceFirstChar{it.uppercase()} else "${parsed.size} items"
+        val what=if(parsed.size==1) ShopPages.say(parsed[0].raw,parsed[0].original,listOf(Total(parsed[0].quantity,parsed[0].unit))).name.replaceFirstChar{it.uppercase()} else "${parsed.size} items"
         if(mutate("Added $what",show=true) { core.add(parsed) }) draft=TextFieldValue()
     }
     private fun pasteList(prefill:String="",source:String="Batch") {
@@ -355,7 +355,7 @@ class ShoppingActivity : ComponentActivity() {
         items+=Ui.Item("More…","Units, pantry, split, select",R.drawable.ic_more){advanced(r)}
         items+=Ui.Item("Delete",icon=R.drawable.ic_trash,danger=true){selected.remove(key);mutate("$name moved to trash"){core.trash(setOf(key))}}
         val only=q.groups.singleOrNull()?.takeIf{!r.checked}
-        ui.sheet(name,listOf(if(only==null) q.display() else null,Aisles.title(r.aisle),core.state.dates[key]?.let{"last bought "+date(it)}).filterNotNull().joinToString(" · "),items) { box,dialog ->
+        ui.sheet(name,listOf(if(only==null) ShopPages.amounts(q.groups) else null,Aisles.title(r.aisle),core.state.dates[key]?.let{"last bought "+date(it)}).filterNotNull().joinToString(" · "),items) { box,dialog ->
             if(only!=null) box.addView(stepper(r,only,dialog),ui.lp(left=8,top=12,right=8,bottom=2))
         }
     }
@@ -410,9 +410,9 @@ class ShoppingActivity : ComponentActivity() {
         val q=r.quantities()
         val units=UnitSize.entries.filter { u -> q.groups.any { it.unit.basis == u.basis } }
         val items=mutableListOf(Ui.Item(if(r.key in selected) "Leave out" else "Pick","Do something with several items at once",R.drawable.ic_check){actions.select(setOf(r.key),r.key !in selected)})
-        items+=Ui.Item("Correct quantity",q.display()){correctQuantity(r)}
+        items+=Ui.Item("Correct quantity",ShopPages.amounts(q.groups)){correctQuantity(r)}
         if(units.size>1) items+=Ui.Item("Display units"){
-            planning.choose("Display units · ${q.display()}",units.map{it.label}){j->mutate { core.override(r.key,units[j]) }}
+            planning.choose("Display units · ${ShopPages.amounts(q.groups)}",units.map{it.label}){j->mutate { core.override(r.key,units[j]) }}
         }
         items+=Ui.Item("Pantry count",core.state.pantry[r.ingredientKey]?.let{it.pretty()+" at home"} ?: "Track how many you have"){pantry(r)}
         items+=Ui.Item("Split into another item","Separate one entry under a new name"){split(r)}
@@ -596,7 +596,7 @@ class ShoppingActivity : ComponentActivity() {
             Ui.Item("Undo",core.latest ?: "Nothing this session",R.drawable.ic_undo){undoLast()},
             Ui.Item("Restore from trash","${removed.size} items",R.drawable.ic_add){
                 if(removed.isEmpty()) say("Trash is empty") else planning.choose("Tap an item to restore it",
-                    removed.map { "${it.label} · ${it.quantities().display()}" }) { j -> mutate("Restored ${removed[j].label}") { core.restore(setOf(removed[j].key)) } }
+                    removed.map { "${it.label} · ${ShopPages.amounts(it.quantities().groups)}" }) { j -> mutate("Restored ${removed[j].label}") { core.restore(setOf(removed[j].key)) } }
             },
             Ui.Item("Remove an imported batch","${sources.size} batches",R.drawable.ic_close){
                 if(sources.isEmpty()) say("No removable batches") else planning.choose("Remove contributions from",sources){ j -> mutate("Batch removed") { core.removeSource(sources[j]) } }

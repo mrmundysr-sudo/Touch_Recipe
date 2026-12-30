@@ -272,9 +272,10 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
         }
     }
     else Box(Modifier.fillMaxSize()) {
-        ArtScreen("import", "Import Recipe", safe = 0.014f..0.968f, dress = tag, describe = { t -> if (t.id == "url") "${t.label}. The easiest way when the recipe is on a website" else null }, onTarget = go) { }
-        // a slip over the painted footer: whatever is still waiting to be finished; hidden when nothing is
-        if (waiting != null) PaperSlip(waiting.icon, waiting.lead, waiting.title, waiting.detail, waiting.open, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 7.dp), "waiting-bar", away)
+        ArtScreen("import", "Import Recipe", safe = 0.014f..0.968f, dress = tag, describe = { t -> if (t.id == "url") "${t.label}. The easiest way when the recipe is on a website" else null }, onTarget = go) {
+            // a slip over the painted phone and card, right above the envelope for web addresses. All six ways in stay as they are: a slip never lies on one of them
+            if (waiting != null) PaperSlip(waiting.icon, waiting.lead, waiting.title, waiting.detail, waiting.open, Modifier.lyingAt(0.381f).padding(horizontal = 16.dp), "waiting-bar", away)
+        }
     }
 
     if (urlSheet) UrlSheet(copied = { copiedAt?.let(c.prefs::setCopiedSeen); c.copied.text() }, onDismiss = { urlSheet = false }, onImport = { urlSheet = false; vm.start(ImportInput.Url(it)) }, normalize = c.importer::normalizeUrl,
@@ -450,11 +451,11 @@ private fun ColumnScope.Found(c: AppContainer, d: ImportDraft, onContinue: () ->
     val findings = d.warnings.filter { it.severity != Severity.INFO }
     val missing = findings.any { it.field == "ingredients" || it.field == "directions" || it.field == "title" } || d.unplaced.isNotEmpty()
     SectionHeading(if (missing) "This import may be incomplete" else if (d.confidence == Confidence.HIGH) "We found a recipe" else "We found some of a recipe", Modifier.testTag("result-headline"), size = 22.sp)
-    val facts = listOfNotNull(count(r.ingredients.count { !it.header }, "ingredient"), count(r.directions.count { !it.header }, "step"), r.servings?.let { "serves $it" }).joinToString(" · ")
+    val facts = listOfNotNull(count(r.ingredients.count { !it.header }, "ingredient"), count(r.directions.count { !it.header }, "step"), r.servings?.let { "serves $it" }).asFacts()
     Row(Modifier.fillMaxWidth().tornPaper(p.lifted, p.fiber, seed = 9), verticalAlignment = Alignment.CenterVertically) {
         (c.importSession.photoFile ?: d.suggestedPhoto)?.let { f -> PhotoImage(c.photos, f, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp).size(84.dp).clip(RoundedCornerShape(8.dp)), maxEdge = 400) }
         Column(Modifier.weight(1f).padding(14.dp)) {
-            Text(r.title.ifBlank { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp, color = p.heading, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            RecipeName(r.title, 20.sp, 25.sp, 3)
             Text(facts, Modifier.padding(top = 3.dp), color = p.soft, fontSize = 15.sp, lineHeight = 20.sp)
         }
     }

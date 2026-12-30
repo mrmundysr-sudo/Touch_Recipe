@@ -246,7 +246,7 @@ fun PaperSlip(icon: androidx.compose.ui.graphics.vector.ImageVector, lead: Strin
                     Handwritten(lead, size = 18.sp, maxLines = 1)
                     if (detail.isNotEmpty()) Text(detail, Modifier.weight(1f).padding(start = 9.dp, top = 2.dp), color = p.soft, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(title, Modifier.wholeWords(), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.5.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                RecipeName(title, 17.5.sp, 21.sp, 2, Modifier.wholeWords())
             }
             if (onHide == null) Ink(Glyph.Chevron, p.soft, 20.dp)
         }

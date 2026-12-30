@@ -12,6 +12,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -37,15 +39,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
+import com.mundymorning.touchrecipe.ui.theme.EvenLines
 import com.mundymorning.touchrecipe.ui.theme.HandFont
 import com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion
 
@@ -177,7 +187,7 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier, size: TextUnit =
             val to = this.size.width - 10.dp.toPx()
             if (to - x > 20.dp.toPx()) brassRule(p.rule, x, to, y)
         }, contentAlignment = Alignment.CenterStart) {
-            Text(text, Modifier.wholeWords().semantics { heading() }, onTextLayout = { l -> end = if (l.lineCount == 1) l.getLineRight(0) else l.size.width.toFloat() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.2f, color = p.heading))
+            Text(text, Modifier.wholeWords().semantics { heading() }, onTextLayout = { l -> end = if (l.lineCount == 1) l.getLineRight(0) else l.size.width.toFloat() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.2f, color = p.heading, lineBreak = EvenLines))
         }
         action?.invoke()
     }
@@ -193,11 +203,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.brassRule(color: Co
  * drawn a little smaller instead. [line] keeps the whole text on one line the same way.
  */
 fun Modifier.wholeWords(line: Boolean = false): Modifier = layout { m, c ->
-    val need = if (line) m.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) else m.minIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity)
+    val need = if (line) m.maxIntrinsicWidth(Constraints.Infinity) else m.minIntrinsicWidth(Constraints.Infinity)
     if (!c.hasBoundedWidth || need <= c.maxWidth || c.maxWidth == 0) { val r = m.measure(c); layout(r.width, r.height) { r.place(0, 0) } }
     else {
         val s = c.maxWidth.toFloat() / need
-        val r = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = need))
+        val r = m.measure(Constraints(maxWidth = need))
         layout((r.width * s).toInt().coerceAtMost(c.maxWidth), (r.height * s).toInt()) { r.placeWithLayer(0, 0) { scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) } }
     }
 }
@@ -248,7 +258,36 @@ fun NumberSeal(n: Int, modifier: Modifier = Modifier, size: Dp = 34.dp, done: Bo
     }
 }
 
+/** "Prep 20 min · Cook 3 hr 20 min": a line may end between two facts, never inside one. */
+fun List<String>.asFacts(): String = joinToString(" · ") { it.replace(' ', '\u00A0') }
+
 /** A line in the family's own handwriting. */
 @Composable
-fun Handwritten(text: String, modifier: Modifier = Modifier, size: TextUnit = 24.sp, color: Color? = null, align: TextAlign? = null, maxLines: Int = Int.MAX_VALUE) =
-    Text(text, modifier, color = color ?: paperNow.accent, fontFamily = HandFont, fontSize = size, lineHeight = size * 1.08f, textAlign = align, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+fun Handwritten(text: String, modifier: Modifier = Modifier, size: TextUnit = 24.sp, color: Color? = null, align: TextAlign? = null, maxLines: Int = Int.MAX_VALUE) {
+    val style = TextStyle(color = color ?: paperNow.accent, fontFamily = HandFont, fontSize = size, lineHeight = size * 1.08f, textAlign = align ?: TextAlign.Unspecified, lineBreak = EvenLines)
+    if (maxLines == Int.MAX_VALUE) Text(text, modifier, style = style) else Excerpt(text, maxLines, style, modifier)
+}
+
+/** The beginning of something longer. It ends after a whole word, never in the middle of one; a screen reader still reads all of it. */
+@Composable
+fun Excerpt(text: String, lines: Int, style: TextStyle, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer(8); val full = LocalTextStyle.current.merge(style); var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Layout(modifier.semantics { this.text = AnnotatedString(text) }.drawBehind { laid?.let { drawText(it) } }) { _, c ->
+        val room = Constraints(minWidth = c.minWidth, maxWidth = c.maxWidth); fun set(t: String, s: TextStyle = full) = measurer.measure(t, s, maxLines = lines, constraints = room)
+        val all = set(text, full.copy(lineBreak = LineBreak.Simple))
+        val r = if (!all.hasVisualOverflow) set(text)
+        else generateSequence(text.take(all.getLineEnd(lines - 1, visibleEnd = true)).trimEnd()) { it.substringBeforeLast(' ', "").trimEnd() }.drop(1).takeWhile { it.isNotEmpty() }
+            .map { set(it.trimEnd(',', ';', ':', '·', '-', '–', '—', ' ') + "…", full.copy(lineBreak = LineBreak.Simple)) }.firstOrNull { !it.hasVisualOverflow } ?: all
+        laid = r; layout(r.size.width, r.size.height) { }
+    }
+}
+
+/** A recipe's name: in even lines when it fits, and as much of it as there is room for when it does not. */
+@Composable
+fun RecipeName(name: String, size: TextUnit, lineHeight: TextUnit, maxLines: Int, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Bold) {
+    var long by remember(name) { mutableStateOf(false) }
+    Text(
+        name.ifBlank { "Untitled recipe" }, modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) long = true },
+        style = TextStyle(color = paperNow.heading, fontFamily = DisplayFont, fontWeight = weight, fontSize = size, lineHeight = lineHeight, lineBreak = if (long) LineBreak.Simple else EvenLines),
+    )
+}

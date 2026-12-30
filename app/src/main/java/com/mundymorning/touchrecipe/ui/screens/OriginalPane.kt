@@ -156,7 +156,7 @@ fun OriginalPane(
     val p = paperNow
     Column(modifier.paper(p.card)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (picking) "The original" else when (source.kind) { SourceKind.WEB -> "As it was on the web"; SourceKind.PDF -> "The PDF it came from"; SourceKind.IMAGE -> if (source.files.size > 1) "The pages it came from" else "The page it came from"; else -> "The words it came from" }, Modifier.weight(1f).semantics { heading() }, style = paneHead)
+            Text(if (picking) "The original" else when (source.kind) { SourceKind.WEB -> "As it was on the web"; SourceKind.PDF -> "The PDF it came from"; SourceKind.IMAGE -> if (source.files.size > 1) "The original pages" else "The original"; else -> "The words it came from" }, Modifier.weight(1f).semantics { heading() }, style = paneHead)
             if (hasVisual) Chip(when (source.kind) { SourceKind.WEB -> "Page"; SourceKind.PDF -> "PDF"; else -> "Picture" }, state.tab == 0, { state.tab = 0 }, Modifier.testTag("orig-tab-visual"))
             Chip("Text", state.tab == 1, { state.tab = 1 }, Modifier.testTag("orig-tab-text"))
         }

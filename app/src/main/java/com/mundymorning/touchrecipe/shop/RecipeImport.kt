@@ -85,7 +85,7 @@ object MealImport {
             val ingredient=Names.key(c.input.raw)
             val dest=current?.takeIf{ previous!=null && Names.key(previous.raw)==ingredient &&
                 previous.mealOrigin?.variant==c.origin.variant && previous.mealOrigin?.packageLabel==c.origin.packageLabel }?.key
-                ?: rows.values.firstOrNull { !it.checked && !it.trashed && it.ingredientKey==ingredient &&
+                ?: rows.values.firstOrNull { !it.checked && !it.trashed && (it.ingredientKey==ingredient || it.ingredientKey==c.key) &&
                     it.storeId==null && it.productId==null && Names.key(it.label)==c.key }?.key
                 ?: c.key.takeUnless(rows::containsKey)
                 ?: c.id
@@ -108,7 +108,7 @@ object MealImport {
         val lines=input.mapNotNull{accepted[it.id]?.first}.distinctBy{it.key}
         return input.size.toString()+" ingredient contributions from "+count+" recipe selections.\n"+
             (if(skipped>0) "\n"+skipped+" conflict with purchased or trashed items. Uncheck or restore those items to retry.\n" else "")+
-            "\n"+lines.take(12).joinToString("\n"){ l-> val q=l.quantities();l.label+": "+q.display()+if(q.incompatible)" (review mixed units)" else "" }+
+            "\n"+lines.take(12).joinToString("\n"){ l-> val q=l.quantities();l.label+": "+ShopPages.amounts(q.groups)+if(q.incompatible)" (review mixed units)" else "" }+
             if(lines.size>12)"\n…and more." else ""
     }
 }

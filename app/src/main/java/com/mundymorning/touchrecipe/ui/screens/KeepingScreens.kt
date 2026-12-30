@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
+import com.mundymorning.touchrecipe.ui.theme.CalmLines
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.StoryFont
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +45,8 @@ import java.util.Locale
 /** "Today, 3:41 PM" or "December 24, 2026, 3:41 PM". */
 fun momentText(at: Long): String {
     val t = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
-    return dayText(t.toLocalDate().toString()) + ", " + t.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()))
+    // "December 20," and "2:40 PM" each stay on one line
+    return dayText(t.toLocalDate().toString()).replaceFirst(' ', '\u00A0') + ", " + t.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault())).replace(' ', '\u00A0')
 }
 
 /** A page with a back button, its name in the magazine's lettering, and a list. */
@@ -110,15 +113,16 @@ fun VersionsScreen(c: AppContainer, nav: NavController, id: String) {
 fun RecipeGlance(r: Recipe, c: AppContainer? = null) {
     val p = paperNow; var n = 0
     if (r.photo != null && c != null && c.photos.exists(r.photo)) PhotoImage(c.photos, r.photo, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)), r.title, 1000, "Photo of ${r.title}")
-    r.family?.byLine()?.takeIf { it.isNotEmpty() }?.let { Handwritten(it, size = 23.sp) }
-    if (r.description.isNotBlank()) Text(r.description, fontFamily = StoryFont, fontSize = 16.sp, lineHeight = 23.sp, color = p.ink)
+    r.family?.byLineOnPage?.takeIf { it.isNotEmpty() }?.let { Handwritten(it, size = 23.sp) }
+    val calm = TextStyle(fontFamily = StoryFont, fontSize = 16.sp, lineHeight = 23.sp, color = p.ink, lineBreak = CalmLines)
+    if (r.description.isNotBlank()) Text(r.description, style = calm)
     metaLine(r).takeIf { it.isNotEmpty() }?.let { Text(it, color = p.soft, fontSize = 15.sp) }
     if (r.ingredients.isNotEmpty()) SectionHeading("Ingredients", size = 20.sp)
     r.ingredients.forEach { if (it.header) Text(it.text, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 17.sp) else Text(boldAmount(it.text), Modifier.fillMaxWidth().ruled(p.line).padding(vertical = 6.dp), color = p.ink, fontSize = 16.sp, lineHeight = 22.sp) }
     if (r.directions.isNotEmpty()) SectionHeading("Directions", size = 20.sp)
     r.directions.forEach { d -> if (d.header) Text(d.text, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 17.sp) else Row(Modifier.padding(vertical = 4.dp)) { NumberSeal(++n, size = 27.dp); Spacer(Modifier.width(10.dp)); Text(d.text, color = p.ink, fontSize = 16.sp, lineHeight = 23.sp) } }
-    if (r.notes.isNotBlank()) { SectionHeading("Notes", size = 20.sp); Text(r.notes, fontFamily = StoryFont, fontSize = 16.sp, lineHeight = 23.sp, color = p.ink) }
-    r.family?.story?.takeIf { it.isNotBlank() }?.let { SectionHeading("The story behind it", size = 20.sp); Text(it, fontFamily = StoryFont, fontSize = 16.sp, lineHeight = 24.sp, color = p.ink) }
+    if (r.notes.isNotBlank()) { SectionHeading("Notes", size = 20.sp); Text(r.notes, style = calm) }
+    r.family?.story?.takeIf { it.isNotBlank() }?.let { SectionHeading("The story behind it", size = 20.sp); Text(it, style = calm) }
 }
 
 /** Deleted recipes wait here until someone removes them on purpose. They never disappear by themselves. */
@@ -209,7 +213,7 @@ private fun Begun(c: AppContainer, r: Recipe, state: String, at: String?, asks: 
             if (card != null) OriginalThumb(c, card, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp))) else PhotoImage(c.photos, photo, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp)), r.title, 300)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
-                Text(r.title.ifBlank { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 23.sp, color = p.heading, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                RecipeName(r.title, 18.sp, 23.sp, 2)
                 Text(if (lines + steps == 0) "No ingredients or steps yet" else "${count(lines, "ingredient")}, ${count(steps, "step")}", color = p.ink, fontSize = 15.sp, lineHeight = 20.sp)
                 listOfNotNull(state.ifBlank { null }, at).forEach { Text(it, color = p.soft, fontSize = 14.sp, lineHeight = 19.sp) }
                 if (asks != null) Text(asks, color = p.accent, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)

@@ -60,13 +60,22 @@ internal object ShopPages {
         word.endsWith("y") && word.length > 1 && word[word.length - 2] !in "aeiou" -> word.dropLast(1) + "ies"
         else -> word + "s"
     }
-    private fun one(t: Total) = t.amount.pretty() + " " + if (t.amount > BigDecimal.ONE && (t.unit == UnitSize.CUP || t.unit == UnitSize.PACK)) many(t.unit.label) else t.unit.label
+    private val parts = listOf(1 / 8.0 to "⅛", 1 / 4.0 to "¼", 1 / 3.0 to "⅓", 3 / 8.0 to "⅜", 1 / 2.0 to "½", 5 / 8.0 to "⅝", 2 / 3.0 to "⅔", 3 / 4.0 to "¾", 7 / 8.0 to "⅞")
+    /** "½", "1½", "6". Grams and litres stay in figures, and so does whatever is no everyday fraction. */
+    internal fun figure(n: BigDecimal, unit: UnitSize = UnitSize.EACH): String {
+        val v = n.toDouble(); val whole = kotlin.math.floor(v)
+        val part = if (unit.basis == Basis.GRAM || unit.basis == Basis.METRIC) null else parts.find { kotlin.math.abs(v - whole - it.first) < 0.004 }
+        return if (part == null) n.pretty() else (if (whole > 0) whole.toLong().toString() else "") + part.second
+    }
+    /** Several amounts, or one, without the word "each" that nobody says. */
+    internal fun amounts(totals: List<Total>) = totals.joinToString(" + ", transform = ::one).replace(Regex(" each\\b"), "")
+    private fun one(t: Total) = figure(t.amount, t.unit) + " " + if (t.amount > BigDecimal.ONE && (t.unit == UnitSize.CUP || t.unit == UnitSize.PACK)) many(t.unit.label) else t.unit.label
 
     /** What a line is called and how much of it, the way one would say it: "Garlic", "4 cloves", not "Garlic · clove", "4 each". */
     internal class Said(val name: String, val amount: String, val size: String)
     internal fun say(label: String, original: String?, totals: List<Total>): Said {
         val only = totals.singleOrNull()?.takeIf { it.unit == UnitSize.EACH } ?: return Said(label, totals.joinToString(" + ", transform = ::one), "")
-        fun counted(name: String, word: String, size: String = "") = Said(name, only.amount.pretty() + " " + if (only.amount > BigDecimal.ONE) many(word) else word, size)
+        fun counted(name: String, word: String, size: String = "") = Said(name, figure(only.amount) + " " + if (only.amount > BigDecimal.ONE) many(word) else word, size)
         // From a recipe: the word that counts it follows the name, a can or a jar with its size.
         val at = label.lastIndexOf(" · ")
         if (at > 0) { val pack = label.substring(at + 3).trim(); val word = pack.substringAfterLast(' '); if (word.isNotEmpty() && word.all(Char::isLetter)) return counted(label.substring(0, at), word, pack.substringBeforeLast(' ', "")) }
@@ -74,7 +83,7 @@ internal object ShopPages {
         val first = Names.key(label.substringBefore(' ')); val rest = label.substringAfter(' ', "")
         if (rest.startsWith("of ") && (first in containers || first in measures)) return counted(rest.removePrefix("of "), first)
         if (rest.isNotEmpty() && first in measures && original?.trim()?.firstOrNull()?.isDigit() == true) return counted(rest, first)
-        return Said(label, if (only.amount.compareTo(BigDecimal.ONE) == 0) "" else only.amount.pretty(), "")
+        return Said(label, if (only.amount.compareTo(BigDecimal.ONE) == 0) "" else figure(only.amount), "")
     }
 
     fun row(r: Line, core: GroceryCore, price: LinePrice?, products: List<Product>, selected: Boolean): ShopRow {
@@ -82,7 +91,7 @@ internal object ShopPages {
         val said = say(r.label, r.portions.firstOrNull()?.original, if (partly) r.needed() else q.groups); val name = said.name.replaceFirstChar { it.uppercase() }
         val notes = ArrayList<RowNote>(4)
         if (said.size.isNotEmpty()) notes += RowNote(said.size, NoteTone.SOFT)
-        if (partly) notes += RowNote("Have " + (r.haveSummary() + " of " + q.display()).replace(" each", ""), NoteTone.SOFT)
+        if (partly) notes += RowNote("Have " + amounts(r.atHome()) + " of " + amounts(q.groups), NoteTone.SOFT)
         if (q.incompatible) notes += RowNote("Units need review", NoteTone.WARN) else if (q.override) notes += RowNote("Mixed units", NoteTone.WARN)
         val recipes = r.portions.mapNotNull { it.mealOrigin?.recipeName }.distinct()
         if (recipes.isNotEmpty()) notes += RowNote("For " + recipes.take(2).joinToString(", ") + (if (recipes.size > 2) " +${recipes.size - 2} more" else ""), NoteTone.RECIPE)

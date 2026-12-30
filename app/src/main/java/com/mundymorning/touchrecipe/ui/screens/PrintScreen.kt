@@ -56,7 +56,7 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line.copy(alpha = 0.7f)))
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Shows it on paper", role = Role.Button) { nav.navigate(Routes.pages(Paper.RECIPE, r.id)) }.padding(vertical = 7.dp).testTag("print-pick:${r.id}"), verticalAlignment = Alignment.CenterVertically) {
                     PhotoImage(c.photos, r.photo, Modifier.size(50.dp).clip(RoundedCornerShape(9.dp)), r.title, 220)
-                    Text(r.title.ifBlank { "Untitled recipe" }, Modifier.weight(1f).padding(horizontal = 13.dp), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp, maxLines = 2)
+                    RecipeName(r.title, 17.sp, 21.sp, 2, Modifier.weight(1f).padding(horizontal = 13.dp))
                     Ink(Glyph.Print, p.soft, 22.dp)
                 }
             }

@@ -163,10 +163,13 @@ class ShopPageTest : ShopBase() {
         val c = app.container; val week = c.selectedWeek.value
         runBlocking { c.repo.saveRecipe(Recipe(id = "soup", title = "Tomato Soup", servings = 4, ingredients = listOf(Ingredient("a", "6 tomatoes"), Ingredient("b", "1 onion")))); c.repo.addMeal(week.plusDays(1), c.repo.getRecipe("soup")!!, 4) }
         open(); fun week(label: String) = rule.waitUntil(10000) { settle(50); rule.onAllNodes(hasTestTag("shop-week") and hasContentDescription(label, substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        week("Add this week’s 1 planned meal"); tap("shop-week"); week("on the list"); assertTrue(core.live().any { it.key == "tomato" })
+        // an empty list offers the week's meals itself, once, in the middle of the page
+        rule.waitTag("shop-add-week"); rule.onNodeWithTag("shop-week").assertDoesNotExist(); tap("shop-add-week"); week("on the list"); assertTrue(core.live().any { it.key == "tomato" })
         to("shop-row:tomato"); rule.onAllNodesWithText("For Tomato Soup", useUnmergedTree = true).onFirst().assertExists()
         // taking the meals back makes the week one that still waits to be shopped for
-        tap("shop-undo"); assertTrue(core.live().none { it.key == "tomato" }); to("shop-week"); week("Add this week’s 1 planned meal")
+        tap("shop-undo"); assertTrue(core.live().none { it.key == "tomato" }); rule.waitTag("shop-add-week")
+        // with something of one's own on the list the offer moves under the title
+        rule.onNodeWithTag("shop-entry").performTextInput("milk"); tap("shop-add-now"); week("Add this week’s 1 planned meal")
         tap("shop-week"); week("on the list")
         runBlocking { c.repo.addMeal(week.plusDays(2), c.repo.getRecipe("soup")!!, 8) }
         rule.activityRule.scenario!!.moveToState(Lifecycle.State.STARTED); rule.activityRule.scenario!!.moveToState(Lifecycle.State.RESUMED)
@@ -196,7 +199,9 @@ class ShopPageTest : ShopBase() {
         assertEquals("garlic|4 cloves", said("4 garlic", "garlic · clove")); assertEquals("cilantro|1 bunch", said("cilantro", "cilantro · bunch"))
         assertEquals("crushed tomatoes|2 cans|14 oz", said("2 crushed tomatoes", "crushed tomatoes · 14 oz can"))
         assertEquals("milk|1 gallon", said("1 gallon milk")); assertEquals("rice|1 bag", said("bag of rice")); assertEquals("spinach|2 bunches", said("2 bunches of spinach"))
-        assertEquals("heavy cream|2 cups", said("2 cups heavy cream")); assertEquals("flour|1/2 cup".replace("1/2", "0.5"), said("1/2 cup flour")); assertEquals("chicken|1.5 lb", said("1.5 lbs chicken"))
+        assertEquals("heavy cream|2 cups", said("2 cups heavy cream")); assertEquals("flour|½ cup", said("1/2 cup flour")); assertEquals("chicken|1½ lb", said("1.5 lbs chicken"))
+        fun cups(v: String) = ShopPages.figure(java.math.BigDecimal(v), UnitSize.CUP)
+        assertEquals(listOf("½", "1¼", "⅔", "⅓", "2¾", "3", "0.46"), listOf("0.5", "1.25", "0.66666667", "0.333", "2.75", "3", "0.46").map(::cups)); assertEquals("1.5", ShopPages.figure(java.math.BigDecimal("1.5"), UnitSize.KG))
         assertEquals("a tool is not a tin of openers", "can opener", said("can opener")); assertEquals("bananas|6", said("6 bananas")); assertEquals("milk", said("milk"))
     }
 

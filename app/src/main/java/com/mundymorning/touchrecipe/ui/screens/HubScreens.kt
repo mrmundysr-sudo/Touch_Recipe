@@ -231,8 +231,8 @@ fun CookChooser(c: AppContainer, recipes: List<Recipe>, tonight: Set<String>, on
                     Box(Modifier.size(62.dp).clip(RoundedCornerShape(10.dp))) { DishPicture(c, r, Modifier.fillMaxSize(), 220) }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         if (r.id in tonight) Handwritten("Tonight", size = 18.sp)
-                        Text(r.title.ifBlank { "Untitled recipe" }, Modifier.wholeWords(), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        val facts = listOfNotNull(minutesLabel(r.effectiveTotal), count(r.directions.count { !it.header }, "step")).joinToString(" · ")
+                        RecipeName(r.title, 18.sp, 22.sp, 3, Modifier.wholeWords())
+                        val facts = listOfNotNull(minutesLabel(r.effectiveTotal), count(r.directions.count { !it.header }, "step")).asFacts()
                         Text(facts, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp)
                     }
                     Ink(Glyph.Chevron, p.soft, 20.dp)

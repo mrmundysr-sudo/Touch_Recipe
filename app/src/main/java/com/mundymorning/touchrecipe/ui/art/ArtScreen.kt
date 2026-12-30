@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -53,7 +54,7 @@ val LocalGlowController = staticCompositionLocalOf<GlowController> {
 private val Gold = Color(0xFFFFD27A)
 
 /** Layout helpers for placing code-rendered content inside the artwork. 1 design px = 1 px of the 841-wide artwork. */
-class ArtScope(val page: ArtPageData, val widthPx: Float, val heightPx: Float, val density: Density) {
+class ArtScope(val page: ArtPageData, val widthPx: Float, val heightPx: Float, val density: Density, private val screenPx: Float = widthPx) {
     /** Screen pixels for one pixel of the artwork. */
     val k get() = widthPx / 841f
     val widthDp: Dp get() = with(density) { widthPx.toDp() }
@@ -63,6 +64,11 @@ class ArtScope(val page: ArtPageData, val widthPx: Float, val heightPx: Float, v
         .offset { androidx.compose.ui.unit.IntOffset((r.x * widthPx).toInt(), (r.y * heightPx).toInt()) }
         .size(with(density) { (r.w * widthPx).toDp() }, with(density) { (r.h * heightPx).toDp() })
     fun Modifier.region(name: String): Modifier = region(page.region(name))
+    /** Laid on the picture in the middle of the screen, its lower edge at [y] of the artwork: it covers the same thing on every phone, whatever its bars and its shape. */
+    fun Modifier.lyingAt(y: Float): Modifier = layout { it, _ ->
+        val paper = it.measure(Constraints(maxWidth = minOf(widthPx, screenPx).toInt(), maxHeight = heightPx.toInt()))
+        layout(paper.width, paper.height) { paper.place(((widthPx - paper.width) / 2).toInt(), (y * heightPx - paper.height).toInt()) }
+    }
     fun region(name: String) = page.region(name)
 }
 
@@ -182,7 +188,7 @@ fun ArtScreen(
         }
         // exactly as large as the picture, even where the picture is taller than the screen, so touches land on what is seen
         Box(Modifier.offset { IntOffset(place.x.toInt(), place.y.toInt()) }.wrapContentSize(Alignment.TopStart, unbounded = true).size(with(density) { place.w.toDp() }, with(density) { place.h.toDp() })) {
-            val scopeObj = remember(page, place, density) { ArtScope(page, place.w, place.h, density) }
+            val scopeObj = remember(page, place, density, fullW) { ArtScope(page, place.w, place.h, density, fullW) }
             // illumination
             Canvas(Modifier.fillMaxSize()) {
                 page.targets.forEach { t ->

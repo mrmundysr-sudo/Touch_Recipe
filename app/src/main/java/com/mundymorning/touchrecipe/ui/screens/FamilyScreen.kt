@@ -47,6 +47,7 @@ import com.mundymorning.touchrecipe.data.rememberUnsaved
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
+import com.mundymorning.touchrecipe.ui.theme.CalmLines
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.StoryFont
 import kotlinx.coroutines.Dispatchers
@@ -133,14 +134,14 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
             } else {
                 item(key = "who") {
                     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        if (f.byLine().isNotEmpty()) Handwritten(f.byLine(), size = 32.sp)
+                        if (f.byLine().isNotEmpty()) Handwritten(f.byLineOnPage, size = 32.sp)
                         FlowFacts(listOf(Glyph.Calendar to f.occasion, Glyph.Pin to f.place))
                     }
                 }
                 item(key = "photos") { PhotoWall(c, f.photos, onOpen = { viewing = it }, onAdd = { askPhoto = true }) }
                 item(key = "story") {
                     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                        if (f.story.isNotBlank()) Text(raisedInitial(f.story.trim(), p.accent), Modifier.testTag("story-text"), style = TextStyle(fontFamily = StoryFont, fontSize = 19.sp, lineHeight = 30.sp, color = p.ink))
+                        if (f.story.isNotBlank()) Text(raisedInitial(f.story.trim(), p.accent), Modifier.testTag("story-text"), style = TextStyle(fontFamily = StoryFont, fontSize = 19.sp, lineHeight = 30.sp, color = p.ink, lineBreak = CalmLines))
                         PaintedButton(if (f.story.isBlank() && f.from.isBlank()) "Write its story" else "Edit the story", { editing = true }, Modifier.padding(top = 14.dp).testTag("story-write"), Tone.PAPER, Glyph.Quill, fontSize = 16.sp, minHeight = 48.dp)
                     }
                 }
@@ -250,7 +251,7 @@ fun MemoryRow(c: AppContainer, m: Memory, onEdit: (() -> Unit)? = null) {
         Spacer(Modifier.width(if (m.photo != null) 17.dp else 13.dp))
         Column(Modifier.weight(1f)) {
             if (m.date.isNotBlank()) Handwritten(dayText(m.date), size = 22.sp)
-            if (m.text.isNotBlank()) Text(m.text, fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink)
+            if (m.text.isNotBlank()) Text(m.text, style = TextStyle(fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink, lineBreak = CalmLines))
             if (m.by.isNotBlank()) Text("Remembered by ${m.by}", color = p.soft, fontSize = 14.sp)
         }
     }

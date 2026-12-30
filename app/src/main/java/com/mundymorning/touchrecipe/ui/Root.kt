@@ -41,6 +41,7 @@ import com.mundymorning.touchrecipe.ui.art.LocalGlowController
 import com.mundymorning.touchrecipe.ui.art.LocalPaper
 import com.mundymorning.touchrecipe.ui.components.LocalAppScope
 import com.mundymorning.touchrecipe.ui.components.LocalSnack
+import com.mundymorning.touchrecipe.ui.art.largeText
 import com.mundymorning.touchrecipe.ui.screens.*
 import com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme
 

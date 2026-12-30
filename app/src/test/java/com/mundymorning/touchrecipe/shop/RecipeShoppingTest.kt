@@ -61,6 +61,18 @@ class RecipeShoppingTest {
         assertEquals("one row, not a duplicate", 1, c.state.lines.values.count { it.label.startsWith("garlic", true) })
     }
 
+    @Test fun garlicTypedByHandJoinsTheGarlicOfARecipe() {
+        val dish = recipe("d", "Dish", "3 cloves garlic, minced", "1 stick unsalted butter")
+        for (typedFirst in listOf(true, false)) {
+            val c = GroceryCore()
+            val type = { c.add(listOf(Parse.item("2 cloves garlic")!!, Parse.item("2 sticks of unsalted butter")!!)); Unit }; val cook = { RecipeShopping.add(c, dish, null); Unit }
+            if (typedFirst) { type(); cook() } else { cook(); type() }
+            assertEquals(setOf("garlic: 5 cloves", "unsalted butter: 3 sticks"), c.live().map { l -> ShopPages.say(l.label, l.portions.first().original, l.quantities().groups).let { it.name + ": " + it.amount } }.toSet())
+        }
+        assertEquals(listOf("head and shoulders shampoo", "stick blenders", "bunches", "clove", "lettuce · head"),
+            listOf("1 head and shoulders shampoo", "2 stick blenders", "3 bunches", "1 clove", "2 heads lettuce").map { Parse.item(it)!!.raw })
+    }
+
     @Test fun theWeekFollowsTheMealPlan() {
         val c = GroceryCore()
         val stew = recipe("t", "Stew", "2 cloves garlic", "1 lb beef")

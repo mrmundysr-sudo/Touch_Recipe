@@ -247,7 +247,7 @@ class ScanActivity : ComponentActivity() {
         val candidates=core.live().filterNot {it.checked || it.allHave()}
         if(candidates.isEmpty()) {status.text="There are no unstruck groceries to match.";return}
         reviewing=true
-        ui.sheet("Check off an item",null,candidates.map {r->Ui.Item(r.label.replaceFirstChar{it.uppercase()},r.quantities().display().removeSuffix(" each"),aisle=r.aisle) {doStrike(r.key,null)}})
+        ui.sheet("Check off an item",null,candidates.map {r->Ui.Item(r.label.replaceFirstChar{it.uppercase()},ShopPages.amounts(r.quantities().groups),aisle=r.aisle) {doStrike(r.key,null)}})
             .setOnDismissListener {reviewing=false}
     }
     private fun knownProduct(code:String)=planner.productForCode(code)?.code==code || core.state.codes.containsKey(code)

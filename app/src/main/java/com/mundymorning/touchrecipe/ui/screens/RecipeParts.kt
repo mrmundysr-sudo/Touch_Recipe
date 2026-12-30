@@ -46,10 +46,9 @@ import com.mundymorning.touchrecipe.data.PhotoStore
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.PhotoImage
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
+import com.mundymorning.touchrecipe.ui.theme.CalmLines
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
-
-/** True when someone reads with much larger letters: pages then drop decorations and give words the whole width. */
-val largeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.5f
+import com.mundymorning.touchrecipe.ui.theme.EvenLines
 
 /** An ingredient line for the chosen servings and measures. */
 fun shownIngredient(text: String, factor: Double, measures: MeasureSystem) = Measures.line(Quantities.scale(text, factor), measures)
@@ -95,9 +94,10 @@ fun FactStrip(facts: List<Fact>, modifier: Modifier = Modifier) {
         facts.chunked(cols).forEachIndexed { r, row ->
             if (r > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 9.dp)) {
+                // "3 hr 20 min" needs more room than "6", but the small name below wants its one line too
                 row.forEachIndexed { i, f ->
                     if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 6.dp).background(p.line))
-                    Column(Modifier.weight(1f).padding(horizontal = 3.dp).clearAndSetSemantics { contentDescription = "${f.name}: ${f.value ?: "not set"}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(if (cols < facts.size) 1f else maxOf(f.value.orEmpty().length.coerceAtMost(11).toFloat(), f.name.length * 0.85f)).padding(horizontal = 3.dp).clearAndSetSemantics { contentDescription = "${f.name}: ${f.value ?: "not set"}" }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Ink(f.icon, f.color, 27.dp)
                         Text(f.value ?: "–", Modifier.padding(top = 3.dp).wholeWords(line = true), maxLines = 1, softWrap = false, color = p.ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Text(f.name, Modifier.wholeWords(), color = p.soft, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center)
@@ -136,7 +136,7 @@ fun IngredientRow(ing: Ingredient, shown: String, onToggle: () -> Unit, modifier
     ) {
         PaperCheck(ing.checked)
         Spacer(Modifier.width(13.dp))
-        Text(boldAmount(shown), style = TextStyle(fontFamily = BodyFont, fontSize = fontSize, lineHeight = fontSize * 1.35f, color = p.ink), textDecoration = if (ing.checked) TextDecoration.LineThrough else null, modifier = Modifier.graphicsLayer { alpha = if (ing.checked) 0.6f else 1f })
+        Text(boldAmount(shown), style = TextStyle(fontFamily = BodyFont, fontSize = fontSize, lineHeight = fontSize * 1.35f, color = p.ink, lineBreak = EvenLines), textDecoration = if (ing.checked) TextDecoration.LineThrough else null, modifier = Modifier.graphicsLayer { alpha = if (ing.checked) 0.6f else 1f })
     }
 }
 
@@ -148,7 +148,7 @@ fun StepRow(d: Direction, number: Int, store: PhotoStore, modifier: Modifier = M
         NumberSeal(number, Modifier.padding(top = 1.dp))
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Text(stepWords(Measures.step(d.text, measures), p.accent), style = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink))
+            Text(stepWords(Measures.step(d.text, measures), p.accent), style = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink, lineBreak = CalmLines))
             if (d.image != null && store.exists(d.image)) PhotoImage(store, d.image, Modifier.padding(top = 9.dp).fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)), "", maxEdge = 1000, description = "Photo of step $number")
         }
     }
@@ -161,10 +161,10 @@ fun ActionCard(id: String, title: String, piece: String, color: Color, modifier:
     Row(
         modifier.pressed(source).tour().heightIn(min = 68.dp).tornPaper(color, p.fiber, seed = seed, corner = 11.dp, lift = 2.dp).clip(RoundedCornerShape(12.dp))
             .clickable(source, androidx.compose.foundation.LocalIndication.current, onClickLabel = hint ?: title, role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = if (note == null) title else "$title. $note" }.testTag("art:$id")
-            .padding(horizontal = 9.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!largeText) { ArtPiece(piece, Modifier.width(if (piece == "dutch_oven") 58.dp else 48.dp)); Spacer(Modifier.width(9.dp)) }
+        if (!largeText) { ArtPiece(piece, Modifier.width(if (piece == "dutch_oven") 54.dp else 44.dp)); Spacer(Modifier.width(7.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 15.sp, lineHeight = 18.sp)
             if (note != null) Text(note, color = p.soft, fontSize = 12.sp, lineHeight = 15.sp)
@@ -174,6 +174,9 @@ fun ActionCard(id: String, title: String, piece: String, color: Color, modifier:
 
 /** Just the person: for lists, where there is no room for the year. */
 fun FamilyStory.fromLine(): String? = from.trim().takeIf { it.isNotEmpty() }?.let { "From $it" }
+
+/** The same line for a page: when it takes two lines, "Grandma Rose" stays together and "since 1962" goes below. */
+val FamilyStory.byLineOnPage: String @Composable get() = byLine().let { l -> if (largeText || from.length > 22) l else l.replace(' ', '\u00A0').replace(",\u00A0", ", ") }
 
 /** "From Grandma Rose, since 1962": as much of it as the family has written down. */
 fun FamilyStory.byLine(): String = listOfNotNull(

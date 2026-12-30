@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -180,3 +181,6 @@ fun Modifier.tornBottom(paper: Color, fiber: Color, seed: Int = 5, height: Dp = 
 
 /** Paper colours of the current theme. */
 val paperNow: PaperColors @Composable get() = LocalPaper.current
+
+/** True when someone reads with much larger letters: pages then drop decorations and give words the whole width. */
+val largeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.5f

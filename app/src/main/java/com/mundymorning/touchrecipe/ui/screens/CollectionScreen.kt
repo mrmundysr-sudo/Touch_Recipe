@@ -135,6 +135,8 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, q
                     Column(Modifier.requiredWidth(46.dp), horizontalAlignment = Alignment.CenterHorizontally) { Ink(if (flipping) Glyph.Rows else Glyph.Copies, ink, 19.dp); Text(if (flipping) "List" else "Cards", Modifier.wholeWords(line = true), color = ink, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
                 }
             }
+            // the tab on the right lies on top of the ones that slide by beneath it, and throws a little shadow on them
+            Box(Modifier.lie(Rect(tabRow.right - toggle - with(LocalDensity.current) { 11.dp.toPx() }, tabRow.top, tabRow.right - toggle, tabRow.bottom)).background(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color(0xFF2B1B0C).copy(alpha = if (paperNow.dark) 0.55f else 0.34f))))
             val list = visible
             if (flipping && !list.isNullOrEmpty()) CardShelf(c, list, front, { front = it }, open, heart)
             else {
@@ -263,7 +265,7 @@ fun RecipeCard(c: AppContainer, r: Recipe, cats: List<Category>, onOpen: () -> U
     val picture: @Composable (Modifier) -> Unit = { m -> Box(m) { DishPicture(c, r, Modifier.matchParentSize()) } }
     val body: @Composable (Modifier) -> Unit = { m ->
         Column(m.padding(start = 12.dp, top = 8.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-            Text(r.title.ifBlank { "Untitled recipe" }, Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.5.sp, lineHeight = 22.sp, color = p.heading, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            RecipeName(r.title, 18.5.sp, 22.sp, 4, Modifier.wholeWords())
             if (from != null) Handwritten(from, Modifier.wholeWords(line = true), size = 19.sp, maxLines = 1)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 minutesLabel(r.effectiveTotal)?.let { SmallFact(Glyph.Clock, it) }

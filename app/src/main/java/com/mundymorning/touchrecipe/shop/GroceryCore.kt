@@ -89,6 +89,7 @@ object Parse {
     private val attached = Regex("""^(\d+(?:\.\d+)?)(lbs?|oz|g)\b""",RegexOption.IGNORE_CASE)
     private val times = Regex("""^(\d{1,4})\s*[x×]\s+""",RegexOption.IGNORE_CASE)
     private val trailingTimes = Regex("""\s+[x×]\s?(\d{1,4})$""",RegexOption.IGNORE_CASE)
+    private val counted = Regex("""^(cloves?|bunch(?:es)?|heads?|stalks?|sprigs?|slices?|sticks?(?= (?:of )?(?:un)?(?:salted )?(?:butter|margarine|cinnamon|celery))) (?:of )?(?!and |& )(\S.*)$""",RegexOption.IGNORE_CASE)
     /** Shorthand shoppers actually type: "2lbs chicken", "3x milk", "yogurt x4", "a dozen eggs". */
     private fun shorthand(s:String):String {
         var t=halfDozen.replace(s,"6 ")
@@ -121,6 +122,8 @@ object Parse {
         val unit = UnitSize.of(first)
         if (unit != null) rest = rest.substringAfter(' ', "").removePrefix("of ").trim()
         if (rest.startsWith("loaf of ")) rest = rest.removePrefix("loaf of ")
+        // "2 cloves garlic" is the garlic a recipe asks for, counted in cloves: one line on the list, not two.
+        if (unit == null) counted.matchEntire(rest)?.let { rest = it.groupValues[2] + " · " + Names.key(it.groupValues[1]) }
         if (Names.key(rest).isBlank()) return null
         return Input(rest,q,unit ?: UnitSize.EACH,line.trim())
     }

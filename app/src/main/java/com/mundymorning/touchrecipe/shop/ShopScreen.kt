@@ -249,7 +249,8 @@ private fun ShopHeader(page: ShopPage, plan: WeekPlan?, act: ShopActions) {
                 )
                 CartLine(page, title, Modifier.padding(top = 5.dp, bottom = 3.dp))
             }
-            WeekLine(plan, title, wall, act, if (broad) words else Modifier.width((screen.screenWidthDp * 0.4f).dp - 18.dp))
+            // an empty list offers the week's meals itself, in the middle of the page
+            if (page.toGet > 0 || plan == null || plan.meals == 0 || plan.shopped) WeekLine(plan, title, wall, act, if (broad) words else Modifier.width((screen.screenWidthDp * 0.4f).dp - 18.dp))
         }
     }
 }
@@ -293,7 +294,7 @@ private fun WeekLine(plan: WeekPlan?, color: Color, light: Color, act: ShopActio
             plan.changed -> "Update meals" to "The plan changed. Bring the list up to date"
             else -> "Add ${plan.meals} ${if (plan.meals == 1) "meal" else "meals"}" to "Add this week’s ${plan.meals} planned ${if (plan.meals == 1) "meal" else "meals"}"
         }
-        Box(modifier.padding(vertical = 3.dp)) { PaintedButton(label, if (plan.meals == 0) act::planner else act::week, Modifier.testTag("shop-week"), Tone.PAPER, if (plan.changed) Glyph.Repeat else Glyph.Calendar, description = whole, minHeight = 46.dp, fontSize = 15.sp, padding = 11.dp, maxLines = 1) }
+        Box(modifier.padding(vertical = 3.dp)) { PaintedButton(label, if (plan.meals == 0) act::planner else act::week, Modifier.testTag("shop-week"), Tone.PAPER, if (plan.changed) Glyph.Repeat else Glyph.Calendar, description = whole, minHeight = 46.dp, fontSize = 15.sp, padding = 10.dp, maxLines = 1, labelModifier = Modifier.wholeWords(line = true)) }
     }
 }
 

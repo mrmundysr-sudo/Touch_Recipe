@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.R
@@ -82,20 +83,26 @@ private fun ColorScheme.on(p: PaperColors) = copy(
     inverseSurface = if (p.dark) Color(0xFFF1E6D0) else Color(0xFF17392B), inverseOnSurface = if (p.dark) Color(0xFF17392B) else Color(0xFFF8EFDD), inversePrimary = if (p.dark) Color(0xFFA8341A) else Color(0xFFFFC79C),
 )
 
+/** Headings, labels and short texts break into lines of about the same length: no single word is left alone on the last one. */
+val EvenLines = LineBreak.Heading
+/** Stories, notes and steps: the calmest edge for the whole paragraph. */
+val CalmLines = LineBreak.Paragraph
+
+// "lnum": figures as tall as capitals, or "5-Minute Salsa" and "Timer 1" look as if a small letter began them
 private val AppTypography = Typography(
-    displayLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 40.sp),
-    headlineLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 30.sp),
-    headlineMedium = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 26.sp),
-    headlineSmall = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
-    titleLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
-    titleMedium = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
-    titleSmall = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
-    bodyLarge = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 25.sp, letterSpacing = 0.15.sp),
-    bodyMedium = TextStyle(fontFamily = BodyFont, fontSize = 16.sp, lineHeight = 23.sp, letterSpacing = 0.15.sp),
-    bodySmall = TextStyle(fontFamily = BodyFont, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    labelLarge = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
-    labelMedium = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-    labelSmall = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+    displayLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    headlineLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    headlineMedium = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    headlineSmall = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    titleLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    titleMedium = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    titleSmall = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    bodyLarge = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 25.sp, letterSpacing = 0.15.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    bodyMedium = TextStyle(fontFamily = BodyFont, fontSize = 16.sp, lineHeight = 23.sp, letterSpacing = 0.15.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    bodySmall = TextStyle(fontFamily = BodyFont, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    labelLarge = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    labelMedium = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
+    labelSmall = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineBreak = EvenLines, fontFeatureSettings = "lnum"),
 )
 
 /** True when the user wants less motion (system "remove animations" or the in-app switch). */

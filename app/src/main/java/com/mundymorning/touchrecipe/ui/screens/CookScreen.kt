@@ -287,7 +287,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
             note?.let { n -> NoteRow(n) { note = null } }
             TimerRow(u, { clock.longValue }, compact, onPress = { pressTimer(it) }, onChange = { editTimer = it }, onOpenStep = { jumpTo(it) })
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                ArtButton("prev", "Previous step", Modifier.weight(1f).fillMaxHeight(), hint = "Returns to the prior direction", enabled = u.index > 0, icon = Glyph.Back.takeIf { !largeText }, minHeight = if (compact) 48.dp else 54.dp, fontSize = 16.sp, onClick = { vm.prev() })
+                ArtButton("prev", "Previous", Modifier.weight(1f).fillMaxHeight(), description = "Previous step", hint = "Returns to the prior direction", enabled = u.index > 0, icon = Glyph.Back.takeIf { !largeText }, minHeight = if (compact) 48.dp else 54.dp, fontSize = 16.sp, onClick = { vm.prev() })
                 ArtButton("next", if (u.index >= u.steps.lastIndex) "Finish cooking" else "Next step", Modifier.weight(1.25f).fillMaxHeight(), tone = Tone.GREEN, hint = "Completes this step and moves on", trailing = (if (u.index >= u.steps.lastIndex) Glyph.Check else Glyph.Forward).takeIf { !largeText }, minHeight = if (compact) 48.dp else 54.dp, onClick = { advance() })
             }
         }
@@ -301,7 +301,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
                 Column(Modifier.padding(top = 10.dp)) {
                     Text(u.recipe.title.ifBlank { "Recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = paperNow.heading, modifier = Modifier.semantics { heading() })
                     val facts = listOfNotNull(u.recipe.prepMinutes?.let { "Prep ${minutesLabel(it)}" }, u.recipe.cookMinutes?.let { "Cook ${minutesLabel(it)}" }, u.recipe.effectiveTotal?.let { "Total ${minutesLabel(it)}" }, (u.servings ?: u.recipe.servings)?.let { "Serves $it" })
-                    if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = paperNow.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (facts.isNotEmpty()) Text(facts.asFacts(), color = paperNow.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             item(key = "ing-head") { SectionHeading("Ingredients", Modifier.testTag("cook-ingredients"), 22.sp) }

@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import androidx.compose.ui.layout.onSizeChanged
 import com.mundymorning.touchrecipe.core.planner.MealSlot
 import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.shop.openShopping
@@ -44,7 +45,9 @@ import com.mundymorning.touchrecipe.core.units.MeasureSystem
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
+import com.mundymorning.touchrecipe.ui.theme.CalmLines
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
+import com.mundymorning.touchrecipe.ui.theme.EvenLines
 import com.mundymorning.touchrecipe.ui.theme.StoryFont
 import com.mundymorning.touchrecipe.ui.vmOf
 import kotlinx.coroutines.Dispatchers
@@ -126,8 +129,10 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     val story = family?.takeIf { it.story.isNotBlank() || it.photos.isNotEmpty() || it.place.isNotBlank() || it.occasion.isNotBlank() }
     val card = original?.source?.takeIf { it.kind == SourceKind.IMAGE && it.files.isNotEmpty() }
     val hasPhoto = r.photo != null
-    val heroPx = with(LocalDensity.current) { 250.dp.toPx() }
-    val past by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > heroPx * (if (hasPhoto) 1f else 0.42f) } }
+    // the buttons get their own strip of paper the moment the page reaches them, and the strip gets the recipe's name once the title itself has gone
+    var bar by remember { mutableIntStateOf(0) }; var titleHeight by remember { mutableIntStateOf(0) }
+    fun gone(key: String, height: (Int) -> Int = { it }) = listState.layoutInfo.let { l -> l.totalItemsCount > 0 && l.visibleItemsInfo.firstOrNull { it.key == key }.let { if (it == null) listState.firstVisibleItemIndex > 0 else it.offset + height(it.size) < bar } }
+    val past by remember { derivedStateOf { gone("photo") } }; val untitled by remember { derivedStateOf { gone("photo") && gone("title") { titleHeight } } }
 
     Box(Modifier.fillMaxSize().paper(p.page).semantics { paneTitle = r.title.ifBlank { "Recipe" } }) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -146,12 +151,12 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                 item(key = "title") { Page {
                     // the whole title is always shown; a long one simply takes more lines
                     val size = if (r.title.length > 60 || largeText) 24.sp else if (r.title.length > 32) 28.sp else 32.sp
-                    Text(r.title.ifBlank { "Untitled recipe" }, Modifier.semantics { heading() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.12f, color = p.heading))
-                    family?.byLine()?.takeIf { it.isNotEmpty() }?.let { line ->
+                    Text(r.title.ifBlank { "Untitled recipe" }, Modifier.onSizeChanged { titleHeight = it.height }.semantics { heading() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.12f, color = p.heading, lineBreak = EvenLines))
+                    family?.byLineOnPage?.takeIf { it.isNotEmpty() }?.let { line ->
                         Handwritten(line, Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Opens the family page", role = Role.Button) { nav.navigate(Routes.family(r.id)) }.padding(vertical = 5.dp).testTag("family-line"), 25.sp)
                     }
                     if (r.variationOf != null) InkLink("A version of ${parent?.title ?: r.variationOfTitle ?: "another recipe"}", { parent?.let { nav.navigate(Routes.detail(it.id)) } ?: scope.launch { snack.say("That recipe isn’t on this phone.") } }, icon = Glyph.Copies, color = p.soft)
-                    if (r.description.isNotBlank()) Text(r.description, Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink))
+                    if (r.description.isNotBlank()) Text(r.description, Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink, lineBreak = CalmLines))
                     val names = r.categoryIds.mapNotNull { id -> cats.firstOrNull { it.id == id }?.name }
                     if (names.isNotEmpty()) Text(names.joinToString("  ·  "), Modifier.padding(top = 7.dp), color = p.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     StarRating(r.rating, { vm.setRating(it) }, Modifier.padding(top = 2.dp).offset(x = (-11).dp))
@@ -201,7 +206,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                 if (r.notes.isNotBlank()) item(key = "notes") { Page(18.dp) {
                     Column(Modifier.fillMaxWidth().tornPaper(p.butter, p.fiber, seed = 17).padding(horizontal = 18.dp, vertical = 14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Ink(Glyph.Quill, p.heading, 23.dp); Spacer(Modifier.width(8.dp)); Text("Notes", Modifier.semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = p.heading) }
-                        Text(r.notes, Modifier.padding(top = 5.dp).testTag("detail-notes"), style = TextStyle(fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink))
+                        Text(r.notes, Modifier.padding(top = 5.dp).testTag("detail-notes"), style = TextStyle(fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink, lineBreak = CalmLines))
                     }
                 } }
                 item(key = "family") { Page(18.dp) { FamilyFoot(c, r, family, onAdd = { sheet = DetailSheet.MEMORY }, onOpen = { nav.navigate(Routes.family(r.id)) }) } }
@@ -235,18 +240,19 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                 Row(Modifier.widthIn(max = PAGE).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     ActionCard("cook", if (session != null) "Keep cooking" else "Cook Mode", "dutch_oven", p.sage, Modifier.weight(1f).fillMaxHeight(), seed = 3, note = session?.let { "Step ${it.stepIndex + 1}" }, hint = "Step by step cooking",
                         onClick = { if (r.directions.none { !it.header }) scope.launch { snack.showSnackbar("Add directions first, then Cook Mode can guide you.") } else nav.navigate(Routes.cook(r.id, servings ?: r.servings.takeIf { session == null })) })
-                    ActionCard("grocery", "Add to Grocery List", "grocery_bag", p.apricot, Modifier.weight(1f).fillMaxHeight(), seed = 9, hint = "Adds ingredients to the grocery list",
+                    ActionCard("grocery", "Add to Grocery List", "grocery_bag", p.apricot, Modifier.weight(1.07f).fillMaxHeight(), seed = 9, hint = "Adds ingredients to the grocery list",
                         onClick = { if (r.ingredients.none { !it.header }) scope.launch { snack.showSnackbar("This recipe has no ingredients yet.") } else sheet = DetailSheet.GROCERY })
                 }
             }
         }
         // the controls stay put; once the photo has scrolled away they stand on their own strip of paper with the recipe's name
-        val strip by androidx.compose.animation.core.animateFloatAsState(if (past) 1f else 0f, androidx.compose.animation.core.tween(180), label = "strip")
-        Box(Modifier.fillMaxWidth()) {
+        val strip by androidx.compose.animation.core.animateFloatAsState(if (past) 1f else 0f, androidx.compose.animation.core.tween(120), label = "strip")
+        val name by androidx.compose.animation.core.animateFloatAsState(if (untitled) 1f else 0f, androidx.compose.animation.core.tween(180), label = "name")
+        Box(Modifier.fillMaxWidth().onSizeChanged { bar = it.height }) {
             Box(Modifier.matchParentSize().graphicsLayer { alpha = strip }.shadow(4.dp).paper(p.card))
             Row(Modifier.widthIn(max = PAGE).fillMaxWidth().align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 ArtButton("back", "Back", round = true, icon = Glyph.Back, hint = "Returns to the Recipe Collection", onClick = { nav.goBackOr(Routes.collection()) })
-                Text(if (past) r.title else "", Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { alpha = strip }.clearAndSetSemantics { }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(r.title, Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { alpha = name }.clearAndSetSemantics { }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 SealButton(Glyph.More, "More options", { sheet = DetailSheet.MENU }, Modifier.testTag("detail-more"))
                 Spacer(Modifier.width(9.dp))
                 ArtButton("favorite", "Favorite", round = true, icon = if (r.favorite) Glyph.HeartFull else Glyph.Heart, tint = p.accent, hint = "Toggles favorite", iconModifier = Modifier.testTag("heart-glyph:${if (r.favorite) "on" else "off"}"), onClick = { vm.toggleFavorite() })
@@ -266,11 +272,14 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
             if (r.photo != null) SheetAction(Glyph.Trash, "Remove photo", { val was = r.photo; close(); vm.setPhoto(null); scope.launch { snack.undoable("Photo removed") { vm.setPhoto(was) } } })
         }
         DetailSheet.MENU -> PaperSheet(r.title.ifBlank { "Recipe" }, close) {
-            SheetAction(Glyph.Pencil, "Edit details", { close(); nav.navigate(Routes.review(r.id)) }, note = "Title, times, servings, categories and notes")
+            // what is done most often lies side by side at the top; with very large letters it joins the list
+            SheetTiles(listOf(
+                SheetTile(Glyph.Pencil, "Edit details", note = "Title, times, servings, categories and notes") { close(); nav.navigate(Routes.review(r.id)) },
+                SheetTile(Glyph.Calendar, "Plan for a day", "detail-plan") { sheet = DetailSheet.PLAN },
+                SheetTile(Glyph.Gift, "Send to family", "detail-send", "The whole recipe, ready to open in Touch Recipe") { close(); nav.navigate(Routes.send(r.id)) },
+                SheetTile(Glyph.Print, "Print or PDF", "detail-print", "On letter paper, A4 or a recipe card") { close(); nav.navigate(Routes.pages(Paper.RECIPE, r.id, servings)) },
+            ))
             SheetAction(Glyph.People, if (family == null) "Add the family story" else "Family story", { close(); nav.navigate(Routes.family(r.id)) }, Modifier.testTag("detail-family"), note = "Who it came from, old photos, memories")
-            SheetAction(Glyph.Calendar, "Add to meal plan", { sheet = DetailSheet.PLAN })
-            SheetAction(Glyph.Gift, "Send to family", { close(); nav.navigate(Routes.send(r.id)) }, Modifier.testTag("detail-send"), note = "The whole recipe, ready to open in Touch Recipe")
-            SheetAction(Glyph.Print, "Print or save as a PDF", { close(); nav.navigate(Routes.pages(Paper.RECIPE, r.id, servings)) }, Modifier.testTag("detail-print"), note = "On letter paper, A4 or a recipe card")
             SheetAction(Glyph.Book, "Put it in a cookbook", { sheet = DetailSheet.BOOK }, Modifier.testTag("detail-book"))
             SheetAction(Glyph.Share, "Share as text", { close(); shareText(context, r.title, RecipeText.format(r, servings)) })
             SheetAction(Glyph.Copies, "Make my own version", { close(); scope.launch { val v = c.repo.saveRecipe(r.asVariation(c.clock())); withContext(Dispatchers.Main.immediate) { nav.navigate(Routes.review(v.id)) } } }, Modifier.testTag("detail-variation"), note = "Change a copy; this one stays as it is")
@@ -317,7 +326,7 @@ private fun Hero(c: AppContainer, r: Recipe, list: androidx.compose.foundation.l
         val h = (maxWidth * 0.82f).coerceIn(230.dp, 420.dp)
         Box(Modifier.fillMaxWidth().height(h).tornBottom(p.page, p.fiber, seed = r.title.length + 3).clip(androidx.compose.ui.graphics.RectangleShape).clickable(onClickLabel = "Shows, replaces or removes the photo", role = Role.Button, onClick = onClick).testTag("detail-photo")) {
             PhotoImage(c.photos, r.photo, Modifier.fillMaxSize().graphicsLayer { if (!still && list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * 0.35f }, r.title, maxEdge = 1600, description = "Photo of ${r.title}")
-            Box(Modifier.fillMaxWidth().height(76.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf((if (p.dark) Color.Black else Color(0xFFFFF8EC)).copy(alpha = 0.62f), Color.Transparent))))
+            Box(Modifier.fillMaxWidth().height(76.dp).graphicsLayer { if (list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset.toFloat() }.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf((if (p.dark) Color.Black else Color(0xFFFFF8EC)).copy(alpha = 0.62f), Color.Transparent))))
         }
     }
 }
@@ -329,7 +338,7 @@ private fun StoryCard(c: AppContainer, f: FamilyStory, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = 41).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Opens the family page", role = Role.Button, onClick = onOpen).padding(horizontal = 16.dp, vertical = 14.dp).testTag("story-card"), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("The story behind it", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, color = p.heading)
-            if (f.story.isNotBlank()) Text(f.story.trim(), Modifier.padding(top = 5.dp), style = TextStyle(fontFamily = StoryFont, fontSize = 16.sp, lineHeight = 23.sp, color = p.ink), maxLines = 5, overflow = TextOverflow.Ellipsis)
+            if (f.story.isNotBlank()) Excerpt(f.story.trim(), 5, TextStyle(fontFamily = StoryFont, fontSize = 16.sp, lineHeight = 23.sp, color = p.ink, lineBreak = CalmLines), Modifier.padding(top = 5.dp))
             listOf(f.occasion, f.place).filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Handwritten(it, Modifier.padding(top = 5.dp), 21.sp, maxLines = 2) }
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text(if (f.story.length > 180) "Read the story" else "Open", color = p.accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Ink(Glyph.Chevron, p.accent, 17.dp) }
         }

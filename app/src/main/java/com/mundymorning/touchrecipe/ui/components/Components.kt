@@ -116,10 +116,10 @@ fun StarRating(rating: Int, onRate: (Int) -> Unit, modifier: Modifier = Modifier
     Row(modifier.semantics { contentDescription = if (rating > 0) "Rating: $rating of 5 stars" else "Not rated" }.testTag("star-rating"), verticalAlignment = Alignment.CenterVertically) {
         for (n in 1..5) {
             Box(
-                Modifier.size(48.dp).clickable(onClickLabel = if (n == rating) "Clear the rating" else "Rate $n of 5 stars", role = Role.Button) { onRate(com.mundymorning.touchrecipe.core.model.nextRating(rating, n)) }
+                Modifier.size(45.dp, 48.dp).clickable(onClickLabel = if (n == rating) "Clear the rating" else "Rate $n of 5 stars", role = Role.Button) { onRate(com.mundymorning.touchrecipe.core.model.nextRating(rating, n)) }
                     .semantics { contentDescription = "$n star${if (n > 1) "s" else ""}"; selected = n <= rating }.testTag("star:$n"),
                 contentAlignment = Alignment.Center,
-            ) { Ink(if (n <= rating) Glyph.StarFull else Glyph.Star, if (n <= rating) p.rule else p.soft.copy(alpha = 0.7f), 27.dp) }
+            ) { Ink(if (n <= rating) Glyph.StarFull else Glyph.Star, if (n <= rating) p.rule else p.soft.copy(alpha = 0.7f), 33.dp) }
         }
     }
 }

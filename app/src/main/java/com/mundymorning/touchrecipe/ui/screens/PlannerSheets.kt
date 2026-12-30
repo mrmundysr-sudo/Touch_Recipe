@@ -373,7 +373,7 @@ private fun AddDishesSheet(c: AppContainer, date: LocalDate, startSlot: MealSlot
                         PhotoImage(c.photos, r.photo, Modifier.size(74.dp, 56.dp).clip(RoundedCornerShape(10.dp)), r.title, maxEdge = 240)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(r.title.ifBlank { "Untitled recipe" }, Modifier.weight(1f, fill = false), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                RecipeName(r.title, 17.sp, 21.sp, 3, Modifier.weight(1f, fill = false), FontWeight.SemiBold)
                                 if (r.favorite) { Spacer(Modifier.width(6.dp)); Ink(Glyph.HeartFull, p.accent, 15.dp, Modifier.semantics { contentDescription = "Favorite" }) }
                             }
                             val meta = metaLine(r); if (meta.isNotEmpty()) Text(meta, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

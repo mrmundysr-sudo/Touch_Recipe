@@ -33,10 +33,12 @@ fun Line.needed():List<Total> = quantities().groups.mapNotNull { q ->
     if(rest.signum()==0)null else q.copy(amount=rest.divide(q.unit.factor,18,RoundingMode.HALF_UP))
 }
 fun Line.allHave()=portions.isNotEmpty() && needed().isEmpty()
-fun Line.haveSummary()=quantities().groups.mapNotNull { q ->
+/** How much of it is already in the house. */
+fun Line.atHome()=quantities().groups.mapNotNull { q ->
     val base=have[q.unit.basis] ?: return@mapNotNull null
-    if(base.signum()==0) null else base.min(q.amount*q.unit.factor).divide(q.unit.factor,18,RoundingMode.HALF_UP).pretty()+" "+q.unit.label
-}.joinToString(" + ")
+    if(base.signum()==0) null else Total(base.min(q.amount*q.unit.factor).divide(q.unit.factor,18,RoundingMode.HALF_UP),q.unit)
+}
+fun Line.haveSummary()=ShopPages.amounts(atHome())
 
 object PlannerRules {
     private fun clean(s:String?)=s.orEmpty().lowercase(Locale.ROOT).trim().replace(Regex("\\s+")," ")
