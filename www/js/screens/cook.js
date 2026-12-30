@@ -3,10 +3,16 @@ import * as Planner from '../engine/planner.js';
 import { h, mount } from '../ui/dom.js';
 import { ScrollPage } from '../ui/page.js';
 import { Routes } from '../ui/nav.js';
-import { dialog, photoImg, bigButton } from '../ui/widgets.js';
+import { dialog, chip } from '../ui/widgets.js';
+import { glyph, painted, inkLink, heading, numberSeal, paperBox, facts as factLine } from '../ui/parts.js';
+import { boldAmount } from './recipeparts.js';
+import { memorySheet } from './family.js';
+import { withMemory } from '../engine/heritage.js';
+import { needsOfSteps, namesAmounts } from '../engine/stepneeds.js';
 import * as Q from '../engine/quantity.js';
 import * as T from '../engine/timer.js';
 import { notifier, keepAwake } from '../data/notify.js';
+import { readyBell, ringBell } from '../data/bell.js';
 import { segments } from '../engine/voicecmd.js';
 import { createCookAudio } from './cookaudio.js';
 import { largestFit, limitsFor, LINE_HEIGHT } from '../engine/stepfit.js';
@@ -16,7 +22,7 @@ export function cookScreen(params, ctx, nav) {
   const clock = () => ctx.clock ? ctx.clock() : Date.now();
   let ui = null, missing = false, ticker = null, stopAwake = null, alive = true, timeUpShown = false;
 
-  const persist = (u) => ctx.repo.saveCookSession({ recipeId: id, stepIndex: u.index, completed: [...u.completed].sort((a, b) => a - b), timer: u.timer, timerStep: u.timerStep, finished: u.finished });
+  const persist = (u) => ctx.repo.saveCookSession({ recipeId: id, stepIndex: u.index, completed: [...u.completed].sort((a, b) => a - b), timer: u.timer, timerStep: u.timerStep, servings: u.servings, finished: u.finished });
   const update = (f) => { if (!ui) return; ui = f(ui); persist(ui); render(); };
   const busy = (u) => T.timerRunning(u.timer) || (T.timerConfigured(u.timer) && u.timer.remainingMs > 0 && u.timer.remainingMs < u.timer.totalMs);
   const carry = (u, to) => (busy(u) ? [u.timer, u.timerStep] : [T.withDuration(u.steps[to].timerSeconds), to]);
@@ -30,7 +36,7 @@ export function cookScreen(params, ctx, nav) {
     reset() { update((x) => ({ ...x, timer: T.reset(x.timer), timerStep: x.index })); },
     setDuration(s) { update((x) => ({ ...x, timer: T.withDuration(s), timerStep: x.index })); },
     timerFinished() { update((x) => ({ ...x, timer: { ...x.timer, remainingMs: 0, endAtMs: null } })); },
-    finish() { const u = ui; ui = { ...u, finished: true }; ctx.repo.markCooked(id, Planner.today()); ctx.repo.saveCookSession({ recipeId: id, stepIndex: u.index, completed: [...u.completed], timer: T.CookTimer(), timerStep: u.timerStep, finished: true }); },
+    finish() { const u = ui; ui = { ...u, finished: true }; ctx.repo.markCooked(id, Planner.today()); ctx.repo.saveCookSession({ recipeId: id, stepIndex: u.index, completed: [...u.completed], timer: T.CookTimer(), timerStep: u.timerStep, servings: u.servings, finished: true }); },
   };
 
   const scheduleAlarm = (t) => { if (!ui) return; if (t?.endAtMs != null) notifier.schedule(id, `${ui.recipe.title} — step ${ui.timerStep + 1} timer is done`, t.endAtMs); else notifier.cancel(id); };
@@ -49,6 +55,7 @@ export function cookScreen(params, ctx, nav) {
 
   const pressTimer = () => {
     if (!ui) return;
+    readyBell();
     if (T.timerConfigured(ui.timer) && !T.timerRunning(ui.timer) && T.remaining(ui.timer, clock()) === 0 && ui.timer.remainingMs === 0) { vm.reset(); scheduleAlarm(vm.startPause()); } else toggleTimer();
   };
 
@@ -58,7 +65,9 @@ export function cookScreen(params, ctx, nav) {
   const goNext = () => {
     if (!ui) return 'same';
     const before = ui.index;
-    if (vm.next()) { dialog({ title: 'All steps done', text: 'Nice cooking! Finish this session, or stay and review the steps.', confirm: 'Finish', cancel: 'Keep reviewing', onConfirm: () => { vm.finish(); notifier.cancel(id); nav.backOr(Routes.DETAIL, { id }); } }); return 'finish'; }
+    const leave = () => { vm.finish(); notifier.cancel(id); nav.backOr(Routes.DETAIL, { id }); };
+    if (vm.next()) { dialog({ title: 'All steps done', text: 'Nice cooking! Finish this session, or stay and review the steps.', confirm: 'Finish', cancel: 'Keep reviewing', onConfirm: leave,
+      other: { label: 'Keep a memory of today', testid: 'cook-memory', onClick: () => memorySheet(ctx, { onSave: async (m) => { await ctx.repo.editRecipe(id, (r) => withMemory(r, m)); leave(); } }) } }); return 'finish'; }
     if (ui.index !== before) { audio.stepChanged(); return 'moved'; }
     return 'same';
   };
@@ -73,6 +82,7 @@ export function cookScreen(params, ctx, nav) {
     onRange: () => { const el = page.body.querySelector('[data-testid=step-text]'); if (alive && ui && el) { el.replaceChildren(...textNodes(curStep().text, audio.wordRange)); keepSpokenInView(); } } });
   const onRoute = () => audio.destroy();   // any later route change means this screen is being left: silence and release the microphone now
   setTimeout(() => { if (alive) document.addEventListener('route', onRoute); }, 0);
+  document.fonts?.addEventListener?.('loadingdone', fitStep);   // the words were measured with another typeface until then
   const live = { clock: null, timerText: null, label: null };
   let diagOpen = false, shownIndex = -1, lastStepTouch = 0, lastListTouch = 0, ro = null;
 
@@ -80,37 +90,34 @@ export function cookScreen(params, ctx, nav) {
     const cur = Math.floor(ui.timer.totalMs / 1000);
     const min = h('input', { class: 'field', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', 'data-testid': 'timer-minutes', 'aria-label': 'Minutes', placeholder: 'Minutes', value: Math.floor(cur / 60) > 0 ? String(Math.floor(cur / 60)) : '' });
     const sec = h('input', { class: 'field', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', 'data-testid': 'timer-seconds', 'aria-label': 'Seconds', placeholder: 'Seconds', value: cur % 60 > 0 ? String(cur % 60) : '' });
-    [min, sec].forEach((i) => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, i === min ? 3 : 2); }));
+    [min, sec].forEach((i) => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, i === min ? 3 : 2); usual(); }));
     let dlg;
-    const content2 = h('div', null, h('p', null, 'Set how long this step should be timed. Leave both empty for no timer.'), h('div', { style: 'display:flex;gap:8px' }, min, sec),
-      cur > 0 ? h('button', { class: 'text-btn', type: 'button', onclick: () => { vm.reset(); notifier.cancel(id); dlg.close(); } }, `Reset to ${T.formatMs(cur * 1000)}`) : null);
+    const chips = h('div', { class: 'chips', style: 'margin:10px 0' });
+    const usual = () => mount(chips, [1, 3, 5, 10, 15, 20, 30, 45, 60].map((m) => chip(`${m} min`, min.value === String(m) && !(+sec.value), () => { min.value = String(m); sec.value = ''; usual(); })));
+    usual();
+    const content2 = h('div', null, h('p', null, 'How long should this step take? Leave both empty for no timer.'), chips, h('div', { style: 'display:flex;gap:8px' }, min, sec),
+      cur > 0 ? h('button', { class: 'text-btn', type: 'button', onclick: () => { vm.reset(); notifier.cancel(id); dlg.close(); } }, `Start again from ${T.formatMs(cur * 1000)}`) : null);
     dlg = dialog({ title: 'Step timer', content: content2, confirm: 'Set', onConfirm: () => { const total = (parseInt(min.value, 10) || 0) * 60 + (parseInt(sec.value, 10) || 0); vm.setDuration(total > 0 ? total : null); notifier.cancel(id); } });
   }
 
+  const factorOf = (u) => Q.factor(u.recipe.servings, u.servings);
+  /** A line of the recipe with the amounts for the servings being cooked. */
+  const amountsFor = (u, text) => Q.tidyAmounts(Q.scale(text, factorOf(u)));
   function ingredientsSection(u) {
     const ingredients = ctx.repo.recipe(id)?.ingredients ?? u.recipe.ingredients;
-    const factor = Q.factor(u.recipe.servings, params.servings);
-    return h('section', { class: 'sp-sec', 'data-testid': 'cook-ingredients', 'data-art-slot': 'cook_ingredients' }, h('h2', { class: 'sp-h2' }, 'Ingredients'),
+    return h('section', { class: 'sp-sec cook-list', 'data-testid': 'cook-ingredients', 'data-art-slot': 'cook_ingredients' }, heading('Ingredients'),
       !ingredients.length ? h('div', { class: 'sp-warn' }, 'This recipe has no ingredients listed.') : null,
       ...ingredients.map((ing) => {
-        if (ing.header) return h('div', { role: 'heading', 'aria-level': '3', style: 'padding-top:8px;font-weight:700;color:var(--forest)' }, ing.text);
-        const shown = Q.tidyAmounts(Q.scale(ing.text, factor));
+        if (ing.header) return h('div', { role: 'heading', 'aria-level': '3', class: 'sub-head' }, ing.text);
+        const shown = amountsFor(u, ing.text);
         const toggle = () => ctx.repo.updateIngredients(id, (l) => l.map((x) => (x.id === ing.id ? { ...x, checked: !x.checked } : x)));
-        return h('div', { role: 'checkbox', tabindex: '0', 'aria-checked': String(ing.checked), 'aria-label': shown, 'data-testid': `cook-ing:${ing.id}`, class: 'sp-line', style: 'cursor:pointer', onclick: toggle, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } } },
-          h('div', { style: `width:26px;height:26px;flex:none;border-radius:6px;border:2px solid var(--forest);background:${ing.checked ? 'var(--forest)' : 'transparent'};color:var(--cream);display:flex;align-items:center;justify-content:center;font-weight:700` }, ing.checked ? '✓' : ''),
-          h('div', { style: ing.checked ? 'text-decoration:line-through;opacity:.7' : '' }, shown));
+        return h('div', { role: 'checkbox', tabindex: '0', 'aria-checked': String(ing.checked), 'aria-label': shown, 'data-testid': `cook-ing:${ing.id}`, class: 'ing', onclick: toggle, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } } },
+          paperBox(ing.checked), h('span', { class: 'words' }, boldAmount(shown)));
       }));
   }
   const drawIngredients = () => { if (!ui || !alive) return; const old = page.body.querySelector('[data-testid=cook-ingredients]'); if (old) old.replaceWith(ingredientsSection(ui)); };
 
-  const ICONS = {
-    play: '<path d="M8 5v14l11-7z" fill="currentColor"/>', pause: '<path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/>',
-    repeat: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-    mic: '<rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-    micOff: '<rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.5 3.5l17 17" stroke="var(--surface,#FBF4E6)" stroke-width="5" stroke-linecap="round"/><path d="M3.5 3.5l17 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
-  };
-  const icon = (n) => h('span', { class: 'tr-icon', 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="24" height="24" focusable="false">${ICONS[n]}</svg>` });
-  const audioBtn = (name, label, onclick, testid, pressed = null) => h('button', { type: 'button', class: 'tr-audio-btn', 'aria-label': label, 'aria-pressed': pressed, 'data-testid': testid, onclick }, icon(name));
+  const audioBtn = (name, label, onclick, testid, pressed = null) => h('button', { type: 'button', class: 'tr-audio-btn', 'aria-label': label, 'aria-pressed': pressed, 'data-testid': testid, onclick }, glyph(name, 25));
   /** What voice control is doing right now: the status, what was heard (shown here only, never stored), the microphone level and the recognizer mode. */
   function diagNodes() {
     const st = audio.state;
@@ -130,9 +137,9 @@ export function cookScreen(params, ctx, nav) {
     const st = audio.state, speaking = st.speech === 'speaking';
     return h('div', { class: 'tr-audio', 'data-testid': 'cook-audio' },
       h('div', { class: 'tr-audio-row' },
-        audio.supported ? audioBtn(speaking ? 'pause' : 'play', speaking ? 'Pause reading' : st.speech === 'paused' ? 'Resume reading' : 'Read this step aloud', () => audio.playPause(), 'read-playpause') : null,
-        audio.supported ? audioBtn('repeat', 'Repeat this step', () => audio.repeat(), 'read-repeat') : null,
-        audioBtn(st.voiceOn ? 'mic' : 'micOff', st.voiceOn ? 'Voice control on. Double tap to turn off' : 'Voice control off. Double tap to turn on', () => audio.toggleVoice(), 'voice-toggle', String(st.voiceOn)),
+        audio.supported ? audioBtn(speaking ? 'Pause' : 'Play', speaking ? 'Pause reading' : st.speech === 'paused' ? 'Resume reading' : 'Read this step aloud', () => audio.playPause(), 'read-playpause') : null,
+        audio.supported ? audioBtn('Repeat', 'Repeat this step', () => audio.repeat(), 'read-repeat') : null,
+        audioBtn('Mic', st.voiceOn ? 'Voice control on. Double tap to turn off' : 'Voice control off. Double tap to turn on', () => audio.toggleVoice(), 'voice-toggle', String(st.voiceOn)),
         audio.canChooseVoice ? h('button', { class: 'text-btn tr-voice-btn', type: 'button', 'data-testid': 'voice-choose', onclick: () => audio.chooseVoice() }, 'Voice') : null,
         inline,
         st.voiceOn ? h('div', { class: `tr-listen${st.listening ? ' on' : ''}`, role: 'status', 'aria-live': 'polite', 'data-testid': 'voice-indicator' }, h('span', { class: 'tr-dot', 'aria-hidden': 'true' }), st.listening ? 'Listening for “Recipe”' : 'Voice control paused') : null),
@@ -148,13 +155,12 @@ export function cookScreen(params, ctx, nav) {
     page.setTitle(u.recipe.title.trim() || 'Cook Mode');
     let timerRow;
     if (T.timerConfigured(u.timer)) {
-      live.label = h('span', { 'data-testid': 'timer-label', style: 'font-weight:700' });
-      live.clock = h('span', { 'data-testid': 'clock-face', style: 'margin-left:14px;font-weight:700;font-size:30px;font-variant-numeric:tabular-nums' });
-      timerRow = h('div', null, h('div', { class: 'row-line', style: 'gap:0;flex-wrap:wrap;align-items:center' },
-        h('button', { type: 'button', 'data-testid': 'timer-button', style: 'min-height:48px;border:0;border-radius:14px;background:#CF4A27;color:#FFF4E0;padding:8px 20px;cursor:pointer;font-size:17px', onclick: pressTimer }, live.label), live.clock,
-        h('button', { class: 'text-btn', type: 'button', 'data-testid': 'timer-change', style: 'color:var(--forest)', onclick: durationDialog }, 'Change')),
-        u.timerStep !== u.index ? h('div', { style: 'color:var(--forest);font-weight:600' }, `(timer from step ${u.timerStep + 1})`) : null);
-    } else timerRow = h('button', { class: 'text-btn', type: 'button', 'data-testid': 'timer-add', style: 'color:var(--forest);font-weight:600;padding:0', onclick: durationDialog }, '⏱ Add a timer');
+      live.label = h('span', { 'data-testid': 'timer-label' });
+      live.clock = h('span', { 'data-testid': 'clock-face' });
+      const go = painted('', pressTimer, { icon: T.timerRunning(u.timer) ? 'Pause' : 'Timer', testid: 'timer-button', cls: 'grow' }); go.lastElementChild.replaceWith(live.label);
+      timerRow = h('div', { class: 'cook-timer' }, h('button', { type: 'button', class: 'cook-clock', 'data-testid': 'timer-change', 'aria-label': 'Change the timer', onclick: durationDialog }, live.clock, glyph('Pencil', 17, 'dim')), go,
+        u.timerStep !== u.index ? h('small', { class: 'cook-otherstep' }, `This is the timer of step ${u.timerStep + 1}`) : null);
+    } else timerRow = inkLink('Add a timer', durationDialog, { icon: 'Timer', testid: 'timer-add' });
     const progress = u.completed.size / u.steps.length;
     const last = u.index >= u.steps.length - 1;
     const compact = (window.innerHeight || 800) < 700;
@@ -167,30 +173,37 @@ export function cookScreen(params, ctx, nav) {
     scroller.addEventListener('scroll', updateBar, { passive: true });
     const headRow = h('div', { class: 'cook-head' },
       h('div', { role: 'text', 'aria-label': `Step ${u.index + 1} of ${u.steps.length}`, class: 'cook-head-txt' }, h('span', { class: 'cook-head-word' }, 'Step '), h('b', { 'data-testid': 'step-number', class: 'cook-num' }, String(u.index + 1)), h('span', null, ` of ${u.steps.length}`)),
-      u.completed.has(u.index) ? h('div', { 'data-testid': 'step-done', class: 'cook-done' }, '✓ done') : null);
+      u.completed.has(u.index) ? h('div', { 'data-testid': 'step-done', class: 'cook-done' }, glyph('Check', 19), 'Done') : null);
     const prog = h('div', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(progress * 100)), 'aria-label': `${u.completed.size} of ${u.steps.length} steps completed`, 'data-testid': 'cook-progress', class: 'cook-progress' },
-      h('div', { style: `width:${Math.round(progress * 100)}%;height:100%;background:var(--tomato)` }));
+      h('div', { style: `width:${Math.round(progress * 100)}%` }));
     const head = h('div', { class: 'cook-headwrap' }, headRow, prog);
-    const nav2 = h('div', { class: 'cook-nav' }, bigButton('Previous', () => goPrev(), { primary: false, disabled: u.index === 0, testid: 'cook-prev' }), bigButton(last ? 'Finish cooking' : 'Next step', goNext, { testid: 'cook-next' }));
+    const nav2 = h('div', { class: 'cook-nav' }, painted('Previous', () => goPrev(), { tone: 'paper', icon: 'Back', disabled: u.index === 0, testid: 'cook-prev' }), painted(last ? 'Finish cooking' : 'Next step', goNext, { tone: 'green', testid: 'cook-next' }));
+    if (!last) nav2.lastElementChild.append(glyph('Forward'));
     for (const k of ['prev', 'next']) nav2.querySelector(`[data-testid=cook-${k}]`).dataset.art = k;
     // the controls stay pinned at the bottom of this half
     const controls = h('div', { class: 'cook-controls' }, audioRow(!T.timerConfigured(u.timer) ? timerRow : null), T.timerConfigured(u.timer) ? timerRow : null, nav2);
-    const top = h('div', { class: `cook-top${compact ? ' compact' : ''}`, 'data-testid': 'cook-card', 'data-art-slot': 'cook_step' }, head, stepWrap, controls);
+    const note = factorOf(u) !== 1 && namesAmounts(step.text) ? h('p', { class: 'cook-amounts', 'data-testid': 'amounts-note' }, `Amounts in these words are for ${u.recipe.servings}. The list below is for ${u.servings}.`) : null;
+    const top = h('div', { class: `cook-top${compact ? ' compact' : ''}`, 'data-testid': 'cook-card', 'data-art-slot': 'cook_step' }, head, stepWrap, note, controls);
     // the bottom half: the whole recipe (times and servings, every ingredient, every step, notes); tap a step to jump to it
     let n = 0;
     const r = ctx.repo.getRecipe(id);
     const mins = (m) => (m == null ? null : m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
-    const facts = [r.prepMinutes != null ? `Prep ${mins(r.prepMinutes)}` : null, r.cookMinutes != null ? `Cook ${mins(r.cookMinutes)}` : null, (r.totalMinutes ?? ((r.prepMinutes || r.cookMinutes) ? (r.prepMinutes || 0) + (r.cookMinutes || 0) : null)) != null ? `Total ${mins(r.totalMinutes ?? ((r.prepMinutes || 0) + (r.cookMinutes || 0)))}` : null, (params.servings || r.servings) ? `Serves ${params.servings || r.servings}` : null].filter(Boolean);
-    const steps = h('section', { class: 'sp-sec', 'data-art-slot': 'cook_steps', 'data-testid': 'step-list' }, h('h2', { class: 'sp-h2' }, 'Directions'),
+    const total = r.totalMinutes ?? ((r.prepMinutes || r.cookMinutes) ? (r.prepMinutes || 0) + (r.cookMinutes || 0) : null);
+    const facts = [r.prepMinutes != null ? `Prep ${mins(r.prepMinutes)}` : null, r.cookMinutes != null ? `Cook ${mins(r.cookMinutes)}` : null, total != null ? `Total ${mins(total)}` : null, u.servings ? `Serves ${u.servings}` : null].filter(Boolean);
+    // what a step needs stands right beside it, with the amounts for the servings being cooked
+    const needs = needsOfSteps(r.directions.filter((d) => !d.header), r.ingredients);
+    const needSlip = (list) => h('ul', { class: 'step-needs', 'data-testid': 'step-needs', 'aria-label': 'For this step you need' }, list.map((x) => h('li', null, h('span', null, boldAmount(amountsFor(u, x.ingredient.text)), x.alsoIn.length ? h('small', null, ` (in all; also step ${x.alsoIn.slice(0, 3).join(', ')})`) : null))));
+    const steps = h('section', { class: 'sp-sec cook-list', 'data-art-slot': 'cook_steps', 'data-testid': 'step-list' }, heading('Directions'),
       ...r.directions.map((d) => {
-        if (d.header) return h('div', { role: 'heading', 'aria-level': '3', style: 'font-weight:700;color:var(--forest);padding-top:6px' }, d.text);
-        const i = n++;
-        return h('button', { type: 'button', class: `sp-line${i === u.index ? ' selected' : ''}`, style: 'text-align:left;width:100%;cursor:pointer', 'aria-current': i === u.index ? 'step' : null, 'data-testid': `jump:${i}`, onclick: () => goJump(i) },
-          h('strong', { style: 'flex:none;min-width:2ch' }, `${i + 1}.`), h('span', null, ...textNodes(d.text)), u.completed.has(i) ? h('span', { 'aria-label': 'done', style: 'margin-left:auto;color:var(--forest)' }, '✓') : null);
+        if (d.header) return h('div', { role: 'heading', 'aria-level': '3', class: 'sub-head' }, d.text);
+        const i = n++, here = i === u.index, list = here ? needs[i] ?? [] : [];
+        return h('div', { class: `cook-step${here ? ' here' : ''}` },
+          h('button', { type: 'button', class: 'cook-jump', 'aria-current': here ? 'step' : null, 'data-testid': `jump:${i}`, onclick: () => goJump(i) }, numberSeal(i + 1, { done: u.completed.has(i) && !here }), h('span', { class: 'words' }, u.completed.has(i) ? h('span', { class: 'sr-only' }, 'Done. ') : null, ...textNodes(d.text))),
+          list.length ? needSlip(list) : null);
       }));
     const bottom = h('div', { class: 'cook-bottom', 'data-testid': 'cook-bottom' },
-      h('div', { class: 'cook-recipehead' }, h('div', { class: 'cook-recipetitle' }, u.recipe.title.trim() || 'Recipe'), facts.length ? h('div', { class: 'cook-facts' }, facts.join(' · ')) : null),
-      ingredientsSection(u), steps, (r.notes || '').trim() ? h('section', { class: 'sp-sec', 'data-testid': 'cook-notes' }, h('h2', { class: 'sp-h2' }, 'Notes'), h('div', { style: 'white-space:pre-wrap;line-height:1.4' }, r.notes.trim())) : null);
+      h('div', { class: 'cook-recipehead' }, h('div', { class: 'cook-recipetitle' }, u.recipe.title.trim() || 'Recipe'), facts.length ? h('div', { class: 'cook-facts' }, factLine(facts)) : null),
+      ingredientsSection(u), steps, (r.notes || '').trim() ? h('section', { class: 'sp-sec', 'data-testid': 'cook-notes' }, heading('Notes'), h('p', { class: 'cook-notes' }, r.notes.trim())) : null);
     for (const ev of ['touchstart', 'pointerdown', 'wheel']) bottom.addEventListener(ev, () => { lastListTouch = Date.now(); }, { passive: true });
     const oldBottom = page.body.querySelector('.cook-bottom'), keep = oldBottom ? oldBottom.scrollTop : 0, oldStep = page.body.querySelector('[data-testid=step-scroll]');
     const sameStep = shownIndex === u.index && oldStep ? oldStep.scrollTop : 0;
@@ -200,7 +213,7 @@ export function cookScreen(params, ctx, nav) {
     if (shownIndex !== u.index) {
       // a new step: its place in the list is brought into view, unless the list was being scrolled by hand a moment ago
       const target = bottom.querySelector(`[data-testid="jump:${u.index}"]`);
-      if (shownIndex !== -1 && target && Date.now() - lastListTouch > 4000) bottom.scrollTop = Math.max(0, target.offsetTop - bottom.clientHeight / 3);
+      if (shownIndex !== -1 && target && Date.now() - lastListTouch > 4000) bottom.scrollTop = Math.max(0, target.offsetTop - bottom.clientHeight / 6);
       shownIndex = u.index;
     }
     fitStep(); scroller.scrollTop = sameStep; updateBar();
@@ -224,7 +237,7 @@ export function cookScreen(params, ctx, nav) {
   function updateBar() {
     const sc = page.body.querySelector('[data-testid=step-scroll]'); if (!sc) return;
     const wrap = sc.parentElement, bar = wrap.querySelector('.cook-scrollbar'), max = sc.scrollHeight - sc.clientHeight;
-    wrap.classList.toggle('more', max > 1 && sc.scrollTop < max - 2);
+    wrap.classList.toggle('below', max > 1 && sc.scrollTop < max - 2);
     if (max <= 1) { bar.style.display = 'none'; return; }
     const hgt = Math.max(28, (sc.clientHeight * sc.clientHeight) / sc.scrollHeight);
     bar.style.display = 'block'; bar.style.height = `${hgt}px`; bar.style.top = `${(sc.scrollTop / max) * (sc.clientHeight - hgt)}px`;
@@ -246,8 +259,8 @@ export function cookScreen(params, ctx, nav) {
       live.label.textContent = T.timerRunning(u.timer) ? 'Pause timer' : rem === 0 && u.timer.remainingMs === 0 ? 'Restart timer' : u.timer.remainingMs > 0 && u.timer.remainingMs < u.timer.totalMs ? 'Resume timer' : 'Start timer';
     }
     if (T.timerRunning(u.timer) && rem === 0 && !timeUpShown) {
-      timeUpShown = true; vm.timerFinished(); notifier.cancel(id);
-      if (ctx.prefs.timerVibrate) notifier.buzz();
+      const late = now - u.timer.endAtMs; timeUpShown = true; vm.timerFinished(); notifier.cancel(id);
+      if (late < 5000) ringBell(ctx.prefs);   // a timer that ended while the app was away has already rung as a notification
       dialog({ title: "Time's up!", text: `The timer for step ${u.timerStep + 1} has finished.`, confirm: 'Reset timer', cancel: 'OK', onConfirm: () => { timeUpShown = false; vm.reset(); }, onCancel: () => { timeUpShown = false; } });
     }
   }
@@ -257,8 +270,11 @@ export function cookScreen(params, ctx, nav) {
     const steps = r ? r.directions.filter((d) => !d.header) : [];
     if (!r || !steps.length) { missing = true; render(); return; }
     const s = ctx.repo.cookSession(id);
-    if (s && !s.finished) ui = { recipe: r, steps, index: Math.min(Math.max(s.stepIndex, 0), steps.length - 1), completed: new Set((s.completed || []).filter((i) => i < steps.length)), timer: s.timer, timerStep: s.timerStep, finished: false };
-    else { ui = { recipe: r, steps, index: 0, completed: new Set(), timer: T.withDuration(steps[0].timerSeconds), timerStep: 0, finished: false }; persist(ui); }
+    // chosen on the way in, or while this was cooked before; written down here, so the amounts are the same after looking at something else
+    const servings = params.servings ?? (s && !s.finished ? s.servings : null) ?? r.servings ?? null;
+    if (s && !s.finished) ui = { recipe: r, steps, servings, index: Math.min(Math.max(s.stepIndex, 0), steps.length - 1), completed: new Set((s.completed || []).filter((i) => i < steps.length)), timer: s.timer, timerStep: s.timerStep, finished: false };
+    else ui = { recipe: r, steps, servings, index: 0, completed: new Set(), timer: T.withDuration(steps[0].timerSeconds), timerStep: 0, finished: false };
+    persist(ui);
     render();
     audio.resumeIfEnabled();
     // a timer that ran out while the app was away shows as finished right away
@@ -267,6 +283,6 @@ export function cookScreen(params, ctx, nav) {
   ticker = setInterval(() => { if (alive) tick(); }, 250);
   stopAwake = ctx.prefs.keepAwake ? keepAwake(true) : null;
   const unRepo = ctx.repo.subscribe(() => { if (alive && art.el.isConnected && ui) drawIngredients(); });
-  art.destroy = () => { alive = false; document.removeEventListener('route', onRoute); audio.destroy(); clearInterval(ticker); stopAwake && stopAwake(); unRepo(); };
+  art.destroy = () => { alive = false; ro?.disconnect(); document.fonts?.removeEventListener?.('loadingdone', fitStep); document.removeEventListener('route', onRoute); audio.destroy(); clearInterval(ticker); stopAwake && stopAwake(); unRepo(); };
   return art;
 }

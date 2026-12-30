@@ -119,6 +119,7 @@ const assert = require('assert');
   assert.equal((await page.locator('[data-testid=timer-label]').innerText()).trim(), 'Pause timer'); assert.ok(/^02:5\d$/.test((await page.locator('[data-testid=clock-face]').innerText()).trim())); ok('timer counts down');
   await page.evaluate(() => window.__app.nav.back()); await page.waitForTimeout(600); await page.evaluate((i) => window.__app.nav.go('cook', { id: i }), id); await page.waitForTimeout(700);
   assert.equal((await page.locator('[data-testid=timer-label]').innerText()).trim(), 'Pause timer'); ok('timer + step persisted across leaving the screen');
+  assert.ok((await page.locator('[data-testid^="cook-ing:"]').first().innerText()).includes('2¼')); ok('coming back to the stove keeps the servings that are being cooked (6)');
   await tap('next'); await page.waitForTimeout(300); assert.ok(await page.locator('.dialog').count()); await page.click('[data-testid=dialog-confirm]'); await page.waitForTimeout(500); ok('last step -> finish dialog');
 
   // Planner: many dishes a meal, written entries, month, menus, shopping

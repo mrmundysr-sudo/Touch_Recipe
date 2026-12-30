@@ -62,7 +62,7 @@ const words = (n) => Array.from({ length: n }, (_, i) => ['stir', 'the', 'sauce'
     // the whole recipe is below, scrolls on its own and tapping a step jumps to it
     const lst = await page.evaluate(() => { const b = document.querySelector('.cook-bottom'); const before = document.querySelector('.cook-top').getBoundingClientRect().top; b.scrollTop = 99999; return { scrolls: b.scrollHeight > b.clientHeight, topMoved: Math.abs(document.querySelector('.cook-top').getBoundingClientRect().top - before) > 0.5, ings: document.querySelectorAll('[data-testid^="cook-ing:"]').length, steps: document.querySelectorAll('[data-testid^="jump:"]').length, notes: !!document.querySelector('[data-testid=cook-notes]'), facts: document.querySelector('.cook-facts')?.textContent }; });
     check(lst.scrolls && !lst.topMoved, `${tag}: the recipe list scrolls on its own and the top half stays put`);
-    check(lst.ings === 10 && lst.steps === 4 && lst.notes && /Prep 5 min/.test(lst.facts), `${tag}: every ingredient (${lst.ings}) and step (${lst.steps}), the notes and the times are in the list`);
+    check(lst.ings === 10 && lst.steps === 4 && lst.notes && /Prep\s5\smin/.test(lst.facts), `${tag}: every ingredient (${lst.ings}) and step (${lst.steps}), the notes and the times are in the list`);
     await page.evaluate(() => document.querySelector('[data-testid="jump:1"]').click()); await page.waitForTimeout(300);
     check(await page.evaluate(() => document.querySelector('[data-testid=step-number]').textContent) === '2', `${tag}: tapping a step in the list jumps to it`);
     await page.screenshot({ path: `${process.env.SHOTS || '/tmp'}/cook-split-${w}x${h}.png` });

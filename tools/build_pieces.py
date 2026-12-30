@@ -221,6 +221,14 @@ def trim(im, edge):
     return im.crop((l, t, r, b)), (l, t)
 
 
+def specks(strength=1.0):
+    """The same grain for the iPhone app, carrying its own transparency: brownish where the paper is darker, white where it is lighter.
+    Safari's engine does not blend a page's texture with its colour (background-blend-mode), so the tile must work on any paper as it is."""
+    g = np.asarray(grain()).astype(np.float32) / 127.5 - 1            # -1 dark … 1 light, 0 = plain paper
+    rgb = np.where(g[..., None] < 0, np.float32([209, 172, 108]), 255.0); a = np.where(g < 0, -g * 0.30, g * 0.49) * strength
+    return Image.fromarray(np.dstack([rgb, a.clip(0, 1) * 255]).round().astype(np.uint8), "RGBA")
+
+
 def grain(n=512):
     """Paper fibres as a grey tile (mid-grey = plain paper). Drawn here, not cut from a page, so it repeats without a seam in every direction."""
     rng = np.random.default_rng(1962)
@@ -415,6 +423,7 @@ def main():
     basket.save(out / "grocery_top.webp", "WEBP", quality=86, method=6)
     info["grocery_top"] = {"file": "art/pieces/grocery_top.webp", "size": list(basket.size), "from": "page_09_grocery_list/clean.png and other_1.png"}
     grain().save(out / "paper_grain.webp", "WEBP", quality=80, method=6)
+    specks().save(Path(__file__).resolve().parent.parent / "www/img/paper_specks.webp", "WEBP", quality=70, alpha_quality=60, method=6)
     info["paper_grain"] = {"file": "art/pieces/paper_grain.webp", "size": [512, 512], "from": "drawn by tools/build_pieces.py"}
     (out / "pieces.json").write_text(json.dumps({"schema": "touch-recipe/pieces@1", "pieces": info}, indent=1) + "\n")
     print(len(info), "pieces", sum(f.stat().st_size for f in out.glob("*.webp")) // 1024, "KB")

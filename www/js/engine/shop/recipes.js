@@ -77,7 +77,7 @@ function applyContributions(st, input) {
     const ingredient = N.key(c.input.raw);
     const same = current && previous && N.key(previous.raw) === ingredient && previous.mealOrigin?.variant === c.origin.variant && previous.mealOrigin?.packageLabel === c.origin.packageLabel ? current.key : null;
     const dest = same
-      ?? Object.values(rows).find((r) => !r.checked && !r.trashed && r.ingredientKey === ingredient && !r.storeId && !r.productId && N.key(r.label) === c.key)?.key
+      ?? Object.values(rows).find((r) => !r.checked && !r.trashed && (r.ingredientKey === ingredient || r.ingredientKey === c.key) && !r.storeId && !r.productId && N.key(r.label) === c.key)?.key
       ?? (rows[c.key] ? c.id : c.key);
     if (current && current.key !== dest) {
       const kept = current.portions.filter((p) => p.id !== c.id);

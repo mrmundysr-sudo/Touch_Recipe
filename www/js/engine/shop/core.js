@@ -36,10 +36,12 @@ export function needed(line) {
   }).filter(Boolean);
 }
 export const allHave = (line) => line.portions.length > 0 && needed(line).length === 0;
-export const haveSummary = (line) => quantities(line).groups.map((q) => {
+/** How much of it is already in the house. */
+export const atHome = (line) => quantities(line).groups.map((q) => {
   const base = line.have[UnitSize[q.unit].basis];
-  return base ? totalText({ unit: q.unit, amount: Math.min(base, q.amount * UnitSize[q.unit].factor) / UnitSize[q.unit].factor }) : null;
-}).filter(Boolean).join(' + ');
+  return base ? { unit: q.unit, amount: Math.min(base, q.amount * UnitSize[q.unit].factor) / UnitSize[q.unit].factor } : null;
+}).filter(Boolean);
+export const haveSummary = (line) => atHome(line).map(totalText).join(' + ');
 export const countText = (line) => {
   const q = quantities(line), only = q.groups.length === 1 ? q.groups[0] : null;
   if (only && only.unit === 'EACH') return round(only.amount, 3) === 1 ? '' : '× ' + pretty(only.amount);

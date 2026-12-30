@@ -6,6 +6,7 @@ import { storeLabel } from './dialogs.js';
 import { takePicture, readBarcodes, readText, canRead } from './camera.js';
 import { key as nameKey, UnitSize } from '../../engine/shop/names.js';
 import * as C from '../../engine/shop/core.js';
+import { say as sayLine } from '../../engine/shop/say.js';
 import * as R from '../../engine/shop/rules.js';
 import * as Planner from '../../engine/planner.js';
 
@@ -21,7 +22,7 @@ export function openScan(ctx, db, { receipt = false } = {}) {
   function pickItem(code = null) {
     const rows = open();
     if (!rows.length) { say('Nothing left to check off.'); return; }
-    choose('Choose item', rows.map((l) => `${up(l.label)}${C.countText(l) ? ' · ' + C.countText(l) : ''}`), (i) => {
+    choose('Choose item', rows.map((l) => { const s = sayLine(l.label, l.portions[0]?.original, C.quantities(l).groups); return up(s.name) + (s.amount && ` · ${s.amount}`); }), (i) => {
       if (core().scan(rows[i].key, code, Date.now())) checked(rows[i].label); else say('That barcode already belongs to another item.');
     });
   }

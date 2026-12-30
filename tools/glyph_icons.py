@@ -5,6 +5,7 @@ Run it after changing a glyph; tests/paper.test.mjs fails when the iPhone's copy
 """
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,7 +33,15 @@ def read():
 
 
 def main():
-    glyphs = read()
+    """With --check nothing is written: it says which copies are behind and ends with an error if there are any."""
+    glyphs, check, behind = read(), "--check" in sys.argv, []
+
+    def put(file, text):
+        if not check:
+            file.write_text(text)
+        elif not file.exists() or file.read_text() != text:
+            behind.append(file.name)
+
     for file, name in ICONS.items():
         line, fill, width = glyphs[name]
         body = ""
@@ -40,10 +49,12 @@ def main():
             body += f'    <path android:fillColor="#FF000000" android:pathData="{fill}"/>\n'
         if line:
             body += f'    <path android:strokeColor="#FF000000" android:strokeWidth="{width}" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{line}"/>\n'
-        (OUT / f"ic_{file}.xml").write_text(
+        put(OUT / f"ic_{file}.xml",
             '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">\n' + body + "</vector>\n")
     rows = ",\n".join(f"  {name}: {json.dumps([line, fill, float(width)])}" for name, (line, fill, width) in glyphs.items())
-    WEB.write_text("// Written by tools/glyph_icons.py from the Android app's Glyphs.kt. Don't edit it here.\n// name: [the pen's line, what is filled, the pen's width], drawn on a square of 24.\nexport const GLYPHS = {\n" + rows + ",\n};\n")
+    put(WEB, "// Written by tools/glyph_icons.py from the Android app's Glyphs.kt. Don't edit it here.\n// name: [the pen's line, what is filled, the pen's width], drawn on a square of 24.\nexport const GLYPHS = {\n" + rows + ",\n};\n")
+    if behind:
+        sys.exit("behind Glyphs.kt, run tools/glyph_icons.py: " + ", ".join(behind))
     print(len(ICONS), "Android drawables,", len(glyphs), "icons for the iPhone app")
 
 

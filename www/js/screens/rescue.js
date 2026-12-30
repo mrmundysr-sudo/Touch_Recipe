@@ -9,6 +9,7 @@ import * as R from '../engine/rescue.js';
 import { Recipe, newId } from '../engine/models.js';
 import { pickFile } from '../ui/shared.js';
 import { cropSheet } from './crop.js';
+import { glyph } from '../ui/parts.js';
 
 export function askText({ title, hint = '', initial = '', multiline = false, ok = 'Save', note = null, onOk }) {
   sheet({ label: title, tall: multiline, content: (close) => {
@@ -23,7 +24,7 @@ export function rescueScreen(params, ctx, nav) {
   const drafts = ctx.drafts;
   let st = null, tab = 'recipe', alive = true, saveTimer = null, originalLines = [], urls = {};
   const page = ScrollPage({ title: 'Recipe Rescue', testid: 'rescue', slot: 'page_15', onBack: () => leave() });
-  const undoBtn = iconBtn('Undo', '↶', () => apply(R.undo(st)), ''); const redoBtn = iconBtn('Redo', '↷', () => apply(R.redo(st)), '');
+  const undoBtn = iconBtn('Undo', glyph('Undo', 22), () => apply(R.undo(st)), ''); const redoBtn = iconBtn('Redo', h('span', { style: 'transform:scaleX(-1);display:inline-flex' }, glyph('Undo', 22)), () => apply(R.redo(st)), '');
   undoBtn.dataset.testid = 'rescue-undo'; redoBtn.dataset.testid = 'rescue-redo';
   page.head.querySelector('.sp-actions').append(undoBtn, redoBtn);
 
@@ -188,9 +189,9 @@ export function rescueScreen(params, ctx, nav) {
     return h('div', { class: `sp-line${sel ? ' selected' : ''}${item.header ? ' header' : ''}`, 'data-testid': `${kind}-line` },
       st.selecting ? h('input', { type: 'checkbox', checked: sel, 'aria-label': 'Select line', style: 'width:28px;height:28px', onchange: () => apply(R.toggle(st, item.id)) }) : null,
       textEl,
-      !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'More for this line', 'data-testid': 'line-menu', onclick: () => lineMenu(item, kind) }, '⋯') : null,
-      !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'Move up', disabled: idx === 0, onclick: () => apply(R.move(st, item.id, -1)) }, '↑') : null,
-      !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'Move down', disabled: idx === total - 1, onclick: () => apply(R.move(st, item.id, 1)) }, '↓') : null);
+      !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'More for this line', 'data-testid': 'line-menu', onclick: () => lineMenu(item, kind) }, glyph('More', 21)) : null,
+      !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'Move up', disabled: idx === 0, onclick: () => apply(R.move(st, item.id, -1)) }, glyph('Up', 21)) : null,
+      !st.selecting ? h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'Move down', disabled: idx === total - 1, onclick: () => apply(R.move(st, item.id, 1)) }, glyph('Down', 21)) : null);
   }
   function fieldRow(label, value, which) { return h('button', { class: 'sp-line', type: 'button', style: 'text-align:left;cursor:pointer;width:100%', 'data-testid': `field-${which}`, onclick: () => fieldSheet(which) }, h('div', { class: 'sp-text' }, h('strong', null, label + ' '), value || h('span', { style: 'opacity:.6' }, 'Tap to add'))); }
 
@@ -210,8 +211,8 @@ export function rescueScreen(params, ctx, nav) {
       st.selecting ? textButton('Select all steps', () => apply(R.selectAllSteps(st))) : null));
     const notes = st.draft.helpNotes;
     if (notes.length) out.push(Section('Questions for the family', ...notes.map((n) => h('div', { class: 'sp-line', style: n.resolved ? 'opacity:.55' : '' }, h('div', { class: 'sp-text' }, n.text),
-      h('button', { class: 'sp-mini', type: 'button', 'aria-label': n.resolved ? 'Reopen' : 'Mark answered', onclick: () => apply(R.resolveHelp(st, n.id, !n.resolved)) }, n.resolved ? '↺' : '✓'),
-      h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'Delete question', onclick: () => apply(R.deleteHelp(st, n.id)) }, '✕')))));
+      h('button', { class: 'sp-mini', type: 'button', 'aria-label': n.resolved ? 'Reopen' : 'Mark answered', onclick: () => apply(R.resolveHelp(st, n.id, !n.resolved)) }, glyph(n.resolved ? 'Undo' : 'Check', 21)),
+      h('button', { class: 'sp-mini', type: 'button', 'aria-label': 'Delete question', onclick: () => apply(R.deleteHelp(st, n.id)) }, glyph('Close', 20))))));
     out.push(Section('', textButton('Start fresh…', startFresh), textButton('Discard this unfinished recipe', discard)));
     return out;
   }

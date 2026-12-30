@@ -4,6 +4,7 @@ import { h, mount, minutesLabel } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { backChip, bigButton, chip, fitText, photoImg, say } from '../ui/widgets.js';
 import { effectiveTotal } from '../engine/models.js';
+import { glyph } from '../ui/parts.js';
 import * as P from '../engine/planner.js';
 import * as M from '../engine/meals.js';
 import { plannerSheets, copyWeek } from './plannersheets.js';
@@ -107,7 +108,7 @@ export function plannerScreen(params, ctx, nav) {
     return h('div', { class: 'dish' + (e.cooked ? ' cooked' : ''), 'data-testid': testid },
       h('button', { type: 'button', class: 'dish-main', onclick: () => (r && !e.leftover ? nav.go(Routes.DETAIL, { id: r.id }) : sheets.dish(e.id)) },
         picture, h('span', { class: 'dish-text' }, h('strong', null, title), facts ? h('small', null, facts) : null)),
-      h('button', { type: 'button', class: 'plan-icon', 'aria-label': `Options for ${title}`, 'data-testid': 'dish-options', onclick: () => sheets.dish(e.id) }, '⋯'));
+      h('button', { type: 'button', class: 'plan-icon', 'aria-label': `Options for ${title}`, 'data-testid': 'dish-options', onclick: () => sheets.dish(e.id) }, glyph('More', 22)));
   }
 
   function monthView(month, shown) {

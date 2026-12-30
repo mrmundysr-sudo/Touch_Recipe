@@ -8,6 +8,8 @@ import { shopDialogs, storeLabel, productLabel } from './shop/dialogs.js';
 import { ShopStore } from '../data/shopstore.js';
 import * as C from '../engine/shop/core.js';
 import * as N from '../engine/shop/names.js';
+import { say as sayLine, amounts } from '../engine/shop/say.js';
+import { glyph } from '../ui/parts.js';
 import * as R from '../engine/shop/rules.js';
 import * as Shop from '../engine/shop/backup.js';
 import * as Planner from '../engine/planner.js';
@@ -39,14 +41,14 @@ export function groceryScreen(params, ctx, nav) {
     oninput: () => { session.draft = entry.value; suggestions(); }, onfocus: () => { el.classList.add('typing'); suggestions(); },
     onblur: () => setTimeout(() => { if (document.activeElement !== entry) { el.classList.remove('typing'); chips.hidden = true; } }, 150),
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (entry.value.trim()) quickAdd(); else entry.blur(); } } });
-  const navItem = (glyph, label, run, testid) => h('button', { class: 'shop-nav', type: 'button', onclick: () => safely(run), 'data-testid': testid }, h('span', { 'aria-hidden': 'true' }, glyph), label);
+  const navItem = (icon, label, run, testid) => h('button', { class: 'shop-nav', type: 'button', onclick: () => safely(run), 'data-testid': testid }, glyph(icon, 23), label);
   const dock = h('div', { class: 'shop-dock' }, chips,
     h('div', { class: 'shop-composer' }, entry,
-      h('button', { class: 'shop-mic', type: 'button', 'aria-label': 'Add by voice', onclick: () => safely(startVoice) }, '🎤'),
-      h('button', { class: 'shop-add', type: 'button', 'aria-label': 'Add', 'data-testid': 'shop-add', onpointerdown: (e) => e.preventDefault(), onclick: () => quickAdd() }, '+')),
+      h('button', { class: 'shop-mic', type: 'button', 'aria-label': 'Add by voice', onclick: () => safely(startVoice) }, glyph('Mic', 24)),
+      h('button', { class: 'shop-add', type: 'button', 'aria-label': 'Add', 'data-testid': 'shop-add', onpointerdown: (e) => e.preventDefault(), onclick: () => quickAdd() }, glyph('Plus', 24))),
     h('nav', { class: 'shop-navs' },
-      navItem('⌗', 'Scan', () => scan(false), 'nav-scan'), navItem('🧾', 'Receipt', () => scan(true), 'nav-receipt'), navItem('🏬', 'Stores', () => storesMenu(), 'nav-stores'),
-      navItem('🎟', 'Coupons', () => nav.go(Routes.COUPONS), 'nav-coupons'), navItem('📋', 'Paste list', () => paste(), 'nav-paste')));
+      navItem('Scan', 'Scan', () => scan(false), 'nav-scan'), navItem('Receipt', 'Receipt', () => scan(true), 'nav-receipt'), navItem('Shop', 'Stores', () => storesMenu(), 'nav-stores'),
+      navItem('Ticket', 'Coupons', () => nav.go(Routes.COUPONS), 'nav-coupons'), navItem('Clipboard', 'Paste list', () => paste(), 'nav-paste')));
   el.append(header, list, rail, dock);
 
   // ---- changes ----------------------------------------------------------------------------------------------------
@@ -61,7 +63,7 @@ export function groceryScreen(params, ctx, nav) {
   function quickAdd() {
     const parsed = N.quick(entry.value);
     if (!parsed.length) { say('Type an item first'); return; }
-    const what = parsed.length === 1 ? up(parsed[0].raw) : `${parsed.length} items`;
+    const what = parsed.length === 1 ? up(sayLine(parsed[0].raw, parsed[0].original, [{ amount: parsed[0].quantity, unit: parsed[0].unit }]).name) : `${parsed.length} items`;
     entry.value = session.draft = '';
     mutate(`Added ${what}`, () => core().add(parsed));
     suggestions();
@@ -96,7 +98,7 @@ export function groceryScreen(params, ctx, nav) {
     const kept = h('ul', { class: 'heard-kept', 'data-testid': 'voice-kept' });
     const heard = h('p', { class: 'heard', 'aria-live': 'polite', 'data-testid': 'voice-heard' });
     const prompt = () => (entries.kept.length ? 'Listening… say the next one.' : 'Listening… say your groceries.');
-    const show = (message = null) => { mount(kept, entries.kept.map((t) => h('li', null, `✓ ${up(t)}`))); heard.textContent = message ?? (entries.current || prompt()); };
+    const show = (message = null) => { mount(kept, entries.kept.map((t) => h('li', null, glyph('Check', 18), up(t)))); heard.textContent = message ?? (entries.current || prompt()); };
     const begin = async () => {
       try { await voice.start({}); listening = true; show(); } catch { listening = false; show('Voice recognition couldn’t start.'); }
     };
@@ -134,10 +136,10 @@ export function groceryScreen(params, ctx, nav) {
     const over = budget > 0 && Math.max(b.cost, spent) > budget;
     const money = [(b.priced > 0 || b.cost > 0) && `Est. ${R.money(b.remainingCost)} left (${b.remainingPriced} of ${b.remainingLines} priced)`, spent > 0 && `Spent ${R.money(spent)}`, budget > 0 && `${over ? 'Over budget' : 'Budget'} ${R.money(budget)}`].filter(Boolean).join('  ·  ');
     const latest = core().latest;
-    const undoBtn = hot(latest ? `Undo ${latest}` : 'Nothing to undo', undo, [500, 16, 600, 116], 'shop-undo', 'round' + (latest ? '' : ' dim'), '↶');
+    const undoBtn = hot(latest ? `Undo ${latest}` : 'Nothing to undo', undo, [500, 16, 600, 116], 'shop-undo', 'round' + (latest ? '' : ' dim'), glyph('Undo', 22));
     mount(header,
       hot('Back to Touch Recipe', () => nav.backOr(Routes.HUB), [20, 8, 130, 118], 'shop-back'),
-      undoBtn, hot('Share list', share, [612, 16, 712, 116], 'shop-share', 'round', '⇪'), hot('More options', mainMenu, [724, 16, 824, 116], 'shop-more', 'round', '⋯'),
+      undoBtn, hot('Share list', share, [612, 16, 712, 116], 'shop-share', 'round', glyph('Share', 22)), hot('More options', mainMenu, [724, 16, 824, 116], 'shop-more', 'round', glyph('More', 22)),
       hot('Add this week’s planned meals', addPlannedMeals, [286, 290, 360, 374], 'shop-week'),
       at(h('button', { class: 'summary', type: 'button', 'data-testid': 'shop-summary', 'aria-label': `${headline}. ${money}. Budget and spending.`, onclick: spendingMenu }, fitText(headline, {})), 46, 303, 293, 361),
       inCart ? at(h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Items in the cart', 'aria-valuemax': String(total), 'aria-valuenow': String(inCart) }, h('i', { style: `width:${(inCart / total) * 100}%` })), 46, 362, 350, 374) : null,
@@ -192,7 +194,7 @@ export function groceryScreen(params, ctx, nav) {
     const staples = R.missingStaples(core().state).length;
     const button = (label, run, primary, testid) => h('button', { class: `big-btn ${primary ? 'primary' : 'outline'}`, type: 'button', 'data-testid': testid, onclick: () => safely(run) }, label);
     return h('div', { class: 'shop-empty', 'data-testid': 'grocery-empty' },
-      shopped ? null : h('div', { class: 'cart-art', 'aria-hidden': 'true' }, '🛒'),
+      shopped ? null : h('div', { class: 'cart-art', 'aria-hidden': 'true' }, glyph('Basket', 64)),
       h('h2', null, shopped ? 'That’s everything' : blank ? 'Your list is empty' : 'Nothing to shop for here'),
       h('p', null, shopped ? 'Finish the trip to clear the cart.' : 'Add ingredients from a recipe, or type, speak, scan or paste your own.'),
       shopped ? button('Finish trip', finishTrip, true) : null,
@@ -203,11 +205,11 @@ export function groceryScreen(params, ctx, nav) {
 
   function row(r, products, est) {
     const active = selected.has(r.key), dim = r.checked || C.allHave(r);
-    const q = C.quantities(r), name = up(r.label);
-    const details = [C.countText(r),
-      Object.keys(r.have).length && `Have ${C.haveSummary(r)}` + (C.allHave(r) ? '' : ` · need ${C.needed(r).map(C.totalText).join(' + ')}`),
+    const q = C.quantities(r), partly = Object.keys(r.have).length > 0 && !C.allHave(r);
+    const said = sayLine(r.label, r.portions[0]?.original, partly ? C.needed(r) : q.groups), name = up(said.name);
+    const details = [said.size, partly && `Have ${amounts(C.atHome(r))} of ${amounts(q.groups)}`,
       q.incompatible ? 'Units need review' : q.override && 'Mixed units',
-      r.staple && '★ Staple' + (core().state.dates[r.key] ? ` · last ${dateText(core().state.dates[r.key])}` : '')].filter(Boolean).join('  ·  ');
+      r.staple && 'Staple' + (core().state.dates[r.key] ? ` · last ${dateText(core().state.dates[r.key])}` : '')].filter(Boolean).join('  ·  ');
     const recipes = [...new Set(r.portions.map((p) => p.mealOrigin?.recipeName).filter(Boolean))];
     const product = products.find((p) => p.id === r.productId);
     let price = null;
@@ -218,14 +220,14 @@ export function groceryScreen(params, ctx, nav) {
       const per = oz != null && lb != null ? ` · ${R.money(oz)}/oz · ${R.money(lb)}/lb` : c.sourceUnit && R.unitPrice(c, c.sourceUnit) != null ? ` · ${R.money(R.unitPrice(c, c.sourceUnit))}/${UnitSize[c.sourceUnit].label}` : '';
       price = `~${R.money(R.priceCents(est))}${R.isPriced(est) ? '' : ' (partial)'} · ${src}${per}`;
     }
-    const info_ = h('button', { class: 'item-info', type: 'button', 'data-testid': `item:${r.key}`, 'aria-label': [`${name}, ${C.display(r)}`, details, 'Swipe right to select, left to deselect. Tap for details.'].filter(Boolean).join('. ') },
-      h('span', { class: 'item-name' + (dim ? ' done' : '') }, name),
+    const info_ = h('button', { class: 'item-info', type: 'button', 'data-testid': `item:${r.key}`, 'aria-label': [[name, said.amount].filter(Boolean).join(', '), details, 'Swipe right to select, left to deselect. Tap for details.'].filter(Boolean).join('. ') },
+      h('span', { class: 'item-name' + (dim ? ' done' : '') }, name, said.amount ? h('span', { class: 'item-amount' }, said.amount) : null),
       details ? h('span', { class: 'item-meta' + (q.override ? ' warn-text' : '') }, details) : null,
       recipes.length ? h('span', { class: 'item-for' }, 'For ' + recipes.slice(0, 2).join(', ') + (recipes.length > 2 ? ` +${recipes.length - 2} more` : '')) : null,
       product ? h('span', { class: 'item-meta' }, productLabel(product)) : null,
       price ? h('span', { class: 'item-for' }, price) : null);
     const check = h('button', { class: 'item-check', type: 'button', role: 'checkbox', 'aria-checked': String(r.checked), 'aria-label': r.checked ? `Uncheck ${r.label}` : `Check off ${r.label}. Swipe here or tap.`, 'data-testid': `check:${r.key}` },
-      h('span', { class: 'tick' }, r.checked ? '✓' : C.allHave(r) ? 'Have' : ''));
+      h('span', { class: 'tick' }, r.checked ? glyph('Check', 20) : C.allHave(r) ? 'Have' : ''));
     const card = h('div', { class: 'item-card' + (active ? ' selected' : '') }, info_, check);
     const grip = h('span', { class: 'grip', 'aria-hidden': 'true' }, '⋮');
     const outer = h('div', { class: 'item-row' }, grip, card);
@@ -290,11 +292,11 @@ export function groceryScreen(params, ctx, nav) {
     if (!selected.size) return;
     const flip = (d) => { session.action = (session.action + d + ACTIONS.length) % ACTIONS.length; drawRail(); };
     mount(rail,
-      h('button', { type: 'button', class: 'rail-btn', 'aria-label': 'Previous action', onclick: () => flip(-1) }, '‹'),
+      h('button', { type: 'button', class: 'rail-btn', 'aria-label': 'Previous action', onclick: () => flip(-1) }, glyph('ChevronLeft', 24)),
       h('button', { type: 'button', class: 'rail-main', 'data-testid': 'rail-apply', onclick: () => safely(applyAction) }, `${ACTIONS[session.action]} · ${selected.size}`),
-      h('button', { type: 'button', class: 'rail-btn', 'aria-label': 'Next action', 'data-testid': 'rail-next', onclick: () => flip(1) }, '›'),
-      h('button', { type: 'button', class: 'rail-btn danger', 'aria-label': 'Delete selected', onclick: () => { const keys = [...selected]; selected.clear(); mutate(`Moved ${keys.length} to trash`, () => core().trash(keys)); } }, '🗑'),
-      h('button', { type: 'button', class: 'rail-btn', 'aria-label': 'Clear selection', 'data-testid': 'rail-clear', onclick: () => { selected.clear(); render(); } }, '✕'));
+      h('button', { type: 'button', class: 'rail-btn', 'aria-label': 'Next action', 'data-testid': 'rail-next', onclick: () => flip(1) }, glyph('Chevron', 24)),
+      h('button', { type: 'button', class: 'rail-btn danger', 'aria-label': 'Delete selected', onclick: () => { const keys = [...selected]; selected.clear(); mutate(`Moved ${keys.length} to trash`, () => core().trash(keys)); } }, glyph('Trash', 23)),
+      h('button', { type: 'button', class: 'rail-btn', 'aria-label': 'Clear selection', 'data-testid': 'rail-clear', onclick: () => { selected.clear(); render(); } }, glyph('Close', 22)));
   }
   function applyAction() {
     const keys = [...selected], n = keys.length;
@@ -338,12 +340,12 @@ export function groceryScreen(params, ctx, nav) {
       { label: 'Price, store and product…', run: () => pricing(r) }, { label: 'More…', sub: 'Units, pantry, split, select', run: () => advanced(r), testid: 'item-more' },
       { label: 'Delete', danger: true, testid: 'item-delete', run: () => { selected.delete(key); mutate(`${name} moved to trash`, () => core().trash([key])); } });
     const only = q.groups.length === 1 && !r.checked ? q.groups[0] : null;
-    actions(name, items, { note: [C.display(r), r.aisle, core().state.dates[key] && `last bought ${dateText(core().state.dates[key])}`].filter(Boolean).join(' · '), extra: only ? (close) => stepper(key, only, close) : null });
+    actions(name, items, { note: [only ? null : amounts(q.groups), r.aisle, core().state.dates[key] && `last bought ${dateText(core().state.dates[key])}`].filter(Boolean).join(' · '), extra: only ? (close) => stepper(key, only, close) : null });
   }
   function stepper(key, start, close) {
     let total = start;
     const value = h('button', { type: 'button', class: 'step-value', 'data-testid': 'step-value', onclick: () => { close(false); const l = core().state.lines[key]; if (l) correctQuantity(l); } });
-    const show = () => { value.textContent = C.totalText(total); };
+    const show = () => { value.textContent = amounts([total]); };
     const change = (d) => safely(() => { const next = N.round(total.amount + d); if (next > 0 && core().replace(key, UnitSize[total.unit].basis, next, total.unit)) { total = { ...total, amount: next }; show(); } });
     show();
     return h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': 'One less', onclick: () => change(-1) }, '−'), value, h('button', { type: 'button', 'aria-label': 'One more', 'data-testid': 'step-more', onclick: () => change(1) }, '+'));
@@ -363,8 +365,8 @@ export function groceryScreen(params, ctx, nav) {
   function advanced(r) {
     const q = C.quantities(r);
     const units = Object.keys(UnitSize).filter((u) => q.groups.some((g) => UnitSize[g.unit].basis === UnitSize[u].basis));
-    const items = [{ label: selected.has(r.key) ? 'Deselect' : 'Select', testid: 'item-select', run: () => toggle(r.key) }, { label: 'Correct quantity', sub: C.display(r), run: () => correctQuantity(r) }];
-    if (units.length > 1) items.push({ label: 'Display units', run: () => choose(`Display units · ${C.display(r)}`, units.map((u) => UnitSize[u].label), (j) => mutate(null, () => core().override(r.key, units[j]))) });
+    const items = [{ label: selected.has(r.key) ? 'Deselect' : 'Select', testid: 'item-select', run: () => toggle(r.key) }, { label: 'Correct quantity', sub: amounts(q.groups), run: () => correctQuantity(r) }];
+    if (units.length > 1) items.push({ label: 'Display units', run: () => choose(`Display units · ${amounts(q.groups)}`, units.map((u) => UnitSize[u].label), (j) => mutate(null, () => core().override(r.key, units[j]))) });
     const home = core().state.pantry[r.ingredientKey];
     items.push({ label: 'Pantry count', sub: home != null ? `${pretty(home)} at home` : 'Track how many you have', run: () => pantry(r) }, { label: 'Split into another item', sub: 'Separate one entry under a new name', run: () => split(r) });
     if (r.previousAisle) items.push({ label: 'Restore previous aisle', sub: r.previousAisle, run: () => mutate(null, () => core().restoreAisle(r.key)) });
@@ -375,7 +377,7 @@ export function groceryScreen(params, ctx, nav) {
   function correctQuantity(r) {
     const groups = C.quantities(r).groups;
     const edit = (g) => form(`Quantity in ${UnitSize[g.unit].label}`, [{ name: 'n', label: 'Quantity', inputmode: 'decimal', value: pretty(g.amount) }], 'Save', (v) => { const n = amount(v.n); mutate(null, () => core().replace(r.key, UnitSize[g.unit].basis, n, g.unit)); }, { note: 'This scales the unit group without removing its sources.' });
-    if (groups.length === 1) edit(groups[0]); else choose('Which quantity?', groups.map(C.totalText), (i) => edit(groups[i]));
+    if (groups.length === 1) edit(groups[0]); else choose('Which quantity?', groups.map((g) => amounts([g])), (i) => edit(groups[i]));
   }
   function split(r) {
     const ask = (p) => form('Give it a separate item name', [{ name: 'n', label: 'Distinct name, e.g. sharp cheddar' }], 'Separate', (v) => { if (!core().split(r.key, p.id, v.n)) throw new Error('Use a different name.'); }, { note: p.original });
@@ -448,7 +450,7 @@ export function groceryScreen(params, ctx, nav) {
     const removed = Object.values(c.state.lines).filter((l) => l.trashed);
     actions('Rescue', [
       { label: 'Undo', sub: c.latest ?? 'Nothing this session', run: undo },
-      { label: 'Restore from trash', sub: `${removed.length} items`, testid: 'rescue-trash', run: () => (removed.length ? choose('Tap an item to restore it', removed.map((l) => [l.label, C.display(l)].filter(Boolean).join(' · ')), (j) => mutate(`Restored ${removed[j].label}`, () => core().restore([removed[j].key]))) : say('Trash is empty')) },
+      { label: 'Restore from trash', sub: `${removed.length} items`, testid: 'rescue-trash', run: () => (removed.length ? choose('Tap an item to restore it', removed.map((l) => [l.label, amounts(C.quantities(l).groups)].filter(Boolean).join(' · ')), (j) => mutate(`Restored ${removed[j].label}`, () => core().restore([removed[j].key]))) : say('Trash is empty')) },
       { label: 'Remove an imported batch', sub: `${sources.length} batches`, run: () => (sources.length ? choose('Remove contributions from', sources, (j) => mutate('Batch removed', () => core().removeSource(sources[j]))) : say('No removable batches')) },
       { label: 'Restock suggestions', sub: 'Low pantry items', run: restock },
       { label: 'Forget barcode matches', run: () => confirmDialog('Forget learned barcodes?', 'Your grocery items and receipt prices will stay.', 'Forget', () => safely(() => { core().clearCodeMappings(); db.clearBarcodes(); say('Barcodes forgotten'); })) },

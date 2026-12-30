@@ -929,6 +929,10 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
         let back = UIButton(type: .system); style(back, "Back", filled: false)
         back.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
         urlField.placeholder = "Web address or search"
+        // the bar keeps its cream paper when the phone is dark, so the words on it must stay dark too
+        urlField.overrideUserInterfaceStyle = .light
+        urlField.textColor = UIColor(red: 0.16, green: 0.13, blue: 0.09, alpha: 1)
+        urlField.tintColor = green
         urlField.backgroundColor = UIColor(red: 0.98, green: 0.96, blue: 0.9, alpha: 1)
         urlField.layer.cornerRadius = 12
         urlField.autocapitalizationType = .none

@@ -22,6 +22,7 @@ import { createPicker } from '../engine/catpicker.js';
 import { guessBoxCategory } from '../engine/recipeguess.js';
 import { newId } from '../engine/models.js';
 import { shareText } from '../ui/shared.js';
+import { glyph } from '../ui/parts.js';
 
 const TAP_PX = 8;          // less than this and it was a tap
 const AXIS_PX = 10;        // how far the finger goes before it is called horizontal or vertical
@@ -74,9 +75,9 @@ export function recordingScreen(params, ctx, nav) {
   const boxBtn = iconBtn('Box tool', icon(ICON_BOX), () => setBox(!boxMode), 'rec-tool'); boxBtn.dataset.testid = 'rec-box'; boxBtn.setAttribute('aria-pressed', 'false');
   const eraseBtn = iconBtn('Erase everything selected on this page', icon(ICON_ERASE), () => eraseTarget(), 'rec-tool'); eraseBtn.dataset.testid = 'rec-erase';
   const pageBtn = iconBtn('Delete this page', icon(ICON_PAGE), () => deleteTarget(), 'rec-tool'); pageBtn.dataset.testid = 'rec-delpage';
-  const undoBtn = iconBtn('Undo', '↶', () => undo()); const redoBtn = iconBtn('Redo', '↷', () => redoIt());
+  const undoBtn = iconBtn('Undo', glyph('Undo', 22), () => undo()); const redoBtn = iconBtn('Redo', h('span', { style: 'transform:scaleX(-1);display:inline-flex' }, glyph('Undo', 22)), () => redoIt());
   undoBtn.dataset.testid = 'rec-undo'; redoBtn.dataset.testid = 'rec-redo';
-  const moreBtn = iconBtn('More', '⋯', () => moreSheet()); moreBtn.dataset.testid = 'rec-more';
+  const moreBtn = iconBtn('More', glyph('More', 22), () => moreSheet()); moreBtn.dataset.testid = 'rec-more';
   const head = h('div', { class: 'rec-head' }, backBtn, boxBtn, eraseBtn, pageBtn, h('span', { class: 'rec-spacer' }), undoBtn, redoBtn, moreBtn);
   const pageUp = h('button', { type: 'button', 'aria-label': 'Move this page up', 'data-testid': 'rec-page-up', onclick: () => movePage(-1) }, '▲');
   const pageDn = h('button', { type: 'button', 'aria-label': 'Move this page down', 'data-testid': 'rec-page-down', onclick: () => movePage(1) }, '▼');

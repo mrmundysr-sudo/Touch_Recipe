@@ -2,7 +2,8 @@
 import { h } from '../../ui/dom.js';
 import { say, confirmDialog } from '../../ui/widgets.js';
 import { actions, choose, form, info, cents, amount, dateText, safely } from './kit.js';
-import { quantities, display, totalText } from '../../engine/shop/core.js';
+import { quantities } from '../../engine/shop/core.js';
+import { amounts } from '../../engine/shop/say.js';
 import { UnitSize, pretty, key as nameKey } from '../../engine/shop/names.js';
 import { dial, website, directions, money, unitPrice, estimate } from '../../engine/shop/rules.js';
 import { openLink } from '../../ui/shared.js';
@@ -67,7 +68,7 @@ export function shopDialogs(ctx, nav, db) {
       const g = groups[i - 2], saved = line.have[UnitSize[g.unit].basis];
       form(`Have · ${line.label}`, [{ name: 'n', label: `Amount in ${UnitSize[g.unit].label}`, inputmode: 'decimal', value: saved ? pretty(saved / UnitSize[g.unit].factor) : '' }], 'Save',
         (v) => { core().setHave(line.key, g.unit, v.n ? amount(v.n, { zero: true, what: 'amount' }) : 0); },
-        { note: `This is separate from the item’s pantry count. The plan needs ${totalText(g)}.` });
+        { note: `This is separate from the item’s pantry count. The plan needs ${amounts([g])}.` });
     });
   }
   function price(line) {

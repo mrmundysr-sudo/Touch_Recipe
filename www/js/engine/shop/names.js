@@ -70,6 +70,7 @@ function value(s) {
   }
   return Number.isFinite(sum) ? sum : null;
 }
+const counted = /^(cloves?|bunch(?:es)?|heads?|stalks?|sprigs?|slices?|sticks?(?= (?:of )?(?:un)?(?:salted )?(?:butter|margarine|cinnamon|celery))) (?:of )?(?!and |& )(\S.*)$/i;
 /** Shorthand shoppers actually type: "2lbs chicken", "3x milk", "yogurt x4", "a dozen eggs". */
 function shorthand(s) {
   let t = s.replace(/^(?:a\s+)?half\s+(?:a\s+)?dozen\s+(?:of\s+)?/i, '6 ');
@@ -96,6 +97,9 @@ export function item(line) {
   const unit = unitOf(first);
   if (unit) rest = (rest.includes(' ') ? rest.slice(rest.indexOf(' ') + 1) : '').replace(/^of /, '').trim();
   if (rest.startsWith('loaf of ')) rest = rest.slice(8);
+  // "2 cloves garlic" is the garlic a recipe asks for, counted in cloves: one line on the list, not two.
+  const by = unit ? null : counted.exec(rest);
+  if (by) rest = `${by[2]} · ${key(by[1])}`;
   if (!key(rest)) return null;
   return { raw: rest, quantity: q, unit: unit ?? 'EACH', original: line.trim() };
 }
