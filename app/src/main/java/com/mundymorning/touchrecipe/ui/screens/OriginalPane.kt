@@ -70,7 +70,7 @@ private fun WebView.selectedText(onText: (String) -> Unit) {
 
 /** The picture lying on the page. Two fingers (or a double tap) bring it closer around the spot that is touched; it can be moved, but never pushed out of sight. */
 @Composable
-private fun ZoomableImage(bmp: Bitmap, pins: List<HelpNote>, modifier: Modifier, onLongPress: ((Float, Float) -> Unit)?) {
+internal fun ZoomableImage(bmp: Bitmap, pins: List<HelpNote>, modifier: Modifier, onLongPress: ((Float, Float) -> Unit)?, name: String = "The original") {
     BoxWithConstraints(modifier.clipToBounds().paper(paperNow.page), contentAlignment = Alignment.TopCenter) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val tall = w * bmp.height / bmp.width.coerceAtLeast(1)
         val top = ((h - tall) / 2f).coerceAtLeast(0f); val centre = Offset(w / 2f, top + tall / 2f)
@@ -98,7 +98,7 @@ private fun ZoomableImage(bmp: Bitmap, pins: List<HelpNote>, modifier: Modifier,
                     )
                 },
         ) {
-            Image(bmp.asImageBitmap(), "The original", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            Image(bmp.asImageBitmap(), name, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             pins.forEachIndexed { i, n ->
                 QuestionMark(Modifier.align(BiasAlignment((n.x ?: 0.5f) * 2f - 1f, (n.y ?: 0.5f) * 2f - 1f)).semantics { contentDescription = "Question ${i + 1}: ${n.text}" })
             }

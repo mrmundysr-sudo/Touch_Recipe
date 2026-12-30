@@ -83,7 +83,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     val loaded by vm.loaded.collectAsState()
     val measures by c.prefs.measures.collectAsState()
     val cats by remember { c.repo.categories() }.collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for Undo after a delete
     val context = LocalContext.current
     val snack = LocalSnack.current
     val p = paperNow
@@ -267,6 +267,8 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
             SheetAction(Glyph.People, if (family == null) "Add the family story" else "Family story", { close(); nav.navigate(Routes.family(r.id)) }, Modifier.testTag("detail-family"), note = "Who it came from, old photos, memories")
             SheetAction(Glyph.Calendar, "Add to meal plan", { sheet = DetailSheet.PLAN })
             SheetAction(Glyph.Gift, "Send to family", { close(); nav.navigate(Routes.send(r.id)) }, Modifier.testTag("detail-send"), note = "The whole recipe, ready to open in Touch Recipe")
+            SheetAction(Glyph.Print, "Print or save as a PDF", { close(); nav.navigate(Routes.pages(Paper.RECIPE, r.id, servings)) }, Modifier.testTag("detail-print"), note = "On letter paper, A4 or a recipe card")
+            SheetAction(Glyph.Book, "Put it in a cookbook", { sheet = DetailSheet.BOOK }, Modifier.testTag("detail-book"))
             SheetAction(Glyph.Share, "Share as text", { close(); shareText(context, r.title, RecipeText.format(r, servings)) })
             SheetAction(Glyph.Copies, "Make my own version", { close(); scope.launch { val v = c.repo.saveRecipe(r.asVariation(c.clock())); withContext(Dispatchers.Main.immediate) { nav.navigate(Routes.review(v.id)) } } }, Modifier.testTag("detail-variation"), note = "Change a copy; this one stays as it is")
             SheetAction(Glyph.Scale, "Measures: ${measures.label.lowercase().replace("us", "US")}", { sheet = DetailSheet.MEASURES }, note = "Show grams and milliliters, or cups")
@@ -279,13 +281,14 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
         }
         DetailSheet.DELETE -> ConfirmDialog("Delete this recipe?", "“${r.title}” moves to Recently deleted, with its story, photos and original. You can bring it back whenever you like.", "Delete", destructive = true, onDismiss = close, onConfirm = {
             close()
-            scope.launch {
+            lasting.launch {
                 val removed = c.repo.deleteRecipe(r.id)
                 withContext(Dispatchers.Main.immediate) { nav.goBackOr(Routes.collection()) }
                 if (removed != null) snack.undoable("Deleted “${removed.title}”") { c.repo.restoreRecipe(removed) }
             }
         })
         DetailSheet.GROCERY -> GroceryAddSheet(r, servings, c, onDismiss = close, onOpenList = { close(); openShopping(context) })
+        DetailSheet.BOOK -> PutInBookSheet(c, r, close) { nav.navigate(Routes.cookbook(it)) }
         DetailSheet.PLAN -> DayPickerSheet("Add “${r.title}” to which day?", onDismiss = close, onPick = { date, slot ->
             close()
             scope.launch { c.repo.addMeal(date, r, c.prefs.planServings.value.takeIf { it > 0 } ?: servings ?: r.servings, slot); snack.showSnackbar("Planned for ${Planner.dayLabel(date)} ${slot.label.lowercase()}, ${Planner.dateLabel(date)}.") }
@@ -295,7 +298,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     }
 }
 
-private enum class DetailSheet { INGREDIENTS, DIRECTIONS, PHOTO, MENU, MEASURES, DELETE, GROCERY, PLAN, MEMORY }
+private enum class DetailSheet { INGREDIENTS, DIRECTIONS, PHOTO, MENU, MEASURES, DELETE, GROCERY, PLAN, MEMORY, BOOK }
 
 /** A comfortable reading width on tablets and unfolded phones. */
 internal val PAGE = 640.dp

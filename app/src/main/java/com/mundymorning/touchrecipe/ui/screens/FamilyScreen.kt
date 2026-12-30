@@ -335,6 +335,7 @@ private fun PhotoViewer(c: AppContainer, photos: List<FamilyPhoto>, first: Strin
     val at = photos.getOrNull(pager.currentPage) ?: return
     var text by remember(at.file) { mutableStateOf(at.caption) }
     fun keep() { if (text.trim() != at.caption) onCaption(at.file, text) }
+    val shows by c.prefs.fridgePhoto.collectAsState(); var pinned by remember { mutableStateOf(c.prefs.fridgePinned) }; val up = shows && pinned == at.file
     LaunchedEffect(text) { if (text.trim() != at.caption) { kotlinx.coroutines.delay(700); keep() } }
     Dialog({ keep(); onDismiss() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color(0xFF1B1712)).windowInsetsPadding(WindowInsets.safeDrawing).testTag("photo-viewer"), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -347,7 +348,12 @@ private fun PhotoViewer(c: AppContainer, photos: List<FamilyPhoto>, first: Strin
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { photos.getOrNull(it)?.file ?: it }) { i -> photos.getOrNull(i)?.let { PhotoImage(c.photos, it.file, Modifier.fillMaxSize().padding(horizontal = 12.dp), "", 2048, it.caption.ifBlank { "Family photo" }, ContentScale.Fit) } }
             Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(14.dp)) { CompositionLocalProvider(LocalPaper provides LightPaper) {
-                Column(Modifier.fillMaxWidth().tornPaper(LightPaper.card, LightPaper.fiber, seed = 12).padding(16.dp)) { PaperField(text, { text = it }, "Who is this, and when?", Modifier.testTag("photo-caption"), "Rose and Billy, Galway, 1962", 2) }
+                Column(Modifier.fillMaxWidth().tornPaper(LightPaper.card, LightPaper.fiber, seed = 12).padding(16.dp)) { 
+                    PaperField(text, { text = it }, "Who is this, and when?", Modifier.testTag("photo-caption"), "Rose and Billy, Galway, 1962", 2)
+                    InkLink(if (up) "On the fridge. Take it down" else "Put it on the fridge", {
+                        pinned = if (up) "" else at.file; c.prefs.fridgePinned = pinned; if (pinned.isNotEmpty()) c.prefs.setFridgePhoto(true)
+                    }, Modifier.testTag("photo-fridge"), if (up) Glyph.Check else Glyph.Pin, hint = "Shows this photo on the refrigerator of the Kitchen Hub")
+                }
             } }
         }
     }

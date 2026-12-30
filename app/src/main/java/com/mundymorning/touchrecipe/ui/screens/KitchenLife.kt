@@ -206,7 +206,7 @@ fun CounterSlip(note: CounterNote, running: Repository.CookSession?, onOpen: () 
     val detail = listOfNotNull(note.detail.ifBlank { null }, left?.let { "timer $it" }).joinToString(" · ")
     val icon = when (note.kind) {
         CounterNote.Kind.COOKING -> Glyph.PotFull; CounterNote.Kind.COPIED -> Glyph.Globe; CounterNote.Kind.WRITING -> Glyph.Pencil; CounterNote.Kind.CHECKING -> Glyph.Note; CounterNote.Kind.BACKUP -> Glyph.Shield
-        CounterNote.Kind.MEAL -> Glyph.ForkKnife; CounterNote.Kind.MEMORY -> Glyph.Quill; CounterNote.Kind.HOLIDAY -> Glyph.Calendar
+        CounterNote.Kind.MEAL -> Glyph.ForkKnife; CounterNote.Kind.MEMORY -> Glyph.Quill; CounterNote.Kind.HOLIDAY -> Glyph.Calendar; CounterNote.Kind.BOOK -> Glyph.Book
     }
     PaperSlip(icon, note.lead, note.title, detail, onOpen, modifier, "counter-note", onHide)
 }

@@ -204,19 +204,21 @@ object TextRecipeParser {
         val pagePrint = sections.getValue("pre").size > 12   // a whole printed page: what precedes the recipe is mostly menus
         val title = (hint?.let { cleanTitle(it) } ?: sections.getValue("pre").firstOrNull { it.length < 120 }?.let { cleanTitle(it) }).orEmpty()
         val ingredients = mutableListOf<Ingredient>()
-        for (l in sections.getValue("ing")) {
+        for (l in sections.getValue("ing").flatMap(::apartFromHeading)) {
             val t = bullet.replace(l, "").trim()
             if (t.isEmpty()) continue
             // a wrapped line ("1 cup butter," / "softened") continues the ingredient above it
             val prevIng = ingredients.lastOrNull()
-            if (prevIng != null && !prevIng.header && !bullet.containsMatchIn(l) && !qtyStart.containsMatchIn(t) && (t.first().isLowerCase() || t.first() == '(' || prevIng.text.endsWith(",") || prevIng.text.endsWith(" and") || prevIng.text.endsWith(" or")) && t.length < 80 && !t.endsWith(":")) {
+            val part = namesAPart(t, capitals = prevIng != null && prevIng.text == prevIng.text.uppercase(), open = prevIng != null && !prevIng.header && prevIng.text.endsWith(","))
+            if (!part && prevIng != null && !prevIng.header && !bullet.containsMatchIn(l) && !qtyStart.containsMatchIn(t) && (t.first().isLowerCase() || t.first() == '(' || prevIng.text.endsWith(",") || prevIng.text.endsWith(" and") || prevIng.text.endsWith(" or")) && t.length < 80 && !t.endsWith(":")) {
                 ingredients[ingredients.lastIndex] = prevIng.copy(text = prevIng.text + " " + t); continue
             }
-            val isHeader = t.endsWith(":") || (t.length < 40 && t.startsWith("For ", true) && t.split(' ').size <= 4 && t.none { it.isDigit() || it == ',' }) || (t.length < 40 && t == t.uppercase() && t.any { it.isLetter() } && !qtyStart.containsMatchIn(t))
+            val isHeader = part || t.endsWith(":") || (t.length < 40 && t.startsWith("For ", true) && t.split(' ').size <= 4 && t.none { it.isDigit() || it == ',' }) || (t.length < 40 && t == t.uppercase() && t.any { it.isLetter() } && !qtyStart.containsMatchIn(t))
             ingredients += Ingredient(text = if (isHeader) t.trimEnd(':').trim() else t, header = isHeader)
         }
         val directions = mergeWrapped(sections.getValue("dir").filter { !loneStepLabel.matches(it) }.map { l -> Pair(stepNum.replace(bullet.replace(l, ""), "").trim(), bullet.containsMatchIn(l) || stepNum.containsMatchIn(l)) }.filter { it.first.isNotEmpty() })
-            .map { if (stepHeading(it)) Direction(text = it.trimEnd(':', ' '), header = true) else Direction(text = Quantities.tidyAmounts(it), timerSeconds = Durations.timerSeconds(it)) }
+            .let { all -> val capitals = all.count { it == it.uppercase() } * 2 > all.size; all.map { it to (stepHeading(it) || namesAPart(it, capitals)) } }
+            .map { (it, heading) -> if (heading) Direction(text = it.trimEnd(':', ' '), header = true) else Direction(text = Quantities.tidyAmounts(it), timerSeconds = Durations.timerSeconds(it)) }
         val host = pageUrl?.let { runCatching { java.net.URI(it).host?.removePrefix("www.") }.getOrNull() }
         val notes = (listOfNotNull(author?.takeIf { pageUrl != null }?.let { "By $it" }) + extras + sections.getValue("note").map { bullet.replace(it, "").trim() }).joinToString("\n")
         val intro = if (pagePrint) "" else sections.getValue("pre").filter { cleanTitle(it) != title }.let { if (hint == null) sections.getValue("pre").drop(1) else it }.joinToString(" ").trim()
@@ -285,6 +287,24 @@ object TextRecipeParser {
     private val continuation = Regex("""^[a-z(\[,;)]""")
     /** A line that is only a step label ("Step 2", "Step 2:") carries no instruction; the next line is that step. */
     private val loneStepLabel = Regex("""^\W*steps?\s*\d{1,2}\s*[.):\-]?\W*$""", RegexOption.IGNORE_CASE)
+    private val forPart = Regex("""^(?:For|FOR) \p{L}""")
+    private val headingAtTheEnd = Regex("""^(.*\p{Ll}.*\S)\s+(FOR(?: THE)? [A-Z][A-Z '&-]{2,30}:?|For the [\p{L} '&-]{3,30}:)$""")
+
+    /**
+     * A line that names the part of the dish what follows belongs to: "FOR THE FRY MIX", "For the sauce", "Dressing:". It is a line of
+     * its own, never the end of the line above. [capitals]: everything around it is in capitals too, so capitals say nothing. [open]: the
+     * line above ends in a comma, so a single word in capitals ("DIVIDED") still belongs to it.
+     */
+    fun namesAPart(t: String, capitals: Boolean = false, open: Boolean = false): Boolean {
+        val words = t.trim().split(Regex("""\s+""")).size
+        if (t.length >= 50 || words > 7 || qtyStart.containsMatchIn(t) || t.none { it.isLetter() } || t.any { it.isDigit() || it == ',' }) return false
+        if (t.endsWith(":")) return true
+        if (t.length >= 40 || terminal.containsMatchIn(t)) return false
+        return (forPart.containsMatchIn(t) && words <= 6) || (!capitals && t == t.uppercase() && !(open && words == 1))
+    }
+    /** "1 tsp salt FOR THE FRY MIX": two lines of a page read as one. */
+    private fun apartFromHeading(line: String): List<String> = headingAtTheEnd.find(line)?.let { listOf(it.groupValues[1], it.groupValues[2]) } ?: listOf(line)
+
     /** A short line ending in ":" ("Chill the dough:") heads the steps under it; it is not a step itself. */
     private fun stepHeading(t: String) = t.length < 50 && t.endsWith(":") && t.trim().split(Regex("""\s+""")).size <= 7
     /** A line that stops on one of these words continues on the next line, even when that line starts with a number. */

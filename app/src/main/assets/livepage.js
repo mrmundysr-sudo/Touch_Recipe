@@ -15,7 +15,7 @@ if (window.__trLive) return;
 const CATEGORIES = [
   { id: 'title', label: 'Title', color: '#1E7B46' },
   { id: 'notes', label: 'Notes', color: '#7A4FB5' },
-  { id: 'time', label: 'Time', color: '#1F6FB8' },
+  { id: 'time', label: 'Time & servings', color: '#1F6FB8' },
   { id: 'ingredients', label: 'Ingredients', color: '#C24E1B' },
   { id: 'steps', label: 'Steps', color: '#8A6A00' },
 ];
@@ -177,15 +177,15 @@ function linesToText(lines) {
  */
 function createPicker({ categoryOf, onStep, onAccept, label = 'What is the boxed text?' }) {
   const el = document.createElement('div'); el.setAttribute('data-tr-live', ''); el.setAttribute('role', 'group'); el.setAttribute('aria-label', label); el.setAttribute('aria-live', 'polite');
-  Object.assign(el.style, { position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))', zIndex: '2147483647', display: 'none', alignItems: 'center', gap: '6px', padding: '6px', borderRadius: '30px', background: 'rgba(255,255,255,.96)', boxShadow: '0 2px 14px rgba(0,0,0,.35)', font: '600 17px -apple-system, system-ui, sans-serif', touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none' });
+  Object.assign(el.style, { position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))', zIndex: '2147483647', display: 'none', alignItems: 'center', gap: '6px', maxWidth: 'calc(100vw - 12px)', boxSizing: 'border-box', padding: '6px', borderRadius: '30px', background: 'rgba(255,255,255,.96)', boxShadow: '0 2px 14px rgba(0,0,0,.35)', font: '600 17px -apple-system, system-ui, sans-serif', touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none' });
   const pill = (name, onTap, extra) => {
     const b = document.createElement('div'); b.setAttribute('role', 'button'); b.setAttribute('aria-label', name); b.tabIndex = 0;
     Object.assign(b.style, Object.assign({ minWidth: '48px', height: '48px', borderRadius: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', cursor: 'pointer', boxSizing: 'border-box' }, extra || {}));
     b.addEventListener('click', (e) => { e.stopPropagation(); onTap(); }); return b;
   };
-  const prev = pill('Previous category', () => onStep(-1), { background: '#555', fontSize: '22px' }); prev.textContent = '‹';
-  const next = pill('Next category', () => onStep(1), { background: '#555', fontSize: '22px' }); next.textContent = '›';
-  const lab = pill('Accept category', () => onAccept(), { padding: '0 22px', minWidth: '130px', fontSize: '19px' });
+  const prev = pill('Previous category', () => onStep(-1), { background: '#555', fontSize: '22px', flex: '0 0 48px' }); prev.textContent = '‹';
+  const next = pill('Next category', () => onStep(1), { background: '#555', fontSize: '22px', flex: '0 0 48px' }); next.textContent = '›';
+  const lab = pill('Accept category', () => onAccept(), { padding: '0 18px', minWidth: '130px', fontSize: '19px', lineHeight: '1.1', textAlign: 'center' });
   el.append(prev, lab, next);
   let visible = false;
   const set = (id) => { const c = categoryOf(id); lab.style.background = c.color; lab.textContent = c.label; lab.setAttribute('aria-label', `${c.label}. Tap to accept. Swipe or use the arrows to change.`); };

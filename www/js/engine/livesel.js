@@ -12,7 +12,7 @@
 export const CATEGORIES = [
   { id: 'title', label: 'Title', color: '#1E7B46' },
   { id: 'notes', label: 'Notes', color: '#7A4FB5' },
-  { id: 'time', label: 'Time', color: '#1F6FB8' },
+  { id: 'time', label: 'Time & servings', color: '#1F6FB8' },
   { id: 'ingredients', label: 'Ingredients', color: '#C24E1B' },
   { id: 'steps', label: 'Steps', color: '#8A6A00' },
 ];

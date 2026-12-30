@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.ui.art.*
+import com.mundymorning.touchrecipe.ui.components.MessageSlip
 import com.mundymorning.touchrecipe.ui.components.PaperSheet
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
@@ -165,7 +166,7 @@ internal fun ShopScreen(
                     }
                 }
                 ShopBar(page, passed || typing, act)
-                SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 62.dp).widthIn(max = 640.dp))
+                SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 62.dp)) { MessageSlip(it) }
             }
             ShopDock(page, draft, onDraft, suggest, typing, act)
         }

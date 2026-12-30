@@ -109,9 +109,10 @@ fun HubScreen(c: AppContainer, nav: NavController) {
         if (!fridgeOn) null else fridgePictures(recipes.orEmpty()).let { all -> all.firstOrNull { it.file == c.prefs.fridgePinned } ?: all.getOrNull(Math.floorMod(today.toEpochDay(), maxOf(1, all.size).toLong()).toInt()) }
     }
     val copiedAt = rememberCopiedAddress(c)
-    val note = remember(recipes, meals, active, writing, checking, unsaved, hidden, now, copiedAt) {
+    val books by remember { c.repo.cookbooks() }.collectAsState(null).let { l -> remember { derivedStateOf { l.value?.size } } }
+    val note = remember(recipes, meals, active, writing, checking, unsaved, hidden, now, copiedAt, books) {
         recipes?.let { all ->
-            Counter.choose(CounterFacts(now, all, meals, copiedAt, active?.recipeId, active?.stepIndex ?: 0, writing?.recipe, checking?.recipe, unsaved, dayOf(backup.at), dayOf(all.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt } ?: 0L), Locale.getDefault().country) { c.prefs.isHidden(it.key, today) })
+            Counter.choose(CounterFacts(now, all, meals, copiedAt, active?.recipeId, active?.stepIndex ?: 0, writing?.recipe, checking?.recipe, unsaved, dayOf(backup.at), dayOf(all.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt } ?: 0L), Locale.getDefault().country, books) { c.prefs.isHidden(it.key, today) })
         }
     }
     val planned = remember(meals) { meals.mapNotNull { m -> runCatching { LocalDate.parse(m.date) }.getOrNull() }.toSet() }
@@ -144,6 +145,7 @@ fun HubScreen(c: AppContainer, nav: NavController) {
             CounterNote.Kind.MEAL -> nav.navigate(n.recipeId?.let { Routes.detail(it) } ?: Routes.PLANNER)
             CounterNote.Kind.MEMORY -> nav.navigate(Routes.family(n.recipeId!!))
             CounterNote.Kind.HOLIDAY -> nav.navigate(n.recipeId?.let { Routes.detail(it) } ?: Routes.collection(true, n.query.orEmpty()))
+            CounterNote.Kind.BOOK -> nav.navigate(Routes.COOKBOOKS)
         }
     }
 
@@ -171,7 +173,7 @@ fun HubScreen(c: AppContainer, nav: NavController) {
         AnimatedVisibility(note != null, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 7.dp),
             enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(260, 150)) + slideInVertically(tween(380, 150)) { it }, exit = fadeOut(tween(if (reduced) 0 else 180))) {
             last?.let { n ->
-                val away = when (n.kind) { CounterNote.Kind.COOKING, CounterNote.Kind.WRITING, CounterNote.Kind.CHECKING -> null; CounterNote.Kind.BACKUP -> 14L; CounterNote.Kind.HOLIDAY -> 30L; else -> 1L }
+                val away = when (n.kind) { CounterNote.Kind.COOKING, CounterNote.Kind.WRITING, CounterNote.Kind.CHECKING -> null; CounterNote.Kind.BACKUP -> 14L; CounterNote.Kind.HOLIDAY -> 30L; CounterNote.Kind.BOOK -> 180L; else -> 1L }
                 CounterSlip(n, active, { openNote(n) }, if (n.kind == CounterNote.Kind.COPIED) ({ c.prefs.setCopiedSeen(copiedAt ?: 0L) }) else away?.let { d -> { c.prefs.hideNote(n.key, today.plusDays(d)) } })
             }
         }
@@ -242,7 +244,7 @@ fun CookChooser(c: AppContainer, recipes: List<Recipe>, tonight: Set<String>, on
 
 @Composable
 fun DrawerScreen(c: AppContainer, nav: NavController) {
-    ArtScreen("drawer", title = "Kitchen Junk Drawer", safe = 0.013f..0.84f, onTarget = { id ->
+    fun go(id: String) {
         when (id) {
             "back" -> nav.goBackOr(Routes.HUB)
             "settings" -> nav.navigate(Routes.SETTINGS)
@@ -253,5 +255,19 @@ fun DrawerScreen(c: AppContainer, nav: NavController) {
             "tools" -> nav.navigate(Routes.TOOLS)
             "print" -> nav.navigate(Routes.PRINT)
         }
-    })
+    }
+    if (!largeText) { ArtScreen("drawer", title = "Kitchen Junk Drawer", safe = 0.013f..0.84f, onTarget = ::go); return }
+    // the painted drawer has its words in the picture; people who need large letters get the same things as a list they can read
+    PlainPage("Kitchen Junk Drawer", { go("back") }, corner = "vegetables", cornerWidth = 120.dp, backTag = "art:back") {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (t in LocalArt.current.manifest.page("drawer").targets) DRAWER_WORDS[t.id]?.let { (icon, name, note) -> SheetAction(icon, name, { go(t.id) }, Modifier.testTag("art:${t.id}"), note) }
+        }
+    }
 }
+
+private val DRAWER_WORDS = mapOf(
+    "settings" to Triple(Glyph.Filter, "Settings", "Text size, reminders, motion"), "categories" to Triple(Glyph.Rows, "Categories", "Sort your recipes your way"),
+    "backup" to Triple(Glyph.Shield, "Backup & Export", "Keep your recipes safe"), "themes" to Triple(Glyph.Picture, "Themes", "The colors of the paper"),
+    "help" to Triple(Glyph.Help, "Help", "How everything works"), "tools" to Triple(Glyph.Timer, "Timer & Tools", "Kitchen timer, cups and grams"),
+    "print" to Triple(Glyph.Print, "Print & Share", "On paper, or to the family"),
+)

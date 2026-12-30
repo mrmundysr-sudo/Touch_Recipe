@@ -107,6 +107,22 @@ function mergeWrapped(items) {
 
 // a line that is only a step label ("Step 2", "Step 2:") carries no instruction; the next line is that step
 const LONE_STEP_LABEL = /^\W*steps?\s*\d{1,2}\s*[.):\-]?\W*$/i;
+const HEADING_AT_THE_END = /^(.*\p{Ll}.*\S)\s+(FOR(?: THE)? [A-Z][A-Z '&-]{2,30}:?|For the [\p{L} '&-]{3,30}:)$/u;
+/**
+ * A line that names the part of the dish what follows belongs to: "FOR THE FRY MIX", "For the sauce", "Dressing:". It is a line of its own,
+ * never the end of the line above. capitals: everything around it is in capitals too, so capitals say nothing. open: the line above ends in
+ * a comma, so a single word in capitals ("DIVIDED") still belongs to it.
+ */
+export function namesAPart(t, { capitals = false, open = false } = {}) {
+  const words = t.trim().split(/\s+/).length;
+  if (t.length >= 50 || words > 7 || qtyStart.test(t) || ![...t].some(isLetter) || /[\d,]/.test(t)) return false;
+  if (t.endsWith(':')) return true;
+  if (t.length >= 40 || /[.!?;]$/.test(t)) return false;
+  return (/^(?:For|FOR) \p{L}/u.test(t) && words <= 6) || (!capitals && t === t.toUpperCase() && !(open && words === 1));
+}
+/** "1 tsp salt FOR THE FRY MIX": two lines of a page read as one. */
+const apartFromHeading = (line) => { const m = HEADING_AT_THE_END.exec(line); return m ? [m[1], m[2]] : [line]; };
+
 // a short line ending in ":" ("Chill the dough:") heads the steps under it; it is not a step itself
 const stepHeading = (t) => t.length < 50 && t.endsWith(':') && t.split(/\s+/).length <= 7;
 
@@ -246,19 +262,22 @@ export function parse(raw, method = ImportMethod.TEXT, sourceUrl = null, titleHi
   const titleLine = sections.pre.find((l) => l.length < 120);
   const title = hint ? cleanTitle(hint) : titleLine !== undefined ? cleanTitle(titleLine) : '';
   const ingredients = [];
-  for (const l of sections.ing) {
+  for (const l of sections.ing.flatMap(apartFromHeading)) {
     const t = l.replace(bullet, '').trim();
     if (!t) continue;
     // a wrapped line ("1 cup butter," / "softened") continues the ingredient above it
     const prevIng = ingredients[ingredients.length - 1];
-    if (prevIng && !prevIng.header && !bullet.test(l) && !qtyStart.test(t) && (/\p{Ll}/u.test(t[0]) && t[0] === t[0].toLowerCase() || t[0] === '(' || prevIng.text.endsWith(',') || prevIng.text.endsWith(' and') || prevIng.text.endsWith(' or')) && t.length < 80 && !t.endsWith(':')) {
+    const part = namesAPart(t, { capitals: !!prevIng && prevIng.text === prevIng.text.toUpperCase(), open: !!prevIng && !prevIng.header && prevIng.text.endsWith(',') });
+    if (!part && prevIng && !prevIng.header && !bullet.test(l) && !qtyStart.test(t) && (/\p{Ll}/u.test(t[0]) && t[0] === t[0].toLowerCase() || t[0] === '(' || prevIng.text.endsWith(',') || prevIng.text.endsWith(' and') || prevIng.text.endsWith(' or')) && t.length < 80 && !t.endsWith(':')) {
       ingredients[ingredients.length - 1] = { ...prevIng, text: `${prevIng.text} ${t}` }; continue;
     }
-    const isHeader = t.endsWith(':') || (t.length < 40 && /^for /i.test(t) && t.split(' ').length <= 4 && !/[\d,]/.test(t)) || (t.length < 40 && t === t.toUpperCase() && [...t].some(isLetter) && !qtyStart.test(t));
+    const isHeader = part || t.endsWith(':') || (t.length < 40 && /^for /i.test(t) && t.split(' ').length <= 4 && !/[\d,]/.test(t)) || (t.length < 40 && t === t.toUpperCase() && [...t].some(isLetter) && !qtyStart.test(t));
     ingredients.push(Ingredient({ text: isHeader ? trimSet(t, [':']).trim() : fixMisreadOne(t), header: isHeader }));
   }
-  const directions = mergeWrapped(sections.dir.filter((l) => !LONE_STEP_LABEL.test(l)).map((l) => ({ text: l.replace(bullet, '').replace(stepNum, '').trim(), mark: bullet.test(l) || stepNum.test(l) })).filter((x) => x.text))
-    .map((t) => (stepHeading(t) ? Direction({ text: trimSet(t, [':']).trim(), header: true }) : Direction({ text: tidyAmounts(t), timerSeconds: timerSeconds(t) })));
+  const stepLines = mergeWrapped(sections.dir.filter((l) => !LONE_STEP_LABEL.test(l)).map((l) => ({ text: l.replace(bullet, '').replace(stepNum, '').trim(), mark: bullet.test(l) || stepNum.test(l) })).filter((x) => x.text));
+  const capitals = stepLines.filter((t) => t === t.toUpperCase()).length * 2 > stepLines.length;
+  const directions = stepLines
+    .map((t) => (stepHeading(t) || namesAPart(t, { capitals }) ? Direction({ text: trimSet(t, [':']).trim(), header: true }) : Direction({ text: tidyAmounts(t), timerSeconds: timerSeconds(t) })));
   let host = null; if (sourceUrl) { try { host = new URL(sourceUrl).host.replace(/^www\./, '') || null; } catch { host = null; } }
   const notes = [...(author && sourceUrl ? [`By ${author}`] : []), ...extras, ...sections.note.map((l) => l.replace(bullet, '').trim())].join('\n');
   const intro = pagePrint ? '' : (hint == null ? sections.pre.slice(1) : sections.pre.filter((l) => cleanTitle(l) !== title)).join(' ').trim();

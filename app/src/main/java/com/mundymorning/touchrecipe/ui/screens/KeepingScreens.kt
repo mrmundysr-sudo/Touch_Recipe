@@ -49,12 +49,15 @@ fun momentText(at: Long): String {
 /** A page with a back button, its name in the magazine's lettering, and a list. */
 @Composable
 fun PlainPage(title: String, onBack: () -> Unit, corner: String? = "sage_sprig", cornerWidth: androidx.compose.ui.unit.Dp = 96.dp, bottomBar: (@Composable () -> Unit)? = null, backTag: String = "page-back", content: @Composable BoxScope.() -> Unit) =
-    PageFrame(title, corner = corner, cornerWidth = cornerWidth, topBar = {
-        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 18.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    PageFrame(title, corner = corner.takeIf { !largeText }, cornerWidth = cornerWidth, topBar = {
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 18.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = headLine) {
             SealButton(Glyph.Back, "Back", onBack, Modifier.testTag(backTag)); Spacer(Modifier.width(13.dp))
-            Text(title, Modifier.weight(1f).padding(end = if (corner != null) (cornerWidth - 34.dp).coerceIn(0.dp, 62.dp) else 0.dp).wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 29.sp, color = paperNow.heading)
+            Text(title, Modifier.weight(1f).padding(end = if (corner != null && !largeText) (cornerWidth - 34.dp).coerceIn(0.dp, 62.dp) else 0.dp).wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 29.sp, color = paperNow.heading)
         }
     }, bottomBar = bottomBar, content = content)
+
+/** Beside a title that runs over several lines at very large text, Back stays at the top: always in the same place, and never under a message. */
+internal val headLine: Alignment.Vertical @Composable get() = if (largeText) Alignment.Top else Alignment.CenterVertically
 
 /** When there is nothing to show: the kitchen cat, one sentence, and at most one thing to do. */
 @Composable

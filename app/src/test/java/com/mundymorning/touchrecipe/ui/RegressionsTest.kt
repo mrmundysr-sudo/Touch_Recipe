@@ -81,4 +81,28 @@ class RegressionsTest {
         rule.waitUntil(20000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.onAllNodes(androidx.compose.ui.test.hasTestTag("servings-value") and androidx.compose.ui.test.hasText("8"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.tapArt("cook"); rule.assertPage("Cook Mode: Spaghetti al Pomodoro"); rule.waitText("2 lb spaghetti")
     }
+
+    /** The message stands on the page people land on. It used to belong to the page they had just left, and its Undo with it. */
+    @Test fun aDeletedRecipeCanBeTakenBackFromWhereverYouAre() {
+        start(); rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
+        rule.clickTag("detail-more"); rule.onNodeWithText("Delete recipe").performScrollTo().performClick(); rule.onNodeWithText("Delete").performClick(); rule.assertPage("Recipe Collection")
+        rule.waitText("Undo"); assertNull(runBlocking { c.repo.getRecipe("r1") }); rule.backChip(); rule.assertPage("Kitchen Hub"); rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5000) { runBlocking { c.repo.getRecipe("r1") } != null }
+    }
+
+    @Test fun aDiscardedEditCanBeTakenBack() {
+        start(); rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
+        rule.clickTag("detail-more"); rule.onNodeWithText("Edit details").performClick(); rule.assertPage("Edit recipe")
+        rule.onNodeWithTag("title-field").performTextReplacement("Nonna’s Spaghetti"); rule.waitForIdle(); rule.tapArt("back"); rule.onNodeWithText("Discard").performClick(); rule.assertPage("Spaghetti al Pomodoro")
+        rule.waitText("Undo"); rule.onNodeWithText("Undo").performClick(); rule.assertPage("Edit recipe"); rule.waitUntil(5000) { rule.onAllNodes(hasText("Nonna’s Spaghetti") and hasTestTag("title-field")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun aFamilyPhotoGoesOnTheFridgeAndComesDownAgain() {
+        c = testContainer(ctx); val photo = c.photos.saveBytes(jpegBytes())!!
+        runBlocking { c.repo.saveRecipe(sampleRecipe().copy(family = FamilyStory(from = "Nonna", photos = listOf(FamilyPhoto(photo, "The old kitchen"))))) }; c.prefs.setFridgePhoto(false)
+        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.onAllNodesWithTag("fridge-photo").assertCountEquals(0)
+        rule.runOnUiThread { c.pendingRoute.value = "detail/r1" }; rule.assertPage("Spaghetti al Pomodoro"); rule.clickTag("detail-more"); rule.onNodeWithTag("detail-family").performScrollTo(); rule.clickTag("detail-family"); rule.waitTag("family-page")
+        rule.onNodeWithTag("family-page").performScrollToNode(hasContentDescription("The old kitchen", substring = true)); rule.onNode(hasContentDescription("The old kitchen", substring = true) and hasClickAction()).performClick(); rule.waitTag("photo-fridge"); rule.clickTag("photo-fridge")
+        assertEquals(photo, c.prefs.fridgePinned); assertTrue(c.prefs.fridgePhoto.value); rule.clickTag("viewer-close"); rule.systemBack(); rule.assertPage("Spaghetti al Pomodoro"); rule.systemBack(); rule.assertPage("Kitchen Hub"); rule.waitTag("fridge-photo")
+    }
 }

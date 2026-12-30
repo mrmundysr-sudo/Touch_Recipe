@@ -216,6 +216,10 @@ data class Cookbook(
     val chapters: List<CookbookChapter> = emptyList(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
+    /** Shows the photographed original card after its recipe. */
+    val cards: Boolean = true,
+    /** The name of the paper it is laid out for; "" is the usual one where the person lives. */
+    val paper: String = "",
 ) {
     val recipeIds: List<String> get() = chapters.flatMap { it.recipeIds }.distinct()
 }

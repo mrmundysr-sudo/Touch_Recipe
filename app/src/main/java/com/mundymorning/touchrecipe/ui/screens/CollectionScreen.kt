@@ -80,6 +80,7 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, q
     val visible by vm.visible.collectAsState(initial = null)
     val want by vm.want.collectAsState()
     val deleted by remember { c.repo.deletedRecipes() }.collectAsState(initial = emptyList())
+    val books by remember { c.repo.cookbooks() }.collectAsState(emptyList())
     var searchOpen by rememberSaveable { mutableStateOf(openSearch) }
     var flipping by rememberSaveable { mutableStateOf(!openSearch && c.prefs.shelf == "CARDS") }
     var filters by remember { mutableStateOf(false) }
@@ -112,6 +113,7 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, q
                 all!!.isEmpty() -> EmptyShelf(Modifier.weight(1f), "Your Rolodex is ready", "Found a recipe online? Paste its web address and it writes itself down, photo and all. A photo of an old card, a PDF or your own words work too.", "Add the first recipe", Glyph.Plus, add)
                 list.isEmpty() -> EmptyShelf(Modifier.weight(1f), "No recipes match", if (want.query.isNotBlank()) "Nothing here mentions “${want.query.trim()}”." else "No recipe is filed here yet.", "Show all recipes", null) { vm.show(Shelving(sort = want.sort)) }
                 else -> ShelfList(c, list, cats, want.sort, wide, foot, Modifier.weight(1f), open, heart, { categoryFor = it.id }) {
+                    if (!want.narrowed && all!!.size >= 5) InkLink(if (books.isEmpty()) "Make a cookbook from your recipes" else "Your cookbooks", { nav.navigate(Routes.COOKBOOKS) }, Modifier.testTag("open-cookbooks"), Glyph.Book)
                     if (deleted.isNotEmpty() && !want.narrowed) InkLink("Recently deleted (${deleted.size})", { nav.navigate(Routes.DELETED) }, Modifier.testTag("open-deleted"), Glyph.Trash, paperNow.soft)
                 }
             }

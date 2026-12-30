@@ -29,8 +29,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.ui.components.MessageSlip
 import com.mundymorning.touchrecipe.data.MotionPref
 import com.mundymorning.touchrecipe.ui.art.GlowController
+import com.mundymorning.touchrecipe.ui.art.TourHost
 import com.mundymorning.touchrecipe.ui.art.LocalArt
 import com.mundymorning.touchrecipe.ui.art.LocalGlowController
 import com.mundymorning.touchrecipe.ui.components.LocalAppScope
@@ -55,7 +57,9 @@ object Routes {
     const val VERSIONS = "versions/{id}"; fun versions(recipeId: String) = "versions/$recipeId"
     const val DELETED = "deleted"
     const val RECEIVE = "receive"
-    const val SEND = "send?ids={ids}"; fun send(vararg recipeIds: String) = "send?ids=${recipeIds.joinToString(",")}"
+    const val SEND = "send?ids={ids}&book={book}"; fun send(vararg recipeIds: String) = "send?ids=${recipeIds.joinToString(",")}"; fun sendBook(id: String) = "send?book=$id"
+    const val COOKBOOKS = "cookbooks"; const val COOKBOOK = "cookbook/{id}"; fun cookbook(id: String) = "cookbook/$id"
+    const val PAGES = "pages/{what}?id={id}&n={n}"; fun pages(what: com.mundymorning.touchrecipe.ui.screens.Paper, id: String = "", servings: Int? = null) = "pages/${what.name}?id=$id&n=${servings ?: 0}"
     const val ORIGINAL = "original/{id}"; fun original(recipeId: String) = "original/$recipeId"
 }
 
@@ -118,12 +122,12 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                     composable(Routes.SPLASH) { SplashScreen(c) { nav.navigate(Routes.HUB) { popUpTo(Routes.SPLASH) { inclusive = true } } } }
                     composable(Routes.HUB) { HubScreen(c, nav) }
                     composable(Routes.COLLECTION, listOf(navArgument("search") { type = NavType.BoolType; defaultValue = false }, navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CollectionScreen(c, nav, it.arguments?.getBoolean("search") ?: false, it.arguments?.getString("q").orEmpty()) }
-                    composable(Routes.DETAIL, listOf(navArgument("id") { type = NavType.StringType })) { DetailScreen(c, nav, it.arguments!!.getString("id")!!) }
-                    composable(Routes.COOK, listOf(navArgument("id") { type = NavType.StringType }, navArgument("servings") { type = NavType.IntType; defaultValue = -1 })) { CookScreen(c, nav, it.arguments!!.getString("id")!!, it.arguments?.getInt("servings")?.takeIf { n -> n > 0 }) }
+                    composable(Routes.DETAIL, listOf(navArgument("id") { type = NavType.StringType })) { TourHost("detail") { DetailScreen(c, nav, it.arguments!!.getString("id")!!) } }
+                    composable(Routes.COOK, listOf(navArgument("id") { type = NavType.StringType }, navArgument("servings") { type = NavType.IntType; defaultValue = -1 })) { TourHost("cook") { CookScreen(c, nav, it.arguments!!.getString("id")!!, it.arguments?.getInt("servings")?.takeIf { n -> n > 0 }) } }
                     composable(Routes.IMPORT) { ImportScreen(c, nav) }
                     composable(Routes.MARKUP) { MarkupScreen(c, nav) }
                     composable(Routes.BROWSER) { BrowserScreen(c, nav) }
-                    composable(Routes.REVIEW, listOf(navArgument("edit") { type = NavType.StringType; defaultValue = "" })) { ReviewScreen(c, nav, it.arguments?.getString("edit").orEmpty().ifEmpty { null }) }
+                    composable(Routes.REVIEW, listOf(navArgument("edit") { type = NavType.StringType; defaultValue = "" })) { TourHost("review") { ReviewScreen(c, nav, it.arguments?.getString("edit").orEmpty().ifEmpty { null }) } }
                     composable(Routes.PLANNER) { PlannerScreen(c, nav) }
                     composable(Routes.DRAWER) { DrawerScreen(c, nav) }
                     composable(Routes.SETTINGS) { SettingsScreen(c, nav) }
@@ -137,16 +141,21 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                     composable(Routes.PRINT) { PrintShareScreen(c, nav) }
                     composable(Routes.RESCUE, listOf(navArgument("id") { type = NavType.StringType })) { RescueScreen(c, nav, it.arguments!!.getString("id")!!) }
                     composable(Routes.UNFINISHED) { UnfinishedScreen(c, nav) }
-                    composable(Routes.FAMILY, listOf(navArgument("id") { type = NavType.StringType })) { FamilyScreen(c, nav, it.arguments!!.getString("id")!!) }
+                    composable(Routes.FAMILY, listOf(navArgument("id") { type = NavType.StringType })) { TourHost("family") { FamilyScreen(c, nav, it.arguments!!.getString("id")!!) } }
                     composable(Routes.VERSIONS, listOf(navArgument("id") { type = NavType.StringType })) { VersionsScreen(c, nav, it.arguments!!.getString("id")!!) }
                     composable(Routes.DELETED) { DeletedScreen(c, nav) }
                     composable(Routes.RECEIVE) { ReceiveScreen(c, nav) }
-                    composable(Routes.SEND, listOf(navArgument("ids") { type = NavType.StringType; defaultValue = "" })) { SendScreen(c, nav, it.arguments?.getString("ids").orEmpty().split(',').filter { s -> s.isNotBlank() }) }
+                    composable(Routes.SEND, listOf(navArgument("ids") { type = NavType.StringType; defaultValue = "" }, navArgument("book") { type = NavType.StringType; defaultValue = "" })) { SendScreen(c, nav, it.arguments?.getString("ids").orEmpty().split(',').filter { s -> s.isNotBlank() }, it.arguments?.getString("book").orEmpty()) }
+                    composable(Routes.COOKBOOKS) { CookbooksScreen(c, nav) }
+                    composable(Routes.COOKBOOK, listOf(navArgument("id") { type = NavType.StringType })) { CookbookScreen(c, nav, it.arguments!!.getString("id")!!) }
+                    composable(Routes.PAGES, listOf(navArgument("what") { type = NavType.StringType }, navArgument("id") { type = NavType.StringType; defaultValue = "" }, navArgument("n") { type = NavType.IntType; defaultValue = 0 })) {
+                        PagesScreen(c, nav, Paper.valueOf(it.arguments!!.getString("what")!!), it.arguments?.getString("id").orEmpty(), it.arguments?.getInt("n")?.takeIf { n -> n > 0 })
+                    }
                     composable(Routes.ORIGINAL, listOf(navArgument("id") { type = NavType.StringType })) { OriginalScreen(c, nav, it.arguments!!.getString("id")!!) }
                 }
                 ReceiveShareHost(c, nav, arrived)
                 // Top, over the pages' decorative title space: a bottom snackbar would cover (and swallow taps on) Save, Next, Add Item.
-                SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp))
+                SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp)) { MessageSlip(it) }
             }
         }
     }

@@ -192,7 +192,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     val saved by vm.saved.collectAsState()
     val failed by vm.failed.collectAsState()
     val cats by remember { c.repo.categories() }.collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope(); val snack = LocalSnack.current; val p = paperNow
+    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope(); val snack = LocalSnack.current; val p = paperNow
     var asking by remember { mutableStateOf(false) }
     var catsOpen by remember { mutableStateOf(false) }
     var photoMenu by remember { mutableStateOf(false) }
@@ -230,11 +230,11 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     LaunchedEffect(ready) { if (ready && pages.isNotEmpty() && s.title.isBlank() && s.ingredients.none { it.text.isNotBlank() }) peek = true }   // a card kept as a picture: it is what the person types from
     val small = LocalConfiguration.current.screenHeightDp < 720 && WindowInsets.isImeVisible   // a small phone with its keyboard open needs the room
 
-    PageFrame(pageTitle, corner = "lemon_corner", cornerWidth = 128.dp,
+    PageFrame(pageTitle, corner = if (largeText) null else "lemon_corner", cornerWidth = 128.dp,
         topBar = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = headLine) {
                 ArtButton("back", "Back", round = true, icon = Glyph.Back, onClick = { leave() })
-                Text(pageTitle, Modifier.weight(1f).padding(start = 14.dp, end = 96.dp).semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 29.sp, color = p.heading, maxLines = 2)
+                Text(pageTitle, Modifier.weight(1f).padding(start = 14.dp, end = if (largeText) 8.dp else 96.dp).wholeWords().semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 29.sp, color = p.heading, maxLines = 2)
             }
         },
         bottomBar = if (small) null else ({
@@ -331,10 +331,10 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     }
     if (asking) {
         fun away() { asking = false; nav.popBackStack() }
-        fun discard() { val was = vm.discard(); away(); scope.launch { snack.undoable("Discarded") { c.editor.setAside(); c.editor.save(was); nav.navigate(Routes.review(editId)) } } }
+        fun discard() { val was = vm.discard(); away(); lasting.launch { snack.undoable("Discarded") { c.editor.setAside(); c.editor.save(was); nav.navigate(Routes.review(editId)) } } }
         AlertDialog({ asking = false }, title = { Text(if (editId != null) "Save your changes?" else "Leave without saving?") },
             text = { Text(if (editId != null) "You changed this recipe and haven’t saved it yet." else "You can keep it and finish it another time. It will wait for you on the Import Recipe page.") },
-            confirmButton = { if (editId != null) TextButton({ asking = false; trySave() }) { Text("Save") } else TextButton({ vm.keepForLater(); away(); scope.launch { snack.say("Kept for later") } }, Modifier.testTag("keep-for-later")) { Text("Keep for later") } },
+            confirmButton = { if (editId != null) TextButton({ asking = false; trySave() }) { Text("Save") } else TextButton({ vm.keepForLater(); away(); lasting.launch { snack.say("Kept for later") } }, Modifier.testTag("keep-for-later")) { Text("Keep for later") } },
             dismissButton = { Row { TextButton({ discard() }) { Text("Discard", color = MaterialTheme.colorScheme.error) }; TextButton({ asking = false }) { Text("Keep writing") } } })
     }
     duplicate?.let { d ->
@@ -351,7 +351,7 @@ private fun PhotoFrame(c: AppContainer, photo: String?, title: String, modifier:
     if (photo != null) Box(modifier.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
         PhotoPrint(c.photos, photo, Modifier.fillMaxWidth(0.78f).testTag("review-photo"), -1.6f, "", "Photo of ${title.ifBlank { "the recipe" }}. Tap to change it.", 1.45f, onClick, "Changes the recipe photo")
     } else Box(modifier.fillMaxWidth().heightIn(min = 128.dp).clip(RoundedCornerShape(14.dp)).background(p.card.copy(alpha = 0.6f)).dashed(p.rule, 14.dp).clickable(onClickLabel = "Adds a photo of the dish", role = Role.Button, onClick = onClick).testTag("review-photo")) {
-        ArtPiece("sage_sprig", Modifier.align(Alignment.BottomEnd).padding(8.dp).width(74.dp))
+        if (!largeText) ArtPiece("sage_sprig", Modifier.align(Alignment.BottomEnd).padding(8.dp).width(74.dp))
         Column(Modifier.align(Alignment.Center).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Ink(Glyph.Camera, p.heading, 38.dp)
             Text("Add a photo", Modifier.padding(top = 5.dp), color = p.heading, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

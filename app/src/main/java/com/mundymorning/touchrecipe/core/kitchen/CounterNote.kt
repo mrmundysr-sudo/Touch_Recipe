@@ -24,7 +24,7 @@ data class CounterNote(
     val recipeId: String? = null,
     val query: String? = null,
 ) {
-    enum class Kind { COOKING, COPIED, WRITING, CHECKING, BACKUP, MEAL, MEMORY, HOLIDAY }
+    enum class Kind { COOKING, COPIED, WRITING, CHECKING, BACKUP, MEAL, MEMORY, HOLIDAY, BOOK }
 }
 
 /** Everything the slip is chosen from. */
@@ -46,6 +46,8 @@ data class CounterFacts(
     val backedUp: LocalDate? = null,
     val firstRecipe: LocalDate? = null,
     val country: String = "US",
+    /** Family cookbooks begun; null while nobody has looked. */
+    val books: Int? = null,
     val hidden: (CounterNote) -> Boolean = { false },
 )
 
@@ -59,6 +61,7 @@ object Counter {
         meal(f)?.let { yield(it) }
         memory(f)?.let { yield(it) }
         holiday(f)?.let { yield(it) }
+        book(f)?.let { yield(it) }
     }.firstOrNull { !f.hidden(it) }
 
     private fun cooking(f: CounterFacts): CounterNote? {
@@ -114,6 +117,15 @@ object Counter {
             return CounterNote(CounterNote.Kind.HOLIDAY, "holiday:${h.name}:${day.year}", lead, one?.title?.ifBlank { "Untitled recipe" } ?: "${mine.size} family recipes for it", if (one != null) one.family?.occasion.orEmpty() else mine.take(2).joinToString(" · ") { it.title }, one?.id, if (one == null) h.searchWord else null)
         }
         return null
+    }
+
+    /** Once there are enough recipes for one, and again in the weeks before Mother's Day. Only while there is no book yet. */
+    private fun book(f: CounterFacts): CounterNote? {
+        if (f.books != 0 || f.recipes.size < 12) return null
+        val today = f.now.toLocalDate(); val hers = Holiday.soon(today, 35, f.country).firstOrNull { it.first == Holiday.MOTHER }?.second
+        val days = hers?.let { ChronoUnit.DAYS.between(today, it).toInt() } ?: 0
+        if (days >= 7) return CounterNote(CounterNote.Kind.BOOK, "book:mother:${hers!!.year}", "Mother’s Day is in $days days", "A cookbook from the family?", "Made from the recipes you have")
+        return CounterNote(CounterNote.Kind.BOOK, "book", "You have ${f.recipes.size} recipes", "That’s a cookbook", "See how yours would look")
     }
 
     fun holidayRecipes(h: Holiday, recipes: List<Recipe>) = recipes.filter { r -> h.isIn(r.family?.occasion.orEmpty()) || h.isIn(r.title) || h.isIn(r.family?.story.orEmpty()) }

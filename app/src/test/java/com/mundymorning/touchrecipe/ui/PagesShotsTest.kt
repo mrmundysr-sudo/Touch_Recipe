@@ -140,7 +140,24 @@ abstract class PagesBase(private val tag: String) {
         open("tools", "Timer & Tools"); rule.onNodeWithTag("timer-name").performTextInput("Biscuits"); rule.onNodeWithText("15 min").performClick(); rule.waitForIdle(); rule.onNodeWithText("5 min").performScrollTo().performClick(); clock.now += 200_000; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
         rule.onNodeWithTag("utility:Timer & Tools").performTouchInput { swipeDown() }; rule.waitForIdle(); shot("tools_timers")
         rule.onNodeWithText("Convert").performClick(); rule.waitTag("convert-result"); shot("tools_convert"); rule.clickTag("turn:INGREDIENT"); shot("tools_grams"); rule.onNodeWithText("Measures").performClick(); rule.waitForIdle(); shot("tools_measures"); back()
-        open("print", "Print & Share"); shot("print_1"); rule.onNodeWithTag("print-pick:roast").performScrollTo(); rule.waitForIdle(); shot("print_2"); rule.clickTag("print-pick:roast"); shot("print_3"); rule.sheetBack(); back()
+        open("print", "Print & Share"); shot("print_1"); rule.onNodeWithTag("print-pick:roast").performScrollTo(); rule.waitForIdle(); shot("print_2"); rule.clickTag("print-pick:roast"); rule.assertPage("On paper"); rule.waitTag("page:0"); shot("print_3"); rule.systemBack(); rule.assertPage("Print & Share"); back()
+    }
+
+    @Test fun paperPages() {
+        val c = testContainer(ctx, clock = TestClock(java.time.LocalDateTime.of(2026, 12, 17, 15, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())); c.fill()
+        runBlocking {
+            c.repo.saveRecipe(Recipe(id = "pie", title = "Grandma Rose’s Apple Pie", categoryIds = listOf("b_desserts"), family = FamilyStory(from = "Grandma Rose", since = "1938"), servings = 8, ingredients = listOf(Ingredient(text = "6 apples")), directions = listOf(Direction(text = "Bake."))))
+            c.repo.saveRecipe(Recipe(id = "pancakes", title = "Buttermilk Pancakes", categoryIds = listOf("b_breakfast"), servings = 4, ingredients = listOf(Ingredient(text = "2 cups flour")), directions = listOf(Direction(text = "Fry."))))
+            val monday = c.selectedWeek.value; listOf("roast", "tacos", "soup", "pasta").forEachIndexed { i, id -> c.repo.addMeal(monday.plusDays(i.toLong()), c.repo.getRecipe(id)!!, 4) }; c.repo.setNote(monday.plusDays(1), "Soccer until six")
+        }
+        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-list"); list("recipe-list", hasTestTag("open-cookbooks")); shot("book_link"); rule.clickTag("open-cookbooks"); rule.assertPage("Family cookbooks"); rule.waitTag("book-empty"); shot("book_empty")
+        rule.onNodeWithTag("book-start").performScrollTo(); rule.clickTag("book-start"); rule.waitTag("book-from:ALL"); shot("book_start"); rule.clickTag("book-from:ALL"); rule.waitTag("book-page"); shot("book_1")
+        rule.onNodeWithTag("book-dedication").performTextInput("For everyone who ever stood in this kitchen and asked, “Is it ready yet?”"); list("book-page", hasTestTag("book-chapter:2")); shot("book_2"); list("book-page", hasTestTag("book-remove")); shot("book_3")
+        list("book-page", hasTestTag("book-chapter:1")); rule.clickTag("book-chapter:1"); rule.waitTag("chapter-title"); shot("book_chapter"); rule.clickTag("chapter-order"); rule.waitTag("order"); shot("book_order"); rule.sheetBack()
+        list("book-page", hasTestTag("book-row:roast")); rule.clickTag("book-row:roast"); rule.waitTag("inbook-out"); shot("book_row"); rule.sheetBack(); list("book-page", hasTestTag("book-picture")); rule.clickTag("book-picture"); rule.waitTag("cover-pick:0"); shot("book_cover"); rule.sheetBack()
+        rule.clickTag("book-pages"); rule.assertPage("On paper"); rule.waitTag("page:0"); shot("book_pages"); rule.onNodeWithTag("pages").performScrollToIndex(7); shot("book_pages_2"); rule.clickTag("page:6"); rule.waitTag("page-close"); shot("book_page_big"); rule.clickTag("page-close"); rule.systemBack(); rule.waitTag("book-page")
+        rule.clickTag("book-send"); rule.assertPage("Send the cookbook"); shot("book_send"); rule.systemBack(); rule.waitTag("book-page"); rule.systemBack(); rule.assertPage("Family cookbooks"); shot("book_shelf")
+        c.go("detail/roast", "Sunday Pot Roast"); rule.clickTag("detail-more"); rule.waitTag("detail-print"); shot("detail_menu"); rule.onNodeWithTag("detail-book").performScrollTo(); rule.clickTag("detail-book"); rule.waitTag("put-in-new"); shot("book_put"); rule.sheetBack()
     }
 
     @Test fun arrivingPages() {

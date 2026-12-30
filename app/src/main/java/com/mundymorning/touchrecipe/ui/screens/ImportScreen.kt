@@ -354,7 +354,8 @@ private class Waiting(val icon: ImageVector, val lead: String, val title: String
 @Composable
 private fun rememberWaiting(c: AppContainer, nav: NavController, before: () -> Unit): Waiting? {
     val arrived by c.importSession.draft.collectAsState(); val open by c.editor.open.collectAsState(); val tick by c.drafts.changes.collectAsState()
-    val kept by produceState(0, tick) { value = withContext(Dispatchers.IO) { c.drafts.count() } }
+    val counted by produceState<Int?>(null, tick) { value = withContext(Dispatchers.IO) { c.drafts.count() } }
+    val kept = counted ?: return null   // read in a moment; until then nobody can say whether one thing waits or several
     val a = arrived; val o = open?.takeIf { !it.isEmpty }
     // one thing opens by itself; with more than one waiting, the page that lists them all is the honest place to land
     val others = kept + (if (a != null && o != null) 1 else 0); val more = if (others > 0) "and $others more unfinished" else ""

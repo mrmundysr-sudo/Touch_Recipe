@@ -213,7 +213,7 @@ fun PlannerSheets(
             Action(Glyph.Bell, "Meal reminders", "week-reminders", "A notification with what's planned") { show(PlanSheet.Reminders) }
             Action(Glyph.Folder, "Use a saved menu", "week-menus") { show(PlanSheet.Menus) }
             Action(Glyph.Share, "Share meal plan", "week-share") { act { shareText(context, "Meal plan", weekText()) } }
-            Action(Glyph.Print, "Print meal plan", "week-print") { act { printText(context, "Meal plan", weekText()) } }
+            Action(Glyph.Print, "Print meal plan", "week-print", "For the refrigerator door") { close(); nav.navigate(Routes.pages(Paper.WEEK)) }
             Action(Glyph.Filter, "Planner settings", "week-settings", "Which meals show, household size, first day") { show(PlanSheet.Options) }
             if (entries.isNotEmpty()) Action(Glyph.Minus, "Clear this week", "week-clear", danger = true) { removed(entries, "Cleared the week") }
         }

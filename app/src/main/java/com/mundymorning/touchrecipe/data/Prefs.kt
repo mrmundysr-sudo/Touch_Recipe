@@ -128,6 +128,8 @@ class Prefs(private val sp: SharedPreferences) {
     fun setKitchenNames(v: Boolean) { sp.edit().putBoolean("kitchen_names", v).apply(); _names.value = v }
 
     /** How the person signs the recipes they send ("Mom"). */
+    /** The paper chosen last for printing; "" is the usual one where the person lives. */
+    var paper: String get() = sp.getString("paper", "")!!; set(v) { sp.edit().putString("paper", v).apply() }
     var senderName: String get() = sp.getString("sender_name", "")!!; set(v) { sp.edit().putString("sender_name", v.trim().take(60)).apply() }
     /** How the Rolodex was last looked at: "LIST", or "CARDS" to flip through it. */
     var shelf: String get() = sp.getString("shelf", "LIST")!!; set(v) { sp.edit().putString("shelf", v).apply() }

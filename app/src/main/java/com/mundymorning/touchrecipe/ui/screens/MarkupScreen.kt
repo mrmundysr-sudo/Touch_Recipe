@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -366,7 +367,7 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                     Row(Modifier.align(Alignment.CenterHorizontally).shadow(6.dp, RoundedCornerShape(50)).background(paper.card, RoundedCornerShape(50)).border(1.2.dp, paper.rule, RoundedCornerShape(50)).padding(horizontal = 4.dp).testTag("markup-picker"),
                         verticalAlignment = Alignment.CenterVertically) {
                         IconButtonBox("Previous category", Glyph.ChevronLeft, paper.heading) { vm.act(MAction.Cat(bid, Cats.cycle(cat.id, -1))) }
-                        Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(Color(cat.color)).clickable(onClickLabel = "Accept ${cat.label}") { vm.pickerBox = null }
+                        Box(Modifier.weight(1f, fill = false).heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(Color(cat.color)).clickable(onClickLabel = "Accept ${cat.label}") { vm.pickerBox = null }
                             .pointerInput(bid) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -375,7 +376,7 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                                     horizontalDrag(first.id) { ch -> ch.consume(); dx = ch.position.x - down.position.x }
                                     if (abs(dx) > 40f) vm.act(MAction.Cat(bid, Cats.cycle(Cats.of(vm.categoryOfBox(bid)).id, if (dx < 0) 1 else -1)))
                                 }
-                            }.padding(horizontal = 22.dp, vertical = 8.dp).testTag("markup-picker-label"), contentAlignment = Alignment.Center) { Text(cat.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                            }.padding(horizontal = 18.dp, vertical = 8.dp).testTag("markup-picker-label"), contentAlignment = Alignment.Center) { Text(cat.label, Modifier.wholeWords(), textAlign = TextAlign.Center, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
                         IconButtonBox("Next category", Glyph.Chevron, paper.heading) { vm.act(MAction.Cat(bid, Cats.cycle(cat.id, 1))) }
                     }
                 }

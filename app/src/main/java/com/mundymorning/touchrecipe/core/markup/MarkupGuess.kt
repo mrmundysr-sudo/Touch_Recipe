@@ -8,7 +8,7 @@ import com.mundymorning.touchrecipe.core.importer.TextRecipeParser
 object Cats {
     data class Cat(val id: String, val label: String, val color: Long)
     val ALL = listOf(
-        Cat("title", "Title", 0xFF1E7B46), Cat("notes", "Notes", 0xFF7A4FB5), Cat("time", "Time", 0xFF1F6FB8),
+        Cat("title", "Title", 0xFF1E7B46), Cat("notes", "Notes", 0xFF7A4FB5), Cat("time", "Time & servings", 0xFF1F6FB8),
         Cat("ingredients", "Ingredients", 0xFFC24E1B), Cat("steps", "Steps", 0xFF8A6A00),
     )
     val SEQUENCE = ALL.map { it.id }

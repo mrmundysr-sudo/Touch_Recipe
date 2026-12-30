@@ -129,7 +129,7 @@ fun RowsEditorSheet(
                     },
                     Modifier.fillMaxSize(), numbered = numbered, hint = hint, showErrors = showErrors, tag = "editor-rows", onJoined = { before -> scope.launch { snack.undoable("Joined with the line above") { rows = before } } }, focusRow = added, onFocused = { added = null },
                 )
-                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
+                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter)) { MessageSlip(it) }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PaintedButton(if (numbered) "Add step" else "Add line", { add(false) }, Modifier.weight(1f), Tone.SAGE, Glyph.Plus, fontSize = 16.sp, minHeight = 48.dp)

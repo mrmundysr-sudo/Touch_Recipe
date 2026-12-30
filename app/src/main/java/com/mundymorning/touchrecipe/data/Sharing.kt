@@ -55,6 +55,9 @@ class Sharing(private val context: Context, private val repo: Repository, privat
     /** Only photographed cards are sent as originals. A copy of somebody's web page is no family treasure, and not ours to pass on. */
     private fun cardOf(id: String): RecipeOriginal? = originals.forRecipe(id)?.takeIf { it.source.kind == SourceKind.IMAGE && it.source.files.any(originals::exists) }
 
+    /** The photographed pages of a recipe's original, straightened where that was done. */
+    fun cards(id: String): List<File> = cardOf(id)?.source?.let { s -> s.files.indices.mapNotNull(s::best).map(originals::file).filter { it.isFile } }.orEmpty()
+
     suspend fun weigh(ids: Collection<String>, story: Boolean): ShareWeight = withContext(Dispatchers.IO) {
         val l = ids.mapNotNull { repo.getRecipe(it) }; val cards = l.mapNotNull { cardOf(it.id) }
         val p = l.flatMap { RecipeShare.outgoing(it, story).photoFiles }.distinct().map(photos::file).filter { it.isFile }

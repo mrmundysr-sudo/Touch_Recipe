@@ -37,6 +37,14 @@ class TidyAndStepsTest {
         for (x in listOf("Bake at 350.5° for 20 minutes", "Use a 9 x 13 pan", "Preheat to 350°F", "Cook 1.5 hours", "Date 1/2/2024", "Ratio 50/50", "Costs ${'$'}2.50", "Step 2. Mix", "Serves 4-6", "Fry for 15-20 minutes", "1 teaspoon salt", "2 packages yeast", "3 tablespoons butter"))
             assertEquals(x, t(x), x)
     }
+    @Test fun aHeadingInsideTheListKeepsItsOwnLine() {
+        fun read(text: String) = TextRecipeParser.parse(text).recipe
+        val r = read("Fried Chicken\n\nIngredients\n8 chicken thighs\n2 cups buttermilk,\nshaken\n1 tsp salt,\nFOR THE FRY MIX\n2 cups flour\n1 cup sugar,\nDIVIDED\n1 tbsp paprika FOR THE HOT HONEY\n½ cup honey\nFor the dipping sauce\n1 cup mayo\n\nDirections\nFOR THE CHICKEN\nSoak the thighs overnight.\nFor the sauce\nStir everything together.\nFor the sauce, use a small bowl.")
+        assertEquals(listOf("8 chicken thighs", "2 cups buttermilk, shaken", "1 tsp salt,", "*FOR THE FRY MIX", "2 cups flour", "1 cup sugar, DIVIDED", "1 tbsp paprika", "*FOR THE HOT HONEY", "½ cup honey", "*For the dipping sauce", "1 cup mayo"), r.ingredients.map { (if (it.header) "*" else "") + it.text })
+        assertEquals(listOf("*FOR THE CHICKEN", "Soak the thighs overnight.", "*For the sauce", "Stir everything together.", "For the sauce, use a small bowl."), r.directions.map { (if (it.header) "*" else "") + it.text })
+        // on a page set all in capitals, capitals say nothing
+        assertEquals(listOf("1 CUP BUTTER, VERY SOFT", "2 CUPS FLOUR"), read("CAKE\n\nINGREDIENTS\n1 CUP BUTTER,\nVERY SOFT\n2 CUPS FLOUR\n\nDIRECTIONS\nMIX IT ALL.").ingredients.map { it.text })
+    }
     @Test fun aDecimalInARangeBeforeAUnitIsTidied() { assertEquals("1½-2 cups flour", t("1.5-2 cups flour")) }
     @Test fun runningItTwiceChangesNothingMore() { for (x in listOf("0.33333334326744 cup", "1 1/2 cups", "1.75 cups", "3½ cups flour")) assertEquals(t(x), t(t(x))) }
     @Test fun theQuantityReaderStillUnderstandsTidiedText() {

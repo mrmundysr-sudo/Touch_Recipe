@@ -33,6 +33,7 @@ import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.backup.BackupException
 import com.mundymorning.touchrecipe.core.backup.ShareNote
+import com.mundymorning.touchrecipe.core.model.Cookbook
 import com.mundymorning.touchrecipe.core.model.Recipe
 import com.mundymorning.touchrecipe.core.share.RecipeShare
 import com.mundymorning.touchrecipe.core.share.RecipeShare.Choice
@@ -58,11 +59,16 @@ private const val MAIL_LIMIT = 20L * 1024 * 1024
  * Nothing passes through a server of ours. Opened from a recipe, that recipe is already in the parcel.
  */
 @Composable
-fun SendScreen(c: AppContainer, nav: NavController, ids: List<String>) {
+fun SendScreen(c: AppContainer, nav: NavController, ids: List<String>, bookId: String = "") {
     val all by remember { c.repo.recipes() }.collectAsState(initial = null)
     var chosen by rememberSaveable { mutableStateOf(ArrayList(ids)) }
     var choosing by rememberSaveable { mutableStateOf(ids.isEmpty()) }
     val recipes = all ?: run { PlainPage("Send recipes", { nav.goBackOr(Routes.HUB) }) { }; return }
+    if (bookId.isNotEmpty()) {
+        val book by remember(bookId) { c.repo.cookbook(bookId) }.collectAsState(null); val by = remember(recipes) { recipes.associateBy { it.id } }
+        book?.let { b -> Parcel(c, b.recipeIds.mapNotNull(by::get), { nav.goBackOr(Routes.COOKBOOKS) }, b) { nav.goBackOr(Routes.COOKBOOKS) } } ?: PlainPage("Send the cookbook", { nav.goBackOr(Routes.COOKBOOKS) }) { }
+        return
+    }
     val picked = remember(recipes, chosen) { val by = recipes.associateBy { it.id }; chosen.mapNotNull { by[it] } }
     BackHandler(!choosing && ids.isEmpty()) { choosing = true }
     if (choosing || picked.isEmpty()) ChooseRecipes(c, recipes, chosen.toSet(), { chosen = ArrayList(it) }, { nav.goBackOr(Routes.HUB) }) { choosing = false }
@@ -71,21 +77,24 @@ fun SendScreen(c: AppContainer, nav: NavController, ids: List<String>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChooseRecipes(c: AppContainer, recipes: List<Recipe>, chosen: Set<String>, onChosen: (Set<String>) -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
+internal fun ChooseRecipes(
+    c: AppContainer, recipes: List<Recipe>, chosen: Set<String>, onChosen: (Set<String>) -> Unit, onBack: () -> Unit, title: String = "Send recipes",
+    words: String = "They arrive just as they are here, with their photos and stories. Yours stay as they are.", verb: String = "Next", onNext: () -> Unit,
+) {
     val p = paperNow
     var only by rememberSaveable { mutableStateOf("") }; var find by rememberSaveable { mutableStateOf("") }
     val sorted = remember(recipes) { recipes.sortedBy { it.title.trim().lowercase() } }
     val family = remember(recipes) { recipes.count { it.family?.isEmpty == false } }; val hearts = remember(recipes) { recipes.count { it.favorite } }
     val shown = sorted.filter { r -> (only != "family" || r.family?.isEmpty == false) && (only != "hearts" || r.favorite) && (find.isBlank() || r.title.contains(find.trim(), true) || r.family?.from.orEmpty().contains(find.trim(), true)) }
-    PlainPage("Send recipes", onBack, corner = "thyme", cornerWidth = 58.dp, bottomBar = {
+    PlainPage(title, onBack, corner = "thyme", cornerWidth = 58.dp, bottomBar = {
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-            PaintedButton(if (chosen.isEmpty()) "Choose recipes to send" else "Next: ${count(chosen.size, "recipe")}", onNext, Modifier.fillMaxWidth().testTag("send-next"), enabled = chosen.isNotEmpty(), trailing = if (chosen.isEmpty()) null else Glyph.Forward)
+            PaintedButton(if (chosen.isEmpty()) "Choose recipes" else "$verb: ${count(chosen.size, "recipe")}", onNext, Modifier.fillMaxWidth().testTag("send-next"), enabled = chosen.isNotEmpty(), trailing = if (chosen.isEmpty()) null else Glyph.Forward)
         }
     }) {
         if (recipes.isEmpty()) { EmptyPage("Nothing to send yet", "Save a recipe first. Then you can send it to anyone in the family who has Touch Recipe.", Modifier.align(Alignment.Center)); return@PlainPage }
         LazyColumn(Modifier.fillMaxSize().testTag("send-list"), contentPadding = PaddingValues(bottom = 20.dp)) {
             item {
-                Text("They arrive just as they are here, with their photos and stories. Yours stay as they are.", color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)
+                Text(words, color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)
                 if (recipes.size > 12) PaperField(find, { find = it }, "Find a recipe or a person", Modifier.padding(top = 10.dp), fieldTag = "send-find")
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (family > 0 || hearts > 0) Chip("All", only == "", { only = "" })
@@ -117,7 +126,7 @@ private fun ChooseRecipes(c: AppContainer, recipes: List<Recipe>, chosen: Set<St
 
 /** The parcel: what is inside, who it is from, a few words, and one button. */
 @Composable
-private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, onChange: () -> Unit) {
+private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, book: Cookbook? = null, onChange: () -> Unit) {
     val p = paperNow; val context = LocalContext.current; val scope = rememberCoroutineScope()
     var from by rememberSaveable { mutableStateOf(c.prefs.senderName) }
     var words by rememberSaveable { mutableStateOf("") }
@@ -132,7 +141,7 @@ private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, o
         busy = true; problem = false; status = null; c.prefs.senderName = from
         scope.launch {
             try {
-                then(c.sharing.build(ids, story, ShareNote(from.trim(), words.trim()), smaller) { i, n -> if (n > 3) status = "Packing picture ${(i + 1).coerceAtMost(n)} of $n…" })
+                then(c.sharing.build(ids, story, ShareNote(from.trim(), words.trim()), smaller, book) { i, n -> if (n > 3) status = "Packing picture ${(i + 1).coerceAtMost(n)} of $n…" })
             } catch (e: CancellationException) { throw e } catch (e: Exception) { status = msgOf(e); problem = true }
             busy = false
         }
@@ -143,9 +152,9 @@ private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, o
             status = "Saved as a file."
         }
     }
-    PlainPage(if (recipes.size == 1) "Send this recipe" else "Send ${recipes.size} recipes", onBack, corner = "thyme", cornerWidth = 58.dp, bottomBar = {
+    PlainPage(if (book != null) "Send the cookbook" else if (recipes.size == 1) "Send this recipe" else "Send ${recipes.size} recipes", onBack, corner = "thyme", cornerWidth = 58.dp, bottomBar = {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SealButton(Glyph.Folder, "Save as a file", { keep.launch(RecipeShare.fileName(recipes)) }, Modifier.testTag("send-save"), hint = "Saves the parcel as a file you can send later", size = 52.dp, enabled = !busy)
+            SealButton(Glyph.Folder, "Save as a file", { keep.launch(RecipeShare.fileName(recipes, book)) }, Modifier.testTag("send-save"), hint = "Saves the parcel as a file you can send later", size = 52.dp, enabled = !busy)
             PaintedButton(if (busy) "Packing…" else "Send", { make { f -> send(context, f); status = "Sent it? You can send it to someone else too." } }, Modifier.weight(1f).testTag("send-go"), icon = Glyph.Share, enabled = !busy)
         }
     }) {
@@ -156,9 +165,11 @@ private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, o
                 if (pictured.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
                     pictured.forEachIndexed { i, r -> PhotoPrint(c.photos, r.photo, Modifier.weight(1f, fill = false).widthIn(max = if (pictured.size == 1) 230.dp else 130.dp), listOf(-3f, 1.6f, -1.2f)[i], description = "Photo of ${r.title}", ratio = if (pictured.size == 1) 4f / 3f else 1f) }
                 }
-                recipes.take(4).forEach { r -> Text(r.title.trim().ifEmpty { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, color = p.heading) }
-                if (recipes.size > 4) Text("and ${recipes.size - 4} more", color = p.soft, fontSize = 16.sp)
-                InkLink("Change what’s in it", onChange, Modifier.testTag("send-change"), icon = Glyph.Pencil)
+                if (book != null) Text(book.title.ifBlank { "Our Family Cookbook" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, color = p.heading)
+                recipes.take(if (book != null) 0 else 4).forEach { r -> Text(r.title.trim().ifEmpty { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, color = p.heading) }
+                if (book != null) Text(count(recipes.size, "recipe") + ", with its cover, chapters and dedication", color = p.soft, fontSize = 16.sp)
+                else if (recipes.size > 4) Text("and ${recipes.size - 4} more", color = p.soft, fontSize = 16.sp)
+                if (book == null) InkLink("Change what’s in it", onChange, Modifier.testTag("send-change"), icon = Glyph.Pencil)
             }
             PaperField(from, { from = it.take(60) }, "From", example = "Mom", fieldTag = "send-from")
             PaperField(words, { words = it.take(600) }, "A few words to go with it (if you like)", example = "Dad’s favorite on Sundays.", lines = 2, story = true, fieldTag = "send-words")
