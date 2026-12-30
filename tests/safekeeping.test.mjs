@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Repository, MemoryBackend } from '../www/js/data/repo.js';
@@ -13,7 +13,8 @@ import { SafetyCopies } from '../www/js/data/copies.js';
 import { SecondCopy } from '../www/js/data/secondcopy.js';
 import { openLibrary } from '../www/js/data/safekeeping.js';
 import { Housekeeping } from '../www/js/data/housekeeping.js';
-import { BackupManager, BackupException, decode } from '../www/js/data/backup.js';
+import { BackupManager, BackupException, decode, encode, notRead } from '../www/js/data/backup.js';
+import { EditorStore } from '../www/js/data/atwork.js';
 import { unzip, zip, openZip } from '../www/js/data/zip.js';
 import { Recipe, Ingredient, Direction, FamilyStory, Memory, Cookbook, Chapter, photoFiles } from '../www/js/engine/models.js';
 import { sameContent, differences, KEEP_VERSIONS } from '../www/js/engine/history.js';
@@ -115,6 +116,27 @@ class Disk {
   async rmdir({ path }) { for (const k of [...this.files.keys()]) if (k.startsWith(path)) this.files.delete(k); }
   async readdir({ path }) { return { files: [...this.files].filter(([k]) => k.startsWith(`${path}/`)).map(([k, f]) => ({ name: k.slice(path.length + 1), type: 'file', size: f.encoding ? f.data.length : atob(f.data).length })) }; }
 }
+/** Android reads the same file in EnginesTest.oneUnreadableThingDoesNotCostTheRest. */
+test('one odd value in a backup does not cost the rest', async () => {
+  const text = readFileSync('tests/fixtures/backup/odd.json', 'utf8'), f = decode(text); assert.deepEqual(f.recipes.map((r) => r.title), ['Whole', '', 'Part', 'Numbers as words']); const b = f.recipes[2];
+  assert.deepEqual(b.ingredients.map((i) => i.text), ['flour', 'sugar'], 'a line keeps its words when only its tick is odd'); assert.equal(b.ingredients[0].checked, false); assert.equal(b.notes, "Mum's"); assert.equal(b.servings, null); assert.equal(b.directions[0].text, 'Stir'); assert.equal(b.directions[0].timerSeconds, null);
+  assert.equal(b.family.from, 'Grandma Rose'); assert.equal(b.family.story, ''); assert.deepEqual(b.family.photos, [{ file: 'rose.jpg', caption: '' }]); assert.equal(b.family.memories.length, 1); assert.equal(b.family.memories[0].text, 'Ben ate nine'); assert.equal(f.recipes[3].servings, 6); assert.equal(f.recipes[3].createdAt, 1_700_000_000_000);
+  assert.deepEqual(f.mealPlan.map((m) => m.date), ['2026-12-24']); assert.deepEqual(f.preferences, { theme: 'DARK' }); assert.equal(f.contents, null); assert.deepEqual(f.cookbooks[0].chapters[0].recipeIds, ['a', 'b']); assert.equal(f.unfinished[0].recipe.title, 'Half done'); assert.equal(f.unfinished[0].createdAt, 5); assert.deepEqual(f.unfinished[0].findings, []);
+  assert.equal(f.unread, 8); assert.equal(decode(encode(f)).unread, 0);
+  const h = await home(), bytes = new TextEncoder().encode(text), s = await h.mgr.restore(bytes, 'MERGE'); assert.equal(s.unread, 8); assert.equal(s.added, 4); assert.equal(notRead(8), '8 things in this file could not be read, or only in part. Everything else is here.');
+  for (const other of ['[1, 2]', '{}', '"touch-recipe-backup"', 'null', '{"recipes":[{"title":"Not ours"}]}', '{"format":"touch-recipe-backup","version":99,"exportedAt":1}', text.slice(0, 900)]) assert.throws(() => decode(other), BackupException);
+});
+
+/** What each value is called and what kind it is, without the values. */
+const kinds = (v, at = '', out = new Set()) => { if (Array.isArray(v)) v.forEach((x) => kinds(x, `${at}[]`, out)); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) kinds(x, `${at}.${k}`, out); else out.add(`${at}: ${v === null ? 'nothing' : typeof v}`); return out; };
+/** EnginesTest.aBackupFromAnIphone reads tests/fixtures/backup/iphone.json; here it is made sure that this is what the iPhone app writes. After a change on purpose: WRITE=1 node --test tests/safekeeping.test.mjs */
+test('Android can read every value the iPhone writes', async () => {
+  const h = await home(); await family(h); await h.repo.addCustomCategoryReturningId?.('Aunt May'); await h.repo.setRating('rose', 5); await h.repo.setFavorite('rose', true); await h.repo.saveRecipe({ ...h.repo.recipe('soup'), variationOf: 'rose', variationOfTitle: 'Molasses Cookies', servings: 4, sourceUrl: 'https://example.com/soup' });
+  const at = new EditorStore(h.drafts, now); await at.save({ editId: 'soup', recipe: { ...h.repo.recipe('soup'), notes: 'being written' }, sourceText: 'Soup', source: null, imageCandidates: [], helpNotes: [] });
+  const file = await h.mgr.snapshot(), text = encode({ ...file, contents: { photos: 5, originals: 2 } }), kept = 'tests/fixtures/backup/iphone.json'; assert.equal(decode(text).unread, 0);
+  if (process.env.WRITE) writeFileSync(kept, `${text}\n`); assert.deepEqual([...kinds(JSON.parse(text))].sort(), [...kinds(JSON.parse(readFileSync(kept, 'utf8')))].sort());
+});
+
 test('when iOS clears the database, everything comes back from the second copy', async () => {
   const fs = new Disk(), a = await home(), second = new SecondCopy({ ...a, fs, clock: now }); await family(a); await a.repo.saveRecipe({ ...a.repo.recipe('soup'), notes: 'more basil' }); await a.repo.deleteRecipe('soup'); a.prefs.setTheme('BERRY');
   assert.equal((await second.write()).pictures, 7); assert.equal((await second.write()).pictures, 0, 'every picture is written once');

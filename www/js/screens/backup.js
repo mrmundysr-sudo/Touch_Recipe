@@ -4,7 +4,7 @@ import { Routes } from '../ui/nav.js';
 import { PaperPage, painted, inkLink, heading, handwritten, sheetOf, numberSeal, glyph, actionRow, count } from '../ui/parts.js';
 import { sheet, say } from '../ui/widgets.js';
 import { pickFile } from '../ui/shared.js';
-import { BackupManager, BackupException } from '../data/backup.js';
+import { BackupManager, BackupException, notRead } from '../data/backup.js';
 import { saveFile, outOfSpace } from '../data/files.js';
 import { SAFETY } from '../data/copies.js';
 import { momentText } from '../engine/heritage.js';
@@ -26,7 +26,7 @@ async function busyWith(doing, f) {
 }
 
 const restored = (s) => ['Done. ' + [`${count(s.added, 'recipe')} added`, s.updated ? `${s.updated} brought up to date` : null, s.unchanged ? `${s.unchanged} already here` : null].filter(Boolean).join(', ') + '.',
-  s.keptList ? 'Your own shopping list was kept.' : null, s.listProblem ? 'The shopping list in the backup could not be read; yours was left as it is.' : null, s.missing ? `${count(s.missing, 'picture')} could not be found in the file.` : null].filter(Boolean).join(' ');
+  s.keptList ? 'Your own shopping list was kept.' : null, s.listProblem ? 'The shopping list in the backup could not be read; yours was left as it is.' : null, s.missing ? `${count(s.missing, 'picture')} could not be found in the file.` : null, s.unread ? notRead(s.unread) : null].filter(Boolean).join(' ');
 
 /** Makes the file and opens the share sheet. It only counts as a backup when the person has put it somewhere. */
 async function backUp(ctx, onProgress) {
@@ -59,7 +59,7 @@ export function backupScreen(params, ctx, nav) {
       const choice = (m, title, detail, testid) => h('button', { type: 'button', class: 'torn choice' + (mode === m ? ' sage on' : ''), role: 'radio', 'aria-checked': String(mode === m), 'data-testid': testid, onclick: () => { mode = m; draw(); } }, h('strong', null, title), h('small', null, detail));
       const draw = () => mount(root, h('h2', { class: 'sheet-title' }, 'What’s in this backup'), v.names.length ? handwritten(v.names.join(', ') + (more > 0 ? ` and ${more} more` : '')) : null,
         words([count(v.recipes, 'recipe'), v.photos + v.originals ? count(v.photos + v.originals, 'picture') : null, v.cookbooks ? count(v.cookbooks, 'cookbook') : null, v.meals ? count(v.meals, 'planned meal') : null].filter(Boolean).join(' · ')), v.exportedAt > 0 ? words(`Made ${momentText(v.exportedAt)}`, 'soft small') : null,
-        b.missing ? words(`${count(b.missing, 'picture')} could not be found in the file. The recipes are complete.`, 'form-error') : null,
+        b.missing ? words(`${count(b.missing, 'picture')} could not be found in the file.${b.file.unread ? '' : ' The recipes are complete.'}`, 'form-error') : null, b.file.unread ? words(notRead(b.file.unread), 'form-error') : null,
         bare ? h('div', { class: 'stack' }, painted('Bring it all back', () => bring(close, 'REPLACE'), { icon: 'Check', testid: 'restore-go' })) : [h('div', { role: 'radiogroup', 'aria-label': 'What to do with it' }, choice('MERGE', 'Add to what I have', 'Brings in what is missing, and newer versions of what is here. Nothing of yours is removed.', 'restore-merge'),
           choice('REPLACE', 'Replace what I have', 'Your recipes, plans and lists become exactly those in the backup. A safety copy of today’s is made first.', 'restore-replace')), painted(mode === 'MERGE' ? `Add ${count(v.recipes, 'recipe')}` : 'Replace everything', () => bring(close, mode), { icon: 'Check', testid: 'restore-go', cls: 'wide' })],
         h('div', { style: 'text-align:center' }, inkLink('Not now', () => close())));

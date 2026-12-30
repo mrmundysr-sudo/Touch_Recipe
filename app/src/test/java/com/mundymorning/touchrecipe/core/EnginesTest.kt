@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.core
 
+import java.io.File
 import com.mundymorning.touchrecipe.core.backup.*
 import com.mundymorning.touchrecipe.core.categories.*
 import com.mundymorning.touchrecipe.core.grocery.*
@@ -71,18 +72,26 @@ class EnginesTest {
         assertThrows(BackupException::class.java) { BackupCodec.decode("""{"format":"touch-recipe-backup","version":99,"exportedAt":1}""") }
     }
 
-    /** Another version of the app, or a hand, may have written a value this one can't read. The other recipes, and the rest of the same recipe, must still arrive. */
+    /** Another version of the app, or a hand, may have written a value this one can't read. The other recipes, and the rest of the same recipe, must still arrive. The iPhone app reads the same file in tests/safekeeping.test.mjs. */
     @Test fun oneUnreadableThingDoesNotCostTheRest() {
-        val f = BackupCodec.decode("""{"format":"touch-recipe-backup","version":1,"exportedAt":"long ago","recipes":[
-            {"id":"a","title":"Whole","ingredients":[{"text":"1 egg"}]}, 7, null, {"id":"n"},
-            {"id":"b","title":"Part","servings":"many","notes":"Mum's","ingredients":[{"text":"flour"},{"text":["what"]},"milk",{"text":"sugar"}],"directions":[{"text":"Stir"}]}],
-            "categories":"none","mealPlan":[{"date":"2026-12-24","recipeId":"a"},{"recipeId":"a"}],"preferences":{"theme":"DARK","odd":{"x":1}},"contents":7,
-            "unfinished":[{"id":"u","recipe":{"title":"Half done","rating":[]},"findings":[{"field":"title","message":"Check it"}],"createdAt":5}],"later":{"any":"thing"}}""")
-        assertEquals(listOf("Whole", "", "Part"), f.recipes.map { it.title }); val b = f.recipes.last()
-        assertEquals(listOf("flour", "sugar"), b.ingredients.map { it.text }); assertEquals("Mum's", b.notes); assertEquals("Stir", b.directions.single().text); assertNull(b.servings)
-        assertEquals("2026-12-24", f.mealPlan.single().date); assertEquals(mapOf("theme" to "DARK"), f.preferences); assertNull(f.contents)
+        val f = BackupCodec.decode(listOf("../tests/fixtures/backup/odd.json", "tests/fixtures/backup/odd.json").map(::File).first { it.isFile }.readText())
+        assertEquals(listOf("Whole", "", "Part", "Numbers as words"), f.recipes.map { it.title }); val b = f.recipes[2]
+        assertEquals("a line keeps its words when only its tick is odd", listOf("flour", "sugar"), b.ingredients.map { it.text }); assertFalse(b.ingredients[0].checked)
+        assertEquals("Mum's", b.notes); assertEquals("Stir", b.directions.single().text); assertNull(b.directions.single().timerSeconds); assertNull(b.servings)
+        assertEquals("Grandma Rose", b.family!!.from); assertEquals("", b.family!!.story); assertEquals("rose.jpg", b.family!!.photos.single().file); assertEquals("Ben ate nine", b.family!!.memories.single().text)
+        assertEquals(6, f.recipes[3].servings); assertEquals(1_700_000_000_000, f.recipes[3].createdAt)
+        assertEquals("2026-12-24", f.mealPlan.single().date); assertEquals(mapOf("theme" to "DARK"), f.preferences); assertNull(f.contents); assertEquals(listOf("a", "b"), f.cookbooks.single().chapters.single().recipeIds)
         val u = f.unfinished.single(); assertEquals("Half done", u.recipe.title); assertEquals(5L, u.createdAt); assertTrue(u.findings.isEmpty())
-        assertEquals("two recipes left out, one in part, the categories, one meal, and one unfinished recipe with its fields", 7, f.unread)
+        assertEquals("three recipes left out and one in part, the categories, one meal, one unfinished recipe and one cookbook in part", 8, f.unread)
         assertEquals(0, BackupCodec.decode(BackupCodec.encode(f)).unread)
+    }
+
+    /** Written by the iPhone app's own code (tests/safekeeping.test.mjs). It has to be read strictly, with nothing left out. */
+    @Test fun aBackupFromAnIphone() {
+        val file = listOf("../tests/fixtures/backup/iphone.json", "tests/fixtures/backup/iphone.json").map(::File).first { it.isFile }; val f = file.inputStream().use(BackupCodec::read)
+        assertEquals(setOf("Molasses Cookies", "Tomato Soup"), f.recipes.map { it.title }.toSet()); val rose = f.recipes.first { it.id == "rose" }; assertEquals(5, rose.rating); assertTrue(rose.favorite)
+        assertEquals("Ben ate nine.", rose.family!!.memories.single().text); assertEquals("step.jpg", rose.directions.single().image); assertEquals("rose", f.recipes.first { it.id == "soup" }.variationOf)
+        assertEquals("The Rose Table", f.cookbooks.single().title); assertEquals("Church at five", f.dayNotes.single().text); assertEquals(12, f.mealPlan.single().servings); assertEquals(SourceKind.IMAGE, f.originals.single().source.kind)
+        assertEquals(setOf("Half a card", "Tomato Soup"), f.unfinished.map { it.recipe.title }.toSet()); assertEquals("being written", f.unfinished.first { it.id == "open-soup" }.recipe.notes); assertEquals(5, f.contents!!.photos)
     }
 }

@@ -3,12 +3,17 @@ package com.mundymorning.touchrecipe.core.backup
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromStream
@@ -84,37 +89,49 @@ object BackupCodec {
     /** As [read], for a file from outside: when something in it can't be read, the rest still is. [open] may be asked twice. */
     fun readWhatIsThere(open: () -> InputStream): BackupFile = try { open().use(::read) } catch (e: BackupException) { if (e.cause == null) throw e; piecewise(open().use { it.readBytes().decodeToString() }) }
 
-    private val LISTS: Map<String, KSerializer<*>> = mapOf("recipes" to Recipe.serializer(), "categories" to Category.serializer(), "mealPlan" to MealEntry.serializer(), "dayNotes" to DayNote.serializer(), "menus" to WeekMenu.serializer(),
-        "groceryItems" to GroceryItem.serializer(), "cookbooks" to Cookbook.serializer(), "originals" to RecipeOriginal.serializer(), "unfinished" to RescueDraft.serializer())
-
-    /** One wrong value, from another version of the app or an editor, must not cost a family all their recipes: each thing is read by itself, and what has to stay out is counted. */
+    /**
+     * One odd value, from another version of the app or an editor, must not cost a family all their recipes: what does not fit is left out, as small a
+     * piece as can be, and what it belongs to is counted. The iPhone app does the same (www/js/data/shape.js); both are tested with tests/fixtures/backup/odd.json.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
     private fun piecewise(text: String): BackupFile {
         val all = try { json.parseToJsonElement(text) as JsonObject } catch (e: Exception) { throw BackupException(NOT_OURS, e) }
         if ((all["format"] as? JsonPrimitive)?.content != BackupFile.FORMAT) throw BackupException(NOT_OURS)
-        val undated = mapOf("exportedAt" to JsonPrimitive(0L)); var unread = 0
-        fun fits(s: KSerializer<*>, e: JsonElement) = runCatching { json.decodeFromJsonElement(s, e) }.isSuccess
-        fun mended(s: KSerializer<*>, e: JsonElement): JsonElement? {
-            if (fits(s, e)) return e
-            unread++
-            fun alone(k: String, v: JsonElement) = fits(s, JsonObject(mapOf(k to v)))
-            val good = JsonObject((e as? JsonObject ?: return null).mapNotNull { (k, v) -> when {
-                alone(k, v) -> k to v
-                v is JsonArray -> JsonArray(v.filter { alone(k, JsonArray(listOf(it))) }).takeIf { alone(k, it) }?.let { k to it }   // the other ingredients, the other photos
-                k == "recipe" && v is JsonObject -> mended(Recipe.serializer(), v)?.let { k to it }
-                else -> null
-            } }.toMap())
-            return good.takeIf { it.keys.any { k -> k != "id" } && fits(s, it) }
-        }
-        val kept = all.mapNotNull { (k, v) ->
-            val one = LISTS[k]
-            when {
-                one != null -> if (v is JsonArray) k to JsonArray(v.mapNotNull { mended(one, it) }) else { unread++; null }
-                k == "preferences" -> (v as? JsonObject)?.let { o -> k to JsonObject(o.filterValues { it is JsonPrimitive && it.isString }) }
-                k == "contents" || k == "share" -> (k to v).takeIf { fits(if (k == "share") ShareNote.serializer() else BackupContents.serializer(), v) }
-                else -> (k to v).takeIf { fits(BackupFile.serializer(), JsonObject(undated + it)) }
+        val file = BackupFile.serializer().descriptor; var unread = 0
+        val kept = all.mapNotNull { (name, v) ->
+            val kind = file.getElementIndex(name).takeIf { it >= 0 && v !is JsonNull }?.let(file::getElementDescriptor) ?: return@mapNotNull null
+            val good = when {
+                kind.kind != StructureKind.LIST -> fitting(kind, v) {}
+                v !is JsonArray -> { unread++; null }
+                else -> JsonArray(v.mapNotNull { one ->
+                    var odd = false; val x = fitting(kind.getElementDescriptor(0), one) { odd = true }
+                    if (odd || x == null) unread++
+                    x?.takeIf { !odd || (it as? JsonObject)?.keys != setOf("id") }
+                })
             }
+            good?.let { name to it }
         }.toMap()
-        return checked(try { json.decodeFromJsonElement(BackupFile.serializer(), JsonObject(undated + kept)) } catch (e: Exception) { throw BackupException(NOT_OURS, e) }).copy(unread = unread)
+        return checked(try { json.decodeFromJsonElement(BackupFile.serializer(), JsonObject(mapOf("exportedAt" to JsonPrimitive(0L)) + kept)) } catch (e: Exception) { throw BackupException(NOT_OURS, e) }).copy(unread = unread)
+    }
+
+    /** As much of [e] as can be read as a value of [kind], or null when nothing of it is worth keeping. [odd] is told each time something stays out. */
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun fitting(kind: SerialDescriptor, e: JsonElement, odd: () -> Unit): JsonElement? = when (kind.kind) {
+        StructureKind.CLASS -> (e as? JsonObject)?.let { o ->
+            val good = LinkedHashMap<String, JsonElement>()
+            for ((name, v) in o) {
+                val at = kind.getElementIndex(name); if (at < 0 || v is JsonNull) continue
+                val x = fitting(kind.getElementDescriptor(at), v, odd); if (x == null) odd() else good[name] = x
+            }
+            JsonObject(good).takeIf { (0 until kind.elementsCount).all { i -> kind.isElementOptional(i) || kind.getElementName(i) in good } }
+        }
+        StructureKind.LIST -> (e as? JsonArray)?.let { l -> JsonArray(l.mapNotNull { v -> fitting(kind.getElementDescriptor(0), v, odd).also { if (it == null) odd() } }) }
+        StructureKind.MAP -> (e as? JsonObject)?.let { o -> JsonObject(o.filterValues { fitting(kind.getElementDescriptor(1), it, odd) != null }) }
+        PrimitiveKind.STRING, SerialKind.ENUM -> e.takeIf { it is JsonPrimitive && it.isString }
+        PrimitiveKind.BOOLEAN -> e.takeIf { runCatching { json.decodeFromJsonElement(Boolean.serializer(), it) }.isSuccess }
+        PrimitiveKind.INT -> e.takeIf { runCatching { json.decodeFromJsonElement(Int.serializer(), it) }.isSuccess }
+        PrimitiveKind.LONG -> e.takeIf { runCatching { json.decodeFromJsonElement(Long.serializer(), it) }.isSuccess }
+        else -> e.takeIf { runCatching { json.decodeFromJsonElement(Double.serializer(), it) }.isSuccess }
     }
 
     private fun checked(file: BackupFile): BackupFile {

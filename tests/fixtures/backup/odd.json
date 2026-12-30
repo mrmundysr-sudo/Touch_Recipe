@@ -1,0 +1,16 @@
+{"format": "touch-recipe-backup", "version": 1, "exportedAt": "long ago", "appVersion": 7,
+ "recipes": [
+  {"id": "a", "title": "Whole", "ingredients": [{"text": "1 egg"}], "fromTheFuture": {"any": "thing"}},
+  7, null, {"id": "n"},
+  {"id": "b", "title": "Part", "servings": "many", "notes": "Mum's",
+   "ingredients": [{"text": "flour", "checked": "yes"}, {"text": ["what"]}, "milk", {"text": "sugar"}],
+   "directions": [{"text": "Stir", "timerSeconds": [60]}],
+   "family": {"from": "Grandma Rose", "story": 5, "photos": [{"file": "rose.jpg", "caption": {}}, {"caption": "no file"}], "memories": [{"text": "Ben ate nine", "by": null}, 3]}},
+  {"id": "c", "title": "Numbers as words", "servings": "6", "createdAt": "1700000000000"},
+  {"id": "d", "title": {"en": "nothing left"}, "notes": 3}],
+ "categories": "none",
+ "mealPlan": [{"date": "2026-12-24", "recipeId": "a"}, {"recipeId": "a"}],
+ "preferences": {"theme": "DARK", "odd": {"x": 1}}, "contents": 7,
+ "unfinished": [{"id": "u", "recipe": {"title": "Half done", "rating": []}, "findings": [{"field": "title", "message": "Check it"}], "createdAt": 5}],
+ "cookbooks": [{"id": "k", "title": "The Rose Table", "chapters": [{"title": "Cookies", "recipeIds": ["a", 4, "b"]}]}],
+ "later": {"any": "thing"}}

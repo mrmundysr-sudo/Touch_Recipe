@@ -8,6 +8,7 @@ import { emptySource, allFiles, findings } from '../engine/rescue.js';
 import { MealEntry, withId, ordered } from '../engine/meals.js';
 import * as Shop from '../engine/shop/backup.js';
 import { FileMaker, fromB64, toB64, saveFile, isPlainName, isPlainId, outOfSpace } from './files.js';
+import { whatIsThere } from './shape.js';
 export { fromB64, toB64, saveFile };
 
 export const FORMAT = 'touch-recipe-backup', VERSION = 1;
@@ -28,18 +29,12 @@ export function decode(text) {
   try { f = JSON.parse(text); } catch { throw new BackupException(NOT_OURS); }
   if (!f || typeof f !== 'object' || Array.isArray(f)) throw new BackupException(NOT_OURS);
   if (f.format !== FORMAT) throw new BackupException('This file is not a Touch Recipe backup.');
-  if ((f.version ?? 1) > VERSION) throw new BackupException('This backup was made by a newer version of Touch Recipe. Please update the app first.');
-  try {
-    return {
-      format: f.format, version: f.version ?? 1, exportedAt: f.exportedAt ?? 0, appVersion: f.appVersion ?? '',
-      recipes: (f.recipes ?? []).map(readRecipe), categories: f.categories ?? [], mealPlan: (f.mealPlan ?? []).map((m) => MealEntry(withId(m))), dayNotes: f.dayNotes ?? [], menus: f.menus ?? [],
-      groceryItems: (f.groceryItems ?? []).map((g) => GroceryItem(g)), preferences: f.preferences ?? {},
-      cookbooks: (f.cookbooks ?? []).map((b) => Cookbook({ ...b, chapters: (b.chapters ?? []).map((c) => Chapter({ ...c, recipeIds: c.recipeIds ?? [] })) })),
-      originals: (f.originals ?? []).filter((o) => o?.recipeId).map((o) => ({ recipeId: o.recipeId, source: readSource(o.source), helpNotes: o.helpNotes ?? [] })),
-      unfinished: (f.unfinished ?? []).filter((d) => d?.id && d.recipe).map((d) => ({ helpNotes: [], findings: [], recipeId: null, imageCandidates: [], createdAt: 0, updatedAt: 0, ...d, undo: [], redo: [], recipe: readRecipe(d.recipe), source: readSource(d.source) })),
-      contents: f.contents ?? null, kind: f.kind ?? null, share: f.share ?? null,
-    };
-  } catch { throw new BackupException(NOT_OURS); }
+  const g = whatIsThere(f);
+  if (g.version > VERSION) throw new BackupException('This backup was made by a newer version of Touch Recipe. Please update the app first.');
+  return { ...g, format: FORMAT, recipes: g.recipes.map(readRecipe), mealPlan: g.mealPlan.map((m) => MealEntry(withId(m))), groceryItems: g.groceryItems.map((x) => GroceryItem(x)),
+    cookbooks: g.cookbooks.map((b) => Cookbook({ ...b, chapters: (b.chapters ?? []).map((c) => Chapter(c)) })), originals: g.originals.map((o) => ({ recipeId: o.recipeId, source: readSource(o.source), helpNotes: o.helpNotes ?? [] })),
+    menus: g.menus.map((m) => ({ id: newId(), items: [], createdAt: 0, ...m })),
+    unfinished: g.unfinished.filter((d) => d.recipe).map((d) => ({ id: newId(), helpNotes: [], findings: [], recipeId: null, imageCandidates: [], createdAt: 0, updatedAt: 0, ...d, undo: [], redo: [], recipe: readRecipe(d.recipe), source: readSource(d.source) })) };
 }
 export const encode = (file) => JSON.stringify(file, null, 1);
 
@@ -173,9 +168,12 @@ export class BackupManager {
       // what is here now is exactly what is in that file, so nobody needs to be told that it is not backed up
       if (!u.own && !u.missing && f.exportedAt > 0) this.prefs.recordBackup?.(Math.min(f.exportedAt, this.clock()), f.recipes.length);
     }
-    return { recipes: f.recipes.length, categories: f.categories.length, meals: f.mealPlan.length, groceries, photos, keptList, added, updated, unchanged, originals, cookbooks: f.cookbooks.length, missing: u.missing, listProblem: u.listProblem };
+    return { recipes: f.recipes.length, categories: f.categories.length, meals: f.mealPlan.length, groceries, photos, keptList, added, updated, unchanged, originals, cookbooks: f.cookbooks.length, missing: u.missing, unread: f.unread ?? 0, listProblem: u.listProblem };
   }
 }
+
+/** Said wherever a file is opened that holds something this app can't read. */
+export const notRead = (n) => `${n} ${n === 1 ? 'thing' : 'things'} in this file could not be read, or only in part. Everything else is here.`;
 
 /** Ids become keys and file names, so one that is not plain gets a new id everywhere it is used. The app never makes such ids itself. */
 export function plainIds(f) {

@@ -53,7 +53,7 @@ export async function buildShare(env, ids, options = {}) { const g = await gathe
 export async function parseShare(source) {
   const u = await unpack(source, BAD); if (!u.file.recipes.length) throw new BackupException('This file has no recipes in it.');
   const seen = new Set(), file = plainIds({ ...u.file, recipes: u.file.recipes.filter((r) => !seen.has(r.id) && seen.add(r.id)) });
-  return { ...u, file, recipes: file.recipes, backup: file.kind !== 'share', from: String(file.share?.from ?? '').trim().slice(0, 60), message: String(file.share?.message ?? '').trim().slice(0, 600), book: file.cookbooks[0] ?? null,
+  return { ...u, file, recipes: file.recipes, backup: file.kind !== 'share', unread: file.unread ?? 0, from: String(file.share?.from ?? '').trim().slice(0, 60), message: String(file.share?.message ?? '').trim().slice(0, 600), book: file.cookbooks[0] ?? null,
     hasCard: (id) => file.originals.some((o) => o.recipeId === id && !sourceIsEmpty(o.source)) };
 }
 

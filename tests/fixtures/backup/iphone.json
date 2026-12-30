@@ -1,0 +1,1085 @@
+{
+ "format": "touch-recipe-backup",
+ "version": 1,
+ "exportedAt": 1700002233000,
+ "appVersion": "1.0.0",
+ "recipes": [
+  {
+   "id": "rose",
+   "title": "Molasses Cookies",
+   "description": "",
+   "notes": "",
+   "photo": "cover.jpg",
+   "sourceUrl": null,
+   "sourceName": null,
+   "cuisine": null,
+   "prepMinutes": null,
+   "cookMinutes": null,
+   "totalMinutes": null,
+   "servings": null,
+   "ingredients": [
+    {
+     "id": "rosei",
+     "text": "2 cups flour",
+     "header": false,
+     "checked": false
+    }
+   ],
+   "directions": [
+    {
+     "id": "d1",
+     "text": "Cream the butter.",
+     "timerSeconds": null,
+     "header": false,
+     "image": "step.jpg"
+    }
+   ],
+   "categoryIds": [],
+   "favorite": true,
+   "rating": 5,
+   "rawSource": null,
+   "family": {
+    "from": "Grandma Rose",
+    "since": "1962",
+    "place": "",
+    "occasion": "",
+    "story": "Every Christmas Eve.",
+    "photos": [
+     {
+      "file": "rose.jpg",
+      "caption": "Rose, 1962"
+     }
+    ],
+    "memories": [
+     {
+      "id": "m1",
+      "date": "2025-12-24",
+      "text": "Ben ate nine.",
+      "photo": "ben.jpg",
+      "by": "Mom"
+     }
+    ]
+   },
+   "variationOf": null,
+   "variationOfTitle": null,
+   "createdAt": 1700002226000,
+   "updatedAt": 1700002226000
+  },
+  {
+   "id": "soup",
+   "title": "Tomato Soup",
+   "description": "",
+   "notes": "",
+   "photo": null,
+   "sourceUrl": "https://example.com/soup",
+   "sourceName": null,
+   "cuisine": null,
+   "prepMinutes": null,
+   "cookMinutes": null,
+   "totalMinutes": null,
+   "servings": 4,
+   "ingredients": [
+    {
+     "id": "soupi",
+     "text": "2 cups flour",
+     "header": false,
+     "checked": false
+    }
+   ],
+   "directions": [
+    {
+     "id": "soupd",
+     "text": "Bake.",
+     "timerSeconds": null,
+     "header": false,
+     "image": null
+    }
+   ],
+   "categoryIds": [],
+   "favorite": false,
+   "rating": null,
+   "rawSource": null,
+   "family": null,
+   "variationOf": "rose",
+   "variationOfTitle": "Molasses Cookies",
+   "createdAt": 1700002227000,
+   "updatedAt": 1700002230000
+  }
+ ],
+ "categories": [
+  {
+   "id": "b_breakfast",
+   "name": "Breakfast",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 0
+  },
+  {
+   "id": "b_brunch",
+   "name": "Brunch",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 1
+  },
+  {
+   "id": "b_lunch",
+   "name": "Lunch",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 2
+  },
+  {
+   "id": "b_dinner",
+   "name": "Dinner",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 3
+  },
+  {
+   "id": "b_appetizers",
+   "name": "Appetizers",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 4
+  },
+  {
+   "id": "b_main_dishes",
+   "name": "Main Dishes",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 5
+  },
+  {
+   "id": "b_side_dishes",
+   "name": "Side Dishes",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 6
+  },
+  {
+   "id": "b_snacks",
+   "name": "Snacks",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 7
+  },
+  {
+   "id": "b_desserts",
+   "name": "Desserts",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 8
+  },
+  {
+   "id": "b_drinks",
+   "name": "Drinks",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": true,
+   "sortOrder": 9
+  },
+  {
+   "id": "b_sauces_dressings_and_condiments",
+   "name": "Sauces, Dressings and Condiments",
+   "group": "Meal and course",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 10
+  },
+  {
+   "id": "b_soup_and_stew",
+   "name": "Soup and Stew",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 11
+  },
+  {
+   "id": "b_salad",
+   "name": "Salad",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 12
+  },
+  {
+   "id": "b_pasta_and_noodles",
+   "name": "Pasta and Noodles",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 13
+  },
+  {
+   "id": "b_rice_and_grains",
+   "name": "Rice and Grains",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 14
+  },
+  {
+   "id": "b_casserole_and_bake",
+   "name": "Casserole and Bake",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 15
+  },
+  {
+   "id": "b_sandwich_and_wrap",
+   "name": "Sandwich and Wrap",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 16
+  },
+  {
+   "id": "b_pizza_and_flatbread",
+   "name": "Pizza and Flatbread",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 17
+  },
+  {
+   "id": "b_tacos_and_burritos",
+   "name": "Tacos and Burritos",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 18
+  },
+  {
+   "id": "b_stir_fry",
+   "name": "Stir-Fry",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 19
+  },
+  {
+   "id": "b_sheet_pan_meal",
+   "name": "Sheet-Pan Meal",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 20
+  },
+  {
+   "id": "b_one_pot_meal",
+   "name": "One-Pot Meal",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 21
+  },
+  {
+   "id": "b_slow_cooker",
+   "name": "Slow Cooker",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 22
+  },
+  {
+   "id": "b_pressure_cooker",
+   "name": "Pressure Cooker",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 23
+  },
+  {
+   "id": "b_air_fryer",
+   "name": "Air Fryer",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 24
+  },
+  {
+   "id": "b_grilling_and_bbq",
+   "name": "Grilling and BBQ",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 25
+  },
+  {
+   "id": "b_roasting",
+   "name": "Roasting",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 26
+  },
+  {
+   "id": "b_no_cook",
+   "name": "No-Cook",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 27
+  },
+  {
+   "id": "b_bread_and_rolls",
+   "name": "Bread and Rolls",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 28
+  },
+  {
+   "id": "b_cookies_and_bars",
+   "name": "Cookies and Bars",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 29
+  },
+  {
+   "id": "b_cakes_and_cupcakes",
+   "name": "Cakes and Cupcakes",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 30
+  },
+  {
+   "id": "b_pies_and_tarts",
+   "name": "Pies and Tarts",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 31
+  },
+  {
+   "id": "b_preserves_and_pickles",
+   "name": "Preserves and Pickles",
+   "group": "Dish and cooking style",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 32
+  },
+  {
+   "id": "b_chicken_and_turkey",
+   "name": "Chicken and Turkey",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 33
+  },
+  {
+   "id": "b_beef",
+   "name": "Beef",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 34
+  },
+  {
+   "id": "b_pork",
+   "name": "Pork",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 35
+  },
+  {
+   "id": "b_lamb",
+   "name": "Lamb",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 36
+  },
+  {
+   "id": "b_seafood",
+   "name": "Seafood",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 37
+  },
+  {
+   "id": "b_eggs",
+   "name": "Eggs",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 38
+  },
+  {
+   "id": "b_beans_and_lentils",
+   "name": "Beans and Lentils",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 39
+  },
+  {
+   "id": "b_tofu_and_plant_protein",
+   "name": "Tofu and Plant Protein",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 40
+  },
+  {
+   "id": "b_vegetables",
+   "name": "Vegetables",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 41
+  },
+  {
+   "id": "b_fruit",
+   "name": "Fruit",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 42
+  },
+  {
+   "id": "b_dairy_and_cheese",
+   "name": "Dairy and Cheese",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 43
+  },
+  {
+   "id": "b_nuts_and_seeds",
+   "name": "Nuts and Seeds",
+   "group": "Main ingredient",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 44
+  },
+  {
+   "id": "b_american",
+   "name": "American",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 45
+  },
+  {
+   "id": "b_southern",
+   "name": "Southern",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 46
+  },
+  {
+   "id": "b_cajun_and_creole",
+   "name": "Cajun and Creole",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 47
+  },
+  {
+   "id": "b_italian",
+   "name": "Italian",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 48
+  },
+  {
+   "id": "b_mexican",
+   "name": "Mexican",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 49
+  },
+  {
+   "id": "b_french",
+   "name": "French",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 50
+  },
+  {
+   "id": "b_greek",
+   "name": "Greek",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 51
+  },
+  {
+   "id": "b_mediterranean",
+   "name": "Mediterranean",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 52
+  },
+  {
+   "id": "b_spanish",
+   "name": "Spanish",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 53
+  },
+  {
+   "id": "b_british_and_irish",
+   "name": "British and Irish",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 54
+  },
+  {
+   "id": "b_german",
+   "name": "German",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 55
+  },
+  {
+   "id": "b_caribbean",
+   "name": "Caribbean",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 56
+  },
+  {
+   "id": "b_chinese",
+   "name": "Chinese",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 57
+  },
+  {
+   "id": "b_japanese",
+   "name": "Japanese",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 58
+  },
+  {
+   "id": "b_korean",
+   "name": "Korean",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 59
+  },
+  {
+   "id": "b_thai",
+   "name": "Thai",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 60
+  },
+  {
+   "id": "b_vietnamese",
+   "name": "Vietnamese",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 61
+  },
+  {
+   "id": "b_filipino",
+   "name": "Filipino",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 62
+  },
+  {
+   "id": "b_indian",
+   "name": "Indian",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 63
+  },
+  {
+   "id": "b_middle_eastern",
+   "name": "Middle Eastern",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 64
+  },
+  {
+   "id": "b_north_african",
+   "name": "North African",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 65
+  },
+  {
+   "id": "b_ethiopian",
+   "name": "Ethiopian",
+   "group": "Cuisine and flavor",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 66
+  },
+  {
+   "id": "b_vegetarian",
+   "name": "Vegetarian",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 67
+  },
+  {
+   "id": "b_vegan",
+   "name": "Vegan",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 68
+  },
+  {
+   "id": "b_pescatarian",
+   "name": "Pescatarian",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 69
+  },
+  {
+   "id": "b_gluten_free",
+   "name": "Gluten-Free",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 70
+  },
+  {
+   "id": "b_dairy_free",
+   "name": "Dairy-Free",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 71
+  },
+  {
+   "id": "b_nut_free",
+   "name": "Nut-Free",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 72
+  },
+  {
+   "id": "b_egg_free",
+   "name": "Egg-Free",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 73
+  },
+  {
+   "id": "b_low_carb",
+   "name": "Low-Carb",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 74
+  },
+  {
+   "id": "b_keto",
+   "name": "Keto",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 75
+  },
+  {
+   "id": "b_paleo",
+   "name": "Paleo",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 76
+  },
+  {
+   "id": "b_high_protein",
+   "name": "High-Protein",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 77
+  },
+  {
+   "id": "b_low_sodium",
+   "name": "Low-Sodium",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 78
+  },
+  {
+   "id": "b_low_sugar",
+   "name": "Low-Sugar",
+   "group": "Dietary and eating preference",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 79
+  },
+  {
+   "id": "b_30_minutes_or_less",
+   "name": "30 Minutes or Less",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 80
+  },
+  {
+   "id": "b_quick_and_easy",
+   "name": "Quick and Easy",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 81
+  },
+  {
+   "id": "b_make_ahead",
+   "name": "Make-Ahead",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 82
+  },
+  {
+   "id": "b_meal_prep",
+   "name": "Meal Prep",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 83
+  },
+  {
+   "id": "b_freezer_friendly",
+   "name": "Freezer-Friendly",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 84
+  },
+  {
+   "id": "b_budget_friendly",
+   "name": "Budget-Friendly",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 85
+  },
+  {
+   "id": "b_family_favorite",
+   "name": "Family Favorite",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 86
+  },
+  {
+   "id": "b_kid_friendly",
+   "name": "Kid-Friendly",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 87
+  },
+  {
+   "id": "b_comfort_food",
+   "name": "Comfort Food",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 88
+  },
+  {
+   "id": "b_holiday",
+   "name": "Holiday",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 89
+  },
+  {
+   "id": "b_party",
+   "name": "Party",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 90
+  },
+  {
+   "id": "b_potluck",
+   "name": "Potluck",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 91
+  },
+  {
+   "id": "b_special_occasion",
+   "name": "Special Occasion",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 92
+  },
+  {
+   "id": "b_camping_and_outdoors",
+   "name": "Camping and Outdoors",
+   "group": "Time, planning and occasion",
+   "builtIn": true,
+   "enabled": false,
+   "sortOrder": 93
+  },
+  {
+   "id": "c_c9be22fe",
+   "name": "Aunt May",
+   "group": "Custom",
+   "builtIn": false,
+   "enabled": true,
+   "sortOrder": 94
+  }
+ ],
+ "mealPlan": [
+  {
+   "date": "2026-12-24",
+   "recipeId": "rose",
+   "servings": 12,
+   "id": "6dadbe81-519f-4e99-8c26-1468cd1d75f1",
+   "slot": "DINNER",
+   "title": "",
+   "course": "MAIN",
+   "position": 0,
+   "cooked": false,
+   "leftover": false
+  }
+ ],
+ "dayNotes": [
+  {
+   "date": "2026-12-24",
+   "text": "Church at five"
+  }
+ ],
+ "menus": [],
+ "groceryItems": [],
+ "preferences": {
+  "theme": "SYSTEM",
+  "text_size": "LARGE",
+  "glow": "true",
+  "motion": "SYSTEM",
+  "keep_awake": "true",
+  "sunday_start": "false",
+  "vibrate": "true",
+  "reminders": "",
+  "plan_slots": "BREAKFAST,LUNCH,DINNER",
+  "plan_servings": "0"
+ },
+ "cookbooks": [
+  {
+   "id": "book",
+   "title": "The Rose Table",
+   "subtitle": "",
+   "dedication": "",
+   "cover": "book.jpg",
+   "chapters": [
+    {
+     "id": "c1",
+     "title": "Cookies",
+     "intro": "",
+     "recipeIds": [
+      "rose"
+     ]
+    }
+   ],
+   "createdAt": 1700002228000,
+   "updatedAt": 1700002228000,
+   "cards": true,
+   "paper": ""
+  }
+ ],
+ "originals": [
+  {
+   "recipeId": "rose",
+   "source": {
+    "kind": "IMAGE",
+    "url": null,
+    "files": [
+     "card.jpg"
+    ],
+    "text": "Molasses",
+    "capturedAt": 5,
+    "cleaned": [],
+    "dishPhoto": null
+   },
+   "helpNotes": [
+    {
+     "id": "q",
+     "target": "f:title",
+     "text": "Which molasses?",
+     "resolved": false,
+     "page": 0,
+     "x": null,
+     "y": null
+    }
+   ]
+  }
+ ],
+ "unfinished": [
+  {
+   "id": "open-soup",
+   "recipe": {
+    "id": "soup",
+    "title": "Tomato Soup",
+    "description": "",
+    "notes": "being written",
+    "photo": null,
+    "sourceUrl": "https://example.com/soup",
+    "sourceName": null,
+    "cuisine": null,
+    "prepMinutes": null,
+    "cookMinutes": null,
+    "totalMinutes": null,
+    "servings": 4,
+    "ingredients": [
+     {
+      "id": "soupi",
+      "text": "2 cups flour",
+      "header": false,
+      "checked": false
+     }
+    ],
+    "directions": [
+     {
+      "id": "soupd",
+      "text": "Bake.",
+      "timerSeconds": null,
+      "header": false,
+      "image": null
+     }
+    ],
+    "categoryIds": [],
+    "favorite": false,
+    "rating": null,
+    "rawSource": null,
+    "family": null,
+    "variationOf": "rose",
+    "variationOfTitle": "Molasses Cookies",
+    "createdAt": 1700002227000,
+    "updatedAt": 1700002230000
+   },
+   "source": {
+    "kind": "NONE",
+    "url": null,
+    "files": [],
+    "text": "",
+    "capturedAt": 0,
+    "cleaned": [],
+    "dishPhoto": null
+   },
+   "helpNotes": [],
+   "findings": [],
+   "recipeId": "soup",
+   "imageCandidates": [],
+   "undo": [],
+   "redo": [],
+   "createdAt": 1700002232000,
+   "updatedAt": 1700002232000,
+   "by": "review",
+   "sourceText": "Soup"
+  },
+  {
+   "id": "open",
+   "recipe": {
+    "id": "x",
+    "title": "Half a card",
+    "description": "",
+    "notes": "",
+    "photo": null,
+    "sourceUrl": null,
+    "sourceName": null,
+    "cuisine": null,
+    "prepMinutes": null,
+    "cookMinutes": null,
+    "totalMinutes": null,
+    "servings": null,
+    "ingredients": [
+     {
+      "id": "xi",
+      "text": "2 cups flour",
+      "header": false,
+      "checked": false
+     }
+    ],
+    "directions": [
+     {
+      "id": "xd",
+      "text": "Bake.",
+      "timerSeconds": null,
+      "header": false,
+      "image": null
+     }
+    ],
+    "categoryIds": [],
+    "favorite": false,
+    "rating": null,
+    "rawSource": null,
+    "family": null,
+    "variationOf": null,
+    "variationOfTitle": null,
+    "createdAt": 0,
+    "updatedAt": 0
+   },
+   "source": {
+    "kind": "IMAGE",
+    "url": null,
+    "files": [
+     "half.jpg"
+    ],
+    "text": "",
+    "capturedAt": 0,
+    "cleaned": [],
+    "dishPhoto": null
+   },
+   "helpNotes": [],
+   "findings": [],
+   "recipeId": null,
+   "imageCandidates": [],
+   "undo": [],
+   "redo": [],
+   "createdAt": 1700002229000,
+   "updatedAt": 1700002229000
+  }
+ ],
+ "contents": {
+  "photos": 5,
+  "originals": 2
+ }
+}

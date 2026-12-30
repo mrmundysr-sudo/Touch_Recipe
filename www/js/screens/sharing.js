@@ -7,7 +7,7 @@ import { sheet, dialog, say, undoable, chip } from '../ui/widgets.js';
 import { pickFile } from '../ui/shared.js';
 import { recipePicture, recipeGlance, photoPrint, emptyPage } from './recipeparts.js';
 import { sizeText } from './backup.js';
-import { BackupException, blobOf } from '../data/backup.js';
+import { BackupException, blobOf, notRead } from '../data/backup.js';
 import { fetchFile } from '../data/files.js';
 import { makeShare, parseShare, importShared, classify, untouchedIn, weigh, SHARE_EXT } from '../data/share.js';
 import { plugin } from '../data/native.js';
@@ -107,7 +107,7 @@ export function receiveScreen(params, ctx, nav) {
     page.setBar(painted(fresh + swapped ? 'Not now' : 'Close', notNow, { tone: 'paper', disabled: adding, testid: 'receive-close' }), fresh + swapped ? painted(adding ? 'Adding…' : [fresh ? `Add ${count(fresh, 'recipe')}` : null, swapped ? `${fresh ? 'replace' : 'Replace'} ${swapped}` : null].filter(Boolean).join(', '), add, { icon: 'Check', disabled: adding, testid: 'receive-add', cls: 'wider' }) : null);
     page.show(parsed.message ? sheetOf([handwritten(`“${parsed.message}”`), parsed.from ? h('div', { class: 'hand signed' }, `— ${parsed.from}`) : null], { cls: 'tilted', testid: 'receive-message' }) : null, parsed.book ? h('p', { class: 'quiet-line' }, glyph('Book', 24), h('span', null, `The cookbook “${parsed.book.title.trim() || 'Family cookbook'}” comes with these recipes.`)) : null,
       h('p', { class: 'soft small', 'data-testid': 'receive-summary' }, [some('NEW') ? `${some('NEW')} new` : null, differ.length ? `${differ.length} different from yours` : null, some('SAME') ? `${some('SAME')} you already have` : null].filter(Boolean).join(' · ') + '. Nothing is changed until you tap the button.'),
-      parsed.missing ? h('p', { class: 'form-error' }, `${count(parsed.missing, 'picture')} did not come through. The recipes are complete.`) : null, problem ? h('p', { class: 'form-error', role: 'alert' }, problem) : null,
+      parsed.missing ? h('p', { class: 'form-error' }, `${count(parsed.missing, 'picture')} did not come through.${parsed.unread ? '' : ' The recipes are complete.'}`) : null, parsed.unread ? h('p', { class: 'form-error', 'data-testid': 'receive-unread' }, notRead(parsed.unread)) : null, problem ? h('p', { class: 'form-error', role: 'alert' }, problem) : null,
       differ.length > 1 ? h('div', { class: 'links' }, h('span', { class: 'small', style: 'align-self:center' }, `For all ${differ.length} you have already:`), CHOICES.map(([k, l]) => inkLink(l, () => { differ.forEach((x) => choice.set(x.recipe.id, k)); draw(); }, { testid: `receive-all:${k}` }))) : null, rows.map(row));
   }
   draw(); return page;

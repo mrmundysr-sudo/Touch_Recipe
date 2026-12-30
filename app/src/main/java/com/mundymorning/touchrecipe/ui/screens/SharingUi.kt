@@ -276,7 +276,7 @@ fun ReceiveScreen(c: AppContainer, nav: NavController) {
                     a.book?.let { b -> Row(verticalAlignment = Alignment.CenterVertically) { Ink(Glyph.Book, p.heading, 24.dp); Spacer(Modifier.width(10.dp)); Text("The cookbook “${b.title.ifBlank { "Family cookbook" }}” comes with these recipes.", color = p.ink, fontSize = 16.sp, lineHeight = 22.sp) } }
                     val new = a.rows.count { it.state == State.NEW }; val same = a.rows.count { it.state == State.SAME }
                     Text(listOfNotNull("$new new".takeIf { new > 0 }, "${differ.size} different from yours".takeIf { differ.isNotEmpty() }, "$same you already have".takeIf { same > 0 }).joinToString(" · ") + ". Nothing is changed until you tap the button.", Modifier.testTag("receive-summary"), color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)
-                    if (a.missing > 0) Text("${count(a.missing, "picture")} did not come through. The recipes are complete.", color = p.error, fontSize = 16.sp, lineHeight = 22.sp)
+                    if (a.missing > 0) Text("${count(a.missing, "picture")} did not come through.${if (a.unread > 0) "" else " The recipes are complete."}", color = p.error, fontSize = 16.sp, lineHeight = 22.sp)
                     if (a.unread > 0) Text(notRead(a.unread), color = p.error, fontSize = 16.sp, lineHeight = 22.sp)
                     problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = p.error, fontSize = 16.sp, lineHeight = 22.sp) }
                     if (differ.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
