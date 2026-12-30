@@ -104,7 +104,7 @@ fun PaintedButton(
         Tone.MAIN -> p.button to p.onButton; Tone.GREEN -> p.green to p.onGreen; Tone.PAPER -> p.lifted to p.heading; Tone.SAGE -> p.sage to p.heading; Tone.APRICOT -> p.apricot to p.heading
     }
     Row(
-        modifier.pressed(source).heightIn(min = minHeight).graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+        modifier.pressed(source).tour().heightIn(min = minHeight).graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .painted(fill, seed = label.length * 7 + tone.ordinal, lift = if (tone == Tone.MAIN || tone == Tone.GREEN) 1.5.dp else 1.dp, strength = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.55f else 0.4f, pool = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.075f else 0.022f)
             .then(if (tone == Tone.PAPER) Modifier.border(1.2.dp, p.rule, TornShape(label.length * 7 + tone.ordinal, 1.1.dp, 14.dp)) else Modifier)
             .clip(RoundedCornerShape(14.dp))
@@ -124,7 +124,7 @@ fun PaintedButton(
 fun SealButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, hint: String? = null, tint: Color? = null, size: Dp = 48.dp, enabled: Boolean = true, iconModifier: Modifier = Modifier) {
     val p = paperNow; val source = remember { MutableInteractionSource() }
     Box(
-        modifier.size(size).pressed(source).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.shadow(3.dp, CircleShape, ambientColor = Color(0x663A2A14), spotColor = Color(0x663A2A14)).clip(CircleShape).background(p.lifted).border(1.dp, p.rule.copy(alpha = 0.6f), CircleShape)
+        modifier.size(size).pressed(source).tour(size / 2).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.shadow(3.dp, CircleShape, ambientColor = Color(0x663A2A14), spotColor = Color(0x663A2A14)).clip(CircleShape).background(p.lifted).border(1.dp, p.rule.copy(alpha = 0.6f), CircleShape)
             .clickable(source, LocalIndication.current, enabled = enabled, onClickLabel = hint ?: label, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Ink(icon, tint ?: p.heading, size * 0.5f, iconModifier) }

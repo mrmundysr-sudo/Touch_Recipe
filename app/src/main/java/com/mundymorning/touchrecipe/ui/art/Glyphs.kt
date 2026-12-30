@@ -37,6 +37,7 @@ object Glyph {
     val ChevronLeft by ink("ChevronLeft", "M14.6 5.4L8 12L14.6 18.6")
     val ChevronDown by ink("ChevronDown", "M5.4 9.4L12 16L18.6 9.4")
     val ChevronUp by ink("ChevronUp", "M5.4 14.6L12 8L18.6 14.6")
+    val Rows by ink("Rows", "M8.6 6.2H20 M8.6 12H20 M8.6 17.8H20 M4.2 6.2H4.4 M4.2 12H4.4 M4.2 17.8H4.4", width = 2f)
     val Close by ink("Close", "M6.2 6.2L17.8 17.8M17.8 6.2L6.2 17.8")
     val More by ink("More", fill = dot(5.2f, 12f, 1.7f) + dot(12f, 12f, 1.7f) + dot(18.8f, 12f, 1.7f))
     val MoreVertical by ink("MoreVertical", fill = dot(12f, 5.2f, 1.7f) + dot(12f, 12f, 1.7f) + dot(12f, 18.8f, 1.7f))

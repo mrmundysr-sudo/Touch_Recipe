@@ -103,8 +103,30 @@ class Prefs(private val sp: SharedPreferences) {
     private val _markup = MutableStateFlow(sp.getBoolean("markup_review", true))
     val markupReview: StateFlow<Boolean> = _markup.asStateFlow()
     fun setMarkupReview(v: Boolean) { sp.edit().putBoolean("markup_review", v).apply(); _markup.value = v }
+    /** The slip on the kitchen counter: what was put away, and until which day. */
+    private val _hiddenNotes = MutableStateFlow(sp.getString("hidden_notes", "")!!.lines().mapNotNull { l -> l.substringAfterLast('|').toLongOrNull()?.let { l.substringBeforeLast('|') to it } }.toMap())
+    val hiddenNotes: StateFlow<Map<String, Long>> = _hiddenNotes.asStateFlow()
+    fun hideNote(key: String, until: java.time.LocalDate) {
+        val kept = (_hiddenNotes.value + (key.replace('\n', ' ') to until.toEpochDay())).entries.sortedByDescending { it.value }.take(24).associate { it.key to it.value }
+        sp.edit().putString("hidden_notes", kept.entries.joinToString("\n") { "${it.key}|${it.value}" }).apply(); _hiddenNotes.value = kept
+    }
+    fun isHidden(key: String, on: java.time.LocalDate) = (_hiddenNotes.value[key] ?: Long.MIN_VALUE) > on.toEpochDay()
+
+    /** A family photo on the fridge: another one every day, or the one that was pinned there. */
+    private val _fridge = MutableStateFlow(sp.getBoolean("fridge_photo", true))
+    val fridgePhoto: StateFlow<Boolean> = _fridge.asStateFlow()
+    fun setFridgePhoto(v: Boolean) { sp.edit().putBoolean("fridge_photo", v).apply(); _fridge.value = v }
+    var fridgePinned: String get() = sp.getString("fridge_pinned", "")!!; set(v) { sp.edit().putString("fridge_pinned", v).apply() }
+
+    /** Name tags on the things in the kitchen, all the time instead of only when someone looks lost. */
+    private val _names = MutableStateFlow(sp.getBoolean("kitchen_names", false))
+    val kitchenNames: StateFlow<Boolean> = _names.asStateFlow()
+    fun setKitchenNames(v: Boolean) { sp.edit().putBoolean("kitchen_names", v).apply(); _names.value = v }
+
     /** How the person signs the recipes they send ("Mom"). */
     var senderName: String get() = sp.getString("sender_name", "")!!; set(v) { sp.edit().putString("sender_name", v.trim().take(60)).apply() }
+    /** How the Rolodex was last looked at: "LIST", or "CARDS" to flip through it. */
+    var shelf: String get() = sp.getString("shelf", "LIST")!!; set(v) { sp.edit().putString("shelf", v).apply() }
     var sortOrder: String get() = sp.getString("sort", "RECENT")!!; set(v) { sp.edit().putString("sort", v).apply() }
 
     /** How many times a page's first-load illumination has played. */
@@ -130,7 +152,7 @@ class Prefs(private val sp: SharedPreferences) {
         "theme" to _theme.value.name, "text_size" to _textSize.value.name, "glow" to _glow.value.toString(), "motion" to _motion.value.name,
         "keep_awake" to _keepAwake.value.toString(), "sunday_start" to _sundayStart.value.toString(), "vibrate" to _vibrate.value.toString(),
         "reminders" to Reminders.encode(_reminders.value), "plan_slots" to _planSlots.value.joinToString(","), "plan_servings" to _planServings.value.toString(),
-        "measures" to _measures.value.name, "volume_steps" to _volumeSteps.value.toString(),
+        "measures" to _measures.value.name, "volume_steps" to _volumeSteps.value.toString(), "fridge_photo" to _fridge.value.toString(), "fridge_pinned" to fridgePinned, "kitchen_names" to _names.value.toString(),
     )
 
     fun restore(map: Map<String, String>) {
@@ -146,5 +168,8 @@ class Prefs(private val sp: SharedPreferences) {
         map["measures"]?.let { runCatching { setMeasures(MeasureSystem.valueOf(it)) } }
         map["volume_steps"]?.let { setVolumeSteps(it.toBoolean()) }
         map["vibrate"]?.let { setTimerVibrate(it.toBoolean()) }
+        map["fridge_photo"]?.let { setFridgePhoto(it.toBoolean()) }
+        map["fridge_pinned"]?.let { fridgePinned = it }
+        map["kitchen_names"]?.let { setKitchenNames(it.toBoolean()) }
     }
 }

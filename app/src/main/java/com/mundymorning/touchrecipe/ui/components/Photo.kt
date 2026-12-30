@@ -40,17 +40,30 @@ private class Shown(val bitmap: Bitmap?, val done: Boolean)
 
 /** Recipe photo with a safe placeholder: missing or unreadable files never break layout, and nothing flashes while a photo is being read. */
 @Composable
-fun PhotoImage(store: PhotoStore, name: String?, modifier: Modifier, fallbackText: String = "", maxEdge: Int = 700, description: String? = null, scale: ContentScale = ContentScale.Crop) {
+fun PhotoImage(store: PhotoStore, name: String?, modifier: Modifier, fallbackText: String = "", maxEdge: Int = 700, description: String? = null, scale: ContentScale = ContentScale.Crop, instead: (@Composable () -> Unit)? = null) {
     val key = name?.let { "$it@$maxEdge" }
     var shown by remember(key) { mutableStateOf(key?.let { bitmapCache.get(it) }?.let { Shown(it, true) } ?: Shown(null, name == null)) }
     LaunchedEffect(key) { if (!shown.done) shown = Shown(load(key!!, maxEdge) { store.file(name!!) }, true) }
     val m = if (description != null) modifier.semantics { contentDescription = description } else modifier
     val image = shown.bitmap
     if (image != null) Image(image.asImageBitmap(), null, m, contentScale = scale)
+    else if (shown.done && instead != null) Box(m) { instead() }
     else Box(m.background(if (shown.done) Palette.Forest.copy(alpha = 0.88f) else paperNow.line.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
         if (shown.done) Text(fallbackText.trim().take(1).uppercase().ifEmpty { "✦" }, color = Palette.Cream, fontFamily = DisplayFont, fontSize = 34.sp)
     }
 }
+
+/** A photo to draw by hand on something: null until it has been read, and when there is none. */
+@Composable
+fun rememberPhoto(store: PhotoStore, name: String?, maxEdge: Int): androidx.compose.ui.graphics.ImageBitmap? {
+    val key = name?.let { "$it@$maxEdge" }
+    var bitmap by remember(key) { mutableStateOf(key?.let { bitmapCache.get(it) }) }
+    LaunchedEffect(key) { if (bitmap == null && key != null) bitmap = load(key, maxEdge) { store.file(name) } }
+    return bitmap?.asImageBitmap()
+}
+
+/** Reads a photo ahead of time, for a page that is about to turn to it. */
+suspend fun warmPhoto(store: PhotoStore, name: String, maxEdge: Int) { val key = "$name@$maxEdge"; if (bitmapCache.get(key) == null) load(key, maxEdge) { store.file(name) } }
 
 /** A picture from any file (an original card, a page), upright and at its own proportions. */
 @Composable

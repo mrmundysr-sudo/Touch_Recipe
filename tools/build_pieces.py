@@ -54,6 +54,8 @@ TOMATOES = [(0, 1762), (12, 1764), (24, 1772), (32, 1784), (35, 1797), (40, 1803
             (145, 1820), (157, 1827), (167, 1837), (175, 1851), (178, 1870), (0, 1870)]
 KNOB = [(196, 1746), (214, 1737), (243, 1734), (274, 1737), (298, 1746), (302, 1757), (284, 1767), (276, 1785), (292, 1806), (292, 1816), (200, 1816), (200, 1806), (214, 1785), (208, 1767), (188, 1757)]
 
+RINGS = {"ring_left": (212, 1655, 270, 1746), "ring_right": (564, 1655, 622, 1746)}   # down to the edge of the card only: below it the page itself shows them
+
 PIECES = {
     "blossom_corner": ("cook", "other_1", (606, 0, 841, 186), dict(tol=11, fill=PETALS, edge="tr", erase=[[(600, 108), (662, 108), (662, 186), (600, 186)]])),
     "laurel": ("cook", "clean", (296, 268, 524, 352), dict(tol=10, holes=60)),
@@ -197,6 +199,53 @@ def grain(n=512):
     return Image.fromarray((128 + z).round().astype(np.uint8), "L")
 
 
+def blank_card(rgb):
+    """The Rolodex page with nothing printed on its front card, so a real recipe (or a list of them) can be set on it.
+
+    The paper is rebuilt, not painted flat: its slow change of light comes from a smooth surface fitted to the parts of
+    the card that were always empty, and its texture from one of those parts.
+    """
+    h, w = rgb.shape[:2]
+    img = rgb.astype(np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    known = np.zeros((h, w), bool)
+    for l, t, r, b in [(516, 244, 806, 790), (420, 1016, 806, 1640), (24, 1016, 378, 1640), (26, 240, 44, 900), (400, 1016, 416, 1640)]:
+        known[t:b, l:r] = True
+    known &= np.abs(rgb.astype(int) - np.median(rgb[known], axis=0)).max(2) < 40
+    u, v = xx / w - 0.5, yy / h - 0.5
+    basis = np.stack([np.ones_like(u), u, v, u * u, u * v, v * v, u * u * v, u * v * v, u ** 3, v ** 3], -1)
+    step = (slice(None, None, 3), slice(None, None, 3))
+    a = basis[step][known[step]]
+    light = np.stack([basis @ np.linalg.lstsq(a, img[step][known[step]][:, c], rcond=None)[0] for c in range(3)], -1)
+    patch = img[1030:1630, 424:800]
+    fibre = patch - cv2.GaussianBlur(patch, (0, 0), 14)
+    fibre = np.concatenate([fibre, fibre[:, ::-1]], 1)
+    fibre = np.concatenate([fibre, fibre[::-1]], 0)
+    fibre = np.tile(fibre, (h // fibre.shape[0] + 1, w // fibre.shape[1] + 1, 1))[:h, :w]
+    printed = np.zeros((h, w), np.uint8)
+    cv2.fillPoly(printed, [np.array([(40, 243), (800, 243), (812, 1000), (816, 1648), (640, 1648), (626, 1640), (560, 1640), (548, 1704), (290, 1704), (274, 1640), (210, 1640), (200, 1648), (24, 1648), (30, 1000)])], 255)
+    m = cv2.GaussianBlur(printed.astype(np.float32) / 255, (0, 0), 5)[..., None]
+    return Image.fromarray((img * (1 - m) + (light + fibre) * m).clip(0, 255).round().astype(np.uint8), "RGB")
+
+
+def ring(rgb, box):
+    """A brass ring that lies in front of the card it holds: the ring and the dark hole it goes through, without the paper around them."""
+    l, t, r, b = box
+    im = rgb[t:b, l:r].astype(np.float32)
+    lab = cv2.cvtColor((im / 255).astype(np.float32), cv2.COLOR_RGB2LAB)
+    paper = cv2.cvtColor(np.float32([[[0.93, 0.85, 0.735]]]), cv2.COLOR_RGB2LAB)[0, 0]
+    far = np.sqrt(((lab - paper) * np.float32([1, 1, 1])) ** 2).sum(2)
+    cx = (r - l) / 2
+    yy, xx = np.mgrid[0:b - t, 0:r - l].astype(np.float32)
+    inside = (np.abs(xx - cx) < cx - 3)
+    solid = ndi.binary_fill_holes(ndi.binary_closing((far > 30) & inside, iterations=3))
+    lab_n, n = ndi.label(solid)
+    if n:
+        solid = lab_n == 1 + np.argmax(ndi.sum(solid, lab_n, range(1, n + 1)))
+    alpha = cv2.GaussianBlur(ndi.binary_erosion(solid, iterations=1).astype(np.float32), (0, 0), 0.9)
+    return Image.fromarray(np.dstack([im, alpha * 255]).round().clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def main():
     src = Path(sys.argv[1]) / "pages"
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / "app/src/main/assets/art/pieces"
@@ -212,6 +261,12 @@ def main():
         if "dial" in opt:
             cx, cy, rad = opt["dial"]
             info[name]["dial"] = [round((cx - box[0] - dx) / im.width, 4), round((cy - box[1] - dy) / im.height, 4), round(rad / im.width, 4)]
+    rolodex = np.asarray(Image.open(src / "page_03_recipe_collection" / "clean.png").convert("RGB"))
+    blank_card(rolodex).save(out / "rolodex_blank.webp", "WEBP", quality=84, method=6)
+    info["rolodex_blank"] = {"file": "art/pieces/rolodex_blank.webp", "size": [841, 1870], "from": "page_03_recipe_collection/clean.png"}
+    for name, box in RINGS.items():
+        ring(rolodex, box).save(out / f"{name}.webp", "WEBP", quality=88, alpha_quality=92, method=6)
+        info[name] = {"file": f"art/pieces/{name}.webp", "size": [box[2] - box[0], box[3] - box[1]], "from": "page_03_recipe_collection/clean.png", "box": list(box)}
     grain().save(out / "paper_grain.webp", "WEBP", quality=80, method=6)
     info["paper_grain"] = {"file": "art/pieces/paper_grain.webp", "size": [512, 512], "from": "drawn by tools/build_pieces.py"}
     (out / "pieces.json").write_text(json.dumps({"schema": "touch-recipe/pieces@1", "pieces": info}, indent=1) + "\n")

@@ -1,0 +1,75 @@
+package com.mundymorning.touchrecipe.core
+
+import com.mundymorning.touchrecipe.core.kitchen.*
+import com.mundymorning.touchrecipe.core.model.*
+import java.time.LocalDate
+import java.time.LocalDateTime
+import org.junit.Assert.*
+import org.junit.Test
+
+class KitchenNotesTest {
+    private val evening = LocalDateTime.of(2026, 12, 18, 16, 0)
+    private val roast = Recipe(id = "roast", title = "Sunday Pot Roast", photo = "a.jpg", prepMinutes = 20, cookMinutes = 180, directions = listOf(Direction(text = "Brown"), Direction(text = "Braise")))
+    private val cookies = Recipe(id = "cookies", title = "Molasses Cookies", photo = "b.jpg", family = FamilyStory(from = "Grandma Rose", occasion = "Every Christmas Eve"))
+
+    @Test fun holidaysFallOnTheRightDays() {
+        // published dates
+        assertEquals(LocalDate.of(2027, 3, 28), Holiday.easter(2027)); assertEquals(LocalDate.of(2028, 4, 16), Holiday.easter(2028)); assertEquals(LocalDate.of(2038, 4, 25), Holiday.easter(2038))
+        assertEquals(LocalDate.of(2026, 9, 12), Holiday.ROSH_HASHANAH.on(2026)); assertEquals(LocalDate.of(2027, 10, 2), Holiday.ROSH_HASHANAH.on(2027))
+        assertEquals("the first evening", LocalDate.of(2026, 12, 4), Holiday.HANUKKAH.on(2026)); assertEquals(LocalDate.of(2027, 12, 24), Holiday.HANUKKAH.on(2027))
+        assertEquals("the first evening", LocalDate.of(2026, 4, 1), Holiday.PASSOVER.on(2026)); assertEquals(LocalDate.of(2027, 4, 21), Holiday.PASSOVER.on(2027))
+        assertEquals(LocalDate.of(2026, 11, 26), Holiday.THANKSGIVING.on(2026)); assertEquals(LocalDate.of(2026, 10, 12), Holiday.THANKSGIVING.on(2026, "CA"))
+        assertEquals(LocalDate.of(2027, 5, 9), Holiday.MOTHER.on(2027)); assertEquals(LocalDate.of(2027, 3, 7), Holiday.MOTHER.on(2027, "GB")); assertEquals(LocalDate.of(2027, 6, 20), Holiday.FATHER.on(2027))
+        assertTrue(Holiday.EID.on(2027)!! in LocalDate.of(2027, 3, 8)..LocalDate.of(2027, 3, 11))
+    }
+
+    @Test fun aRecipeBelongsToAHolidayByItsOwnWords() {
+        assertTrue(Holiday.CHRISTMAS.isIn("Every Christmas Eve")); assertTrue(Holiday.CHRISTMAS.isIn("XMAS morning")); assertTrue(Holiday.EASTER.isIn("easter sunday"))
+        assertFalse("a north-easterly is not Easter", Holiday.EASTER.isIn("northeastern")); assertFalse("eider is not Eid", Holiday.EID.isIn("Eider duck")); assertTrue(Holiday.EID.isIn("For Eid."))
+        assertEquals(listOf(Holiday.CHRISTMAS), Holiday.soon(LocalDate.of(2026, 12, 18), 10).map { it.first })
+        assertEquals("over the turn of the year", listOf(Holiday.NEW_YEAR), Holiday.soon(LocalDate.of(2026, 12, 28), 10).map { it.first })
+    }
+
+    @Test fun theSlipSaysTheOneThingThatMattersMost() {
+        val all = listOf(roast, cookies)
+        val dinner = MealEntry("2026-12-18", "roast", slot = "DINNER", id = "m")
+        assertEquals("On the stove", Counter.choose(CounterFacts(evening, all, listOf(dinner), cookingId = "roast", cookingStep = 1))!!.lead)
+        assertEquals("Step 2 of 2", Counter.choose(CounterFacts(evening, all, listOf(dinner), cookingId = "roast", cookingStep = 1))!!.detail)
+        val tonight = Counter.choose(CounterFacts(evening, all, listOf(dinner)))!!
+        assertEquals("Tonight", tonight.lead); assertEquals("Sunday Pot Roast", tonight.title); assertEquals("Takes 3 hr 20 min", tonight.detail); assertEquals("roast", tonight.recipeId)
+        val holiday = Counter.choose(CounterFacts(evening, all))!!
+        assertEquals("Christmas is in 7 days", holiday.lead); assertEquals("Molasses Cookies", holiday.title); assertEquals("Every Christmas Eve", holiday.detail)
+        assertNull("a cooked dinner needs no reminder, and a slip put away stays away", Counter.choose(CounterFacts(evening, all, listOf(dinner.copy(cooked = true)), hidden = { it.kind == CounterNote.Kind.HOLIDAY })))
+        assertNull(Counter.choose(CounterFacts(evening, listOf(roast))))
+    }
+
+    @Test fun mealsFollowTheDay() {
+        val meals = listOf(MealEntry("2026-12-18", title = "Oatmeal", slot = "BREAKFAST"), MealEntry("2026-12-18", "roast", slot = "DINNER"), MealEntry("2026-12-18", title = "Peas", slot = "DINNER", position = 1), MealEntry("2026-12-19", "cookies", slot = "BREAKFAST"))
+        fun at(h: Int) = Counter.choose(CounterFacts(LocalDateTime.of(2026, 12, 18, h, 5), listOf(roast), meals))
+        assertEquals("For breakfast", at(7)!!.lead); assertEquals("Oatmeal", at(7)!!.title)
+        assertEquals("no lunch is planned, so the next meal", "Tonight", at(12)!!.lead); assertEquals("With Peas, takes 3 hr 20 min", at(18)!!.detail)
+    }
+
+    @Test fun memoriesComeBackOnTheirDay() {
+        val r = roast.copy(family = FamilyStory(memories = listOf(Memory("m1", "2024-12-18", "Snowed in, all twelve of us.\nWe sang."), Memory("m2", "2025-12-17", "x"), Memory("m3", "", "undated"), Memory("m4", "2026-12-18", "today"))))
+        val n = Counter.choose(CounterFacts(evening, listOf(r)))!!
+        assertEquals("2 years ago today", n.lead); assertEquals("Snowed in, all twelve of us.", n.detail)
+    }
+
+    @Test fun theBackupReminderIsRareAndHonest() {
+        val dinner = MealEntry("2026-12-18", "roast", slot = "DINNER")
+        fun note(unsaved: Int, last: LocalDate?, first: LocalDate) = Counter.choose(CounterFacts(evening, listOf(roast), listOf(dinner), unsaved = unsaved, backedUp = last, firstRecipe = first))!!.kind
+        val long = LocalDate.of(2026, 9, 1)
+        assertEquals(CounterNote.Kind.BACKUP, note(9, null, long)); assertEquals("a new kitchen is left in peace", CounterNote.Kind.MEAL, note(9, null, LocalDate.of(2026, 12, 18)))
+        assertEquals(CounterNote.Kind.MEAL, note(9, LocalDate.of(2026, 12, 10), long)); assertEquals(CounterNote.Kind.BACKUP, note(9, LocalDate.of(2026, 12, 1), long))
+        assertEquals(CounterNote.Kind.MEAL, note(3, LocalDate.of(2026, 12, 1), long)); assertEquals("a few changes matter after two months", CounterNote.Kind.BACKUP, note(3, LocalDate.of(2026, 10, 1), long))
+        assertEquals(CounterNote.Kind.MEAL, note(0, LocalDate.of(2020, 1, 1), long))
+    }
+
+    @Test fun theFrontCardChangesEveryDay() {
+        val d = LocalDate.of(2026, 12, 18); val all = listOf(roast.copy(favorite = true), cookies, Recipe(id = "plain", title = "No picture"))
+        assertEquals("what is planned tonight", "roast", Counter.dishOfTheDay(d, all, listOf(MealEntry("2026-12-18", "roast")))!!.id)
+        assertEquals(setOf("roast", "cookies"), (0L..3L).map { Counter.dishOfTheDay(d.plusDays(it), all, emptyList())!!.id }.toSet())
+        assertNull(Counter.dishOfTheDay(d, listOf(all[2]), emptyList()))
+    }
+}

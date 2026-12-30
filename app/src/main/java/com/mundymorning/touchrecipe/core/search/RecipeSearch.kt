@@ -9,11 +9,11 @@ enum class Sort(val label: String) {
 
 object RecipeSearch {
     /** Every word must match somewhere in: title, ingredients, categories, source, cuisine, description or notes. */
-    fun filter(recipes: List<Recipe>, categories: List<Category>, query: String, categoryId: String?, favoritesOnly: Boolean, sort: Sort): List<Recipe> {
+    fun filter(recipes: List<Recipe>, categories: List<Category>, query: String, categoryId: String?, favoritesOnly: Boolean, sort: Sort, familyOnly: Boolean = false): List<Recipe> {
         val names = categories.associate { it.id to it.name.lowercase() }
         val words = query.lowercase().split(Regex("""\s+""")).filter { it.isNotEmpty() }
         val filtered = recipes.filter { r ->
-            (!favoritesOnly || r.favorite) && (categoryId == null || categoryId in r.categoryIds) &&
+            (!favoritesOnly || r.favorite) && (!familyOnly || r.family?.isEmpty == false) && (categoryId == null || categoryId in r.categoryIds) &&
                 (words.isEmpty() || r.searchText.let { hay ->
                     val cats = r.categoryIds.mapNotNull { names[it] }.joinToString(" ")
                     words.all { w -> hay.contains(w) || cats.contains(w) }

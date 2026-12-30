@@ -40,7 +40,7 @@ import com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme
 
 object Routes {
     const val SPLASH = "splash"; const val HUB = "hub"
-    const val COLLECTION = "collection?search={search}"; fun collection(search: Boolean = false) = "collection?search=$search"
+    const val COLLECTION = "collection?search={search}&q={q}"; fun collection(search: Boolean = false, query: String = "") = "collection?search=$search&q=${android.net.Uri.encode(query)}"
     const val DETAIL = "detail/{id}"; fun detail(id: String) = "detail/$id"
     const val COOK = "cook/{id}?servings={servings}"; fun cook(id: String, servings: Int? = null) = "cook/$id?servings=${servings ?: -1}"
     const val IMPORT = "import"; const val MARKUP = "markup"; const val BROWSER = "browser"
@@ -116,7 +116,7 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                 NavHost(nav, Routes.SPLASH, Modifier.fillMaxSize(), enterTransition = enter, exitTransition = exit, popEnterTransition = enter, popExitTransition = exit) {
                     composable(Routes.SPLASH) { SplashScreen(c) { nav.navigate(Routes.HUB) { popUpTo(Routes.SPLASH) { inclusive = true } } } }
                     composable(Routes.HUB) { HubScreen(c, nav) }
-                    composable(Routes.COLLECTION, listOf(navArgument("search") { type = NavType.BoolType; defaultValue = false })) { CollectionScreen(c, nav, it.arguments?.getBoolean("search") ?: false) }
+                    composable(Routes.COLLECTION, listOf(navArgument("search") { type = NavType.BoolType; defaultValue = false }, navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CollectionScreen(c, nav, it.arguments?.getBoolean("search") ?: false, it.arguments?.getString("q").orEmpty()) }
                     composable(Routes.DETAIL, listOf(navArgument("id") { type = NavType.StringType })) { DetailScreen(c, nav, it.arguments!!.getString("id")!!) }
                     composable(Routes.COOK, listOf(navArgument("id") { type = NavType.StringType }, navArgument("servings") { type = NavType.IntType; defaultValue = -1 })) { CookScreen(c, nav, it.arguments!!.getString("id")!!, it.arguments?.getInt("servings")?.takeIf { n -> n > 0 }) }
                     composable(Routes.IMPORT) { ImportScreen(c, nav) }

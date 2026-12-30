@@ -59,13 +59,36 @@ class ArtManifest(val aspect: Float, val pages: Map<String, ArtPageData>) {
 /** Loads artwork by slot path from assets, so replacing a file never needs a code change. Keeps a small cache. */
 class ArtLoader(private val context: Context) {
     val manifest: ArtManifest by lazy { ArtManifest.parse(context.assets.open("art/manifest.json").bufferedReader().use { it.readText() }) }
-    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
+    private val cache = object : LruCache<String, Bitmap>(36 * 1024 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
+    private val soft = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
 
     fun bitmap(path: String): Bitmap? {
         cache.get(path)?.let { return it }
         return runCatching { context.assets.open(path).use { BitmapFactory.decodeStream(it) } }.getOrNull()?.also { cache.put(path, it) }
     }
     fun image(path: String): ImageBitmap? = bitmap(path)?.asImageBitmap()
+    /** The picture if it is already in memory; never reads a file, so it is safe while a page is being drawn. */
+    fun ready(path: String): ImageBitmap? = cache.get(path)?.asImageBitmap()
+
+    /** The page as seen out of focus: fills the edges of screens that are wider than the artwork. */
+    fun blurred(path: String): ImageBitmap? = soft[path]
+    private fun blur(path: String, of: Bitmap) {
+        if (soft.containsKey(path)) return
+        var b = of
+        while (b.width > 40) b = Bitmap.createScaledBitmap(b, (b.width / 2).coerceAtLeast(1), (b.height / 2).coerceAtLeast(1), true)
+        soft[path] = b.asImageBitmap()
+    }
+
+    /** Reads a page's picture. Call it off the main thread. */
+    fun read(path: String): ImageBitmap? = busy { bitmap(path)?.also { blur(path, it) }?.asImageBitmap() }
+    fun warm(vararg pages: String) = pages.forEach { k -> manifest.pages[k]?.let { read(it.clean) } }
+    fun trim() = cache.evictAll()
+
+    companion object {
+        /** Pictures being read right now, so screenshots can wait for them. */
+        val loading = java.util.concurrent.atomic.AtomicInteger()
+        inline fun <T> busy(read: () -> T): T { loading.incrementAndGet(); try { return read() } finally { loading.decrementAndGet() } }
+    }
 
     /** True when the cutout is opaque at the normalised point inside the target's box (physical-object hit testing). */
     fun opaqueAt(t: ArtTarget, nx: Float, ny: Float): Boolean {

@@ -10,6 +10,7 @@ import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.backup.ShareNote
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.data.*
+import com.mundymorning.touchrecipe.shop.shoppingList
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +55,22 @@ abstract class PagesBase(private val tag: String) {
     private fun AppContainer.go(route: String, page: String) { rule.runOnUiThread { pendingRoute.value = route }; rule.assertPage(page) }
     private fun list(tag: String, to: SemanticsMatcher) { rule.onNodeWithTag(tag).performScrollToNode(to); rule.waitForIdle() }
 
+    @Test fun homePages() {
+        val now = java.time.LocalDateTime.of(2026, 12, 17, 15, 40); val today = now.toLocalDate()
+        val c = testContainer(ctx, clock = TestClock(now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())); c.fill(); c.prefs.welcomeSeen = false
+        runBlocking {
+            c.repo.addMeal(today, c.repo.getRecipe("roast")!!, 6)
+            for (d in listOf(1, 5, 9, 14, 20, 26)) c.repo.addMeal(today.withDayOfMonth(d), c.repo.getRecipe("soup")!!, 4)
+            com.mundymorning.touchrecipe.shop.RecipeShopping.add(c.shoppingList(), c.repo.getRecipe("roast")!!, 6, null)
+        }
+        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.waitText("Let's cook"); shot("welcome")
+        rule.onNodeWithText("Let's cook").performClick(); rule.waitTag("counter-note"); shot("home")
+        rule.mainClock.autoAdvance = false; rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.55f, height * 0.60f)) }
+        repeat(40) { rule.mainClock.advanceTimeBy(32); org.robolectric.shadows.ShadowLooper.idleMainLooper() }; shot("home_names"); rule.mainClock.autoAdvance = true; rule.mainClock.advanceTimeBy(8000)
+        rule.tapArt("stove"); rule.waitText("What are we cooking?"); rule.waitTag("cook-pick:roast"); shot("home_stove"); rule.clickTag("cook-pick:roast"); rule.waitTag("step-number"); rule.tapArt("next"); rule.systemBack()
+        rule.assertPage("Kitchen Hub"); rule.waitText("On the stove"); shot("home_cooking")
+    }
+
     @Test fun recipePages() {
         start(); shot("hub")
         rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-card:roast"); shot("collection")
@@ -79,6 +96,28 @@ abstract class PagesBase(private val tag: String) {
         val f = runBlocking { c.sharing.build(listOf("roast", "lasagna", "soup"), note = ShareNote("Mom", "Rose’s roast, the way she wrote it down. Make it for your crew!")) }.file
         runBlocking { c.repo.deleteRecipe("roast"); c.repo.editRecipe("lasagna") { it.copy(notes = "I use ricotta.", servings = 8) } }
         rule.runOnUiThread { c.pendingRecipeFile.value = Uri.fromFile(f) }; rule.waitTag("receive-list"); shot("receive")
+    }
+
+    @Test fun shelfPages() {
+        val c = start(); rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-card:roast")
+        rule.clickTag("sort-filter"); shot("shelf_filter"); rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
+        rule.clickTag("shelf-view"); rule.waitTag("rolodex-card"); rule.clickTag("card-next"); rule.waitForIdle(); shot("shelf_card")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("rolodex-card").performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 60f)); repeat(6) { moveBy(androidx.compose.ui.geometry.Offset(0f, height * 0.055f)) } }
+        repeat(6) { rule.mainClock.advanceTimeBy(32); org.robolectric.shadows.ShadowLooper.idleMainLooper() }; shot("shelf_turning")
+        rule.onNodeWithTag("rolodex-card").performTouchInput { up() }; rule.mainClock.autoAdvance = true; rule.waitForIdle(); shot("shelf_turned")
+        rule.tapArt("search"); rule.waitTag("search-field"); rule.onNodeWithTag("search-field").performTextInput("rose"); rule.waitForIdle(); shot("shelf_search")
+        rule.onNodeWithTag("search-field").performTextInput("zzz"); rule.waitForIdle(); shot("shelf_nothing"); assert(c.prefs.shelf == "LIST" || c.prefs.shelf == "CARDS")
+    }
+
+    @Test fun kitchenPages() {
+        val c = start(); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); shot("import"); rule.tapArt("back")
+        rule.assertPage("Kitchen Hub"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); shot("planner"); rule.systemBack()
+        rule.assertPage("Kitchen Hub"); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); shot("drawer")
+        for ((id, page) in listOf("settings" to "Settings", "categories" to "Category Management", "backup" to "Backup & Export", "themes" to "Themes", "help" to "Help", "tools" to "Timer & Tools")) {
+            rule.tapArt(id); rule.assertPage(page); shot(id); rule.systemBack(); rule.assertPage("Kitchen Junk Drawer")
+        }
+        runBlocking { c.repo.deleteRecipe("tacos") }
     }
 
     @Test fun writingPages() {

@@ -86,14 +86,36 @@ abstract class ResponsiveBase {
         rule.setContent { TouchRecipeRoot(c) }
         rule.assertPage("Kitchen Hub"); rule.shot("${tag}_hub"); inBounds()
         rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-card:r1"); rule.shot("${tag}_collection"); inBounds()
-        rule.clickTag("recipe-card:r2"); rule.assertPage("An extremely long recipe title that goes on and on and on to make sure nothing overflows its card or its page"); rule.shot("${tag}_detail_long"); inBounds()
-        rule.tapArt("back"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro"); rule.shot("${tag}_detail"); inBounds()
+        rule.openCard("r2"); rule.assertPage("An extremely long recipe title that goes on and on and on to make sure nothing overflows its card or its page"); rule.shot("${tag}_detail_long"); inBounds()
+        rule.tapArt("back"); rule.openCard("r1"); rule.assertPage("Spaghetti al Pomodoro"); rule.shot("${tag}_detail"); inBounds()
         rule.tapArt("cook"); rule.waitTag("step-number"); rule.shot("${tag}_cook"); inBounds()
         rule.tapArt("back"); rule.tapArt("back"); rule.backChip(); rule.assertPage("Kitchen Hub")
         rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.shot("${tag}_import"); inBounds()
         rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save"); rule.shot("${tag}_review"); inBounds()
         rule.tapArt("back"); rule.onNodeWithText("Discard").performClick(); rule.tapArt("back"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.shot("${tag}_planner"); inBounds()
         rule.backChip(); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds()
+    }
+
+    /** Every painted object answers a finger put on the middle of it, whatever the shape of the screen. */
+    protected fun touchEverything() {
+        val c = testContainer(ctx); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub")
+        fun check(page: String, going: Map<String, String>, back: () -> Unit, here: String) {
+            for ((id, title) in going) {
+                val box = c.art.manifest.page(page).target(id).box
+                val root = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot; val node = rule.onNodeWithTag("art:$id", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val hit = c.art.manifest.page(page).target(id).hit
+                // where the middle of the object is drawn, worked out from where its touch area lies
+                val w = if (node.left > root.left && node.right < root.right) node.width / hit.w else null
+                val x = if (w != null) node.left + (box.cx - hit.x) * w else node.center.x
+                val h = if (node.top > root.top && node.bottom < root.bottom) node.height / hit.h else null
+                val y = if (h != null) node.top + (box.cy - hit.y) * h else node.center.y
+                rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(androidx.compose.ui.geometry.Offset(x, y)) }
+                rule.assertPage(title); back(); rule.assertPage(here)
+            }
+        }
+        check("hub", linkedMapOf("calendar" to "Meal Planner", "new_recipe" to "Import Recipe", "search" to "Recipe Collection", "rolodex" to "Recipe Collection", "drawer" to "Kitchen Junk Drawer"), { rule.systemBack() }, "Kitchen Hub")
+        rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer")
+        check("drawer", linkedMapOf("settings" to "Settings", "categories" to "Category Management", "backup" to "Backup & Export", "themes" to "Themes", "help" to "Help", "tools" to "Timer & Tools", "print" to "Print & Share"), { rule.systemBack() }, "Kitchen Junk Drawer")
     }
 
     /** No illustrated control may be pushed off-screen. */
@@ -107,10 +129,16 @@ abstract class ResponsiveBase {
 }
 
 @RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w320dp-h568dp-mdpi")
-class SmallScreenTest : ResponsiveBase() { @Test fun tour() = tour("small") }
+class SmallScreenTest : ResponsiveBase() { @Test fun tour() = tour("small"); @Test fun touches() = touchEverything() }
 
 @RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w800dp-h1280dp-xhdpi")
-class TabletTest : ResponsiveBase() { @Test fun tour() = tour("tablet") }
+class TabletTest : ResponsiveBase() { @Test fun tour() = tour("tablet"); @Test fun touches() = touchEverything() }
+
+@RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-xhdpi")
+class LandscapeTabletTest : ResponsiveBase() { @Test fun touches() = touchEverything() }
+
+@RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w384dp-h832dp-xxhdpi")
+class LargePhoneTest : ResponsiveBase() { @Test fun touches() = touchEverything() }
 
 @RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xxhdpi")
 class DarkModeTest : ResponsiveBase() { @Test fun tour() = tour("dark") }

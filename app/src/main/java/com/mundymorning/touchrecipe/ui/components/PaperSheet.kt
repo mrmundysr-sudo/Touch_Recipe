@@ -13,10 +13,18 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -83,5 +91,23 @@ fun PaperField(value: String, onValue: (String) -> Unit, label: String, modifier
             textStyle = TextStyle(fontFamily = if (story) StoryFont else BodyFont, fontSize = if (story) 18.sp else 17.sp, lineHeight = if (story) 28.sp else 24.sp, color = p.ink),
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = p.lifted, unfocusedContainerColor = p.lifted, errorContainerColor = p.lifted, focusedBorderColor = p.accent, unfocusedBorderColor = p.rule.copy(alpha = 0.55f), cursorColor = p.accent),
         )
+    }
+}
+
+/** One line to search by, with a magnifier and a cross to empty it. */
+@Composable
+fun SearchField(value: String, onValue: (String) -> Unit, example: String, modifier: Modifier = Modifier, tag: String = "search-field", focus: Boolean = false) {
+    val p = paperNow; val asker = remember { androidx.compose.ui.focus.FocusRequester() }; var has by remember { mutableStateOf(false) }
+    val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { if (focus) runCatching { asker.requestFocus() } }
+    Row(modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(25.dp)).background(p.lifted).border(if (has) 2.dp else 1.dp, if (has) p.accent else p.rule.copy(alpha = 0.7f), RoundedCornerShape(25.dp)).padding(start = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ink(Glyph.Search, p.soft, 21.dp)
+        Box(Modifier.weight(1f).padding(start = 10.dp, top = 8.dp, bottom = 8.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(example, Modifier.clearAndSetSemantics { }, color = p.soft, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            androidx.compose.foundation.text.BasicTextField(value, onValue, Modifier.fillMaxWidth().focusRequester(asker).onFocusChanged { has = it.isFocused }.semantics { contentDescription = "Search" }.testTag(tag), singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = p.ink, fontSize = 17.sp, fontFamily = com.mundymorning.touchrecipe.ui.theme.BodyFont), cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keys?.hide() }))
+        }
+        if (value.isNotEmpty()) IconButtonBox("Clear the search", Glyph.Close, p.soft, iconSize = 18.dp) { onValue("") } else Spacer(Modifier.width(14.dp))
     }
 }

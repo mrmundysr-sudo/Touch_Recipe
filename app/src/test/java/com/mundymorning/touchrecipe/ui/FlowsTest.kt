@@ -110,7 +110,7 @@ class FlowsTest {
         val hub = listOf("stove", "calendar", "new_recipe", "search", "grocery", "drawer", "rolodex")
         val seen = HashSet<String>()
         repeat(160) {
-            rule.mainClock.advanceTimeBy(50)
+            rule.tick(50)
             hub.forEach { if (rule.highlighted(it)) seen += it }
         }
         assertEquals("every clickable object should briefly glow", hub.toSet(), seen)
@@ -126,7 +126,7 @@ class FlowsTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { TouchRecipeRoot(c) }
         var simultaneous = false
-        repeat(60) { rule.mainClock.advanceTimeBy(50); if (listOf("stove", "calendar", "rolodex").all { rule.highlighted(it) }) simultaneous = true }
+        repeat(60) { rule.tick(50); if (listOf("stove", "calendar", "rolodex").all { rule.highlighted(it) }) simultaneous = true }
         assertTrue("reduced motion uses one gentle simultaneous fade, no staggered sweep", simultaneous)
     }
 

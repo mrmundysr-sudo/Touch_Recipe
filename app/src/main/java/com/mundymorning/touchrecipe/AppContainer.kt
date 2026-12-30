@@ -74,6 +74,13 @@ class AppContainer(
 class TouchRecipeApplication : Application() {
     val container by lazy { AppContainer(this) }
 
+    /** Pictures are kept in memory only while there is room; they are read again when a page needs them. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        @Suppress("DEPRECATION") val tight = level >= TRIM_MEMORY_BACKGROUND || level in TRIM_MEMORY_RUNNING_LOW until TRIM_MEMORY_UI_HIDDEN
+        if (tight) { container.art.trim(); com.mundymorning.touchrecipe.ui.components.forgetPictures() }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Alarms can be lost (force stop, some phones' battery savers): opening the app puts them back.

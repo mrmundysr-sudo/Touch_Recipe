@@ -81,7 +81,13 @@ fun ComposeContentTestRule.tapArt(id: String) {
 /** Saves a PNG of the current screen under build/screens so layouts can be reviewed. */
 fun AndroidComposeTestRule<*, ComponentActivity>.shot(name: String) {
     val dir = File("build/screens").apply { mkdirs() }
-    mainClock.advanceTimeBy(2500)
+    // pictures are read on other threads: give them time to arrive, then let the page settle
+    var quiet = 0; val until = System.currentTimeMillis() + 6000
+    while (quiet < 3 && System.currentTimeMillis() < until) {
+        Thread.sleep(25); org.robolectric.shadows.ShadowLooper.idleMainLooper(); mainClock.advanceTimeBy(48)
+        if (com.mundymorning.touchrecipe.ui.art.ArtLoader.loading.get() == 0) quiet++ else quiet = 0
+    }
+    if (mainClock.autoAdvance) mainClock.advanceTimeBy(2500)
     org.robolectric.shadows.ShadowLooper.idleMainLooper()
     val page = activity.window.decorView
     val bmp = Bitmap.createBitmap(page.width.coerceAtLeast(1), page.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
@@ -122,6 +128,18 @@ fun ComposeContentTestRule.highlighted(id: String): Boolean = onAllNodesWithTag(
 const val LD_PAGE = """<html><head><title>Pasta | Site</title><script type="application/ld+json">{"@context":"https://schema.org","@type":"Recipe","name":"Imported Carbonara",
 "image":"https://example.com/a.jpg","author":{"@type":"Person","name":"Jo Cook"},"prepTime":"PT10M","cookTime":"PT15M","recipeYield":"2 servings","recipeCategory":"Dinner",
 "recipeIngredient":["200 g spaghetti","2 eggs","50 g pecorino"],"recipeInstructions":[{"@type":"HowToStep","text":"Boil the pasta for 9 minutes."},{"@type":"HowToStep","text":"Mix eggs and cheese, toss with pasta."}]}</script></head><body></body></html>"""
+
+/** Finds a recipe in the collection, scrolling to it as a person would, and opens it. */
+fun ComposeContentTestRule.openCard(id: String) {
+    waitTag("recipe-list"); onNodeWithTag("recipe-list").performScrollToNode(hasTestTag("recipe-card:$id")); waitForIdle(); clickTag("recipe-card:$id")
+}
+
+/** Moves the clock by hand and lets pictures that are being read on other threads arrive in between. */
+fun ComposeContentTestRule.tick(ms: Long) {
+    val until = System.currentTimeMillis() + 3000
+    mainClock.advanceTimeBy(ms); org.robolectric.shadows.ShadowLooper.idleMainLooper()
+    while (com.mundymorning.touchrecipe.ui.art.ArtLoader.loading.get() > 0 && System.currentTimeMillis() < until) { Thread.sleep(3); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+}
 
 /** Clicks a node that must be present in the *merged* semantics tree (waits out page-transition overlap). */
 fun ComposeContentTestRule.clickTag(tag: String, ms: Long = 25000) {

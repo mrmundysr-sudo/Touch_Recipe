@@ -166,7 +166,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
         else uris.firstOrNull()?.let { uri -> vm.start(c.context.contentResolver.getType(uri).let { t -> if (t == "application/pdf") ImportInput.Pdf(uri) else if (t?.startsWith("image/") == true) ImportInput.Image(uri) else ImportInput.File(uri, t) }) }
     }
 
-    ArtScreen("import", "Import Recipe", onTarget = { id ->
+    ArtScreen("import", "Import Recipe", safe = 0.014f..0.968f, onTarget = { id ->
         when (id) {
             "back" -> nav.goBackOr(Routes.HUB)
             "url" -> urlSheet = true

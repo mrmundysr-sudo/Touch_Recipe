@@ -258,6 +258,42 @@
     526
    ]
   },
+  "rolodex_blank": {
+   "file": "art/pieces/rolodex_blank.webp",
+   "size": [
+    841,
+    1870
+   ],
+   "from": "page_03_recipe_collection/clean.png"
+  },
+  "ring_left": {
+   "file": "art/pieces/ring_left.webp",
+   "size": [
+    58,
+    91
+   ],
+   "from": "page_03_recipe_collection/clean.png",
+   "box": [
+    212,
+    1655,
+    270,
+    1746
+   ]
+  },
+  "ring_right": {
+   "file": "art/pieces/ring_right.webp",
+   "size": [
+    58,
+    91
+   ],
+   "from": "page_03_recipe_collection/clean.png",
+   "box": [
+    564,
+    1655,
+    622,
+    1746
+   ]
+  },
   "paper_grain": {
    "file": "art/pieces/paper_grain.webp",
    "size": [

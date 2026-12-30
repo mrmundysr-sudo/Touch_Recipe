@@ -159,7 +159,7 @@ fun StepRow(d: Direction, number: Int, store: PhotoStore, modifier: Modifier = M
 fun ActionCard(id: String, title: String, piece: String, color: Color, modifier: Modifier = Modifier, seed: Int = 1, note: String? = null, hint: String? = null, onClick: () -> Unit) {
     val p = paperNow; val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
-        modifier.pressed(source).heightIn(min = 68.dp).tornPaper(color, p.fiber, seed = seed, corner = 11.dp, lift = 2.dp).clip(RoundedCornerShape(12.dp))
+        modifier.pressed(source).tour().heightIn(min = 68.dp).tornPaper(color, p.fiber, seed = seed, corner = 11.dp, lift = 2.dp).clip(RoundedCornerShape(12.dp))
             .clickable(source, androidx.compose.foundation.LocalIndication.current, onClickLabel = hint ?: title, role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = if (note == null) title else "$title. $note" }.testTag("art:$id")
             .padding(horizontal = 9.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -172,10 +172,10 @@ fun ActionCard(id: String, title: String, piece: String, color: Color, modifier:
     }
 }
 
-/** "From Grandma Rose, since 1962": as much of it as the family has written down. */
 /** Just the person: for lists, where there is no room for the year. */
 fun FamilyStory.fromLine(): String? = from.trim().takeIf { it.isNotEmpty() }?.let { "From $it" }
 
+/** "From Grandma Rose, since 1962": as much of it as the family has written down. */
 fun FamilyStory.byLine(): String = listOfNotNull(
     from.trim().takeIf { it.isNotEmpty() }?.let { "From $it" },
     since.trim().takeIf { it.isNotEmpty() }?.let { s -> if (from.isBlank()) "Since $s" else "since $s" }?.replace("ince since ", "ince ")?.replace("ince Since ", "ince "),

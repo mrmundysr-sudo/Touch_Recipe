@@ -47,7 +47,9 @@ object Pieces {
 
     fun ready(name: String): ImageBitmap? = images[name]
 
-    fun load(context: Context, name: String): ImageBitmap? = images[name] ?: runCatching {
+    fun load(context: Context, name: String): ImageBitmap? = images[name] ?: ArtLoader.busy { read(context, name) }
+
+    private fun read(context: Context, name: String): ImageBitmap? = runCatching {
         context.assets.open("art/pieces/$name.webp").use { BitmapFactory.decodeStream(it) }!!
             .let { if (name == GRAIN) speckle(it) else it }.asImageBitmap()
     }.getOrNull()?.also { images[name] = it }
