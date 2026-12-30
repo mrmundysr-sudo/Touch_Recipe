@@ -284,7 +284,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
     fun front(book: Cookbook): Leaf = leaf(cover(book, book.title.ifBlank { "Our Family Cookbook" }))
 
     private fun cover(book: Cookbook, name: String) = Page(sheet, "Cover", number = false).also { page ->
-        val mid = sheet.width / 2; val art = find(book.cover); val w = if (art != null) wide * 0.86f else sheet.width * 0.36f; val h = if (art != null) w * 0.72f else pictures.high("vegetables", w); val centre = Layout.Alignment.ALIGN_CENTER
+        val mid = sheet.width / 2; val art = find(book.cover); val w = if (art != null) wide * 0.86f else sheet.width * 0.36f; val h = if (art != null) w * 0.72f else pictures.high("aisle_produce", w); val centre = Layout.Alignment.ALIGN_CENTER
         val title = listOf(46f, 40f, 34f, 28f).map { Words(name, faces.display(it), wide * 0.92f, it * 1.12f, align = centre, whole = true) }.let { a -> a.firstOrNull { it.lines <= 2 } ?: a.last() }
         val under = book.subtitle.trim().takeIf { it.isNotEmpty() }?.let { Words(it, faces.italic(16f, Print.PENCIL), wide * 0.8f, 21f, align = centre) }
         var y = max(48f, (sheet.height - (h + 30 + title.height + 10 + 34 + (under?.height ?: 0f))) * 0.45f)
@@ -292,7 +292,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
             val m = 24f; c.drawRoundRect(m, m, sheet.width - m, sheet.height - m, 9f, 9f, Print.fill(0xFFFCF7EC.toInt())); c.drawRoundRect(m, m, sheet.width - m, sheet.height - m, 9f, 9f, Print.line(1.4f, Print.GREEN))
             c.drawRoundRect(m + 5, m + 5, sheet.width - m - 5, sheet.height - m - 5, 6f, 6f, Print.line(0.6f, Print.BRASS))
         }
-        if (art != null) page.album(art, mid - w / 2, y, w, h, 9f) else page.at(mid - w / 2, y) { c -> pictures.piece(c, "vegetables", w) }
+        if (art != null) page.album(art, mid - w / 2, y, w, h, 9f) else page.at(mid - w / 2, y) { c -> pictures.piece(c, "aisle_produce", w) }
         y += h + 30; page.at(x + wide * 0.04f, y, title); y += title.height + 10
         page.at(mid - 38, y) { c -> pictures.piece(c, "laurel", 76f) }; y += 34
         under?.let { page.at(x + wide * 0.1f, y, it) }

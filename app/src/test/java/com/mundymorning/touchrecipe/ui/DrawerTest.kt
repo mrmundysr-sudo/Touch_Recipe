@@ -84,6 +84,17 @@ class DrawerTest {
         rule.clickTag("restore-see"); rule.assertPage("Recipe Collection")
     }
 
+    @Test fun aNewPhoneIsToldHowTheRecipesMoveInAndIsNotWarnedAboutThemAfterwards() {
+        val clock = TestClock(); val old = testContainer(ctx, clock = clock); val file = File(ctx.cacheDir, "from-the-old-phone.touchrecipe")
+        runBlocking { repeat(9) { old.repo.saveRecipe(sampleRecipe("o$it", "Old Friend $it")) }; clock.now += 86_400_000L; old.backup.save(Uri.fromFile(file)); old.db.close() }
+        clock.now += 3 * 86_400_000L; start(clock, *emptyArray()); go("backup", "Backup & Export")
+        rule.waitTag("move-in"); rule.waitText("Send everything", substring = true); rule.onNodeWithTag("backup-restore").assertIsEnabled()
+        for (later in listOf("backup-export", "send-everything", "export-json")) rule.onAllNodesWithTag(later).assertCountEquals(0)   // nothing that needs recipes, greyed out or not
+        rule.runOnUiThread { c.pendingBackup.value = Uri.fromFile(file) }; rule.waitTag("restore-go"); rule.clickTag("restore-go"); rule.waitText("Done. 9 recipes added.", substring = true)
+        assertEquals("the file they came from is their backup", 9, c.prefs.lastBackup.value.recipes); assertEquals(clock.now - 3 * 86_400_000L, c.prefs.lastBackup.value.at)
+        rule.waitText("Everything is backed up"); rule.systemBack(); rule.systemBack(); rule.assertPage("Kitchen Hub"); rule.onAllNodesWithText("not in a backup", substring = true).assertCountEquals(0)
+    }
+
     @Test fun recipesSomeoneSentStillGoToTheirOwnPage() {
         start(); val f = runBlocking { c.sharing.build(listOf("r1"), note = ShareNote("Mom", "Try this")) }.file
         rule.runOnUiThread { c.pendingRecipeFile.value = Uri.fromFile(f) }; rule.waitTag("receive-list")

@@ -190,7 +190,7 @@ private fun dayOf(at: Long): LocalDate? = if (at <= 0L) null else Instant.ofEpoc
 @Composable
 private fun Welcome(onDone: () -> Unit, onRestore: () -> Unit) = Dialog({}, DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
     val p = paperNow
-    Column(Modifier.padding(18.dp).widthIn(max = 460.dp).fillMaxWidth().tornPaper(p.card, p.fiber, seed = 3).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.namedForTests().padding(18.dp).widthIn(max = 460.dp).fillMaxWidth().tornPaper(p.card, p.fiber, seed = 3).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         ArtPiece("kitchen_cat", Modifier.width(150.dp))
         Text("Welcome to your kitchen", Modifier.wholeWords().padding(top = 8.dp).semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp, textAlign = TextAlign.Center)
         BrassRule(Modifier.width(150.dp).padding(top = 8.dp, bottom = 6.dp))
@@ -198,7 +198,7 @@ private fun Welcome(onDone: () -> Unit, onRestore: () -> Unit) = Dialog({}, Dial
         WelcomeLine(Glyph.Note, "The card on the fridge", "brings new ones in. Found one online? Just paste its web address. A photo of an old card or your own writing works too.")
         WelcomeLine(Glyph.PotFull, "The stove", "starts cooking, one step at a time.")
         WelcomeLine(Glyph.Lock, "Only yours.", "Everything stays on this phone. No account, no ads.")
-        PaintedButton("Let's cook", onDone, Modifier.fillMaxWidth().padding(top = 14.dp))
+        PaintedButton("Let's cook", onDone, Modifier.fillMaxWidth().padding(top = 14.dp).testTag("welcome-done"))
         InkLink("Bring my recipes from another phone", onRestore, Modifier.testTag("welcome-restore"), Glyph.Phone, size = 15.sp)
     }
 }

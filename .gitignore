@@ -12,3 +12,4 @@ captures/
 node_modules/
 ios/
 .kotlin/
+__pycache__/

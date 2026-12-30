@@ -45,7 +45,7 @@ data class BackupReport(val recipes: Int, val photos: Int, val originals: Int, v
 data class BackupPreview(val recipes: Int, val cookbooks: Int, val meals: Int, val photos: Int, val originals: Int, val exportedAt: Long, val appVersion: String, val names: List<String>)
 
 /** A backup that was unpacked and found whole, waiting for the person to decide. */
-class OpenedBackup internal constructor(internal val parts: Unpacked) {
+class OpenedBackup internal constructor(internal val parts: Unpacked, /** One of the app's own safety copies, which never leaves this phone. */ internal val own: Boolean = false) {
     val preview: BackupPreview = parts.file.let { f -> BackupPreview(f.recipes.size, f.cookbooks.size, f.mealPlan.size, parts.photos.size, parts.originals.size, f.exportedAt, f.appVersion, f.recipes.sortedByDescending { it.updatedAt }.take(3).map { it.title.ifBlank { "Untitled recipe" } }) }
     val missing: Int = parts.missing
     fun close() = parts.clear()
@@ -167,7 +167,7 @@ class BackupManager(
     suspend fun open(uri: Uri): OpenedBackup = withContext(Dispatchers.IO) {
         val u = unpack(uri)
         if (u.file.isShare) { u.clear(); throw BackupException("This file holds recipes someone sent you, not a backup. Open it from Print & Share to add them.") }
-        OpenedBackup(u)
+        OpenedBackup(u, safety.has(uri))
     }
 
     /** What is in a backup, without restoring it. */
@@ -219,7 +219,11 @@ class BackupManager(
             file.unfinished.forEach { d -> if (drafts.get(d.id) == null) drafts.save(d) }
             var listProblem = false
             val list = try { restoreShopping(u.shopping, file, mode) } catch (e: Exception) { listProblem = true; GrocerySession.close(); PlannerSession.reset(); 0 to false }
-            if (mode == RestoreMode.REPLACE) { prefs.restore(file.preferences); MealReminders.sync(context, prefs.reminders.value) }
+            if (mode == RestoreMode.REPLACE) {
+                prefs.restore(file.preferences); MealReminders.sync(context, prefs.reminders.value)
+                // what is here now is exactly what is in that file, so nobody needs to be told that it is not backed up
+                if (!opened.own && missing == 0 && file.exportedAt > 0) prefs.recordBackup(minOf(file.exportedAt, clock()), file.recipes.size)
+            }
             RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, list.first, photoCount, list.second,
                 added, updated, same, originalCount, file.cookbooks.size, missing, listProblem)
         } catch (e: IOException) {

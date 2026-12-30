@@ -338,7 +338,7 @@ private fun PhotoViewer(c: AppContainer, photos: List<FamilyPhoto>, first: Strin
     val shows by c.prefs.fridgePhoto.collectAsState(); var pinned by remember { mutableStateOf(c.prefs.fridgePinned) }; val up = shows && pinned == at.file
     LaunchedEffect(text) { if (text.trim() != at.caption) { kotlinx.coroutines.delay(700); keep() } }
     Dialog({ keep(); onDismiss() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF1B1712)).windowInsetsPadding(WindowInsets.safeDrawing).testTag("photo-viewer"), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.namedForTests().fillMaxSize().background(Color(0xFF1B1712)).windowInsetsPadding(WindowInsets.safeDrawing).testTag("photo-viewer"), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalPaper provides LightPaper) {
                     SealButton(Glyph.Back, "Close the photo", { keep(); onDismiss() }, Modifier.testTag("viewer-close"))

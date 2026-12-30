@@ -72,4 +72,11 @@ class KitchenNotesTest {
         assertEquals(setOf("roast", "cookies"), (0L..3L).map { Counter.dishOfTheDay(d.plusDays(it), all, emptyList())!!.id }.toSet())
         assertNull(Counter.dishOfTheDay(d, listOf(all[2]), emptyList()))
     }
+
+    @Test fun aCaptionThatIsTooLongEndsWhereItStillSoundsFinished() {
+        fun short(s: String) = com.mundymorning.touchrecipe.ui.screens.shortened(s.split(" ")).toList()
+        assertEquals(listOf("Easter at the long", "Easter"), short("Easter at the long table"))
+        assertEquals(listOf("Rose’s"), short("Rose’s kitchen"))
+        assertEquals("never nothing, even when only small words are left", listOf("The"), short("The one"))
+    }
 }

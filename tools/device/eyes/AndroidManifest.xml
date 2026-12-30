@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mundymorning.eyes">
+    <application android:label="Eyes" />
+    <instrumentation android:name=".Eyes" android:targetPackage="com.mundymorning.eyes" />
+</manifest>

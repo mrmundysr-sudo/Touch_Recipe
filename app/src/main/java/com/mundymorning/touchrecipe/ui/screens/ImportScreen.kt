@@ -262,7 +262,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     val waiting = if (copiedAt != null) Waiting(Glyph.Globe, "You copied a web address", "Bring in its recipe?", "") { bringInCopied(c, copiedAt) } else left
     val away: (() -> Unit)? = if (copiedAt != null) ({ c.prefs.setCopiedSeen(copiedAt) }) else null
     val measure = rememberTextMeasurer(); val tag: DrawScope.() -> Unit = remember(measure) { { startHere(measure) } }
-    if (largeText) PlainPage("Import Recipe", { go("back") }, corner = "tomatoes", cornerWidth = 120.dp, backTag = "art:back") {
+    if (largeText) PlainPage("Import Recipe", { go("back") }, corner = "lemon_corner", cornerWidth = 120.dp, backTag = "art:back") {
         // the painted page has its words in the picture; people who need large letters get the same choices as a list they can read
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (waiting != null) PaperSlip(waiting.icon, waiting.lead, waiting.title, waiting.detail, waiting.open, Modifier.padding(vertical = 8.dp), "waiting-bar", away)

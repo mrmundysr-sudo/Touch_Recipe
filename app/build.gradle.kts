@@ -43,10 +43,17 @@ android {
             if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            // -PsideBySide makes a test copy that installs next to an existing one, leaving its recipes alone.
-            if (providers.gradleProperty("sideBySide").isPresent) manifestPlaceholders["appLabel"] = "Recipe Beta"
-            applicationIdSuffix = if (providers.gradleProperty("sideBySide").isPresent) ".beta" else ".debug"
+            applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+        }
+        // What the store would get, for trying out: just as fast and just as small, but under a name of its own, so it installs next to
+        // the app that is already on a phone and leaves its recipes alone. Signed with this machine's test key.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            manifestPlaceholders["appLabel"] = "Recipe Preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
     }
     compileOptions {

@@ -135,6 +135,12 @@ private fun DrawScope.bagTag(n: Int, measure: TextMeasurer) {
     }
 }
 
+private val leaning = setOf("a", "an", "the", "at", "in", "on", "of", "and", "or", "with", "for", "to", "from", "by", "our", "my", "her", "his", "their", "your", "&", "+")
+
+/** Shorter and shorter beginnings of a caption that still sound finished: "Easter at the long table" becomes "Easter at the long", then "Easter", never "Easter at the". */
+internal fun shortened(words: List<String>): Sequence<String> = (words.size - 1 downTo 1).asSequence()
+    .filter { n -> words[n - 1].lowercase().trim(',', ';', '.', ':') !in leaning || n == 1 }.map { n -> words.take(n).joinToString(" ").trimEnd(',', ';', '.', ':', '-', '–') }
+
 /** A print under a magnet on the fridge's lower door. */
 private fun DrawScope.fridgePhoto(img: ImageBitmap, caption: String, magnet: ImageBitmap?, measure: TextMeasurer) = rotate(2.6f, Offset(738f, 880f)) {
     val box = Rect(658f, 866f, 818f, 1062f)
@@ -146,7 +152,7 @@ private fun DrawScope.fridgePhoto(img: ImageBitmap, caption: String, magnet: Ima
         fun line(t: String, px: Float) = words(measure, t, px, HandFont, FontWeight.SemiBold, Color(0xFF4A4034))
         val all = caption.trim().split(Regex("\\s+")); val whole = line(caption.trim(), 24f)
         val shown = if (whole.size.width <= 148) line(caption.trim(), (30f * 146f / line(caption.trim(), 30f).size.width.coerceAtLeast(1)).coerceIn(24f, 30f))
-            else (all.size - 1 downTo 1).asSequence().map { n -> line(all.take(n).joinToString(" ").trimEnd(',', ';', '.', ':', '-'), 28f) }.firstOrNull { it.size.width <= 148 }
+            else shortened(all).map { line(it, 28f) }.firstOrNull { it.size.width <= 148 }
         if (shown != null) centred(shown, box.center.x, box.bottom - 23f)
     }
     if (magnet != null) { val w = 44f; drawImage(magnet, dstOffset = IntOffset((box.center.x - w / 2).toInt(), (box.top - 18f).toInt()), dstSize = IntSize(w.toInt(), (w * magnet.height / magnet.width).toInt()), filterQuality = FilterQuality.High) }

@@ -235,9 +235,18 @@ internal class Pictures(private val context: Context) {
 
     /** One of the painted ornaments, [w] points wide. */
     fun piece(c: Canvas, name: String, w: Float, mirror: Boolean = false) {
-        val info = Pieces.info(context, name) ?: return; val b = Pieces.load(context, name)?.asAndroidBitmap() ?: return
+        val info = Pieces.info(context, name) ?: return; val b = Pieces.load(context, name)?.asAndroidBitmap()?.let { if (name.startsWith("aisle_")) faded(name, it) else it } ?: return
         c.save(); if (mirror) { c.translate(w, 0f); c.scale(-1f, 1f) }
         c.drawBitmap(b, null, RectF(0f, 0f, w, w / info.ratio), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)); c.restore()
     }
+
+    /** The still lifes of the grocery aisles stand in the corner of a card, where their table ends with it. In the middle of a page the table fades into the paper instead. */
+    private fun faded(name: String, b: Bitmap): Bitmap = faded.getOrPut(name) {
+        val out = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888); val c = Canvas(out); c.drawBitmap(b, 0f, 0f, null)
+        val w = b.width.toFloat(); val h = b.height.toFloat(); val reach = w * 0.075f; val clear = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+        clear.shader = android.graphics.LinearGradient(w - reach, 0f, w, 0f, 0xFF000000.toInt(), 0, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, clear)
+        clear.shader = android.graphics.LinearGradient(0f, h - reach, 0f, h, 0xFF000000.toInt(), 0, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, clear); out
+    }
+    private val faded = HashMap<String, Bitmap>()
     fun high(name: String, w: Float) = Pieces.info(context, name)?.let { w / it.ratio } ?: 0f
 }

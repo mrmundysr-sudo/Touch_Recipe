@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.MessageSlip
 import com.mundymorning.touchrecipe.ui.components.PaperSheet
+import com.mundymorning.touchrecipe.ui.components.namedForTests
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion
@@ -136,7 +137,7 @@ internal fun ShopScreen(
         val seen = list.layoutInfo.visibleItemsInfo.filter { it.offset >= 0 && it.offset + it.size <= list.layoutInfo.viewportEndOffset - with(density) { 24.dp.roundToPx() } }
         if (seen.none { it.key == ROW + key }) list.animateScrollToItem((index - 1).coerceAtLeast(0), -with(density) { 96.dp.roundToPx() })
     }
-    Box(Modifier.fillMaxSize().paper(kraft(p), if (p.dark) 0.35f else 0.62f).semantics { paneTitle = "Grocery list" }) {
+    Box(Modifier.namedForTests().fillMaxSize().paper(kraft(p), if (p.dark) 0.35f else 0.62f).semantics { paneTitle = "Grocery list" }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(

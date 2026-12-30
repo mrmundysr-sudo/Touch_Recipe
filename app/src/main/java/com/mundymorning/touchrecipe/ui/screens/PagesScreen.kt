@@ -143,7 +143,7 @@ fun PagesScreen(c: AppContainer, nav: NavController, what: Paper, id: String, se
     }
     close?.let { leaf ->
         Dialog({ close = null }, DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(p.page)) {
+            Box(Modifier.namedForTests().fillMaxSize().background(p.page)) {
                 val big by produceState<Bitmap?>(null, leaf) { value = withContext(Dispatchers.Default) { leaf.picture(if (leaf.sheet.small) 1500 else 1900, WHITE) } }
                 big?.let { ZoomableImage(it, emptyList(), Modifier.fillMaxSize(), null, leaf.name) }
                 SealButton(Glyph.Close, "Close", { close = null }, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).testTag("page-close"))

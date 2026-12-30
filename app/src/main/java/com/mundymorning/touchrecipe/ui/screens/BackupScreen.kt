@@ -69,7 +69,10 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
     DisposableEffect(Unit) { onDispose { here[0] = false; opened?.close(); if (c.backupWork.value.doing == null) c.backupWork.value = BackupWork() } }
 
     UtilityPage("Backup & Export", { nav.goBackOr(Routes.DRAWER) }) {
-        Status(all, changed, last, c.clock(), work, { nav.navigate(Routes.collection()) }) { save.launch("Touch Recipe backup $today.zip") }
+        // nothing here yet: then this page is about moving in, and what needs recipes stays away until there are some
+        val empty = all == 0
+        if (empty) MoveIn(work) { pick.launch(arrayOf("*/*")) }
+        else Status(all, changed, last, c.clock(), work, { nav.navigate(Routes.collection()) }) { save.launch("Touch Recipe backup $today.zip") }
 
         PaperGroup("Every day, by itself") {
             if (!auto.on) {
@@ -90,12 +93,12 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
             }
         }
 
-        PaperGroup("Moving to another phone") {
+        if (!empty) PaperGroup("Moving to another phone") {
             Words("Send one file with everything in it: by Quick Share, a message or e-mail. Open it on the other phone, iPhone or Android, and your kitchen moves in.")
-            PaintedButton("Send everything", { c.busyWith(lasting, "Packing everything") { sendEverything(context, c.backup.forNewPhone(c::copying)); null } }, Modifier.fillMaxWidth().testTag("send-everything"), Tone.PAPER, Glyph.Phone, enabled = !busy && all != 0)
+            PaintedButton("Send everything", { c.busyWith(lasting, "Packing everything") { sendEverything(context, c.backup.forNewPhone(c::copying)); null } }, Modifier.fillMaxWidth().testTag("send-everything"), Tone.PAPER, Glyph.Phone, enabled = !busy)
         }
 
-        PaperGroup("Bring back a backup") {
+        if (!empty) PaperGroup("Bring back a backup") {
             Words("You see what is inside first. Nothing changes until you say so.")
             PaintedButton("Choose a backup file", { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth().testTag("backup-restore"), Tone.PAPER, Glyph.History, enabled = !busy)
         }
@@ -106,7 +109,7 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
             if (copies.isNotEmpty()) Text("Touch Recipe makes these copies by itself before anything big happens. They stay on this phone.", Modifier.padding(top = 6.dp), color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
         }
 
-        PaperGroup("Never locked in", note = "A backup is an ordinary ZIP file: your photos as pictures, and the recipes as readable text. Other programs can use it too.") {
+        if (!empty) PaperGroup("Never locked in", note = "A backup is an ordinary ZIP file: your photos as pictures, and the recipes as readable text. Other programs can use it too.") {
             InkLink("Save only the recipes, as a data file (JSON)", { export.launch("Touch Recipe recipes $today.json") }, Modifier.testTag("export-json"), Glyph.Card, size = 16.sp)
         }
     }
@@ -126,14 +129,43 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
     }
 }
 
+/** A kitchen without recipes yet: how the ones from another phone, or from a backup, get in. */
+@Composable
+private fun MoveIn(work: BackupWork, onPick: () -> Unit) {
+    val p = paperNow
+    PaperGroup("Bring your recipes in", Modifier.testTag("move-in"), gap = 12.dp) {
+        listOf(
+            "On the other phone, open Touch Recipe’s kitchen drawer, then Backup & Export, and tap “Send everything”.",
+            "Let the file come to this phone: by Quick Share, a message or e-mail.",
+            "Tap it there, or choose it here.",
+        ).forEachIndexed { i, line ->
+            Row(verticalAlignment = Alignment.CenterVertically) { NumberSeal(i + 1); Words(line, Modifier.padding(start = 13.dp).weight(1f)) }
+        }
+        if (work.doing == null) PaintedButton("Choose the file", onPick, Modifier.fillMaxWidth().testTag("backup-restore"), icon = Glyph.Phone)
+        Progress(work)
+        if (work.doing == null) Text("A backup you saved earlier works the same way. You see what is inside before anything happens.", color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
+    }
+}
+
+/** What is being done right now, or how it ended. */
+@Composable
+private fun Progress(work: BackupWork) {
+    val p = paperNow
+    if (work.doing != null) Column(Modifier.testTag("backup-working").semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(work.doing + "…", color = p.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (work.part == null) LinearProgressIndicator(Modifier.fillMaxWidth(), color = p.green, trackColor = p.line) else LinearProgressIndicator({ work.part }, Modifier.fillMaxWidth(), color = p.green, trackColor = p.line, drawStopIndicator = {})
+        Text("You can leave this page. Please keep the app open until it is done.", color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
+    }
+    work.said?.let { Text(it, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("backup-message"), color = if (work.failed) p.error else p.heading, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold) }
+}
+
 /** The answer to the only question that matters here: are my recipes safe? */
 @Composable
 private fun Status(all: Int?, changed: Int, last: LastBackup, now: Long, work: BackupWork, onSee: () -> Unit, onSave: () -> Unit) {
     val p = paperNow; val copying = work.doing != null
-    val good = all == 0 || (last.at > 0 && changed == 0)
+    val good = last.at > 0 && changed == 0
     val (title, text) = when {
         all == null -> "" to ""
-        all == 0 -> "Nothing to back up yet" to "Once you save a recipe, you can keep a copy of everything here."
         last.at == 0L -> "Not backed up yet" to "Your ${count(all, "recipe")} ${if (all == 1) "is" else "are"} only on this phone. If it gets lost, so ${if (all == 1) "does" else "do"} ${if (all == 1) "it" else "they"}."
         changed == 0 -> "Everything is backed up" to "Last backup: ${momentText(last.at)}, with ${count(last.recipes, "recipe")}."
         else -> "${count(changed, "recipe")} changed since your last backup" to "It was made ${daysAgo(last.at, now)}, with ${count(last.recipes, "recipe")}."
@@ -146,15 +178,10 @@ private fun Status(all: Int?, changed: Int, last: LastBackup, now: Long, work: B
                 Text(text, color = p.soft, fontSize = 16.sp, lineHeight = 21.sp)
             }
         }
-        if (copying) Column(Modifier.testTag("backup-working").semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(work.doing.orEmpty() + "…", color = p.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (work.part == null) LinearProgressIndicator(Modifier.fillMaxWidth(), color = p.green, trackColor = p.line) else LinearProgressIndicator({ work.part }, Modifier.fillMaxWidth(), color = p.green, trackColor = p.line, drawStopIndicator = {})
-            Text("You can leave this page. Please keep the app open until it is done.", color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
-        }
-        else PaintedButton("Back up everything now", onSave, Modifier.fillMaxWidth().testTag("backup-export"), icon = Glyph.Shield, enabled = all != null && all > 0)
-        work.said?.let { Text(it, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("backup-message"), color = if (work.failed) p.error else p.heading, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold) }
+        if (!copying) PaintedButton("Back up everything now", onSave, Modifier.fillMaxWidth().testTag("backup-export"), icon = Glyph.Shield, enabled = all != null)
+        Progress(work)
         if (work.restored && !copying) InkLink("See my recipes", onSee, Modifier.testTag("restore-see"), Glyph.Book)
-        if (!copying && all != 0) Text("You choose where it goes: Google Drive, this phone, a memory card. Every backup is read back and checked.", color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
+        if (!copying) Text("You choose where it goes: Google Drive, this phone, a memory card. Every backup is read back and checked.", color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
     }
 }
 

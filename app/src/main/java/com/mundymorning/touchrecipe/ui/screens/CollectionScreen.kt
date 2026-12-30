@@ -120,7 +120,7 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, q
         }
     }
 
-    val plain = LocalConfiguration.current.screenWidthDp >= 600 || largeText
+    val plain = plainShelf
     TourHost("collection") {
         if (plain) PlainCollection(tabs, searchOpen, back, search, add) { shelf(Modifier.fillMaxSize(), true, 24.dp) }
         else RolodexFrame("Recipe Collection") {
@@ -236,13 +236,17 @@ private fun PlainCollection(tabs: List<ShelfTab>, searching: Boolean, onBack: ()
     }, bottomBar = { ArtButton("new_recipe", "New Recipe", Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp).widthIn(max = 420.dp), primary = true, icon = Glyph.Plus, hint = "Opens Import Recipe", onClick = onAdd) }) { content() }
 }
 
+/** On a tablet, and at very large text, the recipes lie on plain paper instead of standing in the Rolodex. */
+internal val plainShelf: Boolean @Composable get() = LocalConfiguration.current.screenWidthDp >= 600 || largeText
+
 /** The dish; or, until there is a photograph, a small still life on coloured paper. */
 @Composable
 fun DishPicture(c: AppContainer, r: Recipe, modifier: Modifier, maxEdge: Int = 700) = PhotoImage(c.photos, r.photo, modifier, r.title, maxEdge) {
     val p = paperNow; val k = Math.floorMod(r.id.hashCode(), 4)
-    // the tomatoes were painted running off the page, so here they come in from the edge too
-    Box(Modifier.fillMaxSize().paper(when (k) { 0 -> p.sage; 1 -> p.apricot; 2 -> p.butter; else -> p.line }), contentAlignment = if (k == 0) Alignment.CenterStart else Alignment.Center) {
-        ArtPiece(listOf("tomatoes", "dutch_oven", "thyme", "vegetables")[k], Modifier.fillMaxWidth(if (k > 1) 0.42f else if (k == 0) 0.8f else 0.68f), alpha = if (p.dark) 0.85f else 1f)
+    // the tomatoes and the vegetables were painted running off the page, so here they come in from an edge as well; the pot and the herbs are whole
+    val at = when (k) { 0 -> Alignment.BottomStart; 3 -> Alignment.CenterStart; else -> Alignment.Center }
+    Box(Modifier.fillMaxSize().paper(when (k) { 0 -> p.sage; 1 -> p.apricot; 2 -> p.butter; else -> p.line }), contentAlignment = at) {
+        ArtPiece(listOf("tomatoes", "dutch_oven", "thyme", "vegetables")[k], Modifier.fillMaxWidth(if (k == 1) 0.68f else 0.82f).fillMaxHeight(if (k == 0) 0.7f else 0.62f).wrapContentSize(at), mirror = k == 3, alpha = if (p.dark) 0.85f else 1f)
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import com.mundymorning.touchrecipe.ui.components.namedForTests
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +64,7 @@ fun CropDialog(
     var sharpen by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize().semantics { paneTitle = title }.testTag("crop-tool"), color = Color(0xFF2A2118)) {
+        Surface(Modifier.namedForTests().fillMaxSize().semantics { paneTitle = title }.testTag("crop-tool"), color = Color(0xFF2A2118)) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 Text(note ?: hint, color = Color(0xFFE9D8B7), fontSize = 14.sp)

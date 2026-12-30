@@ -1,0 +1,130 @@
+package com.mundymorning.eyes;
+
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.graphics.Rect;
+import android.net.LocalServerSocket;
+import android.net.LocalSocket;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+
+/**
+ * Looks at the screen and touches it for tools/device/walk.py. Android's own "uiautomator dump" waits until nothing on the screen
+ * changes, which never happens while a cursor blinks; this one just looks. It is a tool for the test phone and no part of Touch Recipe.
+ */
+public class Eyes extends Instrumentation {
+    private UiAutomation ui;
+
+    @Override public void onCreate(Bundle b) { super.onCreate(b); start(); }
+
+    @Override public void onStart() {
+        ui = getUiAutomation();
+        AccessibilityServiceInfo info = ui.getServiceInfo();
+        info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+        ui.setServiceInfo(info);
+        try (LocalServerSocket server = new LocalServerSocket("eyes")) {
+            while (true) {
+                try (LocalSocket s = server.accept()) {
+                    String line = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8")).readLine();
+                    OutputStream out = s.getOutputStream();
+                    String answer;
+                    try { answer = line == null ? "" : answer(line); } catch (Throwable t) { answer = "ERROR " + t; }
+                    out.write(answer.getBytes("UTF-8")); out.flush();
+                    if ("quit".equals(line)) break;
+                }
+            }
+        } catch (Exception e) { android.util.Log.e("EYES", "stopped", e); }
+        finish(0, new Bundle());
+    }
+
+    private String answer(String line) throws Exception {
+        String[] a = line.split(" ", 2); String[] n = a.length > 1 ? a[1].split(" ") : new String[0];
+        switch (a[0]) {
+            case "look": return look();
+            case "tap": swipe(f(n[0]), f(n[1]), f(n[0]), f(n[1]), 60); return "ok";
+            case "swipe": swipe(f(n[0]), f(n[1]), f(n[2]), f(n[3]), Integer.parseInt(n[4])); return "ok";
+            case "key": key(Integer.parseInt(n[0])); return "ok";
+            case "type": type(a[1]); return "ok";
+            case "quit": return "ok";
+            default: return "ERROR what?";
+        }
+    }
+
+    private static float f(String s) { return Float.parseFloat(s); }
+
+    private void fresh() {   // nodes are remembered between looks; every look here starts from nothing
+        try { UiAutomation.class.getMethod("clearCache").invoke(ui); return; } catch (Throwable ignored) { }
+        try { Class<?> c = Class.forName("android.view.accessibility.AccessibilityInteractionClient"); Object o = c.getMethod("getInstance").invoke(null); c.getMethod("clearCache").invoke(o); } catch (Throwable ignored) { }
+    }
+
+    private String look() {
+        fresh();
+        StringBuilder b = new StringBuilder("<hierarchy>\n");
+        for (AccessibilityWindowInfo w : ui.getWindows()) {
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root != null) node(root, b, 0);
+        }
+        return b.append("</hierarchy>").toString();
+    }
+
+    private void node(AccessibilityNodeInfo n, StringBuilder b, int depth) {
+        if (depth > 90) return;
+        if (n.isVisibleToUser()) {
+            Rect r = new Rect(); n.getBoundsInScreen(r);
+            b.append("<node");
+            put(b, "text", n.getText()); put(b, "content-desc", n.getContentDescription()); put(b, "resource-id", n.getViewIdResourceName());
+            put(b, "class", n.getClassName()); put(b, "package", n.getPackageName());
+            put(b, "checked", "" + n.isChecked()); put(b, "clickable", "" + n.isClickable()); put(b, "enabled", "" + n.isEnabled()); put(b, "focused", "" + n.isFocused()); put(b, "selected", "" + n.isSelected());
+            put(b, "bounds", "[" + r.left + "," + r.top + "][" + r.right + "," + r.bottom + "]");
+            b.append(" />\n");
+        }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); if (c != null) node(c, b, depth + 1); }
+    }
+
+    private static void put(StringBuilder b, String k, CharSequence v) {
+        b.append(' ').append(k).append("=\"");
+        if (v != null) for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            switch (c) { case '&': b.append("&amp;"); break; case '<': b.append("&lt;"); break; case '>': b.append("&gt;"); break; case '"': b.append("&quot;"); break; case '\n': b.append("&#10;"); break; default: if (c >= ' ') b.append(c); }
+        }
+        b.append('"');
+    }
+
+    private void touch(int action, long down, float x, float y) {
+        MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+        e.setSource(InputDevice.SOURCE_TOUCHSCREEN); ui.injectInputEvent(e, true); e.recycle();
+    }
+
+    private void swipe(float x1, float y1, float x2, float y2, int ms) {
+        long down = SystemClock.uptimeMillis(); touch(MotionEvent.ACTION_DOWN, down, x1, y1);
+        int steps = Math.max(1, ms / 16);
+        for (int i = 1; i <= steps; i++) {
+            long due = down + (long) ms * i / steps, now = SystemClock.uptimeMillis();
+            if (due > now) SystemClock.sleep(due - now);
+            if (x1 != x2 || y1 != y2) touch(MotionEvent.ACTION_MOVE, down, x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps);
+        }
+        touch(MotionEvent.ACTION_UP, down, x2, y2);
+    }
+
+    private void key(int code) {
+        long now = SystemClock.uptimeMillis();
+        ui.injectInputEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0), true);
+        ui.injectInputEvent(new KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0), true);
+    }
+
+    private void type(String words) {
+        KeyEvent[] events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(words.toCharArray());
+        if (events == null) throw new IllegalArgumentException("no keys for: " + words);
+        for (KeyEvent e : events) ui.injectInputEvent(KeyEvent.changeTimeRepeat(e, SystemClock.uptimeMillis(), 0), true);
+    }
+}

@@ -32,6 +32,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.ui.components.MessageSlip
+import com.mundymorning.touchrecipe.ui.components.namedForTests
 import com.mundymorning.touchrecipe.data.MotionPref
 import com.mundymorning.touchrecipe.ui.art.GlowController
 import com.mundymorning.touchrecipe.ui.art.TourHost
@@ -132,7 +133,7 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
     TouchRecipeTheme(theme, reduced, glow) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, (baseDensity.fontScale * textSize.scale).coerceAtMost(2.2f)), LocalArt provides c.art, LocalGlowController provides remember { PrefsGlow(c) }, LocalSnack provides snack, LocalAppScope provides rememberCoroutineScope()) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().namedForTests()) {
                 val enter: androidx.compose.animation.AnimatedContentTransitionScope<*>.() -> EnterTransition = { if (reduced) EnterTransition.None else fadeIn(tween(220)) }
                 val exit: androidx.compose.animation.AnimatedContentTransitionScope<*>.() -> ExitTransition = { if (reduced) ExitTransition.None else fadeOut(tween(160)) }
                 NavHost(nav, Routes.SPLASH, Modifier.fillMaxSize(), enterTransition = enter, exitTransition = exit, popEnterTransition = enter, popExitTransition = exit) {
@@ -171,7 +172,7 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                     composable(Routes.ORIGINAL, listOf(navArgument("id") { type = NavType.StringType })) { OriginalScreen(c, nav, it.arguments!!.getString("id")!!) }
                 }
                 val at = here?.destination?.route
-                SystemBars(activity, light = LocalPaper.current.dark || at == Routes.HUB || (at == Routes.DRAWER && !largeText))
+                SystemBars(activity, light = LocalPaper.current.dark || at == Routes.HUB || (at == Routes.DRAWER && !largeText) || (at == Routes.COLLECTION && !plainShelf))
                 ReceiveShareHost(c, nav, arrived)
                 // Top, over the pages' decorative title space: a bottom snackbar would cover (and swallow taps on) Save, Next, Add Item.
                 SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp)) { MessageSlip(it) }

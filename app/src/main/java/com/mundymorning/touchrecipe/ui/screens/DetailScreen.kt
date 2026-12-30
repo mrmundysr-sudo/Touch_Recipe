@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -135,7 +136,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                 item(key = "photo") {
                     if (hasPhoto) Hero(c, r, listState) { sheet = DetailSheet.PHOTO }
                     else Box(Modifier.fillMaxWidth().heightIn(min = 118.dp)) {
-                        ArtPiece("lemon_corner", Modifier.align(Alignment.TopEnd).width(168.dp))
+                        ArtPiece("lemon_corner", Modifier.align(Alignment.TopEnd).width(168.dp)); ClockVeil()
                         Row(
                             Modifier.widthIn(max = PAGE).fillMaxWidth().statusBarsPadding().padding(start = 18.dp, top = 66.dp, end = 170.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Adds a photo", role = Role.Button) { sheet = DetailSheet.PHOTO }.testTag("detail-photo").padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -184,7 +185,9 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                     // the vegetables lie beside the first few lines, as on the owner's page; those lines leave room for them
                     val beside = if (r.ingredients.size >= 5 && !largeText) 4 else 0
                     if (beside > 0) Box(Modifier.fillMaxWidth()) {
-                        ArtPiece("vegetables", Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = 2.dp).width(118.dp))
+                        // they run off the edge of a phone; on a tablet, where the page ends in the middle of the screen, a still life that is whole takes their place
+                        if (LocalConfiguration.current.screenWidthDp.dp <= PAGE) ArtPiece("vegetables", Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = 2.dp).width(118.dp))
+                        else ArtPiece("grocery_bag", Modifier.align(Alignment.TopEnd).padding(top = 6.dp).width(124.dp))
                         Column(Modifier.fillMaxWidth().padding(end = 104.dp)) { r.ingredients.take(beside).forEach { ing -> key(ing.id) { IngredientRow(ing, shownIngredient(ing.text, if (ing.header) 1.0 else factor, measures), { vm.toggleIngredient(ing) }) } } }
                     } else r.ingredients.take(4).forEach { ing -> key(ing.id) { IngredientRow(ing, shownIngredient(ing.text, if (ing.header) 1.0 else factor, measures), { vm.toggleIngredient(ing) }) } }
                 } }

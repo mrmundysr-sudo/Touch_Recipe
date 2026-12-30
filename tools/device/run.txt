@@ -1,0 +1,2 @@
+# What .github/workflows/device-walk.yml tries when this file is pushed: a JSON list. "do" is walk or upgrade.
+[{"do": "walk", "api": 36}, {"do": "upgrade", "api": 36}]

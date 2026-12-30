@@ -40,6 +40,8 @@ class SafetyCopies(context: Context, private val backup: BackupManager, private 
 
     fun all(): List<SafetyCopy> = dir.listFiles()?.mapNotNull(::parse)?.sortedByDescending { it.at }.orEmpty()
     fun uri(c: SafetyCopy): Uri = Uri.fromFile(c.file)
+    /** Whether this is one of these copies, not a file the person keeps somewhere. */
+    fun has(uri: Uri): Boolean = uri.scheme == "file" && uri.path?.let { File(it).parentFile } == dir
     fun delete(c: SafetyCopy) { c.file.delete(); changes.value++ }
     fun eraseAll() { dir.listFiles()?.forEach { it.delete() }; changes.value++ }
     fun photosNeeded(): Set<String> = all().flatMapTo(HashSet()) { backup.photosNeededBy(it.file) }

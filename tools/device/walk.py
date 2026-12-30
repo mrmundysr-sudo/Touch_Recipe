@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""A walk through the whole app on a phone or a virtual one, with real taps, typing and swipes.
+
+    tools/device/walk.py <package> <folder for pictures> [areas …] [--kitchen file.touchrecipe] [--fresh]
+
+Without areas it does all of them. Every step says what it checked; a step that fails leaves a picture and the walk goes on.
+The phone needs animations off (see tools/device/README.md). SLOW=2.5 gives a virtual phone without hardware support more time.
+"""
+import argparse, json, os, re, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from phone import Phone, adb, sh, SLOW
+
+HUB = "Kitchen Hub"
+AREAS = {}
+
+
+def area(f):
+    AREAS[f.__name__] = f
+    return f
+
+
+class Walk(Phone):
+    # ---- getting about
+    def home(self):
+        """Back to the kitchen, however deep the last step got."""
+        for _ in range(9):
+            seen = self.sees("#art:rolodex", "#welcome-done")
+            if seen == "#art:rolodex":
+                return
+            if seen == "#welcome-done":
+                self.tap(seen); continue
+            top = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'")
+            if self.p not in top:
+                self.start(); time.sleep(1.5 * SLOW); continue
+            self.back()
+        self.stop(); self.start(); self.wait("#art:rolodex", seconds=60)
+
+    def hub(self, thing, page):
+        self.home(); self.tap(f"#art:{thing}"); self.wait(page)
+
+    def recipe(self, id="roast", title="Sunday Pot Roast"):
+        self.home(); self.tap("#art:rolodex"); self.wait("#recipe-list", "#rolodex-card")
+        if not self.sees(f"#recipe-card:{id}"):
+            self.tap("#art:search"); self.tap("#search-field"); self.write(re.sub(r"[^A-Za-z ]", " ", title).strip()); self.hide_keyboard()
+        self.tap(f"#recipe-card:{id}"); self.wait("#ingredient-list", "#servings-value")
+
+    def text_of(self, what):
+        n = self.find(what)
+        return " ".join(x.words for x in n) if n else ""
+
+    def inside(self, what):
+        """All the words inside the thing that has this name."""
+        nodes = self.nodes(); hit = self.find(what, nodes)
+        if not hit:
+            return ""
+        l, t, r, b = hit[0].box
+        return " ".join(n.words for n in nodes if n.words and n.box[0] >= l and n.box[1] >= t and n.box[2] <= r and n.box[3] <= b)
+
+    def pick_file(self, name):
+        """Android's own file picker: opens Downloads if needed and taps the file."""
+        for _ in range(12):
+            time.sleep(0.8 * SLOW); nodes = self.nodes()
+            hit = self.find(name, nodes)
+            if hit:
+                l, t, r, b = hit[0].box; self.at((l + r) / 2, (t + b) / 2); return
+            roots = self.find("Show roots", nodes)
+            down = self.find("Downloads", nodes) or self.find("Download", nodes)
+            if down and not self.find("~Recent", nodes[:0]) and any(n.get("resource-id", "").endswith("title") for n in down):
+                l, t, r, b = down[-1].box; self.at((l + r) / 2, (t + b) / 2); continue
+            if roots:
+                l, t, r, b = roots[0].box; self.at((l + r) / 2, (t + b) / 2); continue
+        self.shot("missing"); raise AssertionError(f"the file picker never showed {name}")
+
+
+@area
+def first_start(w, a):
+    """A new phone: the welcome, and moving in with a file from the old phone."""
+    if a.fresh:
+        sh(f"pm clear {w.p}"); adb("push", a.kitchen, "/sdcard/Download/kitchen.touchrecipe")
+        sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/kitchen.touchrecipe")
+
+        def welcome():
+            t = re.search(r"TotalTime: (\d+)", w.start()); w.wait("#welcome-done", seconds=60); w.shot("welcome")
+            return f"first start {t.group(1)} ms" if t else ""
+
+        def move_in():
+            w.tap("#welcome-restore"); w.wait("#move-in"); w.shot("move-in"); w.reach("#backup-restore"); w.tap("#backup-restore"); w.pick_file("kitchen.touchrecipe"); w.wait("#restore-go", "#restore-inside", seconds=60); w.shot("restore-inside")
+            what = w.inside("#restore-inside"); assert "18" in what or "18" in " ".join(n.words for n in w.nodes()), what
+            w.reach("#restore-go"); w.tap("#restore-go"); w.wait("#restore-see", seconds=90); said = w.text_of("#backup-message") or w.text_of("~Done."); w.shot("restore-done"); assert "18 recipes added" in said, said
+            return said[:120]
+
+        w.step("Welcome on a new phone", welcome)
+        w.step("Everything arrives from the file of the old phone", move_in)
+
+    def kitchen():
+        w.home(); w.shot("kitchen"); seen = " ".join(n.words for n in w.nodes()); assert "Sunday Pot Roast" in seen or "Rolodex" in seen, seen[:300]
+    w.step("The kitchen shows the family's own things", kitchen)
+
+
+@area
+def collection(w, a):
+    def listed():
+        w.hub("rolodex", "#recipe-list"); w.shot("collection")
+        w.tap("#art:search"); w.tap("#search-field"); w.write("rose"); time.sleep(0.8 * SLOW); w.hide_keyboard()
+        got = [n.get("resource-id") for n in w.nodes() if n.get("resource-id", "").startswith("recipe-card:")]; w.shot("collection-search")
+        assert "recipe-card:roast" in got and "recipe-card:pie" in got and "recipe-card:tacos" not in got, got
+        return "“rose” finds what Grandma Rose gave us, not the tacos"
+
+    def cards():
+        w.hub("rolodex", "#recipe-list"); w.tap("#shelf-view"); w.wait("#rolodex-card"); w.shot("collection-cards"); one = w.inside("#rolodex-card")
+        w.tap("#card-next"); time.sleep(0.8 * SLOW); two = w.inside("#rolodex-card"); assert one != two, "the next card is the same"; w.tap("#shelf-view"); w.wait("#recipe-list")
+    w.step("Finding a recipe by the person it came from", listed)
+    w.step("Flipping through the cards", cards)
+
+
+@area
+def recipe(w, a):
+    def page():
+        w.recipe(); w.shot("recipe"); w.reach("#servings-value"); w.tap("#art:serv_inc"); w.tap("#art:serv_inc"); time.sleep(0.6 * SLOW)
+        assert "8" in w.inside("#servings-value") + w.text_of("#servings-value"), "servings did not change"
+        w.reach("#edit-ingredients"); w.shot("recipe-servings"); words = " ".join(n.words for n in w.nodes()); assert "4-5 1/3" in words or "4–5" in words or "5 1/3" in words or "4-" in words, words[:500]
+        w.tap("#art:serv_dec"); w.tap("#art:serv_dec")
+
+    def family():
+        w.recipe(); w.reach("#story-card"); w.shot("recipe-family"); w.tap("#story-card"); w.wait("#family-page"); w.shot("family")
+        w.reach("#memory-add"); w.tap("#memory-add"); w.wait("#memory-text"); w.tap("#memory-text"); w.write("Mia made the gravy all by herself"); w.hide_keyboard(); w.shot("family-memory")
+        w.reach("#memory-save"); w.tap("#memory-save"); w.reach("~Mia made the gravy"); w.shot("family-remembered")
+
+    def original():
+        w.recipe(); w.reach("#view-original"); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("original")
+
+    def heart():
+        w.recipe(); on = w.sees("#heart-glyph:on", "#heart-glyph:off"); w.tap("#art:favorite"); time.sleep(0.5 * SLOW); assert w.sees("#heart-glyph:on", "#heart-glyph:off") != on, "the heart did not change"; w.tap("#art:favorite")
+
+    def deleted():
+        w.recipe("dressing", "Mom dressing"); w.tap("#detail-more"); w.wait("#detail-send"); w.shot("recipe-menu"); w.reach("Delete recipe"); w.tap("Delete recipe"); w.wait("Delete this recipe?"); w.tap("Delete"); w.wait("#recipe-list"); assert not w.sees("#recipe-card:dressing")
+        w.wait("#open-deleted"); w.tap("#open-deleted"); w.wait("#deleted-list"); w.shot("deleted"); w.tap("#deleted:dressing"); w.wait("#bring-back"); w.tap("#bring-back"); w.recipe("dressing", "Mom dressing"); return "deleted, found under Recently deleted, brought back"
+    w.step("The recipe page, and more servings", page)
+    w.step("The heart", heart)
+    w.step("The family's story, and a new memory", family)
+    w.step("The handwritten card behind the recipe", original)
+    w.step("Deleting a recipe and bringing it back", deleted)
+
+
+@area
+def cooking(w, a):
+    def cook():
+        w.recipe(); w.tap("#art:cook"); w.wait("#step-text"); time.sleep(0.8 * SLOW); w.shot("cook-1"); first = w.text_of("#step-text")
+        w.tap("#art:next"); time.sleep(0.6 * SLOW); second = w.text_of("#step-text"); assert first != second and second, (first, second)
+        w.tap("#timer-button"); time.sleep(4 * SLOW); w.shot("cook-timer"); left = w.text_of("#clock-face"); assert "04:" in left, left
+        return f"step 2 of the pot roast, timer at {left}"
+
+    def leave():
+        w.key(3); time.sleep(4 * SLOW); shade = sh("dumpsys notification --noredact | grep -A3 -m2 'touchrecipe'"); sh("cmd statusbar expand-notifications"); time.sleep(1.5 * SLOW); w.shot("cook-notification"); seen = " ".join(n.words for n in w.nodes()); sh("cmd statusbar collapse")
+        assert "Sunday Pot Roast" in seen or "Step 2" in seen, seen[:400]
+        sh(f"am kill {w.p}"); w.start(); w.wait("#art:stove", "#step-text", seconds=60); w.home(); w.shot("kitchen-cooking"); w.tap("#art:stove"); w.wait("#step-text"); time.sleep(0.6 * SLOW); left = w.text_of("#clock-face"); w.shot("cook-back"); assert re.search(r"0[0-4]:\d\d", left), left
+        return f"counting in the notifications; after the app was closed the stove leads back to the same step, {left} left"
+
+    def finish():
+        w.home(); w.tap("#art:stove"); w.wait("#step-text")
+        for _ in range(9):
+            if w.sees("#cook-finish"):
+                break
+            w.tap("#art:next")
+        w.wait("#cook-finish"); w.shot("cook-done"); w.tap("#cook-finish"); w.wait("#ingredient-list", "#art:rolodex", "#recipe-list")
+    w.step("Cooking step by step with a timer", cook)
+    w.step("Leaving the app while it counts, and coming back", leave)
+    w.step("The last step", finish)
+
+
+@area
+def planning(w, a):
+    def week():
+        w.hub("calendar", "#planner-list"); w.shot("planner"); w.reach("~Beef Tacos"); w.down(0.4); w.shot("planner-days")
+
+    def add():
+        w.hub("calendar", "#planner-list"); w.tap("#add:0:Dinner") if w.find("#add:0:Dinner") else (w.reach("#add:*"), w.tap("#add:*")); w.wait("#picker-list"); w.shot("planner-picker"); w.tap("#picker-search"); w.write("lemon"); w.hide_keyboard(); w.tap("#pick:bars"); w.wait("#add-go"); w.tap("#add-go"); w.wait("#planner-list"); w.reach("~Lemon Bars")
+
+    def shop():
+        w.hub("calendar", "#planner-list"); w.reach("#plan-shop"); w.tap("#plan-shop"); w.wait("#shop-go"); w.shot("planner-shop"); w.reach("#shop-go"); w.tap("#shop-go"); time.sleep(1.5 * SLOW); w.shot("planner-shopped")
+    w.step("This week's dinners", week)
+    w.step("A dessert for another day", add)
+    w.step("Shopping for the week", shop)
+
+
+@area
+def groceries(w, a):
+    def listed():
+        w.hub("grocery", "#shop-list"); w.shot("groceries"); n = len(w.find("#shop-check:*")); assert n > 3, n
+        w.tap("#shop-entry"); w.write("2 lb potatoes, milk, paper towels"); w.tap("#shop-add-now"); time.sleep(1 * SLOW); w.hide_keyboard(); w.reach("~Paper towels"); w.shot("groceries-added")
+
+    def tick():
+        w.hub("grocery", "#shop-list"); one = w.find("#shop-check:*")[0]; tag = one["resource-id"]; w.tap("#" + tag); time.sleep(2.5 * SLOW); w.shot("groceries-ticked"); w.tap("#shop-undo"); time.sleep(1 * SLOW); return tag
+    w.step("The grocery list with the week on it, and three things typed", listed)
+    w.step("Ticking something off, and undo", tick)
+
+
+@area
+def bringing_in(w, a):
+    def shared():
+        w.home()
+        sh("am start -a android.intent.action.SEND -t text/plain -n %s/com.mundymorning.touchrecipe.ShareImport --es android.intent.extra.TEXT '%s'" % (w.p, "Skillet Peach Crisp\nServes 6\nIngredients\n6 ripe peaches\n1/2 cup brown sugar\n1 cup rolled oats\n1/3 cup flour\n1/2 cup butter\nDirections\n1. Heat the oven to 375 F.\n2. Slice the peaches into a skillet.\n3. Rub the rest into crumbs, scatter over and bake for 35 minutes."))
+        w.wait("#import-result", "#result-continue", "#title-field", seconds=60); w.shot("import-text")
+        if w.sees("#result-continue"):
+            w.reach("#result-continue"); w.tap("#result-continue")
+        w.wait("#title-field"); w.shot("review"); w.tap("#art:save"); w.wait("#ingredient-list", seconds=40); w.shot("import-saved"); assert w.sees("~Skillet Peach Crisp")
+
+    def by_hand():
+        w.hub("new_recipe", "#url-field"); w.shot("import"); w.reach("#write-blank"); w.tap("#write-blank"); w.wait("#title-field"); w.tap("#title-field"); w.write("Midnight Toast"); w.hide_keyboard(); w.reach("#ing-rows:row:0"); w.tap("#ing-rows:row:0"); w.write("2 slices bread\nbutter"); w.hide_keyboard(); w.shot("write")
+        rows = " ".join(n.words for n in w.nodes()); assert "butter" in rows, rows[:300]
+        w.key(3); time.sleep(2 * SLOW); sh(f"am kill {w.p}"); w.start(); w.wait("#art:rolodex", "#title-field", seconds=60); w.shot("write-after-kill")
+        if not w.sees("#title-field"):
+            w.home(); w.tap("#art:new_recipe"); w.wait("#url-field")
+        seen = w.wait("#waiting-bar", "#title-field", "~Midnight Toast"); 
+        if seen == "#waiting-bar":
+            w.tap("#waiting-bar"); w.wait("#title-field")
+        words = " ".join(n.words for n in w.nodes()); assert "Midnight Toast" in words, words[:400]
+        w.tap("#art:save"); w.wait("#ingredient-list", "Save anyway", seconds=40); return "typed by hand, app closed by the system in between, nothing lost"
+    w.step("A recipe shared from another app", shared)
+    w.step("Writing one by hand, interrupted", by_hand)
+
+
+@area
+def safekeeping(w, a):
+    def save():
+        w.hub("drawer", "#art:backup"); w.shot("drawer"); w.tap("#art:backup"); w.wait("#backup-export"); w.shot("backup"); w.tap("#backup-export"); time.sleep(3 * SLOW); w.shot("backup-picker")
+        w.tap("SAVE") if w.sees("SAVE") else w.tap("Save"); w.wait("~Saved and checked", "~Saved:", seconds=90); said = w.text_of("~Saved"); w.shot("backup-saved"); return said[:140]
+
+    def folder():
+        w.home(); w.tap("#art:drawer"); w.tap("#art:backup"); w.reach("#auto-choose"); w.tap("#auto-choose"); time.sleep(3 * SLOW); w.shot("folder-picker")
+        for word in ("USE THIS FOLDER", "Use this folder", "SELECT", "Select", "ALLOW", "Allow"):
+            if w.sees(word):
+                w.tap(word); time.sleep(1.2 * SLOW)
+        w.wait("#auto-state", seconds=60); w.reach("#auto-state"); w.shot("folder-chosen"); return w.text_of("#auto-state")
+    w.step("A backup through Android's file picker", save)
+    w.step("A folder for the daily backup", folder)
+
+
+@area
+def sharing(w, a):
+    def send():
+        w.recipe(); w.tap("#detail-more"); w.wait("#detail-send"); w.tap("#detail-send"); w.wait("#send-go", "#send-parcel"); w.shot("send"); w.reach("#send-go"); w.tap("#send-go"); time.sleep(5 * SLOW); w.shot("send-sheet")
+        top = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'"); w.back(); assert w.p not in top or w.sees("#send-status"), top
+        return top.strip()[-90:]
+
+    def receive():
+        w.home(); adb("push", a.kitchen, "/sdcard/Download/from-anna.touchrecipe")
+    w.step("Sending a recipe opens Android's share sheet", send)
+
+
+@area
+def printing(w, a):
+    def pages():
+        w.recipe(); w.tap("#detail-more"); w.reach("#detail-print"); w.tap("#detail-print"); w.wait("#page:0", seconds=60); time.sleep(3 * SLOW); w.shot("pages"); w.tap("#page:0"); w.wait("#page-close"); time.sleep(4 * SLOW); w.shot("page-large"); w.tap("#page-close"); w.wait("#pages-print")
+
+    def dialog():
+        w.tap("#pages-print"); time.sleep(8 * SLOW); w.shot("print-dialog"); seen = " ".join(n.words for n in w.nodes()); top = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'"); w.back(); assert "printspooler" in top or "PDF" in seen, top + seen[:200]
+        return "Android's print dialog opens with the pages"
+
+    def book():
+        w.hub("drawer", "#art:print"); w.tap("#art:print"); w.wait("#cookbooks"); w.shot("print-share"); w.reach("#cookbooks"); w.tap("#cookbooks"); w.wait("#book-shelf", "#book:book", "#book-page"); w.shot("cookbooks")
+        if w.sees("#book:book"):
+            w.tap("#book:book")
+        w.wait("#book-page"); w.shot("cookbook"); w.reach("#book-pages"); w.tap("#book-pages"); w.wait("#page:0", seconds=120); time.sleep(5 * SLOW); w.shot("cookbook-pages")
+    w.step("The recipe on paper", pages)
+    w.step("Android's print dialog", dialog)
+    w.step("The family cookbook, typeset", book)
+
+
+@area
+def drawer(w, a):
+    def each():
+        for id, page in (("settings", "Settings"), ("categories", "Category Management"), ("themes", "Themes"), ("help", "Help"), ("tools", "Timer & Tools")):
+            w.home(); w.tap("#art:drawer"); w.tap(f"#art:{id}"); w.wait(f"#utility:{page}"); w.shot("drawer-" + id)
+        return "Settings, Categories, Themes, Help, Timer & Tools"
+
+    def dark():
+        w.home(); w.tap("#art:drawer"); w.tap("#art:themes"); w.wait("#theme:DARK"); w.tap("#theme:DARK"); time.sleep(1 * SLOW); w.shot("dark-themes"); w.home(); time.sleep(1 * SLOW); w.shot("dark-kitchen"); w.recipe(); w.shot("dark-recipe"); w.tap("#art:cook"); w.wait("#step-text"); w.shot("dark-cook")
+        w.home(); w.tap("#art:calendar"); w.wait("#planner-list"); w.shot("dark-planner"); w.home(); w.tap("#art:drawer"); w.tap("#art:themes"); w.wait("#theme:SYSTEM"); w.tap("#theme:SYSTEM")
+    w.step("Everything in the drawer opens", each)
+    w.step("The dark theme", dark)
+
+
+def main():
+    p = argparse.ArgumentParser(); p.add_argument("package"); p.add_argument("shots"); p.add_argument("areas", nargs="*"); p.add_argument("--kitchen", default="kitchen.touchrecipe"); p.add_argument("--fresh", action="store_true"); p.add_argument("--prefix", default="")
+    a = p.parse_args(); w = Walk(a.package, a.shots, a.prefix); adb("logcat", "-b", "crash", "-c"); began = time.time()
+    for name in a.areas or list(AREAS):
+        print(f"-- {name.replace('_', ' ')}", flush=True)
+        AREAS[name](w, a)
+        bad = w.crashes()
+        if bad:
+            w.steps.append((f"no crash during {name}", False, " | ".join(bad[:3]))); print("CRASH", "\n".join(adb("logcat", "-d", "-b", "crash").splitlines()[:40]), flush=True); adb("logcat", "-b", "crash", "-c")
+    failed = [s for s in w.steps if not s[1]]
+    with open(os.path.join(a.shots, f"{a.prefix}walk.json"), "w") as f:
+        json.dump([{"step": n, "ok": ok, "said": said[:600]} for n, ok, said in w.steps], f, indent=1, ensure_ascii=False)
+    print(f"WALK {len(w.steps)} steps, {len(failed)} failed, {time.time() - began:.0f} s", flush=True)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

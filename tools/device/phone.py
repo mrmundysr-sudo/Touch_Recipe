@@ -1,0 +1,219 @@
+"""Uses a phone the way a person does: looks at what is on the screen, taps it with a finger, types, swipes and takes pictures.
+
+Needs adb and eyes.apk (tools/device/eyes/build.sh) on the phone. Names are the ones the app's own tests use (builds for trying out show them to Android as resource ids),
+or the words and descriptions on the screen, which every version has.
+"""
+import html, os, re, socket, subprocess, sys, time
+
+ADB = os.environ.get("ADB", "adb")
+SLOW = float(os.environ.get("SLOW", "1"))          # a virtual phone without hardware support needs more patience
+
+
+def adb(*a, timeout=180, binary=False, check=False):
+    r = subprocess.run([ADB, *a], capture_output=True, timeout=timeout)
+    if check and r.returncode:
+        raise RuntimeError(r.stderr.decode("utf8", "replace")[:400])
+    return r.stdout if binary else r.stdout.decode("utf8", "replace")
+
+
+def sh(cmd, **k):
+    return adb("shell", cmd, **k)
+
+
+class Eyes:
+    """The helper on the phone that looks and touches; see eyes/Eyes.java."""
+    PORT = 7912
+
+    def __init__(self):
+        self.job = None
+
+    def start(self):
+        if self.job:
+            self.job.kill()
+        sh("am force-stop com.mundymorning.eyes")
+        self.job = subprocess.Popen([ADB, "shell", "am instrument --no-hidden-api-checks -w com.mundymorning.eyes/.Eyes"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        adb("forward", f"tcp:{self.PORT}", "localabstract:eyes")
+        end = time.time() + 40 * SLOW
+        while time.time() < end:
+            if "<hierarchy" in self.once("look"):
+                return
+            time.sleep(0.5)
+        raise RuntimeError("the helper on the phone does not answer; is eyes.apk installed?")
+
+    def once(self, line):
+        try:
+            with socket.create_connection(("127.0.0.1", self.PORT), timeout=40) as s:
+                s.sendall((line + "\n").encode()); out = b""
+                while True:
+                    part = s.recv(1 << 16)
+                    if not part:
+                        return out.decode("utf8", "replace")
+                    out += part
+        except OSError:
+            return ""
+
+    def ask(self, line):
+        out = self.once(line)
+        if not out:
+            self.start(); out = self.once(line)
+        if out.startswith("ERROR"):
+            raise RuntimeError(out)
+        return out
+
+
+class Node(dict):
+    @property
+    def box(self):
+        return tuple(int(x) for x in re.findall(r"-?\d+", self["bounds"]))
+
+    @property
+    def words(self):
+        return html.unescape(self.get("text") or self.get("content-desc") or "")
+
+
+class Phone:
+    def __init__(self, package, shots, prefix=""):
+        self.p, self.shots, self.prefix, self.steps = package, shots, prefix, []
+        os.makedirs(shots, exist_ok=True)
+        m = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
+        self.w, self.h = int(m[0]), int(m[1])
+        self.eyes = Eyes(); self.eyes.start()
+
+    # ---- looking
+    def nodes(self):
+        out = self.eyes.ask("look")
+        return [Node(re.findall(r'([\w-]+)="([^"]*)"', m)) for m in re.findall(r"<node ([^>]*)/>", out)]
+
+    def find(self, what, nodes=None):
+        """`#tag`, a tag that starts so with `#tag*`, words that are exactly so, or `~part of the words`."""
+        out = []
+        for n in nodes if nodes is not None else self.nodes():
+            l, t, r, b = n.box
+            if r - l < 6 or b - t < 6 or t >= self.h or b <= 0:          # composed, but not to be seen yet
+                continue
+            if what.startswith("#"):
+                tag = n.get("resource-id", "")
+                hit = tag.startswith(what[1:-1]) if what.endswith("*") else tag == what[1:]
+            elif what.startswith("~"):
+                hit = what[1:].lower() in (html.unescape(n.get("text", "")) + "\n" + html.unescape(n.get("content-desc", ""))).lower()
+            else:
+                hit = what in (html.unescape(n.get("text", "")), html.unescape(n.get("content-desc", "")))
+            if hit:
+                out.append(n)
+        return out
+
+    def sees(self, *what):
+        nodes = self.nodes()
+        return next((w for w in what if self.find(w, nodes)), None)
+
+    def wait(self, *what, seconds=25, quiet=False):
+        """Waits until one of these can be seen and says which."""
+        end = time.time() + seconds * SLOW
+        while True:
+            seen = self.sees(*what)
+            if seen:
+                return seen
+            if time.time() > end:
+                if quiet:
+                    return None
+                self.shot("missing")
+                raise AssertionError(f"not on the screen: {' / '.join(what)}; there is: " + "; ".join(n.words[:40] for n in self.nodes() if n.words)[:900])
+            time.sleep(0.4 * SLOW)
+
+    # ---- touching
+    def at(self, x, y):
+        self.eyes.ask(f"tap {int(x)} {int(y)}")
+        time.sleep(0.5 * SLOW)
+
+    def tap(self, what, seconds=25, nth=0, scroll=True):
+        end = time.time() + seconds * SLOW
+        while True:
+            found = self.find(what)
+            if len(found) > nth:
+                l, t, r, b = found[nth].box
+                t, b = max(t, 0), min(b, self.h)
+                if b - t >= 8 and t < self.h - 12:
+                    self.at((l + r) / 2, (t + b) / 2)
+                    return found[nth]
+            if time.time() > end:
+                self.shot("missing")
+                raise AssertionError(f"cannot tap {what}; there is: " + "; ".join(n.words[:40] for n in self.nodes() if n.words)[:900])
+            time.sleep(0.4 * SLOW)
+
+    def swipe(self, x1, y1, x2, y2, ms=350):
+        self.eyes.ask(f"swipe {int(x1)} {int(y1)} {int(x2)} {int(y2)} {ms}")
+        time.sleep(0.6 * SLOW)
+
+    def down(self, part=0.45, at=0.72):
+        self.swipe(self.w * 0.5, self.h * at, self.w * 0.5, self.h * (at - part), 500)
+
+    def up(self, part=0.45, at=0.3):
+        self.swipe(self.w * 0.5, self.h * at, self.w * 0.5, self.h * (at + part), 500)
+
+    def reach(self, what, tries=14, at=0.72):
+        """Scrolls down until it can be seen clear of the bottom edge."""
+        for _ in range(tries):
+            found = self.find(what)
+            if found and found[0].box[3] < self.h * 0.9 and found[0].box[1] > self.h * 0.05:
+                return found[0]
+            self.down(0.3, at)
+        self.shot("missing")
+        raise AssertionError(f"scrolled, but {what} never came")
+
+    def write(self, words):
+        """Types on the keyboard."""
+        for i, part in enumerate(words.split("\n")):
+            if i:
+                self.key(66)
+            if part:
+                self.eyes.ask("type " + part)
+        time.sleep(0.5 * SLOW)
+
+    def key(self, code):
+        self.eyes.ask(f"key {code}")
+
+    def back(self):
+        self.key(4)
+        time.sleep(0.6 * SLOW)
+
+    def back_swipe(self):
+        """The gesture from the left edge."""
+        self.swipe(2, self.h * 0.5, self.w * 0.55, self.h * 0.5, 160)
+
+    def hide_keyboard(self):
+        if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
+            self.back()
+
+    # ---- the app
+    def start(self, *extra):
+        return sh(f"am start -W -n {self.p}/com.mundymorning.touchrecipe.MainActivity " + " ".join(extra))
+
+    def stop(self):
+        sh(f"am force-stop {self.p}")
+
+    def shot(self, name):
+        path = os.path.join(self.shots, f"{self.prefix}{name}.png")
+        with open(path, "wb") as f:
+            f.write(adb("exec-out", "screencap", "-p", binary=True))
+        return path
+
+    def crashes(self):
+        log = adb("logcat", "-d", "-b", "crash")
+        return [l for l in log.splitlines() if "FATAL EXCEPTION" in l or l.strip().startswith("AndroidRuntime:") and self.p in l] if self.p in log else []
+
+    def step(self, name, work):
+        """One thing a person would do. A step that fails is written down with a picture, and the walk goes on from the kitchen."""
+        began = time.time()
+        try:
+            said = work()
+            self.steps.append((name, True, said or ""))
+            print(f"ok    {name}{': ' + said if said else ''} ({time.time() - began:.0f} s)", flush=True)
+            return True
+        except Exception as e:                                                   # noqa: BLE001  every kind of failure is a finding
+            self.steps.append((name, False, str(e)))
+            print(f"FAIL  {name}: {e}"[:1400], flush=True)
+            try:
+                os.replace(os.path.join(self.shots, f"{self.prefix}missing.png"), os.path.join(self.shots, f"{self.prefix}FAIL-{re.sub('[^a-z0-9]+', '-', name.lower())}.png"))
+            except OSError:
+                pass
+            return False

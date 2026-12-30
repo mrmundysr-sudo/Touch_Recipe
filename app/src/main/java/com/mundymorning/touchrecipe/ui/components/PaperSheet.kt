@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
@@ -31,15 +32,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mundymorning.touchrecipe.BuildConfig
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.StoryFont
+
+/** In builds for trying out, the names used in tests are visible to the scripts that press real buttons (tools/device/walk.py). The store build has none of it. */
+@OptIn(ExperimentalComposeUiApi::class)
+fun Modifier.namedForTests(): Modifier = if (BuildConfig.BUILD_TYPE == "release") this else semantics { testTagsAsResourceId = true }
 
 /** A sheet of the same paper sliding up over the page. It scrolls when large text needs the room. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,7 +63,7 @@ fun PaperSheet(title: String?, onDismiss: () -> Unit, state: SheetState, subtitl
         onDismiss, sheetState = state, containerColor = p.card, contentColor = p.ink, shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(p.rule.copy(alpha = 0.6f)).clearAndSetSemantics { }) } },
     ) {
-        Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.namedForTests().fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (title != null) SectionHeading(title, size = 22.sp)
             if (subtitle != null) Text(subtitle, color = p.soft, fontSize = 15.sp, lineHeight = 21.sp)
             content()

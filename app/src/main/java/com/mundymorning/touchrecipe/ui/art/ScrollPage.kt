@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,7 +62,7 @@ fun PageFrame(
 ) {
     val p = paperNow
     Box(modifier.fillMaxSize().paper(p.page).semantics { paneTitle = title }) {
-        if (corner != null) ArtPiece(corner, Modifier.align(Alignment.TopEnd).width(cornerWidth))
+        if (corner != null) { ArtPiece(corner, Modifier.align(Alignment.TopEnd).width(cornerWidth)); ClockVeil() }
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) { topBar() }
             Box(Modifier.weight(1f).widthIn(max = maxWidth).fillMaxWidth().padding(horizontal = 18.dp), content = content)
@@ -69,6 +70,13 @@ fun PageFrame(
             else Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
+}
+
+/** Where a sprig or a blossom reaches the top of the screen, a breath of paper lies over it, so that the phone's clock and signal stay readable. */
+@Composable
+fun BoxScope.ClockVeil() {
+    val page = paperNow.page
+    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(0f to page.copy(alpha = 0.84f), 0.72f to page.copy(alpha = 0.72f), 1f to page.copy(alpha = 0f))))
 }
 
 /** The bar at the bottom of a page: a second sheet of paper lying over the first, down to the edge of the screen. */
