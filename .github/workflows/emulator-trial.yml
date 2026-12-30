@@ -1,0 +1,41 @@
+name: Which virtual phone lives
+# A trial, not a check of the app: GitHub's virtual phones die at the first app start in about half of the walks. The same short walk on
+# twenty of them, four for each way of drawing, says which setting to use in device-walk.yml. Publishes nothing.
+on:
+  push:
+    branches: [claude-premium-polish]
+    paths: ['.github/workflows/emulator-trial.yml']
+permissions: { contents: read, actions: read }
+concurrency: { group: emulator-trial, cancel-in-progress: true }
+jobs:
+  trial:
+    name: ${{ matrix.gpu }} ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [swiftshader_indirect, swangle_indirect, lavapipe, guest, 'swiftshader_indirect -feature -Vulkan']
+        n: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: built, path: built, run-id: 52856118992, github-token: '${{ github.token }}' }
+      - run: pip install pillow
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-build: 13610412
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash tools/device/ci.sh walk first_start cooking
