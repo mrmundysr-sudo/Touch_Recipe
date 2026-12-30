@@ -21,7 +21,7 @@ import kotlin.random.Random
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
-class PlannerDataTest {
+open class PlannerDataTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Context>()
     private val monday = LocalDate.of(2026, 11, 2)
     private fun container() = testContainer(ctx)

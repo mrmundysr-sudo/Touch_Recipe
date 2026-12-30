@@ -18,7 +18,8 @@ object PdfTextLayer {
             val left = textPositions.minOf { it.xDirAdj }
             val right = textPositions.maxOf { it.xDirAdj + it.widthDirAdj }
             val base = textPositions.maxOf { it.yDirAdj }
-            val h = textPositions.maxOf { maxOf(it.fontSizeInPt * 0.72f, it.heightDir) }.coerceAtLeast(1f)
+            // the size the letters have on the page. "fontSizeInPt" leaves out the page's own scaling, which every PDF saved from a browser uses
+            val h = textPositions.maxOf { if (it.yScale > 0.5f) it.yScale * 0.72f else it.heightDir }.coerceAtLeast(1f)
             words += TextLine(text, left, base - h, right, base, page)
         }
     }

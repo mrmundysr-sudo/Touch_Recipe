@@ -9,7 +9,7 @@ object TextRecipeParser {
     private const val headTail = """(?:\s*\(?\d{1,3}\)?|(?:\s+\d(?:/\d)?\s?x)+|\s+(?:us customary|metric|scale|cook mode)(?:\s.*)?)?"""
     private val ingHeader = Regex("""^\W*(ingredients?|what you.?ll need|you will need|for the .*)\W*""" + headTail + """\W*$""", RegexOption.IGNORE_CASE)
     private val dirHeader = Regex("""^\W*(directions?|instructions?|method|preparation|steps?|procedure|how to make( it)?)\W*""" + headTail + """\W*$""", RegexOption.IGNORE_CASE)
-    private val noteHeader = Regex("""^\W*(notes?|tips?|substitutions?|variations?|cook'?s notes?)\W*:?\s*$""", RegexOption.IGNORE_CASE)
+    private val noteHeader = Regex("""^\W*(notes?|tips?|substitutions?|variations?|cook'?s notes?|(?:the )?story(?: behind (?:it|(?:this|the) recipe))?)\W*:?\s*$""", RegexOption.IGNORE_CASE)
     // any leading marks (bullets, tick boxes, circled numbers, private-use glyphs) that are not text, a digit, a fraction or a bracket
     private val bullet = Regex("""^[^\p{L}\p{Nd}(\[¼½¾⅓⅔⅛⅜⅝⅞]+""")
     private val stepNum = Regex("""^\s*(?:step\s*)?\d{1,2}\s*[.):\-]\s+""", RegexOption.IGNORE_CASE)
@@ -137,12 +137,14 @@ object TextRecipeParser {
                     continue
                 }
             }
-            when {
+            // a step that wraps onto a line holding one word ("Combine first 6" / "ingredients.") is not a heading
+            val wrapsStep = current == "dir" && line.endsWith(".") && dirBlocks.lastOrNull()?.second?.lastOrNull()?.let { it.last() !in ".!?:;" } == true
+            if (!wrapsStep) when {
                 ingHeader.matches(line) && !line.startsWith("For the ", true) -> { current = "ing"; sawIngHeader = true; ingBlocks += order to mutableListOf(); continue }
                 dirHeader.matches(line) && !stepLabel.containsMatchIn(line) -> { current = "dir"; sawDirHeader = true; dirBlocks += order to mutableListOf(); continue }
                 noteHeader.matches(line) -> { current = "note"; continue }
-                (sawIngHeader || sawDirHeader) && endHeader.matches(line) -> { current = "post"; continue }
             }
+            if ((sawIngHeader || sawDirHeader) && endHeader.matches(line)) { current = "post"; continue }
             if (current == "post") continue   // page furniture after the recipe; the full text is still kept in rawSource
             when (current) { "ing" -> ingBlocks.last().second.add(line); "dir" -> dirBlocks.last().second.add(line); else -> sections.getValue(current).add(line) }
         }
@@ -317,7 +319,7 @@ object TextRecipeParser {
         val out = mutableListOf<String>()
         for ((text, mark) in items) {
             val prev = out.lastOrNull()
-            if (!mark && prev != null && !terminal.containsMatchIn(prev) && (continuation.containsMatchIn(text) || (numberStart.containsMatchIn(text) && dangling.containsMatchIn(prev))))
+            if (!mark && prev != null && prev.last() !in ".!?:" && (continuation.containsMatchIn(text) || (numberStart.containsMatchIn(text) && dangling.containsMatchIn(prev))))
                 out[out.lastIndex] = if (prev.endsWith("-") && text.first().isLowerCase()) prev.dropLast(1) + text else "$prev $text"
             else out += text
         }

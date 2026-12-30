@@ -117,8 +117,8 @@ fun HubScreen(c: AppContainer, nav: NavController) {
     }
     val planned = remember(meals) { meals.mapNotNull { m -> runCatching { LocalDate.parse(m.date) }.getOrNull() }.toSet() }
     val dishImage = rememberPhoto(c.photos, dish?.photo, 700); val printImage = rememberPhoto(c.photos, print?.file, 480)
-    val dress = rememberKitchenDress(remember(today, sunday, planned, dishImage, toBuy, printImage, print, active != null) {
-        KitchenDress(today, sunday, planned, dishImage, toBuy, printImage, print?.caption.orEmpty(), null, active != null)
+    val dress = rememberKitchenDress(remember(today, sunday, planned, dishImage, toBuy, printImage, print) {
+        KitchenDress(today, sunday, planned, dishImage, toBuy, printImage, print?.caption.orEmpty(), null)
     })
 
     val go: (String) -> Unit = { id ->
@@ -165,6 +165,7 @@ fun HubScreen(c: AppContainer, nav: NavController) {
                 NameTag("Groceries", 437f, 742f); NameTag("Settings & more", 492f, 852f); NameTag("My recipes", 398f, 1226f)
             },
         ) {
+            if (active != null) Steam(faint = dark)
             if (print != null && printImage != null) Box(Modifier.region(NRect(0.776f, 0.455f, 0.202f, 0.116f)).clickable(onClickLabel = "Opens its family page", role = Role.Button) { nav.navigate(Routes.family(print.recipe.id)) }
                 .semantics { contentDescription = "Family photo on the fridge${if (print.caption.isNotBlank()) ": ${print.caption}" else ""}, from ${print.recipe.title}" }.testTag("fridge-photo"))
         }

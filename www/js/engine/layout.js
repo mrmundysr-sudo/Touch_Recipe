@@ -1,12 +1,15 @@
 // Port of core/importer/LayoutReader.kt: puts positioned text (PDF text layer or recognised lines) back into reading order.
 // Columns are read one after the other (never interleaved), rows of a table stay together, paragraph gaps become blank lines.
 // A line is { text, left, top, right, bottom, page = 0, confidence = null }; y grows downward, any consistent unit.
-// 2026-11 (iOS PDF repair): fraction pieces are joined, an amount column that sits beside multi-line ingredients is kept as one
-// table block, wrapped big headings are joined, and a second recipe card on the same page is set aside instead of mixed in.
-// Not yet in core/importer/LayoutReader.kt (Android); see docs/knowledge/reports/2026-11-13-ios-pdf-layout.md.
+// Fraction pieces are joined, an amount column that sits beside multi-line ingredients is kept as one table block, wrapped big
+// headings are joined, a second recipe card on the same page is set aside instead of mixed in, step numbers in a column of their
+// own go back in front of their steps, and small labels get the number printed above or below them ("PREP TIME" / "15 min").
+// The same as core/importer/LayoutReader.kt; both apps read the pages in tests/fixtures/layout.
 const ln = (o) => ({ page: 0, confidence: null, ...o });
 export const textLine = ln;
 const height = (l) => l.bottom - l.top;
+const width = (l) => l.right - l.left;
+const midX = (l) => (l.left + l.right) / 2;
 const midY = (l) => (l.top + l.bottom) / 2;
 const minConf = (a, b) => { const v = [a, b].filter((x) => x != null); return v.length ? Math.min(...v) : null; };
 const median = (v) => (v.length ? [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] : 0);
@@ -22,7 +25,7 @@ export function readWithNotes(lines) {
   const groups = new Map();
   for (const l of lines.filter((x) => x.text && x.text.trim())) { const k = l.page ?? 0; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(ln(l)); }
   const pageKeys = [...groups.keys()].sort((a, b) => a - b);
-  const pages = pageKeys.map((k) => mergeRows(prepare(groups.get(k))));
+  const pages = pageKeys.map((k) => facts(mergeRows(prepare(groups.get(k)))));
   // running headers and footers: the same line (page numbers aside) at the edge of most pages
   const edgeKeys = pages.map((rows) => { const s = [...rows].sort((a, b) => a.top - b.top); return new Set([...s.slice(0, 2), ...s.slice(-2)].map((l) => furnitureKey(l.text))); });
   const furniture = new Set();
@@ -52,20 +55,28 @@ export function readWithNotes(lines) {
   return { text: tidy(text), notes: ctx.notes, extra: tidy(extra.join('\n')) };
 }
 
+const SECTION_WORD = /^\W*(ingredients?|directions?|instructions?|method|preparation|steps|notes?)\b/i;
+
 /** Writes blocks of lines as text: a paragraph gap becomes a blank line and a heading that wrapped onto several lines is joined. */
 function emit(blocks, h, out) {
   const big = (l) => !l.table && height(l) >= h * 1.6;
   for (const block of blocks) {
+    // the space between two ordinary lines here; airy pages have a lot of it, and a paragraph gap is clearly more
+    const gaps = block.slice(1).map((l, i) => l.top - block[i].bottom).filter((g) => g > 0).sort((a, b) => a - b), usual = gaps[Math.floor(gaps.length / 4)] ?? 0;
     let prev = null, last = -1;
     for (const l of block) {
-      if (prev && l.top - prev.bottom > h * 0.9) { out.push(''); last = -1; }
-      if (prev && last >= 0 && big(prev) && big(l) && Math.abs(height(l) - height(prev)) <= height(prev) * 0.2 && l.top - prev.bottom <= height(l) * 0.5 && !/[.:;!?]$/.test(prev.text.trim())) out[last] += ` ${l.text.trim()}`;
-      else { out.push(l.text.trim()); last = out.length - 1; }
+      const gap = prev ? l.top - prev.bottom : 0;
+      const goesOn = prev && last >= 0 && big(prev) && big(l) && Math.abs(height(l) - height(prev)) <= height(prev) * 0.2 && gap <= height(l) * 0.7 && !/[.:;!?]$/.test(prev.text.trim()) && !SECTION_WORD.test(l.text);
+      if (goesOn) out[last] += ` ${l.text.trim()}`;
+      else { if (prev && gap > h * 0.9 && (gap > usual * 1.35 || gap > h * 2.5)) out.push(''); out.push(l.text.trim()); last = out.length - 1; }
       prev = l;
     }
     out.push('');
   }
 }
+
+/** A few capitals on their own. A heading set in spaced capitals arrives as such crumbs: "P", "R", "E", "P T", "I" … */
+const crumb = (s) => { const t = s.trim(); return t.length >= 1 && t.length <= 5 && t.split(' ').every((w) => w.length <= 3 && /^\p{Lu}+$/u.test(w)); };
 
 /** Joins fragments that sit on one baseline with only a word gap between them. Wider gaps stay separate cells. */
 function mergeRows(all) {
@@ -80,12 +91,14 @@ function mergeBands(src) {
   for (const l of sorted) { const band = bands[bands.length - 1]; if (band && Math.abs(midY(band[0]) - midY(l)) < h * 0.45) band.push(l); else bands.push([l]); }
   const out = [];
   for (const band of bands) {
-    let cur = null;
+    let cur = null, tail = '';
     for (const l of [...band].sort((a, b) => a.left - b.left)) {
       if (cur && l.left - cur.right < h * 1.2) {
-        const spaced = l.left - cur.right > h * 0.15 || cur.text.endsWith(' ') || l.text.startsWith(' ');
+        const gap = l.left - cur.right, spelled = crumb(tail) && crumb(l.text) && gap < h * 0.3;
+        const spaced = cur.text.endsWith(' ') || l.text.startsWith(' ') || (gap > h * 0.15 && !spelled);
         cur = ln({ text: spaced ? `${cur.text.trimEnd()} ${l.text.trimStart()}` : cur.text + l.text, left: cur.left, top: Math.min(cur.top, l.top), right: Math.max(cur.right, l.right), bottom: Math.max(cur.bottom, l.bottom), page: cur.page, confidence: minConf(cur.confidence, l.confidence) });
       } else { if (cur) out.push(cur); cur = l; }
+      tail = l.text;
     }
     if (cur) out.push(cur);
   }
@@ -112,10 +125,15 @@ function cut(lines, h, out, depth, ctx = { alt: [], notes: [], applied: true }) 
   const byTop = [...lines].sort((a, b) => a.top - b.top);
   const gaps = []; let bottom = byTop[0].bottom;
   for (let i = 1; i < byTop.length; i++) { const gap = byTop[i].top - bottom; if (gap > h * 0.6) gaps.push([gap, i]); bottom = Math.max(bottom, byTop[i].bottom); }
-  for (const [, at] of [...gaps].sort((a, b) => b[0] - a[0]).slice(0, 8)) {
+  const widest = [...gaps].sort((a, b) => b[0] - a[0]);
+  for (const [, at] of widest.slice(0, 8)) {
     const upper = byTop.slice(0, at), lower = byTop.slice(at);
     if (verticalGutter(upper, h) != null || verticalGutter(lower, h) != null) { cut(upper, h, out, depth + 1, ctx); cut(lower, h, out, depth + 1, ctx); return; }
   }
+  // columns with a title above and more text below need two cuts: the tallest part between two gaps that has a gutter
+  const edges = [0, ...widest.slice(0, 12).map((g) => g[1]).sort((a, b) => a - b), byTop.length]; let from = 0, to = 0;
+  for (let i = 0; i < edges.length; i++) for (let j = i + 1; j < edges.length; j++) if (edges[j] - edges[i] > to - from && verticalGutter(byTop.slice(edges[i], edges[j]), h) != null) { from = edges[i]; to = edges[j]; }
+  if (to > from) { for (const part of [byTop.slice(0, from), byTop.slice(from, to), byTop.slice(to)]) if (part.length) cut(part, h, out, depth + 1, ctx); return; }
   out.push(rowsInOrder(lines, h));
 }
 
@@ -158,7 +176,7 @@ function rowsInOrder(lines, h) {
   return out;
 }
 
-// ---- fraction pieces and amount columns (iOS PDF repair, 2026-11) ----
+// ---- step numbers, facts, fraction pieces and amount columns ----
 
 /** A region that holds a whole recipe: an Ingredients heading and a Directions heading (a table block carries its heading in its first line). */
 function isRecipeCard(lines) {
@@ -168,7 +186,93 @@ function isRecipeCard(lines) {
 
 function prepare(frags) {
   const h = Math.max(median(frags.map(height)), 0.001);
-  return peelTables(joinFractionPieces(frags, h), h);
+  return peelTables(joinStepNumbers(joinFractionPieces(frags, h), h), h);
+}
+
+const NUMBER_ALONE = /^(\d{1,2})[.):]?$/, NUMBER_FIRST = /^(\d{1,2})\s+\p{Lu}.*$/u;
+const STEPS_HEADING = /^\W*(directions?|instructions?|method|preparation|steps)\b.{0,12}$/i;
+const afterNumber = (s) => s.trim().replace(/^\S+\s+/, '');
+const joinTwo = (a, b, text) => ln({ text, left: a.left, top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom), page: a.page, confidence: minConf(a.confidence, b.confidence) });
+
+/**
+ * Many recipes print the step numbers in a column of their own, beside the text and without a full stop. Each number goes back
+ * in front of its step ("1. Season the roast"), so it is neither read as an amount nor as a column. Only numbers that count up,
+ * one below the other, next to sentences or under a Directions heading are taken; "1 | cup flour" stays an amount.
+ */
+function joinStepNumbers(frags, h) {
+  const plain = frags.filter((l) => !l.table);
+  /** the words that go on to the right of `from`, up to the first clear gap */
+  const after = (from) => {
+    const out = []; let at = from;
+    for (const o of plain.filter((x) => x !== from && x.left >= from.right - h * 0.1 && Math.abs(midY(x) - midY(from)) < h * 0.45).sort((a, b) => a.left - b.left)) { if (o.left - at.right > h * 1.2) break; out.push(o); at = o; }
+    return out;
+  };
+  const found = [];
+  for (const l of plain) {
+    const t = l.text.trim(), alone = NUMBER_ALONE.exec(t), m = alone || NUMBER_FIRST.exec(t);
+    if (!m) continue;
+    const value = parseInt(m[1], 10);
+    if (!alone) { const words = after(l); found.push({ piece: l, value, alone: false, words, text: [afterNumber(t), ...words.map((w) => w.text.trim())].join(' ') }); continue; }
+    if (width(l) > h * 3.2) continue;
+    // a large number can stand beside the first two lines of its step: the upper one is where the step begins
+    const near = plain.filter((x) => x !== l && x.left >= l.right - h * 0.1 && x.left - l.right <= h * 4 && midY(x) > l.top - h * 0.6 && midY(x) < l.bottom + h * 0.6);
+    if (!near.length) continue;
+    const edge = Math.min(...near.map((x) => x.left));
+    const first = near.filter((x) => x.left <= edge + h * 0.6).sort((a, b) => midY(a) - midY(b))[0];
+    const words = [first, ...after(first)];
+    found.push({ piece: l, value, alone: true, words, text: words.map((w) => w.text.trim()).join(' ') });
+  }
+  found.sort((a, b) => a.piece.top - b.piece.top);
+  const made = new Map(), gone = new Set(), seen = new Set();
+  const centre = (n) => (n.alone ? midX(n.piece) : n.piece.left + h * 0.35);
+  for (const start of found) {
+    if (seen.has(start)) continue;
+    const run = [start];
+    for (const n of found) { const last = run[run.length - 1]; if (!seen.has(n) && n.piece.top > last.piece.top && n.value === last.value + 1 && Math.abs(centre(n) - centre(start)) <= h * 0.9) run.push(n); }
+    run.forEach((n) => seen.add(n));
+    if (run.length < 2) continue;
+    const under = start.value === 1 && plain.some((x) => STEPS_HEADING.test(x.text.trim()) && x.bottom <= start.piece.top + h * 0.2 && start.piece.top - x.bottom <= h * 4 && Math.abs(x.left - start.piece.left) <= h * 6);
+    const sentences = run.filter((n) => n.text.trim().split(' ').length >= 5 && (n.text.trimEnd().endsWith('.') || n.text.length >= 45)).length;
+    if (!under && sentences * 2 < run.length) continue;
+    for (const n of run) {
+      if (!n.alone) { made.set(n.piece, ln({ ...n.piece, text: `${n.value}. ${afterNumber(n.piece.text)}` })); continue; }
+      const first = n.words[0]; gone.add(n.piece);
+      made.set(first, joinTwo(n.piece, first, `${n.value}. ${first.text.trimStart()}`));
+    }
+  }
+  return made.size ? frags.filter((l) => !gone.has(l)).map((l) => made.get(l) || l) : frags;
+}
+
+const FACT_LABEL = /^(serves|servings?|yields?|makes|(?:prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|total|active|chill(?:ing)?|rest(?:ing)?)(?: time)?|ready in|in all)\s*:?$/i;
+const FACT_VALUE = /^(?:about |approx\.? |~ ?)?[\d¼½¾⅓⅔].{0,23}$/i;
+
+/** "SERVES  PREP TIME  COOK TIME" over "4  15 min  30 min" is what many recipe cards print. Row by row that reads as nonsense; here every label gets its own number. */
+function facts(rows) {
+  const plain = rows.filter((l) => !l.table), labels = plain.filter((l) => FACT_LABEL.test(l.text.trim()));
+  if (labels.length < 2) return rows;
+  const h = Math.max(median(plain.map(height)), 0.001), values = plain.filter((l) => FACT_VALUE.test(l.text.trim()));
+  const gone = new Set(), made = [], bands = [];
+  for (const l of [...labels].sort(byTopThenLeft)) { const b = bands[bands.length - 1]; if (b && Math.abs(midY(b[0]) - midY(l)) < h * 0.45) b.push(l); else bands.push([l]); }
+  for (const band of bands) {
+    if (band.length < 2) continue;
+    const partners = (below) => {
+      const taken = new Set(), pairs = [];
+      for (const l of band) {
+        const off = (v) => Math.abs(v.left + v.right - l.left - l.right);
+        const v = values.filter((x) => !taken.has(x) && !gone.has(x) && (below ? midY(x) > midY(l) && x.top - l.bottom < h * 1.6 : midY(x) < midY(l) && l.top - x.bottom < h * 1.6) && Math.abs(midY(x) - midY(l)) > h * 0.45
+          && (off(x) / 2 < Math.max(width(l), width(x)) / 2 + h * 0.5 || Math.abs(x.left - l.left) < h * 0.6)).sort((a, b) => (Math.abs(midY(a) - midY(l)) * 4 + off(a)) - (Math.abs(midY(b) - midY(l)) * 4 + off(b)))[0];
+        if (v) { taken.add(v); pairs.push([l, v]); }
+      }
+      return pairs;
+    };
+    const down = partners(true), pairs = down.length >= 2 ? down : partners(false);
+    if (pairs.length < 2) continue;
+    const cells = pairs.flat(); cells.forEach((c) => gone.add(c));
+    const name = (l) => { const t = l.text.trim().replace(/[:\s]+$/, ''); return /^in all$/i.test(t) ? 'Total time' : t; };
+    made.push(ln({ text: pairs.sort((a, b) => a[0].left - b[0].left).map(([l, v]) => `${name(l)}: ${v.text.trim()}`).join('\n'),
+      left: Math.min(...cells.map((c) => c.left)), top: Math.min(...cells.map((c) => c.top)), right: Math.max(...cells.map((c) => c.right)), bottom: Math.max(...cells.map((c) => c.bottom)), page: band[0].page, table: true }));
+  }
+  return made.length ? [...rows.filter((l) => !gone.has(l)), ...made] : rows;
 }
 
 const FRACTION = /^\d+\s*[⁄/]\s*\d+$/;
@@ -191,7 +295,21 @@ function joinFractionPieces(frags, h) {
       made.push(ln({ text: text.replace(/[⁄]/g, '/'), left: Math.min(...group.map((g) => g.left)), top: Math.min(...group.map((g) => g.top)), right: Math.max(...group.map((g) => g.right)), bottom: Math.max(...group.map((g) => g.bottom)), page: group[0].page, confidence: group.reduce((c, g) => minConf(c, g.confidence), null) }));
     }
   }
-  return used.size ? [...frags.filter((l) => !used.has(l)), ...made] : frags;
+  return wholeAndPart(used.size ? [...frags.filter((l) => !used.has(l)), ...made] : frags, h);
+}
+
+/** "1" and "1/2" a word space apart are one amount: "1 1/2". */
+function wholeAndPart(frags, h) {
+  const wholes = frags.filter((l) => !l.table && /^\d{1,2}$/.test(l.text.trim()));
+  if (!wholes.length) return frags;
+  const used = new Set(), made = [];
+  for (const f of frags) {
+    if (f.table || !/^(?:\d+\s*[⁄/]\s*\d+|[½⅓⅔¼¾⅛⅜⅝⅞])$/.test(f.text.trim())) continue;
+    const n = wholes.find((x) => !used.has(x) && f.left - x.right >= -h * 0.1 && f.left - x.right <= h * 0.7 && Math.min(x.bottom, f.bottom) - Math.max(x.top, f.top) >= Math.min(height(x), height(f)) * 0.4);
+    if (!n) continue;
+    used.add(n); used.add(f); made.push(joinTwo(n, f, `${n.text.trim()} ${f.text.trim()}`));
+  }
+  return made.length ? [...frags.filter((l) => !used.has(l)), ...made] : frags;
 }
 
 const AMOUNT = /^(?:\d+\s+)?\d+\s*[⁄/]\s*\d+$|^\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?$|^(?:\d+\s*)?[½⅓⅔¼¾⅛⅜⅝⅞]$/;
@@ -242,12 +360,20 @@ function peelOne(frags, h) {
     const words = band.filter((o) => o.right <= R + 0.01);
     const lines = textLines(words, h);
     if (!lines.length) continue;
-    const blocks = [];
-    for (const l of lines) { const b = blocks[blocks.length - 1]; if (b && l.top - b.bottom <= h * 0.4) b.lines.push(l), b.bottom = Math.max(b.bottom, l.bottom); else blocks.push({ lines: [l], top: l.top, bottom: l.bottom }); }
     const centre = (o) => (o.top + o.bottom) / 2;
-    const target = (a) => blocks.map((b) => ({ b, o: overlap(a, b) })).sort((x, y) => y.o - x.o || Math.abs(centre(x.b) - centre(a)) - Math.abs(centre(y.b) - centre(a)))[0];
-    const given = new Map();
-    for (const a of stack) { const t = target(a); if (t && t.o > -h * 0.5) { if (!given.has(t.b)) given.set(t.b, []); given.get(t.b).push(a); } }
+    // how much space may there be inside one ingredient? The right answer is the one where every amount has a block of its own and sits at its middle
+    const blocksAt = (limit) => { const out2 = []; for (const l of lines) { const b = out2[out2.length - 1]; if (b && l.top - b.bottom <= limit) { b.lines.push(l); b.bottom = Math.max(b.bottom, l.bottom); } else out2.push({ lines: [l], top: l.top, bottom: l.bottom }); } return out2; };
+    const give = (bs) => {
+      const g = new Map();
+      for (const a of stack) { const t = bs.map((b) => ({ b, o: overlap(a, b) })).sort((x, y) => y.o - x.o || Math.abs(centre(x.b) - centre(a)) - Math.abs(centre(y.b) - centre(a)))[0]; if (t && t.o > -h * 0.5) { if (!g.has(t.b)) g.set(t.b, []); g.get(t.b).push(a); } }
+      return g;
+    };
+    const spaces = [...new Set(lines.slice(1).map((l, i) => l.top - lines[i].bottom).filter((g) => g > h * 0.4 && g < h * 1.6).map((g) => g * 1.02))].sort((x, y) => x - y);
+    let blocks = [], given = new Map(), off = Infinity, own = -1;
+    for (const limit of [h * 0.4, ...spaces]) {
+      const b = blocksAt(limit), g = give(b), o = [...g].reduce((n, [k, v]) => n + v.reduce((m, a) => m + Math.abs(centre(k) - centre(a)), 0), 0);
+      if (g.size > own || (g.size === own && o < off - h * 0.2)) { blocks = b; given = g; own = g.size; off = o; }
+    }
     if (given.size < 3) continue;
     const joined = (b) => b.lines.reduce((t, l) => (t ? (/-$/.test(t) ? t + l.text : `${t} ${l.text}`) : l.text), '');
     const taken = new Set([...given.values()].flat());
@@ -257,7 +383,7 @@ function peelOne(frags, h) {
     const body = new Set(words.filter((w) => w.bottom >= bodyTop - 0.5 && w.top <= bodyBottom + 0.5));
     const left = Math.min(...[...taken].map((a) => a.left), L);
     // a short heading right above the table (Ingredients) belongs to it
-    const above = others.filter((o) => !body.has(o) && o.bottom <= bodyTop + 0.5 && bodyTop - o.bottom <= h * 1.5 && o.left >= left - tol && o.right <= R + 0.01).sort((a, b) => b.bottom - a.bottom);
+    const above = others.filter((o) => !body.has(o) && o.bottom <= bodyTop + 0.5 && o.right <= R + 0.01 && (SECTION_WORD.test(o.text) ? bodyTop - o.bottom <= h * 3 && o.right > left && o.left >= left - h * 6 : bodyTop - o.bottom <= h * 1.5 && o.left >= left - tol)).sort((a, b) => b.bottom - a.bottom);
     let heading = [];
     if (above.length) { heading = above.filter((o) => Math.abs(centre(o) - centre(above[0])) < h * 0.45); if (heading.length > 4) heading = []; }
     const headText = heading.sort((a, b) => a.left - b.left).map((o) => o.text.trim()).join(' ');

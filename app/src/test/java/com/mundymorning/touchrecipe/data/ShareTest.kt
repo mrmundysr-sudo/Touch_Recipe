@@ -31,7 +31,7 @@ import java.util.zip.ZipOutputStream
 /** Recipes travelling between two phones as files: nothing is lost, nothing is doubled, nothing of the receiver's changes without being asked. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
-class ShareTest {
+open class ShareTest {
     private val base: Context get() = ApplicationProvider.getApplicationContext()
 
     /** A phone of its own: separate files, settings and database. */

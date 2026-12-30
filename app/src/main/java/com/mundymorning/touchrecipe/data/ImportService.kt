@@ -252,9 +252,12 @@ class ImportService(
             if (lines.isEmpty()) throw ImportFailure("No text could be found in that PDF. If it is a scan, try a sharper copy, or use Paste or Type Recipe.", retryable = true)
             if (pageCount > readable) notes += ImportWarning("recipe", "This PDF has $pageCount pages; only the first $readable were read. The rest was not imported.")
             if (skipped > 0) notes += ImportWarning("recipe", "$skipped scanned page${if (skipped == 1) " was" else "s were"} not read (only ${PdfPages.MAX_OCR_PAGES} scanned pages are read per import).")
-            val draft = if (ocrPages > 0) ocrDraft(lines, layer?.title) else TextRecipeParser.parse(LayoutReader.read(lines), ImportMethod.TEXT, titleHint = layer?.title)
+            val page = LayoutReader.readWithNotes(lines); notes += page.notes.map { ImportWarning("recipe", it, Severity.INFO) }
+            val draft = if (ocrPages > 0) ocrDraft(lines, layer?.title) else TextRecipeParser.parse(page.text, ImportMethod.TEXT, titleHint = layer?.title)
             val kept = originals?.copyFromUri(Uri.fromFile(file), "pdf")
-            return draft.copy(warnings = draft.warnings + notes, suggestedPhoto = cover, source = OriginalSource(SourceKind.PDF, draft.recipe.sourceUrl, listOfNotNull(kept), LayoutReader.read(lines), now(), dishPhoto = dishFile))
+            // nothing the page says is thrown away: a second recipe beside the first stays with the original
+            val said = if (page.extra.isEmpty()) page.text else page.text + "\n\n--- Another recipe on the same page ---\n\n" + page.extra
+            return draft.copy(warnings = draft.warnings + notes, suggestedPhoto = cover, source = OriginalSource(SourceKind.PDF, draft.recipe.sourceUrl, listOfNotNull(kept), said, now(), dishPhoto = dishFile))
         } finally { file.delete() }
     }
 

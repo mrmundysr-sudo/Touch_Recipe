@@ -1,0 +1,50 @@
+{
+ "about": "Amounts that happen to be 1, 2, 3 are amounts, not step numbers.",
+ "pieces": [
+  ["Sunday Waffles",40,40,170,60],
+  ["Ingredients",40,80,110,92],
+  ["1",40,104,45,112],
+  ["cup flour",70,104,118,112],
+  ["2",40,124,45,132],
+  ["eggs, beaten",70,124,130,132],
+  ["3",40,144,45,152],
+  ["tbsp melted butter",70,144,160,152],
+  ["4",40,164,45,172],
+  ["drops vanilla",70,164,134,172],
+  ["Directions",40,200,104,212],
+  ["Whisk everything together until no lumps are left.",40,224,290,232],
+  ["Bake in a hot waffle iron until golden, about 4 minutes.",40,244,310,252]
+ ],
+ "text": [
+  "Sunday Waffles",
+  "",
+  "Ingredients",
+  "1 cup flour",
+  "2 eggs, beaten",
+  "3 tbsp melted butter",
+  "4 drops vanilla",
+  "",
+  "Directions",
+  "Whisk everything together until no lumps are left.",
+  "Bake in a hot waffle iron until golden, about 4 minutes."
+ ],
+ "another": [],
+ "recipe": {
+  "title": "Sunday Waffles",
+  "servings": null,
+  "prep": null,
+  "cook": null,
+  "total": null,
+  "ingredients": [
+   "1 cup flour",
+   "2 eggs, beaten",
+   "3 tbsp melted butter",
+   "4 drops vanilla"
+  ],
+  "directions": [
+   "Whisk everything together until no lumps are left.",
+   "Bake in a hot waffle iron until golden, about 4 minutes."
+  ],
+  "notes": ""
+ }
+}

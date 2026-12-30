@@ -9,6 +9,9 @@ import org.json.JSONObject
 import java.math.BigDecimal
 
 private fun <T> JSONObject.objectMap(f:(String)->T): Map<String,T> = keys().asSequence().associateWith(f)
+/** Uses the store and closes it. Never Kotlin's "use" here: a database helper only became closeable that way in Android 10, and on 8 and 9 it fails when run. */
+internal inline fun <T> GroceryStore.whileOpen(work: (GroceryStore) -> T): T = try { work(this) } finally { close() }
+
 class GroceryStore(context: Context) : SQLiteOpenHelper(context,"grocery.db",null,2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE item(k TEXT PRIMARY KEY, trashed INTEGER NOT NULL CHECK(trashed IN (0,1)), body TEXT NOT NULL)")

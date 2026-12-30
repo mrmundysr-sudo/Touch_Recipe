@@ -9,7 +9,7 @@ import { validate } from './validator.js';
 const HEAD_TAIL = '(?:\\s*\\(?\\d{1,3}\\)?|(?:\\s+\\d(?:/\\d)?\\s?x)+|\\s+(?:us customary|metric|scale|cook mode)(?:\\s.*)?)?';
 const ingHeader = new RegExp('^\\W*(ingredients?|what you.?ll need|you will need|for the .*)\\W*' + HEAD_TAIL + '\\W*$', 'i');
 const dirHeader = new RegExp('^\\W*(directions?|instructions?|method|preparation|steps?|procedure|how to make( it)?)\\W*' + HEAD_TAIL + '\\W*$', 'i');
-const noteHeader = /^\W*(notes?|tips?|substitutions?|variations?|cook'?s notes?)\W*:?\s*$/i;
+const noteHeader = /^\W*(notes?|tips?|substitutions?|variations?|cook'?s notes?|(?:the )?story(?: behind (?:it|(?:this|the) recipe))?)\W*:?\s*$/i;
 // any leading marks (bullets, tick boxes, circled numbers, private-use glyphs) that are not text, a digit, a fraction or a bracket
 const bullet = /^[^\p{L}\p{Nd}(\[¼½¾⅓⅔⅛⅜⅝⅞]+/u;
 const stepNum = /^\s*(?:step\s*)?\d{1,2}\s*[.):\-]\s+/i;

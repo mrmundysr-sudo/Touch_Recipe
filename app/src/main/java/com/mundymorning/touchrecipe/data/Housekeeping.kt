@@ -23,9 +23,9 @@ class Housekeeping(private val c: AppContainer) {
     suspend fun upkeep() = withContext(Dispatchers.IO) {
         val before = c.prefs.lastVersion
         if (before != BuildConfig.VERSION_NAME) {
-            // an existing library has just met a new version of the app: keep it as it is now
-            if (c.repo.recipeCount() > 0) runCatching { c.backup.safety.make(SafetyReason.AFTER_UPDATE) }
-            c.prefs.lastVersion = BuildConfig.VERSION_NAME
+            // an existing library has just met a new version of the app: keep it as it is now. If that does not work, the next start tries again
+            val kept = runCatching { !c.backup.hasAnything() || c.backup.safety.make(SafetyReason.AFTER_UPDATE) != null }.onFailure { android.util.Log.w("TouchRecipe", "the copy after the update", it) }
+            if (kept.getOrDefault(false)) c.prefs.lastVersion = BuildConfig.VERSION_NAME
         }
         if (c.clock() - c.prefs.tidiedAt > WEEK_MS) {
             listOf(Sharing.FOLDER, "restoring").forEach { java.io.File(c.context.filesDir, it).deleteRecursively() }   // left behind if the app was closed while a file was open

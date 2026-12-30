@@ -22,14 +22,14 @@ function number(s, start) {
     let v = parseFloat(m[0]);
     const dec = at('[.,](\\d{1,2})(?!\\d)', s, i);
     if (dec) { v += parseFloat('0.' + dec[1]); return [v, dec.end]; }
-    const fr = at('\\s?/\\s?(\\d+)', s, i);
+    const fr = at('\\s?[/⁄∕]\\s?(\\d+)', s, i);   // web pages and PDFs also use the "fraction slash" ⁄
     if (fr) {
       const d = parseFloat(fr[1]);
       if (d === 0) return null;
       return [v / d, fr.end];
     }
     if (i < s.length && vulgar[s[i]] !== undefined) return [v + vulgar[s[i]], i + 1];
-    const mixed = at('[ \\u00a0\\u2009\\-](\\d+)\\s?/\\s?(\\d+)', s, i);
+    const mixed = at('[ \\u00a0\\u2009\\-](\\d+)\\s?[/⁄∕]\\s?(\\d+)', s, i);
     if (mixed) {
       const d = parseFloat(mixed[2]);
       if (d !== 0) return [v + parseFloat(mixed[1]) / d, mixed.end];
@@ -154,7 +154,7 @@ const MISREAD_ONE = new RegExp(`^(\\s*[-–•*·]?\\s*)[Il|!](?=\\s+(?:${MISREA
 export function fixMisreadOne(text) { return String(text ?? '').replace(MISREAD_ONE, (m, lead) => `${lead}1`); }
 
 export function tidyAmounts(text) {
-  let s = fixMisreadOne(text);
+  let s = fixMisreadOne(String(text ?? '').replace(/(?<=\d)\s?[⁄∕]\s?(?=\d)/g, '/'));
   if (!/[\d¼½¾⅐-⅞]/.test(s)) return s;
   // 1 1/2 and 1-1/2 -> 1½
   s = s.replace(/(?<![\d.,/])(\d+)(?:\s+|-)(\d{1,2})\/(\d{1,2})(?![\d/])/g, (m, w, n, d) => (SLASH_GLYPH[`${n}/${d}`] ? w + SLASH_GLYPH[`${n}/${d}`] : m));

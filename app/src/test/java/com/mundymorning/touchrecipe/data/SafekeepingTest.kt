@@ -32,7 +32,7 @@ import java.util.zip.ZipOutputStream
 /** What a family writes down must not be lost: upgrades, edits, deletes, backups, interruptions and damaged files. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
-class SafekeepingTest {
+open class SafekeepingTest {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private fun blocking(block: suspend () -> Unit) { runBlocking { block() } }
     /** For work that visits the main thread: keeps that thread running while the work is done elsewhere. */
@@ -301,6 +301,15 @@ class SafekeepingTest {
         assertEquals("Nonna Rosa", f.c.repo.getRecipe("h1")!!.family!!.from); assertTrue(f.c.photos.exists(f.family)); assertNotNull(f.c.originals.forRecipe("h1"))
         assertNull(f.c.housekeeping.eraseEverything(keepCopy = false))
         assertEquals(0, f.c.photos.all().size); assertEquals(0, f.c.originals.allFiles().size); assertTrue(f.c.backup.safety.all().isEmpty()); assertTrue(f.c.repo.deletedRecipes().first().isEmpty())
+    }
+
+    @Test fun theFirstStartAfterAnUpdateKeepsACopyAndTriesAgainWhenItCannot() = blocking {
+        val c = full().c; val dir = File(ctx.filesDir, "safety"); dir.deleteRecursively(); c.prefs.lastVersion = ""
+        dir.writeText("something is in the way")   // the copy cannot be written
+        c.housekeeping.upkeep(); assertEquals("not ticked off", "", c.prefs.lastVersion)
+        dir.delete(); c.housekeeping.upkeep()
+        assertEquals(listOf(SafetyReason.AFTER_UPDATE), c.backup.safety.all().map { it.reason }); assertTrue(c.prefs.lastVersion.isNotEmpty())
+        c.housekeeping.upkeep(); assertEquals("once is enough", 1, c.backup.safety.all().size)
     }
 
     @Test fun safetyCopiesStaySmallAndFew() = blocking {

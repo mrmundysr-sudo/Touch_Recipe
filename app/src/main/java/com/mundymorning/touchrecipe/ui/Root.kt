@@ -3,6 +3,8 @@ package com.mundymorning.touchrecipe.ui
 import android.app.Activity
 import android.content.Context
 import android.provider.Settings
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -35,6 +37,7 @@ import com.mundymorning.touchrecipe.ui.art.GlowController
 import com.mundymorning.touchrecipe.ui.art.TourHost
 import com.mundymorning.touchrecipe.ui.art.LocalArt
 import com.mundymorning.touchrecipe.ui.art.LocalGlowController
+import com.mundymorning.touchrecipe.ui.art.LocalPaper
 import com.mundymorning.touchrecipe.ui.components.LocalAppScope
 import com.mundymorning.touchrecipe.ui.components.LocalSnack
 import com.mundymorning.touchrecipe.ui.screens.*
@@ -74,6 +77,20 @@ private class PrefsGlow(val c: AppContainer) : GlowController {
     private val shown = HashSet<String>()
     override fun shouldPlay(page: String) = page !in shown && c.prefs.glowPlays(page) < plays
     override fun played(page: String) { shown += page; c.prefs.markGlowPlayed(page) }
+}
+
+/**
+ * The clock and the icons at the screen's edges: light on dark pages and on the painted kitchen, dark on paper. They follow the page
+ * and the theme chosen in the app, not the phone's own dark setting. Nothing is laid over the picture behind the navigation buttons.
+ */
+@Composable
+private fun SystemBars(activity: Activity?, light: Boolean) {
+    LaunchedEffect(activity, light) {
+        val a = activity as? androidx.activity.ComponentActivity ?: return@LaunchedEffect
+        val clear = android.graphics.Color.TRANSPARENT; val style = if (light) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+        a.enableEdgeToEdge(style, style)
+        if (android.os.Build.VERSION.SDK_INT >= 29) a.window.isNavigationBarContrastEnforced = false
+    }
 }
 
 fun systemReducedMotion(context: Context): Boolean =
@@ -153,6 +170,8 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                     }
                     composable(Routes.ORIGINAL, listOf(navArgument("id") { type = NavType.StringType })) { OriginalScreen(c, nav, it.arguments!!.getString("id")!!) }
                 }
+                val at = here?.destination?.route
+                SystemBars(activity, light = LocalPaper.current.dark || at == Routes.HUB || (at == Routes.DRAWER && !largeText))
                 ReceiveShareHost(c, nav, arrived)
                 // Top, over the pages' decorative title space: a bottom snackbar would cover (and swallow taps on) Save, Next, Add Item.
                 SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp)) { MessageSlip(it) }

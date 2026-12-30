@@ -40,8 +40,8 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
         val from = if (kitchen.isBlank()) "" else "From the kitchen of ${kitchen.trim()}"; val low = sheet.height - (if (sheet.small) 14f else 27f)
         return pages.mapIndexed { i, p ->
             p.at(0f, low) { c ->
-                if (from.isNotEmpty()) centred(c, from, sheet.width / 2, 0f, faces.hand(if (sheet.small) 12.5f else 15f))
-                if (pages.size > 1) c.drawText("${i + 1} of ${pages.size}", sheet.width - x, 0f, faces.sans(if (sheet.small) 7.5f else 8.5f, Print.SOFT).apply { textAlign = Paint.Align.RIGHT })
+                if (from.isNotEmpty()) faces.hand(if (sheet.small) 12.5f else 15f).centred(c, from, sheet.width / 2, 0f)
+                if (pages.size > 1) faces.sans(if (sheet.small) 7.5f else 8.5f, Print.SOFT).right(c, "${i + 1} of ${pages.size}", sheet.width - x, 0f)
             }
             leaf(p)
         }
@@ -71,7 +71,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
             val pw = if (dish != null && !across) wide * 0.41f else 0f; val herb = if (sheet.small) 26f else 46f
             val beside = if (across) wide else if (dish != null) wide - pw - 24 else wide - herb - 14
             if (across) { page.shots += Shot(dish!!, x, y, wide, hero); y += hero + 17 }
-            else if (!chapter.isNullOrBlank()) { page.at(x, y) { c -> c.drawText(chapter.uppercase(), 0f, 8f, faces.caps(7.6f, Print.ACCENT)) }; y += 17 }
+            else if (!chapter.isNullOrBlank()) { page.at(x, y) { c -> faces.caps(7.6f, Print.ACCENT).write(c, chapter.uppercase(), 0f, 8f) }; y += 17 }
             val head = ArrayDeque<Part>(); val from = listOfNotNull(family?.from?.trim()?.takeIf { it.isNotEmpty() }?.let { "From $it" }, family?.since?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.first().isDigit()) "since $it" else it }).joinToString(", ").replaceFirstChar { it.uppercase() }
             head += listOf(33f, 29f, 25f, 21f).map { it * (if (k > 1) 1f + (k - 1) * 0.4f else k) }.map { s -> Words(title, faces.display(s), beside, s * 1.13f, whole = true) }.let { all -> all.firstOrNull { it.lines <= (if (across) 2 else 3) } ?: all.last() }
             if (from.isNotEmpty()) head += Words(from, faces.hand(18 * k, Print.ACCENT), beside, 20 * k, 6 * k)
@@ -121,7 +121,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
                     if (y + 40 + max(96f, block) > floor) y = next(y) else { y += 22; ornament(page, y); y += 16 }
                     val sw = if (aside != null) wide - aw - 24 else wide; val at = y; val tale = ArrayDeque<Part>()
                     tale += Words("The story behind it", faces.display(17f * k), sw, 21f * k, keep = true)
-                    listOf(family.place, family.occasion).map { it.trim() }.filter { it.isNotEmpty() }.joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let { tale += Words(it, faces.sans(9f * k, Print.BRASS, 700), sw, 12f * k, 4f, keep = family.story.isNotBlank()) }
+                    listOf(family.place, family.occasion).map { it.trim() }.filter { it.isNotEmpty() }.joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let { tale += Words(it, faces.sans(9f * k, Print.BRASS, heavy = true), sw, 12f * k, 4f, keep = family.story.isNotBlank()) }
                     family.story.trim().split(Regex("\\n+")).map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { i, t -> tale += Words(t, faces.serif(11.2f * k), sw, 16.4f * k, if (i == 0) 8f else 7f) }
                     if (aside != null) { page.album(find(aside.file)!!, x + wide - aw, at + 3, aw, ah); caption?.let { page.at(x + wide - aw, at + ah + 9, it) } }
                     y = page.pour(tale, x, y, floor, false)
@@ -143,13 +143,13 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
                     val w = if (row.size == 1 && shots.size == 1) 200f else if (row.size == 2) 190f else (wide - 36) / 3; val h = w * 0.78f; val tall = h + 24
                     if (y + 18 + tall > floor) y = next(y) else y += 18
                     val at = y; val lead = (wide - (row.size * w + (row.size - 1) * 18)) / 2
-                    row.forEachIndexed { i, (file, says) -> val px = x + lead + i * (w + 18); page.album(find(file)!!, px, at, w, h); if (says.isNotBlank()) page.at(px, at) { c -> centred(c, cut(says, faces.hand(13f), w), w / 2, h + 15, faces.hand(13f)) } }
+                    row.forEachIndexed { i, (file, says) -> val px = x + lead + i * (w + 18); page.album(find(file)!!, px, at, w, h); if (says.isNotBlank()) page.at(px, at) { c -> faces.hand(13f).run { centred(c, cut(says, w), w / 2, h + 15) } } }
                     y += tall
                 }
             }
             // where it was found is told once, small, at the very end
             val source = listOfNotNull(r.sourceUrl?.takeIf { it.isNotBlank() }?.removePrefix("https://")?.removePrefix("http://")?.removePrefix("www.")?.trimEnd('/'), r.sourceName?.takeIf { it.isNotBlank() }).firstOrNull()
-            if (source != null) { if (y + 26 * k > floor) y = next(y) - 12 * k; val at = y + 14 * k; y = at + 11 * k; page.at(x, at) { c -> val pen = faces.italic(8.8f * k); c.drawText(cut("Source: $source", pen, wide), 0f, 8 * k, pen) } }
+            if (source != null) { if (y + 26 * k > floor) y = next(y) - 12 * k; val at = y + 14 * k; y = at + 11 * k; page.at(x, at) { c -> faces.italic(8.8f * k).run { write(c, cut("Source: $source", wide), 0f, 8 * k) } } }
             if (pages.size == 1) room = floor - y
             if (chapter != null) lines(page, y)
             if (!sheet.small) originals(cards.filter { it.isFile })
@@ -170,7 +170,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
                 val rule = Print.line(0.7f, Print.BRASS); c.drawLine(0f, 0f, wide, 0f, rule); c.drawLine(0f, h, wide, h, rule); val cell = wide / say.size
                 say.forEachIndexed { i, (label, value) ->
                     val mid = cell * i + cell / 2
-                    if (sheet.small) centred(c, "$label $value", mid, 11.6f, faces.serif(9f, Print.INK, 600)) else { centred(c, label.uppercase(), mid, 13 * k, faces.caps(7 * k, Print.SOFT)); centred(c, value, mid, 27 * k, faces.serif(12.5f * k, Print.INK, 600)) }
+                    if (sheet.small) faces.serif(9f, heavy = true).centred(c, "$label $value", mid, 11.6f) else { faces.caps(7 * k, Print.SOFT).centred(c, label.uppercase(), mid, 13 * k); faces.serif(12.5f * k, heavy = true).centred(c, value, mid, 27 * k) }
                     if (i > 0) c.drawLine(cell * i, 6f, cell * i, h - 6, Print.line(0.5f, Print.HAIR))
                 }
             }
@@ -181,10 +181,10 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
 
         private fun needs(width: Float): List<Part> {
             if (r.ingredients.isEmpty()) return emptyList()
-            val factor = Quantities.factor(r.servings, servings); val out = ArrayList<Part>(); out += heading("Ingredients", width)
+            val factor = Quantities.factor(r.servings, servings); val list = faces.sans(10.4f * k); val out = ArrayList<Part>(); out += heading("Ingredients", width)
             r.ingredients.forEachIndexed { i, it ->
                 if (it.header) out += Words(it.text.trimEnd(':').uppercase(), faces.caps(7.8f * k), width, 11.5f * k, 9 * k, keep = true)
-                else out += Words(Print.ingredient(Print.amounts(Measures.line(Quantities.scale(it.text, factor), measures)), (9 * k).toInt()), faces.sans(10.4f * k), width, 13.4f * k, if (i == 0 || r.ingredients[i - 1].header) 5 * k else 3.6f * k)
+                else out += Words(Print.ingredient(Print.amounts(Measures.line(Quantities.scale(it.text, factor), measures)), 9 * k, list), list, width, 13.4f * k, if (i == 0 || r.ingredients[i - 1].header) 5 * k else 3.6f * k)
             }
             return out
         }
@@ -193,10 +193,10 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
             if (r.directions.isEmpty()) return emptyList()
             val out = ArrayList<Part>(); out += heading("Directions", width); var n = 0; val indent = 23 * k
             r.directions.forEach { d ->
-                if (d.header) { out += Words(d.text.trimEnd(':'), faces.display(12.4f * k, Print.ACCENT, 600), width, 16 * k, 11 * k, keep = true); return@forEach }
+                if (d.header) { out += Words(d.text.trimEnd(':'), faces.display(12.4f * k, Print.ACCENT), width, 16 * k, 11 * k, keep = true); return@forEach }
                 n++; val number = "$n"
                 d.text.trim().split(Regex("\\n+")).filter { it.isNotBlank() }.forEachIndexed { i, t ->
-                    out += Words(Print.amounts(Measures.step(t.trim(), measures)), faces.serif(10.8f * k), width, 15.6f * k, if (i == 0) 8 * k else 4 * k, indent, mark = if (i == 0) ({ c -> c.drawText(number, 0f, 11.8f * k, faces.display(14f * k, Print.ACCENT)) }) else null)
+                    out += Words(Print.amounts(Measures.step(t.trim(), measures)), faces.serif(10.8f * k), width, 15.6f * k, if (i == 0) 8 * k else 4 * k, indent, mark = if (i == 0) ({ c -> faces.display(14f * k, Print.ACCENT).write(c, number, 0f, 11.8f * k) }) else null)
                 }
                 find(d.image)?.takeIf { !sheet.small }?.let { f ->
                     val w = min(width - indent, 170f); val h = w * 0.7f
@@ -214,8 +214,8 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
         /** The name again, small, at the top of a page the recipe runs on to. */
         private fun running(page: Page): Float {
             page.at(x, sheet.top - 8 * k) { c ->
-                val pen = faces.display(11 * k, Print.GREEN, 600); val name = cut(title, pen, wide - 70); c.drawText(name, 0f, 9 * k, pen)
-                c.drawText("continued", pen.measureText(name) + 7, 9 * k, faces.italic(9.4f * k)); c.drawLine(0f, 16 * k, wide, 16 * k, Print.line(0.6f, Print.BRASS))
+                val pen = faces.display(11 * k); val name = pen.cut(title, wide - 70); pen.write(c, name, 0f, 9 * k)
+                faces.italic(9.4f * k).write(c, "continued", pen.width(name) + 7, 9 * k); c.drawLine(0f, 16 * k, wide, 16 * k, Print.line(0.6f, Print.BRASS))
             }
             return sheet.top + 26 * k
         }
@@ -223,7 +223,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
         /** In a book, a page with room to spare has lines for what the family finds out while cooking. */
         private fun lines(page: Page, y: Float) {
             val n = min(6, ((floor - y - 58) / 24).toInt()); if (n < 3) return; val top = floor - (n - 1) * 24
-            page.at(x, 0f) { c -> c.drawText("Our own notes", 0f, top - 27, faces.hand(15f, Print.BRASS)); for (i in 0 until n) c.drawLine(0f, top + i * 24, wide, top + i * 24, Print.line(0.5f, Print.HAIR)) }
+            page.at(x, 0f) { c -> faces.hand(15f, Print.BRASS).write(c, "Our own notes", 0f, top - 27); for (i in 0 until n) c.drawLine(0f, top + i * 24, wide, top + i * 24, Print.line(0.5f, Print.HAIR)) }
         }
 
         private fun ornament(page: Page, y: Float) = page.at(x, y) { c ->
@@ -238,7 +238,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
                 val (w, h) = pictures.fit(f, wide, floor - sheet.top - 58) ?: return@forEach
                 if (page == null || y + h > floor) {
                     page = Page(sheet, title).also { pages += it }; y = sheet.top + 52
-                    page!!.at(sheet.width / 2, sheet.top) { c -> centred(c, "The original", 0f, 14f, faces.display(17f)); centred(c, cut(if (from.isEmpty()) title else "$title, from $from", faces.hand(16f), wide), 0f, 34f, faces.hand(16f)) }
+                    page!!.at(sheet.width / 2, sheet.top) { c -> faces.display(17f).centred(c, "The original", 0f, 14f); faces.hand(16f).run { centred(c, cut(if (from.isEmpty()) title else "$title, from $from", wide), 0f, 34f) } }
                 }
                 page!!.at(x + (wide - w) / 2, y) { c -> c.drawRect(0f, 0f, w, h, Print.line(1f, Print.HAIR)) }; page!!.shots += Shot(f, x + (wide - w) / 2, y, w, h); y += h + 16
             }
@@ -272,9 +272,9 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
         val pages = front + contents(chapters.map { it.first.title to it.second }, number) + body + end
         return pages.mapIndexed { i, p ->
             if (p.number) p.at(0f, sheet.height - 36) { c ->
-                centred(c, "${i + 1}", sheet.width / 2, 9f, faces.display(10.5f, Print.GREEN, 600))
-                val small = faces.caps(6.6f, Print.SOFT); c.drawText(cut(name.uppercase(), small, wide * 0.42f), x, 8f, small)
-                said[p]?.takeIf { it.isNotBlank() }?.let { t -> val s = cut(t.uppercase(), small, wide * 0.36f); c.drawText(s, sheet.width - x - small.measureText(s), 8f, small) }
+                faces.display(10.5f).centred(c, "${i + 1}", sheet.width / 2, 9f)
+                val small = faces.caps(6.6f, Print.SOFT); small.write(c, small.cut(name.uppercase(), wide * 0.42f), x, 8f)
+                said[p]?.takeIf { it.isNotBlank() }?.let { t -> small.right(c, small.cut(t.uppercase(), wide * 0.36f), sheet.width - x, 8f) }
             }
             leaf(p)
         }
@@ -322,7 +322,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
         val parts = ArrayDeque<Part>(); val many = chapters.size > 1
         parts += Words("Contents", faces.display(30f), wide, 38f, keep = true)
         chapters.forEach { (title, list) ->
-            if (many && title.isNotBlank()) parts += Words(title, faces.display(14.5f, Print.ACCENT, 600), wide, 19f, 16f, keep = true)
+            if (many && title.isNotBlank()) parts += Words(title, faces.display(14.5f, Print.ACCENT), wide, 19f, 16f, keep = true)
             list.forEachIndexed { i, r -> parts += row(r.title.ifBlank { "Untitled recipe" }, r.family?.from?.trim().orEmpty().let { if (it.isEmpty()) "" else "from $it" }, number(r), wide, if (i == 0) 5f else 3.4f) }
         }
         return column(parts, "Contents")
@@ -330,10 +330,10 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
 
     /** A name, dots, and the page it is on. */
     private fun row(text: String, aside: String, page: Int, width: Float, before: Float) = Thing(14.5f, before) { c ->
-        val pen = faces.serif(11.2f); val small = faces.italic(9.6f); val no = "$page"; val end = width - pen.measureText(no)
-        val name = cut(text, pen, end - 26); c.drawText(name, 0f, 11f, pen); var at = pen.measureText(name)
-        if (aside.isNotEmpty() && at + 40 < end) { val s = cut(aside, small, end - at - 34); c.drawText(s, at + 7, 11f, small); at += 7 + small.measureText(s) }
-        c.drawLine(at + 7, 10.4f, end - 6, 10.4f, Print.line(0.9f, Print.BRASS).apply { pathEffect = DashPathEffect(floatArrayOf(0.1f, 4f), 0f) }); c.drawText(no, end, 11f, pen)
+        val pen = faces.serif(11.2f); val small = faces.italic(9.6f); val no = "$page"; val end = width - pen.width(no)
+        val name = pen.cut(text, end - 26); pen.write(c, name, 0f, 11f); var at = pen.width(name)
+        if (aside.isNotEmpty() && at + 40 < end) { val s = small.cut(aside, end - at - 34); small.write(c, s, at + 7, 11f); at += 7 + small.width(s) }
+        c.drawLine(at + 7, 10.4f, end - 6, 10.4f, Print.line(0.9f, Print.BRASS).apply { pathEffect = DashPathEffect(floatArrayOf(0.1f, 4f), 0f) }); pen.write(c, no, end, 11f)
     }
 
     /** Whose recipes these are: every name in the book with what came from them. */
@@ -354,7 +354,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
         val gap = 30f; val w = (wide - gap) / 2; val parts = ArrayDeque<Part>(); var letter = ' '
         all.sortedBy { it.title.lowercase() }.forEach { r ->
             val first = r.title.trim().firstOrNull()?.uppercaseChar() ?: '#'
-            if (first != letter) { letter = first; parts += Words("$first", faces.display(14f, Print.ACCENT, 600), w, 18f, 9f, keep = true) }
+            if (first != letter) { letter = first; parts += Words("$first", faces.display(14f, Print.ACCENT), w, 18f, 9f, keep = true) }
             parts += row(r.title, "", number(r), w, 2.6f)
         }
         val out = ArrayList<Page>()
@@ -368,7 +368,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
     /** The last page is left for the family: what someone adds by hand belongs to the book as well. */
     private fun room() = Page(sheet, "Room for your own", number = false).also { page ->
         page.at(x, sheet.top, Words("Room for your own", faces.display(24f), wide, 30f))
-        page.at(sheet.width / 2, sheet.height - 27) { c -> centred(c, "Set at the kitchen table with Touch Recipe", 0f, 0f, faces.italic(9f)) }
+        page.at(sheet.width / 2, sheet.height - 27) { c -> faces.italic(9f).centred(c, "Set at the kitchen table with Touch Recipe", 0f, 0f) }
         page.at(x + wide - 46, sheet.top - 6) { c -> pictures.piece(c, "thyme", 46f) }
         page.at(x, 0f) { c -> var y = sheet.top + 92; while (y < floor) { c.drawLine(0f, y, wide, y, Print.line(0.5f, Print.HAIR)); y += 25f } }
     }
@@ -384,18 +384,18 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
     /** A week of meals: a day to a row, its meals side by side, and its note. */
     fun week(title: String, days: List<Day>): List<Leaf> {
         val page = Page(sheet, title); val head = 58f; val mids = days.flatMap { it.meals }.map { it.first }.distinct().let { l -> listOf("Breakfast", "Lunch", "Dinner", "Snacks").filter { it in l } + l.filter { it !in listOf("Breakfast", "Lunch", "Dinner", "Snacks") } }.ifEmpty { listOf("Dinner") }
-        page.at(x, sheet.top, Words("On the table", faces.display(30f), wide - 60, 36f)); page.at(x, sheet.top + 38) { c -> c.drawText(title, 0f, 12f, faces.hand(17f, Print.ACCENT)) }
+        page.at(x, sheet.top, Words("On the table", faces.display(30f), wide - 60, 36f)); page.at(x, sheet.top + 38) { c -> faces.hand(17f, Print.ACCENT).write(c, title, 0f, 12f) }
         page.at(x + wide - 46, sheet.top - 6) { c -> pictures.piece(c, "rosemary", 46f) }
         val top = sheet.top + head + 8; val row = (floor - top - 20) / days.size.coerceAtLeast(1); val dw = 74f; val cw = (wide - dw) / mids.size
-        page.at(x, top) { c -> mids.forEachIndexed { i, m -> c.drawText(m.uppercase(), dw + i * cw + 6, 9f, faces.caps(7f, Print.SOFT)) } }
+        page.at(x, top) { c -> mids.forEachIndexed { i, m -> faces.caps(7f, Print.SOFT).write(c, m.uppercase(), dw + i * cw + 6, 9f) } }
         days.forEachIndexed { d, day ->
             val y = top + 18 + d * row
             page.at(x, y) { c ->
-                c.drawLine(0f, 0f, wide, 0f, Print.line(0.7f, Print.BRASS)); c.drawText(day.name, 0f, 20f, faces.display(15f)); c.drawText(day.date, 0f, 34f, faces.italic(10f))
+                c.drawLine(0f, 0f, wide, 0f, Print.line(0.7f, Print.BRASS)); faces.display(15f).write(c, day.name, 0f, 20f); faces.italic(10f).write(c, day.date, 0f, 34f)
                 for (i in mids.indices) c.drawLine(dw + i * cw, 7f, dw + i * cw, row - 6, Print.line(0.5f, Print.HAIR))
             }
             mids.forEachIndexed { i, m ->
-                val parts = ArrayDeque<Part>(day.meals.filter { it.first == m }.flatMap { it.second }.map { Words(it, faces.serif(if (row > 75) 11.2f else 10f, Print.INK, 600), cw - 12, if (row > 75) 13.6f else 12f, 3f) })
+                val parts = ArrayDeque<Part>(day.meals.filter { it.first == m }.flatMap { it.second }.map { Words(it, faces.serif(if (row > 75) 11.2f else 10f, heavy = true), cw - 12, if (row > 75) 13.6f else 12f, 3f) })
                 if (i == mids.lastIndex && day.note.isNotBlank()) parts += Words(day.note.trim(), faces.hand(13f), cw - 12, 14f, 4f)
                 page.pour(parts, x + dw + i * cw + 6, y + 8, y + row - 3, false)
             }
@@ -414,23 +414,18 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
                 val text = Words(name, faces.sans(11f * k), w - 20 * k - 58 * k, 14f * k)
                 parts += Thing(max(text.height, 14 * k), 4.6f * k) { c ->
                     c.drawRoundRect(0f, 2 * k, 10 * k, 12 * k, 2f, 2f, Print.line(0.9f, Print.PENCIL)); c.save(); c.translate(18 * k, 0f); text.draw(c); c.restore()
-                    val pen = faces.sans(9.6f * k, Print.SOFT).apply { textAlign = Paint.Align.RIGHT }; c.drawText(cut(amount, pen, 62 * k), w, 11 * k, pen)
+                    faces.sans(9.6f * k, Print.SOFT).run { right(c, cut(amount, 62 * k), w, 11 * k) }
                 }
             }
         }
         val out = ArrayList<Page>()
         do {
             val page = Page(sheet, title).also { out += it }; var top = sheet.top
-            if (out.size == 1) { page.at(x, top, Words("Groceries", faces.display(28f * (if (sheet.small) 0.7f else 1f)), wide, 34f)); page.at(x, top + (if (sheet.small) 24 else 36)) { c -> c.drawText(title, 0f, 12f, faces.hand(if (sheet.small) 13f else 16f, Print.ACCENT)) }; page.at(x + wide - 40, top - 4) { c -> pictures.piece(c, "grocery_bag", 40f) }; top += if (sheet.small) 46 else 62 }
+            if (out.size == 1) { page.at(x, top, Words("Groceries", faces.display(28f * (if (sheet.small) 0.7f else 1f)), wide, 34f)); page.at(x, top + (if (sheet.small) 24 else 36)) { c -> faces.hand(if (sheet.small) 13f else 16f, Print.ACCENT).write(c, title, 0f, 12f) }; page.at(x + wide - 40, top - 4) { c -> pictures.piece(c, "grocery_bag", 40f) }; top += if (sheet.small) 46 else 62 }
             for (i in 0 until columns) page.pour(parts, x + i * (w + gap), top, floor, true)
         } while (parts.isNotEmpty())
         return out.map(::leaf)
     }
-
-    // ---- small things ----------------------------------------------------------------------------
-
-    private fun centred(c: Canvas, text: String, at: Float, base: Float, pen: TextPaint) = c.drawText(text, at - pen.measureText(text) / 2, base, pen)
-    private fun cut(text: String, pen: TextPaint, width: Float): String = TextUtils.ellipsize(text.replace('\n', ' '), pen, max(0f, width), TextUtils.TruncateAt.END).toString()
 
     private companion object {
         val OPENERS = listOf(

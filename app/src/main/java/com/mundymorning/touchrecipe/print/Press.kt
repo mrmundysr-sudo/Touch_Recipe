@@ -13,6 +13,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import android.text.style.LeadingMarginSpan
 import android.text.style.MetricAffectingSpan
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -79,22 +80,42 @@ class Leaf internal constructor(val sheet: Sheet, val name: String, private val 
 internal class Faces(private val context: Context) {
     private val faces = HashMap<Int, Typeface>()
     private fun face(id: Int) = faces.getOrPut(id) { ResourcesCompat.getFont(context, id) ?: Typeface.SERIF }
-    private fun pen(font: Int, size: Float, color: Int, weight: Int = 0) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
-        typeface = face(font); textSize = size; this.color = color; hinting = Paint.HINTING_OFF
-        if (weight > 0) fontVariationSettings = "'wght' $weight"
-    }
-    fun display(size: Float, color: Int = Print.GREEN, weight: Int = 700) = pen(R.font.playfair_display, size, color, weight).apply { fontFeatureSettings = "'lnum' 1" }
-    fun serif(size: Float, color: Int = Print.INK, weight: Int = 400) = pen(R.font.source_serif_4, size, color, weight)
-    fun italic(size: Float, color: Int = Print.SOFT) = pen(R.font.source_serif_4_italic, size, color)
-    fun sans(size: Float, color: Int = Print.INK, weight: Int = 400) = pen(R.font.source_sans_3, size, color, weight)
-    fun hand(size: Float, color: Int = Print.PENCIL) = pen(R.font.caveat_semibold, size, color)
+    private fun pen(font: Int, size: Float, color: Int, heavy: Int = font) = Pen(TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+        typeface = face(font); textSize = size * Pen.FINE; this.color = color; hinting = Paint.HINTING_OFF
+    }, face(heavy))
+    fun display(size: Float, color: Int = Print.GREEN) = pen(R.font.print_display, size, color)
+    fun serif(size: Float, color: Int = Print.INK, heavy: Boolean = false) = pen(if (heavy) R.font.print_serif_bold else R.font.print_serif, size, color, R.font.print_serif_bold)
+    fun italic(size: Float, color: Int = Print.SOFT) = pen(R.font.print_serif_italic, size, color)
+    fun sans(size: Float, color: Int = Print.INK, heavy: Boolean = false) = pen(if (heavy) R.font.print_sans_bold else R.font.print_sans, size, color, R.font.print_sans_bold)
+    fun hand(size: Float, color: Int = Print.PENCIL) = pen(R.font.print_hand, size, color)
     /** Small spaced capitals, for labels. */
-    fun caps(size: Float, color: Int = Print.GREEN) = sans(size, color, 700).apply { letterSpacing = 0.14f }
+    fun caps(size: Float, color: Int = Print.GREEN) = sans(size, color, heavy = true).apply { paint.letterSpacing = 0.14f }
+}
+
+/**
+ * Writes in one face, size and color. Android gives every word a width of whole pixels, and on paper a pixel is a whole point: the gaps
+ * between words would come out uneven. So the letters are set [FINE] times larger than they are printed, and drawn that much smaller.
+ */
+internal class Pen(val paint: TextPaint, val heavy: Typeface) {
+    val rise: Float get() = -paint.fontMetrics.ascent / FINE
+    val drop: Float get() = paint.fontMetrics.descent / FINE
+    fun width(text: String): Float = paint.measureText(text) / FINE
+    fun write(c: Canvas, text: String, x: Float, base: Float) = small(c, x, base) { c.drawText(text, 0f, 0f, paint) }
+    /** Ends at [x]. */
+    fun right(c: Canvas, text: String, x: Float, base: Float) = write(c, text, x - width(text), base)
+    fun centred(c: Canvas, text: String, x: Float, base: Float) = write(c, text, x - width(text) / 2, base)
+    /** As much of [text] as fits, on one line. */
+    fun cut(text: String, width: Float): String = TextUtils.ellipsize(text.replace('\n', ' '), paint, max(0f, width) * FINE, TextUtils.TruncateAt.END).toString()
+
+    companion object {
+        const val FINE = 16f
+        inline fun small(c: Canvas, x: Float, y: Float, draw: () -> Unit) { c.save(); c.translate(x, y); c.scale(1 / FINE, 1 / FINE); draw(); c.restore() }
+    }
 }
 
 /** Heavier letters inside a line, for the amounts of a list. */
-private class Heavy(private val weight: Int) : MetricAffectingSpan() {
-    override fun updateMeasureState(p: TextPaint) { p.fontVariationSettings = "'wght' $weight" }
+private class Heavy(private val face: Typeface) : MetricAffectingSpan() {
+    override fun updateMeasureState(p: TextPaint) { p.typeface = face }
     override fun updateDrawState(p: TextPaint) = updateMeasureState(p)
 }
 
@@ -113,9 +134,9 @@ internal object Print {
 
     private val amount = Regex("""^(?:about |approx\.? )?[\d¼½¾⅐-⅞][\d¼½¾⅐-⅞./,\s–-]*""")
     /** An ingredient with its amount in heavier letters, and what does not fit on the line set in a little. */
-    fun ingredient(text: String, indent: Int): CharSequence = SpannableString(text).apply {
-        amount.find(text)?.let { m -> setSpan(Heavy(700), 0, m.value.trimEnd().length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-        setSpan(LeadingMarginSpan.Standard(0, indent), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    fun ingredient(text: String, indent: Float, pen: Pen): CharSequence = SpannableString(text).apply {
+        amount.find(text)?.let { m -> setSpan(Heavy(pen.heavy), 0, m.value.trimEnd().length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        setSpan(LeadingMarginSpan.Standard(0, (indent * Pen.FINE).roundToInt()), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     }
 }
 
@@ -134,17 +155,17 @@ internal class Thing(override val height: Float, before: Float = 0f, keep: Boole
 }
 
 internal class Words(
-    private val text: CharSequence, private val pen: TextPaint, private val width: Float, private val leading: Float, before: Float = 0f, private val indent: Float = 0f,
+    private val text: CharSequence, private val pen: Pen, private val width: Float, private val leading: Float, before: Float = 0f, private val indent: Float = 0f,
     keep: Boolean = false, private val align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, private val whole: Boolean = false, private val mark: ((Canvas) -> Unit)? = null,
 ) : Part(before, keep) {
-    val layout: StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, pen, max(1, (width - indent).toInt())).setAlignment(align).setIncludePad(false)
-        .setLineSpacing(leading - (pen.fontMetrics.descent - pen.fontMetrics.ascent), 1f).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
+    val layout: StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, pen.paint, max(1, ((width - indent) * Pen.FINE).toInt())).setAlignment(align).setIncludePad(false)
+        .setLineSpacing((leading - pen.drop - pen.rise) * Pen.FINE, 1f).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
     override val height: Float get() = layout.lineCount * leading
     val lines: Int get() = layout.lineCount
 
     override fun draw(canvas: Canvas) {
         mark?.invoke(canvas)
-        canvas.save(); canvas.translate(indent, 0f); layout.draw(canvas); canvas.restore()
+        Pen.small(canvas, indent, 0f) { layout.draw(canvas) }
     }
 
     override fun across(width: Float): Part = Words(text, pen, width, leading, before, indent, keep, align, whole, mark)

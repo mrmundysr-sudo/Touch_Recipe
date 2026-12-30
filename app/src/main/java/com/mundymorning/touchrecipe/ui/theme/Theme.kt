@@ -1,11 +1,14 @@
 package com.mundymorning.touchrecipe.ui.theme
 
+import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
@@ -108,7 +111,10 @@ fun TouchRecipeTheme(mode: ThemeMode = ThemeMode.SYSTEM, reducedMotion: Boolean 
         ThemeMode.GARDEN -> GardenColors; ThemeMode.HARVEST -> HarvestColors; ThemeMode.BERRY -> BerryColors
     }
     val paper = paperFor(mode, systemDark)
-    CompositionLocalProvider(LocalReducedMotion provides reducedMotion, LocalGlowGuide provides glowGuide, LocalPaper provides paper) {
+    // sheets and dialogs ask the phone whether it is dark; they should get the answer for this app
+    val here = LocalConfiguration.current; val night = if (paper.dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    val config = remember(here, night) { Configuration(here).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night } }
+    CompositionLocalProvider(LocalConfiguration provides config, LocalReducedMotion provides reducedMotion, LocalGlowGuide provides glowGuide, LocalPaper provides paper) {
         MaterialTheme(colorScheme = scheme.on(paper), typography = AppTypography, content = content)
     }
 }

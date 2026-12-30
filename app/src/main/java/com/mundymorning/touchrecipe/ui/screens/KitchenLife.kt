@@ -2,6 +2,7 @@ package com.mundymorning.touchrecipe.ui.screens
 
 import android.graphics.Matrix as Bend
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -48,6 +50,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as NameStyle
 import java.util.Locale
 import kotlin.math.PI
+import kotlinx.coroutines.delay
 import kotlin.math.sin
 
 /**
@@ -57,7 +60,7 @@ import kotlin.math.sin
  */
 class KitchenDress(
     val today: LocalDate, val sundayFirst: Boolean, val planned: Set<LocalDate>, val dish: ImageBitmap?, val toBuy: Int,
-    val fridge: ImageBitmap?, val fridgeCaption: String, val magnet: ImageBitmap?, val steaming: Boolean,
+    val fridge: ImageBitmap?, val fridgeCaption: String, val magnet: ImageBitmap?,
 )
 
 private val CardInk = Color(0xFF3B342B)
@@ -67,15 +70,12 @@ private val CardPaper = Color(0xFFF6EFE2)
 @Composable
 fun rememberKitchenDress(d: KitchenDress): DrawScope.() -> Unit {
     val measure = rememberTextMeasurer(cacheSize = 60)
-    val still = LocalReducedMotion.current
-    val drift = if (d.steaming && !still) rememberInfiniteTransition(label = "steam").animateFloat(0f, 1f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "steam") else remember { mutableFloatStateOf(0.3f) }
-    return remember(d, measure, drift) {
+    return remember(d, measure) {
         {
             wallCalendar(d, measure)
             if (d.toBuy > 0) bagTag(d.toBuy, measure)
             d.fridge?.let { fridgePhoto(it, d.fridgeCaption, d.magnet, measure) }
             d.dish?.let { frontCard(it) }
-            if (d.steaming) steam(drift.value)
         }
     }
 }
@@ -163,6 +163,22 @@ private fun DrawScope.frontCard(img: ImageBitmap) = onto(620f, 330f, Offset(212f
 }
 
 /** Steam from the pot. It rises slowly; with less motion it hangs still. */
+/**
+ * Steam over the pot while something cooks. It has a small layer of its own, so the kitchen behind it is drawn once and then
+ * rests, and it moves some twenty-five times a second, which is plenty for steam and easy on the battery.
+ */
+@Composable
+internal fun ArtScope.Steam(faint: Boolean) {
+    val t = remember { mutableFloatStateOf(0.3f) }
+    if (!LocalReducedMotion.current) LaunchedEffect(Unit) {
+        val from = withInfiniteAnimationFrameMillis { it } - 1560
+        while (true) { delay(34); withInfiniteAnimationFrameMillis { t.floatValue = ((it - from) % 5200) / 5200f } }
+    }
+    val box = Rect(-56f, 296f, 190f, 656f)
+    Canvas(Modifier.offset { IntOffset((box.left * k).toInt(), (box.top * k).toInt()) }.size(dp(box.width), dp(box.height)).graphicsLayer { alpha = if (faint) 0.55f else 1f }.testTag("steam")) {
+        withTransform({ scale(k, k, Offset.Zero); translate(-box.left, -box.top) }) { steam(t.floatValue) }
+    }
+}
 private fun DrawScope.steam(t: Float) {
     for (i in 0..6) {
         val life = (t + i / 7f) % 1f; val y = 628f - life * 250f; val sway = sin((life * 2.2f + i * 0.7f) * PI.toFloat()) * (8f + 22f * life)

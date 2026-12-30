@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
@@ -177,6 +178,7 @@ fun ArtScreen(
             drawArtPage(clean, around, place)
             if (clean != null) dress?.let { d -> withTransform({ translate(place.x, place.y); scale(place.w / 841f, place.w / 841f, Offset.Zero) }) { d() } }
             light?.invoke(this) ?: if (dark) lampLight() else Unit
+            edgeShade(top, bottom)
         }
         // exactly as large as the picture, even where the picture is taller than the screen, so touches land on what is seen
         Box(Modifier.offset { IntOffset(place.x.toInt(), place.y.toInt()) }.wrapContentSize(Alignment.TopStart, unbounded = true).size(with(density) { place.w.toDp() }, with(density) { place.h.toDp() })) {
@@ -250,13 +252,22 @@ internal fun DrawScope.drawArtPage(clean: ImageBitmap?, around: ImageBitmap?, at
     }
 }
 
+/** A little shade where the phone writes its clock, and under the navigation buttons on phones that have them, so both stay readable on the picture. */
+internal fun DrawScope.edgeShade(top: Float, bottom: Float) {
+    val black = Color.Black
+    if (top > 0f) drawRect(Brush.verticalGradient(0f to black.copy(alpha = 0.42f), 0.55f to black.copy(alpha = 0.26f), 1f to Color.Transparent, startY = 0f, endY = top * 1.7f), size = androidx.compose.ui.geometry.Size(size.width, top * 1.7f))
+    if (bottom > 36.dp.toPx()) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.5f to black.copy(alpha = 0.3f), 1f to black.copy(alpha = 0.46f), startY = size.height - bottom * 1.5f, endY = size.height), Offset(0f, size.height - bottom * 1.5f), androidx.compose.ui.geometry.Size(size.width, bottom * 1.5f))
+}
+
 /** On a screen wider than the picture its sides melt into what lies behind them, instead of ending at a line. */
 internal fun DrawScope.melting(x: Float, w: Float, draw: DrawScope.() -> Unit) {
     if (x <= 1f) { draw(); return }
-    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(x, 0f, x + w, size.height), androidx.compose.ui.graphics.Paint())
+    // layer and mask reach past the picture on every side: a column of pixels the mask covers only in part stays behind as a bright line
+    val over = 3f; val all = androidx.compose.ui.geometry.Rect(kotlin.math.floor(x) - over, -over, kotlin.math.ceil(x + w) + over, size.height + over)
+    drawContext.canvas.saveLayer(all, androidx.compose.ui.graphics.Paint())
     draw()
     val soft = minOf(46.dp.toPx() / w, 0.2f)
-    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, soft to Color.Black, 1f - soft to Color.Black, 1f to Color.Transparent, startX = x, endX = x + w), Offset(x, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
+    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, soft to Color.Black, 1f - soft to Color.Black, 1f to Color.Transparent, startX = x + 1f, endX = x + w - 1f), all.topLeft, all.size, blendMode = BlendMode.DstIn)
     drawContext.canvas.restore()
 }
 

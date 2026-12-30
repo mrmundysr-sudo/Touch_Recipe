@@ -26,7 +26,7 @@ object Quantities {
             val dec = Regex("""\G[.,](\d{1,2})(?!\d)""").find(s, i)
             if (dec != null) { v += ("0." + dec.groupValues[1]).toDouble(); i = dec.range.last + 1; return v to i }
             // plain fraction a/b
-            val fr = Regex("""\G\s?/\s?(\d+)""").find(s, i)
+            val fr = Regex("""\G\s?[/⁄∕]\s?(\d+)""").find(s, i)   // web pages and PDFs also use the "fraction slash" ⁄
             if (fr != null) {
                 val d = fr.groupValues[1].toDouble()
                 if (d == 0.0) return null
@@ -36,7 +36,7 @@ object Quantities {
             if (i < s.length && vulgar.containsKey(s[i])) return v + vulgar.getValue(s[i]) to i + 1
             whole = v
             // mixed number: "1 1/2" or "1 ½"
-            val mixed = Regex("""\G[  -](\d+)\s?/\s?(\d+)""").find(s, i)
+            val mixed = Regex("""\G[  -](\d+)\s?[/⁄∕]\s?(\d+)""").find(s, i)
             if (mixed != null) {
                 val d = mixed.groupValues[2].toDouble()
                 if (d != 0.0) return v + mixed.groupValues[1].toDouble() / d to (mixed.range.last + 1)
@@ -167,8 +167,10 @@ object Quantities {
     /** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. */
     fun fixMisreadOne(text: String): String = misreadOne.replace(text) { m -> m.groupValues[1] + "1" }
 
+    private val otherSlash = Regex("""(?<=\d)\s?[⁄∕]\s?(?=\d)""")
+
     fun tidyAmounts(text: String): String {
-        var s = fixMisreadOne(text)
+        var s = fixMisreadOne(otherSlash.replace(text, "/"))
         if (!anyAmountChar.containsMatchIn(s)) return s
         s = mixedSlash.replace(s) { m -> slashGlyph["${m.groupValues[2]}/${m.groupValues[3]}"]?.let { m.groupValues[1] + it } ?: m.value }
         s = plainSlash.replace(s) { m -> slashGlyph["${m.groupValues[1]}/${m.groupValues[2]}"] ?: m.value }

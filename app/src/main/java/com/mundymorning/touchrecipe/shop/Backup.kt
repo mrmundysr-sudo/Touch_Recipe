@@ -18,7 +18,7 @@ internal object Backup {
     fun write(context:Context,budgetCents:Long,out:java.io.OutputStream) {
         val helper=GroceryStore(context.applicationContext)
         val root=JSONObject().put("format",FORMAT).put("version",1).put("budgetCents",budgetCents)
-        helper.use {
+        helper.whileOpen {
             for((table,columns) in tables) {
                 val rows=JSONArray()
                 it.readableDatabase.query(table,columns.toTypedArray(),null,null,null,null,null).use { c ->
@@ -63,7 +63,7 @@ internal object Backup {
             require(runCatching{UUID.fromString(coupon.id).toString()==coupon.id}.getOrDefault(false)){"The backup has a damaged coupon."}
             coupon to Base64.decode(o.optString("image"),Base64.DEFAULT)
         }
-        GroceryStore(context.applicationContext).use { helper ->
+        GroceryStore(context.applicationContext).whileOpen { helper ->
             val db=helper.writableDatabase
             db.beginTransaction()
             try {
