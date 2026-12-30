@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Writes a lived-in kitchen into one .touchrecipe file, the way "Send everything" on another phone would.
 
-    tools/device/kitchen.py out.touchrecipe [--photos folder] [--more N]
+    tools/device/kitchen.py out.touchrecipe [--photos folder] [--more N] [--from Anna]
 
 Every recipe, name and story is invented. The pictures are cut from the app's own artwork unless a folder with pot.jpg, pasta.jpg …
-is given. --more adds plain recipes, to try a very large library.
+is given. --more adds plain recipes, to try a very large library. --from writes what someone in the family would send to this kitchen
+instead: the soup with a change of theirs, a recipe that is new here, and a few words.
 """
 import argparse, datetime, io, json, os, random, zipfile
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ART = os.path.join(ROOT, "app/src/main/assets/art")
-HAND = os.path.join(ROOT, "app/src/main/res/font/caveat.ttf")
+HAND = os.path.join(ROOT, "app/src/main/res/font/caveat_semibold.ttf")
 CUTS = {"roast": ("hub", (0, 655, 235, 850)), "soup": ("hub", (285, 490, 600, 752)), "pasta": ("hub", (330, 1420, 500, 1590)), "tacos": ("review", (620, 0, 841, 240)),
         "lasagna": ("hub", (60, 430, 260, 600)), "salmon": ("splash", (0, 640, 841, 1000)), "table": ("splash", (0, 900, 841, 1500)), "kitchen1962": ("hub", (0, 0, 520, 420))}
 
@@ -87,7 +88,7 @@ def build(folder=None, more=0, today=None):
     pots = ["butter", "flour", "onions", "carrots", "rice", "chicken thighs", "black beans", "cheddar", "eggs", "cream", "peaches", "mushrooms"]
     for n in range(8 + more):
         t = titles[n % len(titles)] + (f" No. {n // len(titles) + 1}" if n >= len(titles) else ""); r = random.Random(n)
-        add(f"x{n}", t, [f"{r.randint(1, 4)} cups {pots[(n + k) % len(pots)]}" for k in range(5)], [(f"Cook the {pots[n % len(pots)]} for {5 + n % 20} minutes.", (5 + n % 20) * 60), "Season to taste and serve."], servings=2 + n % 7, prepMinutes=10, cookMinutes=15 + n % 40, rating=n % 6, categoryIds=[["b_dinner", "b_desserts", "b_breakfast"][n % 3]],
+        add(f"x{n}", t, [(lambda c: f"{c} cup{'s' if c > 1 else ''} {pots[(n + k) % len(pots)]}")(r.randint(1, 4)) for k in range(5)], [(f"Cook the {pots[n % len(pots)]} for {5 + n % 20} minutes.", (5 + n % 20) * 60), "Season to taste and serve."], servings=2 + n % 7, prepMinutes=10, cookMinutes=15 + n % 40, rating=n % 6, categoryIds=[["b_dinner", "b_desserts", "b_breakfast"][n % 3]],
             **({"photo": pic(["roast", "soup", "pasta", "tacos", "lasagna", "salmon"][n % 6])} if more and n % 3 == 0 else {}))
 
     files["originals"]["card.jpg"] = card(folder)
@@ -103,9 +104,22 @@ def build(folder=None, more=0, today=None):
     return data, files
 
 
+def sent(data, files, who):
+    soup = next(r for r in data["recipes"] if r["id"] == "soup"); soup["ingredients"][4]["text"] = "3 cups vegetable stock"; soup["notes"] = "A spoonful of pesto on top."; soup["updatedAt"] += 1000
+    line = lambda n, t: {"id": f"p{n}", "text": t, "header": False}
+    cake = {"id": "plums", "title": f"{who}’s Plum Cake", "createdAt": data["exportedAt"], "updatedAt": data["exportedAt"], "servings": 10, "prepMinutes": 20, "cookMinutes": 40, "categoryIds": ["b_desserts"],
+            "ingredients": [line(n, t) for n, t in enumerate(["2 lb plums, halved", "1 1/2 cups flour", "3/4 cup sugar", "1/2 cup butter", "2 eggs"])],
+            "directions": [line(10 + n, t) for n, t in enumerate(["Beat the butter with the sugar and the eggs, then fold in the flour.", "Spread it in a pan and press in the plums, cut side up.", "Bake at 350°F for 40 minutes."])],
+            "family": {"from": f"{who}’s mother-in-law", "since": "", "place": "", "occasion": "The last week of August", "story": "The tree behind the garage never asks whether anybody has time.", "photos": [], "memories": []}}
+    return ({"format": data["format"], "version": 1, "exportedAt": data["exportedAt"], "appVersion": "walk", "kind": "share", "share": {"from": who, "message": "Our soup the way we make it now, and the plum cake you asked for."},
+             "recipes": [soup, cake], "contents": {"photos": 1, "originals": 0}}, {"photos": {"soup.jpg": files["photos"]["soup.jpg"]}})
+
+
 def main():
-    a = argparse.ArgumentParser(); a.add_argument("out"); a.add_argument("--photos"); a.add_argument("--more", type=int, default=0); a = a.parse_args()
+    a = argparse.ArgumentParser(); a.add_argument("out"); a.add_argument("--photos"); a.add_argument("--more", type=int, default=0); a.add_argument("--from", dest="who"); a = a.parse_args()
     data, files = build(a.photos, a.more)
+    if a.who:
+        data, files = sent(data, files, a.who)
     with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("data.json", json.dumps(data, ensure_ascii=False))
         for folder, l in files.items():

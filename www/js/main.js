@@ -75,7 +75,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   let appInfo = null; try { appInfo = await plugin('App')?.getInfo?.(); } catch { /* browser */ }
   const copies = new SafetyCopies({ repo, prefs }), editor = new EditorStore(drafts), importSession = new ImportSession(drafts, editor);
   await Promise.all([editor.load(), importSession.load()]).catch((e) => console.error(e));   // what was being worked on when the app was closed
-  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, copies, secondCopy, week: weekState, editor, importSession, pending: { share: null } };
+  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, copies, secondCopy, broughtBack, week: weekState, editor, importSession, pending: { share: null } };
   ctx.housekeeping = new Housekeeping(ctx);
   const host = h('div', { id: 'host', style: 'position:absolute;inset:0' });
   root.append(host);

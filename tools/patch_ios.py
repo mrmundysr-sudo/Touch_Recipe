@@ -1991,6 +1991,30 @@ if "TouchRecipeOcrPlugin" not in src:
     assert '"""#' not in has_recipe
     swift_live += '\n// ===== Does the open page carry a complete recipe as data? (app/src/main/assets/hasrecipe.js, shared with the Android app) =====\nlet trHasRecipeScript = #\"\"\"\n' + has_recipe + '\"\"\"#\n'
     delegate.write_text(src.rstrip() + "\n" + SWIFT + "\n" + pdf_images + "\n" + SWIFT_BROWSER + "\n" + SWIFT_SPEECH + "\n" + swift_live)
+
+# ---- what Apple wants declared: which protected calls are used and why. Nothing is collected and nobody is tracked. ----
+# File dates and sizes: the Filesystem plugin, only for files in the app's own folders. UserDefaults: the voice control's crash guard, only its own flags.
+(APP / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({
+    "NSPrivacyTracking": False, "NSPrivacyTrackingDomains": [], "NSPrivacyCollectedDataTypes": [],
+    "NSPrivacyAccessedAPITypes": [
+        {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPITypeReasons": ["C617.1"]},
+        {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]}]}))
+project = ROOT / "ios" / "App" / "App.xcodeproj" / "project.pbxproj"
+x = project.read_text()
+if "PrivacyInfo.xcprivacy" not in x:
+    REF, USE = "7A0C5EC2F00D00000000A001", "7A0C5EC2F00D00000000A002"
+    for beside, line in [
+        ("50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference;", f'{REF} /* PrivacyInfo.xcprivacy */ = {{isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; }};'),
+        ("50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile;", f"{USE} /* PrivacyInfo.xcprivacy in Resources */ = {{isa = PBXBuildFile; fileRef = {REF} /* PrivacyInfo.xcprivacy */; }};"),
+        ("50379B222058CBB4000EE86E /* capacitor.config.json */,", f"{REF} /* PrivacyInfo.xcprivacy */,"),
+        ("50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,", f"{USE} /* PrivacyInfo.xcprivacy in Resources */,")]:
+        assert x.count(beside) == 1, f"the Xcode project looks different than expected: {beside}"
+        at = x.rindex("\n", 0, x.index(beside)) + 1
+        indent = x[at:x.index(beside)]
+        x = x[:at] + indent + line + "\n" + x[at:]
+    project.write_text(x)
+assert project.read_text().count("PrivacyInfo.xcprivacy") == 6, "the privacy file is not part of the app"
+
 story = APP / "Base.lproj" / "Main.storyboard"
 t = story.read_text()
 if 'customClass="CAPBridgeViewController" customModule="Capacitor"' in t:
