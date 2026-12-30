@@ -1,211 +1,141 @@
-// Port of ui/screens/UtilityScreens.kt: the Junk Drawer pages (plain, accessible, follow the chosen theme).
+// The pages in the kitchen drawer: settings, categories, themes, help, about, print and share. Port of ui/screens/SettingsScreens.kt and PrintScreen.kt.
+// Backup & Export is in backup.js, Timer & Tools in tools.js.
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
-import { bigButton, chip, say, confirmDialog, dialog, textButton } from '../ui/widgets.js';
-import { TextSize, ThemeMode } from '../data/prefs.js';
+import { PaperPage, painted, inkLink, heading, handwritten, sheetOf, glyph, actionRow, artPiece, count } from '../ui/parts.js';
+import { sheet, say } from '../ui/widgets.js';
+import { TextSize } from '../data/prefs.js';
 import { categoryCatalogContent } from './categoryparts.js';
 import * as Planner from '../engine/planner.js';
-import * as T from '../engine/timer.js';
-import * as Conv from '../engine/convert.js';
 import * as M from '../engine/meals.js';
 import { shareText as shoppingText } from '../engine/shop/rules.js';
-import { BackupManager, BackupException, saveFile } from '../data/backup.js';
-import { notifier } from '../data/notify.js';
-import { recipeText, shareText, pickFile } from '../ui/shared.js';
-import { sendSheet, openSharedFileFromPicker } from './sharing.js';
+import { recipeText, shareText } from '../ui/shared.js';
+import { paperVariables } from '../ui/paper.js';
+import { recipePicture } from './recipeparts.js';
+import { openSharedFileFromPicker } from './sharing.js';
+import { isPlainName } from '../data/files.js';
 
-function utilityPage(nav, title, build, { back = Routes.DRAWER } = {}) {
-  const body = h('div', { class: 'plain-body', 'data-testid': `utility:${title}` });
-  const el = h('div', { class: 'plain', role: 'region', 'aria-label': title },
-    h('div', { class: 'plain-bar' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Back', style: 'width:56px;height:56px;color:var(--on-bg)', onclick: () => nav.backOr(back) }, '←'), h('h1', { role: 'heading', 'aria-level': '1' }, title)), body);
-  const s = { el, body, destroy() {} };
-  build(body, s);
-  return s;
-}
-const switchRow = (label, detail, value, onChange) => {
-  const input = h('input', { class: 'switch', type: 'checkbox', role: 'switch', checked: value, 'aria-label': label, onchange: (e) => onChange(e.target.checked) });
-  return h('label', { class: 'switch-row' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600;font-size:calc(17px * var(--ts))' }, label), detail ? h('small', null, detail) : null), input);
-};
-const p = (t, cls = '') => h('p', { class: cls }, t);
-const h2 = (t) => h('h2', { role: 'heading', 'aria-level': '2' }, t);
+export { backupScreen, sendBackup } from './backup.js';
+export { toolsScreen } from './tools.js';
+
+const words = (t, cls = '') => h('p', { class: cls }, t);
+/** One subject on one sheet of paper. */
+export const group = (title, ...kids) => sheetOf([title ? heading(title) : null, kids], { cls: 'group' });
+export const switchRow = (icon, label, on, onChange, { note = null, testid = null } = {}) => h('label', { class: 'switch-row' }, h('span', { class: 'action-icon' }, glyph(icon, 24)), h('span', { class: 'grow' }, h('strong', null, label), note ? h('small', null, note) : null),
+  h('input', { class: 'switch', type: 'checkbox', role: 'switch', checked: on, 'aria-label': label, 'data-testid': testid, onchange: (e) => onChange(e.target.checked) }));
+const drawerPage = (title, nav, { back = Routes.DRAWER, corner = 'sage_sprig', cornerWidth = 74 } = {}) => PaperPage({ title, corner, cornerWidth, testid: `utility:${title}`, onBack: () => nav.backOr(back) });
+const replayTips = (ctx) => { ctx.prefs.resetGlow(); say('The tips will show again the next time you open each page.'); };
 
 export function settingsScreen(params, ctx, nav) {
-  return utilityPage(nav, 'Settings', (body) => {
-    const pr = ctx.prefs;
-    const draw = () => mount(body,
-      h2('Text size'),
-      h('div', { class: 'seg' }, Object.entries(TextSize).map(([k, t]) => chip(t.label, pr.textSize === k, () => { pr.setTextSize(k); }, { 'data-testid': `text-size:${k}` }))),
-      p("Makes the words bigger on every page.", 'sheet-note'),
-      switchRow('Highlight things to tap', 'A brief glow shows tappable objects the first times you open a page.', pr.glowGuide, (v) => pr.setGlowGuide(v)),
-      bigButton('Replay first-time tips', () => { pr.resetGlow(); say('Tips will show again the next time you open each page.'); }, { primary: false }),
-      switchRow('Reduce motion', 'Softens glows and removes page transitions. iOS “Reduce Motion” is always respected.', pr.motion === 'REDUCED', (v) => pr.setMotion(v ? 'REDUCED' : 'SYSTEM')),
-      switchRow('Keep the screen on while cooking', null, pr.keepAwake, (v) => pr.setKeepAwake(v)),
-      switchRow('Vibrate when a timer finishes', null, pr.timerVibrate, (v) => pr.setTimerVibrate(v)),
-      switchRow('Week starts on Sunday', 'Affects the Meal Planner and Grocery List.', pr.sundayStart, (v) => { pr.setSundayStart(v); ctx.week.set(Planner.weekStart(ctx.week.value, v ? 0 : 1)); }),
-      bigButton('Appearance and themes', () => nav.go(Routes.THEMES), { primary: false }),
-      h('hr', { class: 'div' }), h2('Privacy'),
-      p('Your recipes, photos, meal plans and lists are stored only on this phone. Touch Recipe has no account and no ads or analytics. The internet is used only when you import from a web link or browse a store’s website. Photos are read on the device (not uploaded). iOS may include app data in your iCloud device backup if you have it turned on; you can turn that off in iOS Settings.'),
-      h('hr', { class: 'div' }), h2('Danger zone'),
-      bigButton('Delete all my recipes and data', () => confirmDialog('Delete everything?', "This permanently removes all recipes, photos, meal plans, grocery lists and cooking progress from this phone. This can't be undone. Make a backup first if you might want them back.", 'Delete everything', async () => {
-        await ctx.repo.wipeUserData(); pr.saveTimers([]); await ctx.backend.clearPhotos(); ctx.photos.urls.clear(); say('All data deleted.'); }, true), { primary: false, testid: 'wipe' }),
-      h('hr', { class: 'div' }), h2('About'),
-      p(`Touch Recipe ${ctx.appInfo?.version ?? '1.0.0'}${ctx.appInfo?.build ? ` (build ${ctx.appInfo.build})` : ''} — Mundy Morning Studios`),
-      p('Open-source notices: Playfair Display and Source Sans 3 (SIL Open Font License 1.1), Capacitor (MIT). Text in photos and PDFs is recognised on the device with Apple’s Vision framework. Full font license texts are bundled with the app.', 'sheet-note'));
-    draw();
-    const un = pr.subscribe(() => { if (body.isConnected && !body.contains(document.activeElement)) draw(); else if (body.isConnected) setTimeout(draw, 0); });
-    body.__un = un;
-  });
+  const pr = ctx.prefs, page = drawerPage('Settings', nav);
+  const draw = () => {
+    const now = TextSize[pr.textSize].scale;
+    page.show(
+      group('Easy on the eyes', h('h3', { class: 'label' }, 'Text size'), h('div', { class: 'sizes', role: 'radiogroup', 'aria-label': 'Text size' }, Object.entries(TextSize).map(([k, t]) => h('button', { type: 'button', class: 'size' + (pr.textSize === k ? ' on' : ''), role: 'radio', 'aria-checked': String(pr.textSize === k), 'data-testid': `text-size:${k}`, onclick: () => pr.setTextSize(k) },
+        h('b', { 'aria-hidden': 'true', style: `font-size:${Math.round((22 * t.scale) / now)}px` }, 'Aa'), h('span', null, t.label)))), words('This comes on top of the text size you chose for the whole iPhone.', 'soft small'),
+        actionRow('Eye', 'Colors', themeName(pr.theme), () => nav.go(Routes.THEMES), { testid: 'open-themes' }), switchRow('Leaf', 'Less motion', pr.motion === 'REDUCED', (v) => pr.setMotion(v ? 'REDUCED' : 'SYSTEM'), { note: 'Pages change quietly and nothing sways. The iPhone’s own setting for this always counts too.' })),
+      group('Around the kitchen', switchRow('Star', 'Light up what can be touched', pr.glowGuide, (v) => pr.setGlowGuide(v), { note: 'The first times you open a page.' }), inkLink('Show the first-time tips again', () => replayTips(ctx), { icon: 'Repeat', testid: 'replay-tips' })),
+      group('While you cook', switchRow('Eye', 'Keep the screen on', pr.keepAwake, (v) => pr.setKeepAwake(v)), switchRow('Bell', 'Vibrate when a timer ends', pr.timerVibrate, (v) => pr.setTimerVibrate(v))),
+      group('Planning', switchRow('Calendar', 'The week starts on Sunday', pr.sundayStart, (v) => { pr.setSundayStart(v); ctx.week.set(Planner.weekStart(ctx.week.value, v ? 0 : 1)); }, { testid: 'sunday-start' })),
+      group('Only yours', words('Your recipes, photos, plans and lists are kept on this iPhone. There is no account, there are no ads, and nobody counts what you do. Photos are read on the iPhone itself. The internet is used only when you bring in a web page or look at a store’s website.'),
+        words('If you back up this iPhone to iCloud or a computer, Apple’s backup includes them too.', 'soft small'), actionRow('Shield', 'Backup & Export', null, () => nav.go(Routes.BACKUP), { testid: 'open-backup' })),
+      group('About', actionRow('Info', `Touch Recipe ${ctx.appInfo?.version ?? ''}`.trim(), 'Mundy Morning Studios · Open-source notices', () => nav.go(Routes.LICENSES), { testid: 'open-about' }), actionRow('Trash', 'Delete everything', 'Empties the app, as if it were new.', () => wipeSheet(ctx), { testid: 'wipe', tone: 'danger' })));
+  };
+  draw(); const stop = pr.subscribe(() => { if (page.el.isConnected) setTimeout(draw, 0); }); page.destroy = stop; return page;
+}
+
+/** Deleting everything keeps a way back unless the person says no to it. */
+function wipeSheet(ctx) {
+  const n = ctx.repo.recipeCount(); let keep = true;
+  sheet({ label: 'Delete everything?', content: (close) => {
+    const root = h('div');
+    const go = async (e) => { e.currentTarget.disabled = true; try { const copy = await ctx.housekeeping.eraseEverything(keep); close(false); say(copy ? 'Everything is deleted. A safety copy waits under Backup & Export.' : 'Everything is deleted.'); } catch (x) { console.error(x); close(false); say('Nothing was deleted, because the safety copy could not be made. There may not be enough free space.', { ms: 7000 }); } };
+    const draw = () => mount(root, h('h2', { class: 'sheet-title' }, 'Delete everything?'), words(`This removes ${n ? `your ${count(n, 'recipe')}` : 'all recipes'}, with their photos and stories, the meal plans, the shopping list with its prices and coupons, and your cooking progress.`),
+      switchRow('Shield', 'Keep a safety copy on this iPhone', keep, (v) => { keep = v; draw(); }, { testid: 'wipe-keep', note: keep ? 'You can bring everything back from Backup & Export.' : 'Nothing you made will be left on this iPhone. This can’t be undone.' }),
+      painted(keep ? 'Delete everything' : 'Delete everything for good', go, { icon: 'Trash', testid: 'wipe-go', cls: 'wide' }), h('div', { class: 'centered' }, inkLink('Keep my recipes', () => close())));
+    draw(); return root;
+  } });
 }
 
 export function categoriesScreen(params, ctx, nav) {
-  return utilityPage(nav, 'Category Management', (body) => { mount(body, p('Pick which categories appear when you organise recipes, and add up to 50 of your own.'), categoryCatalogContent(ctx, null, null)); });
+  const page = drawerPage('Category Management', nav);
+  page.show(words('Choose the categories you want to sort your recipes into, and add your own.', 'soft beside-corner'), categoryCatalogContent(ctx, null, null)); return page;
 }
 
+// ---- themes ----
+const LOOKS = [
+  ['SYSTEM', 'Like my phone', 'Light by day, dark when the iPhone turns dark.', 'light'], ['LIGHT', 'Kitchen Light', 'Warm cream and forest green.', 'light'], ['DARK', 'Forest Night', 'Easy on the eyes in a dim kitchen.', 'dark'],
+  ['GARDEN', 'Garden Sage', 'Fresh herb greens.', 'garden'], ['HARVEST', 'Harvest Amber', 'Toasted, like a baked crust.', 'harvest'], ['BERRY', 'Berry Night', 'Dark plum and apricot.', 'berry'],
+];
+const themeName = (mode) => LOOKS.find(([m]) => m === mode)?.[1] ?? LOOKS[0][1];
+/** A recipe page, small enough to compare. */
+const littlePage = (theme, cls = '') => h('span', { class: `little ${cls}`, style: Object.entries(paperVariables(theme)).filter(([k]) => /^--p-/.test(k)).map(([k, v]) => `${k}:${v}`).join(';') }, h('b', null, 'Apple Pie'), h('span', { class: 'hand' }, 'from Grandma'), [86, 104, 70].map((w) => h('i', { style: `width:${w}px` })), h('u'), h('u', { class: 'green' }));
 export function themesScreen(params, ctx, nav) {
-  const opts = [
-    ['SYSTEM', 'Match my phone', "Follows the phone's light or dark setting.", ['#F6EBD6', '#1F4D3A', '#C63D22', '#17211B']],
-    ['LIGHT', 'Kitchen Light', 'Warm cream and forest green.', ['#F6EBD6', '#1F4D3A', '#C63D22', '#B58A3C']],
-    ['DARK', 'Forest Night', 'Deep green with cream text, easier on the eyes in a dim kitchen.', ['#17211B', '#8FD1AE', '#FF8A65', '#E0B865']],
-    ['GARDEN', 'Garden Sage', 'Fresh herb greens on a soft sage background.', ['#E8F1E2', '#2E6B3F', '#8A4B14', '#6B8E23']],
-    ['HARVEST', 'Harvest Amber', 'Toasted amber and terracotta, like a baked crust.', ['#FBE9CF', '#9A3412', '#7A4A00', '#B45309']],
-    ['BERRY', 'Berry Night', 'Dark plum with pink and apricot accents.', ['#241421', '#E6A8D7', '#FFB68A', '#D9C27A']],
-  ];
-  return utilityPage(nav, 'Themes', (body, s) => {
-    const draw = () => mount(body, p('Themes restyle the menus, sheets, timer, tools and settings pages. The illustrated pages (kitchen, recipes, planner, grocery) use fixed artwork and keep their warm look in every theme.'),
-      opts.map(([mode, title, detail, sw]) => { const sel = ctx.prefs.theme === mode;
-        return h('button', { type: 'button', class: 'swatch' + (sel ? ' sel' : ''), role: 'radio', 'aria-checked': String(sel), 'data-testid': `theme:${mode}`, style: 'background:var(--surface);color:var(--on-surface);border:2px solid ' + (sel ? 'var(--primary)' : 'var(--outline)'), onclick: () => ctx.prefs.setTheme(mode) },
-          h('span', { class: 'dots' }, sw.map((c) => h('i', { style: `background:${c}` }))), h('span', { style: 'flex:1' }, h('div', null, title), h('div', { style: 'font-weight:400;font-size:13px;opacity:.8' }, detail)), h('span', { style: 'font-size:14px' }, sel ? '✓ Selected' : '')); }));
-    draw(); s.destroy = ctx.prefs.subscribe(() => { if (body.isConnected) draw(); });
-  });
+  const page = drawerPage('Themes', nav);
+  const draw = () => page.show(words('Choose the paper your recipes are written on.', 'soft beside-corner'), h('div', { class: 'looks', role: 'radiogroup', 'aria-label': 'Theme' }, LOOKS.map(([mode, title, detail, paper]) => { const on = ctx.prefs.theme === mode;
+    return h('button', { type: 'button', class: 'look' + (on ? ' on' : ''), role: 'radio', 'aria-checked': String(on), 'data-testid': `theme:${mode}`, onclick: () => ctx.prefs.setTheme(mode) }, h('span', { class: 'look-page', 'aria-hidden': 'true' }, littlePage(paper), mode === 'SYSTEM' ? littlePage('dark', 'half') : null), h('span', { class: 'look-name' }, h('strong', null, title), on ? glyph('Check', 22) : null), h('small', null, detail)); })));
+  draw(); page.destroy = ctx.prefs.subscribe(() => { if (page.el.isConnected) draw(); }); return page;
 }
 
+// ---- help ----
+const TOPICS = [
+  ['Note', 'Bring a recipe in', 'Is it on a website? Copy its web address, tap the card on the fridge and paste it. That is the easiest way, and the photo comes along.\n\nFor a cookbook or an old recipe card take a photo, for a PDF choose the file, or start with a blank card and write. You always see the recipe before it is saved.'],
+  ['Camera', 'Keep an old handwritten card', 'Take a photo of it on the import page. If the writing can be read, the recipe is filled in for you. If not, you type while the card stays in view. Either way the picture of the card stays with the recipe.'],
+  ['Pencil', 'Put right what was read wrong', 'On the review page every line can be changed. A mark shows where the reading was unsure. Return starts a new line, Delete at the start of a line joins two. “Undo” brings a removed line back.'],
+  ['Heart', 'Family stories, photos and memories', 'Open a recipe and tap the line with the quill. Write who it comes from and what you remember. After cooking, add a memory: the date, a few words, a photo.'],
+  ['Pot', 'Cook step by step', 'Open a recipe and tap Cook, or tap the stove. Turn the steps with the large buttons, or say “Recipe, next step”. If you leave, the stove brings you back to your step, and your timer keeps running.'],
+  ['Calendar', 'Plan the week', 'Tap the calendar with the cat. Every day has breakfast, lunch and dinner, with as many dishes as you like. The button at the bottom puts what you need on the grocery list.'],
+  ['Bag', 'Shop', 'Tap the bag on the counter. Type, speak or scan what you need, or add it from a recipe. Tap the circle when it is in your cart; swipe a name right to select several. Set a budget, photograph a receipt to remember prices, and keep coupons in the wallet.'],
+  ['Gift', 'Send recipes to the family', 'Open a recipe and choose Send, or choose several in the drawer under Print & Share. The other phone needs Touch Recipe too, iPhone or Android. The story and the original card go along if you want them to.'],
+  ['Shield', 'Never lose a recipe', 'In the drawer under Backup, save everything to Files, iCloud Drive or a computer. Deleted recipes wait under Recently deleted, and every recipe keeps its earlier versions.'],
+  ['Globe', 'When a website can’t be read', 'Some sites don’t let apps read them, or ask you to sign in. Open the page in Safari, copy the recipe, and paste it on the import page.'],
+];
 export function helpScreen(params, ctx, nav) {
-  const items = [
-    ['Bring a recipe in', 'Tap the “New Recipe” card on the fridge. Paste a web link, paste or type text, scan a printed recipe with the camera, or choose a PDF or photo. Every import is shown for review before it is saved. Tip: copy a link anywhere, then use “Paste from clipboard”.'],
-    ['Fix what the import got wrong', 'On the review page, tap any field to edit it. Yellow ! marks show where the import was unsure. Add, remove and reorder ingredients and directions; tap “Ingredients” or “Directions” for a bigger editor. Removed a row by mistake? Tap Undo.'],
-    ['Cook step by step', 'Open a recipe and tap Cook Mode, or tap the stove. Your place and timer are remembered if you leave.'],
-    ['Plan the week', 'Tap the cat calendar. Every day has breakfast, lunch and dinner, and each can hold as many dishes as you like. “Add to Grocery List” puts the whole week on your list; change the plan and it offers to update. The ⋮ menu can plan the week for you, save menus, and set meal reminders.'],
-    ['Shop', 'Type, speak or paste items at the bottom of the Grocery List. Tap the circle or swipe it to check something off; swipe a name right to select several. ↶ undoes. “Finish trip” clears the cart. Scan barcodes and receipts to remember prices, and keep coupons in the wallet. ⋯ holds staples, budget, Rescue and backup.'],
-    ['Back up your recipes', 'Open the notebook in the junk drawer. Export a backup file, then keep it somewhere safe. Restore it on any phone with Touch Recipe.'],
-    ["Sites that won't import", 'Some sites block automatic reading or hide recipes behind a login. Open the page in your browser, copy the recipe text, and use Paste or Type Recipe.'],
-  ];
-  return utilityPage(nav, 'Help', (body) => mount(body, items.map(([t, x]) => h('div', null, h2(t), p(x))), bigButton('Replay the glowing tips', () => { ctx.prefs.resetGlow(); say('Tips will show again.'); }, { primary: false })));
+  const page = drawerPage('Help', nav), vm = (params.__vm ||= { open: 0 });
+  const draw = () => page.show(sheetOf(TOPICS.map(([icon, title, text], i) => { const on = vm.open === i;
+    return h('div', { class: 'topic' + (on ? ' on' : ''), 'data-testid': `help:${i}` }, h('button', { type: 'button', 'aria-expanded': String(on), onclick: () => { vm.open = on ? -1 : i; draw(); } }, h('span', { class: 'action-icon' }, glyph(icon, 23)), h('strong', null, title), glyph('ChevronDown', 20, 'dim')), on ? text.split('\n\n').map((t) => words(t)) : null); }), { cls: 'group' }),
+    inkLink('Show the first-time tips again', () => replayTips(ctx), { icon: 'Repeat' }));
+  draw(); return page;
 }
 
-export function backupScreen(params, ctx, nav) {
-  const mgr = new BackupManager({ repo: ctx.repo, photos: ctx.photos, prefs: ctx.prefs, appVersion: ctx.appInfo?.version ?? '1.0.0' });
-  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  return utilityPage(nav, 'Backup & Export', (body) => {
-    const msg = h('p', { 'aria-live': 'polite', 'data-testid': 'backup-message', style: 'font-weight:600' });
-    const buttons = [];
-    const busy = (b) => { buttons.forEach((x) => { x.disabled = b; }); };
-    const run = async (fn) => { busy(true); try { msg.textContent = await fn(); } catch (e) { msg.textContent = e instanceof BackupException ? e.message : "That didn't work. Please try again."; } busy(false); };
-    const mk = (label, fn, primary, tid) => { const b = bigButton(label, fn, { primary, testid: tid }); buttons.push(b); return b; };
-    async function doRestore(bytes, mode) { const s = await mgr.restore(bytes, mode); return `Restored ${s.recipes} recipes, ${s.meals} planned meals and ${s.groceries} grocery items.` + (s.keptList ? ' Your current shopping list was kept; choose Replace to use the backup’s list.' : ''); }
-    mount(body,
-      p('Your recipes live only on this phone. A backup file lets you move to a new phone or recover from loss. Files are saved where you choose and are never uploaded by Touch Recipe.'),
-      mk('Back up everything', () => run(async () => { const r = await mgr.exportZip(); await saveFile(`touch-recipe-backup-${stamp}.zip`, r.bytes, 'application/zip'); return `Backup ready: ${r.recipes} recipes and their photos. Choose where to save it.`; }), true, 'backup-export'),
-      mk('Export recipes as JSON', () => run(async () => { const r = mgr.exportRecipesJson(); await saveFile(`touch-recipe-recipes-${stamp}.json`, r.text, 'application/json'); return `Exported ${r.recipes} recipes (no photos).`; }), false),
-      mk('Restore from a backup', async () => {
-        const f = await pickFile({ accept: '.zip,.json,application/zip,application/json,application/octet-stream' }); if (!f) return;
-        const bytes = new Uint8Array(await f.arrayBuffer());
-        let dlg;
-        dlg = dialog({ title: 'Restore this backup?', text: "Merge adds the backup's recipes to what you have now (newer versions win). Replace swaps your current recipes, plans and lists for the backup's.", confirm: 'Merge', cancel: 'Cancel', onConfirm: () => run(() => doRestore(bytes, 'MERGE')) });
-        dlg && document.querySelector('.dialog-actions')?.prepend(h('button', { class: 'text-btn', type: 'button', onclick: () => { dlg.close(); confirmDialog('Replace everything?', 'Your current recipes, meal plans and grocery lists will be replaced by the backup. Consider making a backup of what you have first.', 'Replace', () => run(() => doRestore(bytes, 'REPLACE')), true); } }, 'Replace…'));
-      }, false, 'backup-restore'),
-      msg, h('hr', { class: 'div' }), h('h2', null, 'Backup format'),
-      p("A backup is a ZIP file holding data.json (recipes, categories, meal plan, grocery lists, preferences) and a photos folder. The format is documented in the project's docs/BACKUP_FORMAT.md, so your data is never locked in. Backups made on Android restore here, and the other way round.", 'sheet-note'));
-  });
+// ---- about ----
+/** License texts are broken into lines for a typewriter. For a phone, the lines of a paragraph are joined again; not a word is changed. */
+export function flowing(text) {
+  const out = []; let cur = ''; const end = () => { if (cur.trim()) out.push(cur); cur = ''; };
+  for (const raw of text.split(/\r?\n/)) { const l = raw.trim();
+    if (!l) end(); else if (l.length > 6 && [...l].every((c) => c === l[0])) { end(); if (out.at(-1) !== '———') out.push('———'); }
+    else cur += (cur ? (cur.slice(cur.lastIndexOf('\n') + 1).length > 45 && !/^([-*•]|\(?[0-9a-z]{1,3}[.)])\s/.test(l) ? ' ' : '\n') : '') + l; }
+  end(); return out;
+}
+export function aboutScreen(params, ctx, nav) {
+  if (params.file && isPlainName(params.file)) {
+    const page = PaperPage({ title: 'License', testid: 'notice', onBack: () => nav.backOr(Routes.LICENSES) });
+    fetch(`licenses/${params.file}`).then((r) => r.text()).then((t) => page.show(h('div', { class: 'notice-text small', 'data-testid': 'notice-text' }, flowing(t).map((x) => words(x))))).catch(() => page.show(words('This text could not be opened.'))); return page;
+  }
+  const page = drawerPage('About', nav, { back: Routes.SETTINGS, corner: null }), list = h('div');
+  page.show(h('div', { class: 'imprint' }, artPiece('sage_sprig', '', 'width:104px'), h('h2', null, 'Touch Recipe'), handwritten('for the recipes that make a family'), words([ctx.appInfo?.version ? `Version ${ctx.appInfo.version}${ctx.appInfo.build ? ` (${ctx.appInfo.build})` : ''}` : null, 'Mundy Morning Studios'].filter(Boolean).join(' · '), 'soft small')),
+    group('Open-source notices', words('Touch Recipe is built with the work of many generous people. Tap a line to read its license. Pictures and PDFs are read with the iPhone’s own text recognition.', 'soft small'), list));
+  fetch('licenses/index.json').then((r) => r.json()).then((all) => mount(list, all.map((n) => actionRow('Book', n.name, [n.use, n.license].filter(Boolean).join(' · '), () => nav.go(Routes.LICENSES, { file: n.file }), { testid: `notice:${n.file}` })))).catch((e) => console.error(e));
+  return page;
 }
 
-export function toolsScreen(params, ctx, nav) {
-  const st = (params.__vm ||= { tab: 0, kind: Conv.Kind.VOLUME, amount: '1', from: 'cup', to: 'ml', name: '', mins: '' });
-  return utilityPage(nav, 'Timer & Tools', (body, s) => {
-    const tabs = h('div', { class: 'seg' }); const panel = h('div');
-    let stopTimer = null;
-    const drawTabs = () => mount(tabs, ['Timer', 'Convert', 'Measures'].map((t, i) => chip(t, st.tab === i, () => { st.tab = i; draw(); })));
-    function draw() { stopTimer && stopTimer(); stopTimer = null; drawTabs(); mount(panel); if (st.tab === 0) stopTimer = timerPanel(panel); else if (st.tab === 1) converterPanel(panel); else measuresPanel(panel); }
-    function timerPanel(root) {
-      const clock = () => Date.now();
-      const name = h('input', { class: 'field', type: 'text', 'data-testid': 'timer-name', 'aria-label': 'Name (optional)', placeholder: 'Name (optional, e.g. Biscuits)', value: st.name, maxlength: '40', autocapitalize: 'sentences', oninput: (e) => { st.name = e.target.value; } });
-      const mins = h('input', { class: 'field', type: 'text', inputmode: 'numeric', 'data-testid': 'timer-mins', 'aria-label': 'Custom minutes', placeholder: 'Custom minutes', value: st.mins, style: 'flex:1', oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 3); st.mins = e.target.value; } });
-      const list = h('div', { style: 'display:flex;flex-direction:column;gap:12px' });
-      const times = new Map();
-      const save = (l) => ctx.prefs.saveTimers(l);
-      const sched = (t) => { if (t.endAtMs != null) notifier.schedule('kt-' + t.id, `${t.name} is done`, t.endAtMs); };
-      async function add(minutes) {
-        const before = ctx.prefs.timers; const l = T.addTimer(before, st.name, minutes, clock());
-        if (l.length === before.length) return;
-        if (!ctx.prefs.notifAsked && (await notifier.shouldExplain())) { ctx.prefs.notifAsked = true; await notifier.request(); }
-        save(l); sched(l[l.length - 1]); st.name = ''; st.mins = ''; name.value = ''; mins.value = '';
-      }
-      const rename = (t) => { const v = h('input', { class: 'field', type: 'text', value: t.name, maxlength: '40', 'data-testid': 'timer-rename', 'aria-label': 'Timer name' }); dialog({ title: 'Rename timer', content: v, confirm: 'Save', onConfirm: () => { if (v.value.trim()) save(ctx.prefs.timers.map((x) => (x.id === t.id ? { ...x, name: v.value.trim() } : x))); } }); };
-      function drawList() {
-        const timers = ctx.prefs.timers; times.clear();
-        mount(list, !timers.length ? p('No timers yet. Pick a time above to start one.') : timers.map((t) => {
-          const clk = T.namedTimerClock(t); const done = T.timerConfigured(clk) && !T.timerRunning(clk) && t.remainingMs === 0;
-          const time = h('div', { style: `font-family:var(--body);font-weight:700;font-size:calc(44px * var(--ts) / 1.2);text-align:center;font-variant-numeric:tabular-nums;${done ? 'color:var(--secondary)' : ''}`, 'data-testid': `timer-time:${t.id}` }); times.set(t.id, [t, time]);
-          return h('div', { class: 'card', 'data-testid': `timer:${t.id}`, style: 'background:var(--surface-var)' },
-            h('div', { class: 'row-line' }, h('div', { style: 'flex:1;font-weight:700;font-size:calc(17px * var(--ts))' }, t.name), textButton('Rename', () => rename(t))), time,
-            h('div', { class: 'sheet-row' },
-              bigButton(clk.endAtMs != null ? 'Pause' : 'Start', () => { if (clk.endAtMs != null) { save(timers.map((x) => (x.id === t.id ? T.withClock(x, T.pause(clk, clock())) : x))); notifier.cancel('kt-' + t.id); } else { const s2 = T.start(clk, clock()); save(timers.map((x) => (x.id === t.id ? T.withClock(x, s2) : x))); sched({ ...t, endAtMs: s2.endAtMs }); } }),
-              bigButton('Reset', () => { save(timers.map((x) => (x.id === t.id ? T.withClock(x, T.reset(clk)) : x))); notifier.cancel('kt-' + t.id); }, { primary: false }),
-              bigButton('Delete', () => { save(timers.filter((x) => x.id !== t.id)); notifier.cancel('kt-' + t.id); }, { primary: false })));
-        }));
-        tick();
-      }
-      function tick() {
-        const now = clock();
-        const [settled, finished] = T.settle(ctx.prefs.timers, now);
-        if (finished.length) { finished.forEach((f) => notifier.cancel('kt-' + f.id)); ctx.prefs.saveTimers(settled); return; }
-        times.forEach(([t, el]) => { const clk = T.namedTimerClock(t); const done = T.timerConfigured(clk) && !T.timerRunning(clk) && t.remainingMs === 0; el.textContent = done ? "Time's up!" : T.formatMs(T.remaining(clk, now)); el.setAttribute('aria-label', done ? `${t.name}: time's up` : `${t.name}: ${T.formatMs(T.remaining(clk, now))} left`); });
-      }
-      mount(root, h('div', { 'data-testid': 'tool-timer', style: 'display:flex;flex-direction:column;gap:12px' },
-        p('Start as many timers as you need. They keep running when you leave this page or close the app, and you will be notified when each one finishes.'), name,
-        h('div', { class: 'chips' }, [1, 5, 10, 15, 20, 30, 45, 60].map((m) => bigButton(`${m} min`, () => add(m), { primary: false, cls: 'compact' }))),
-        h('div', { class: 'row-line' }, mins, bigButton('Start', () => { const m = parseInt(mins.value, 10); if (m > 0) add(m); }, { primary: false })),
-        ctx.prefs.timers.length >= T.MAX_TIMERS ? p(`That's the most timers at once (${T.MAX_TIMERS}). Delete one to add another.`, 'sheet-note') : null, h('hr', { class: 'div' }), list));
-      drawList();
-      const un = ctx.prefs.subscribe(() => { if (root.isConnected) drawList(); });
-      const iv = setInterval(() => { if (root.isConnected) tick(); }, 250);
-      return () => { un(); clearInterval(iv); };
-    }
-    function converterPanel(root) {
-      const units = () => Conv.unitsFor(st.kind);
-      if (!units().includes(st.from)) st.from = units()[0]; if (!units().includes(st.to)) st.to = units()[1] ?? units()[0];
-      const result = h('div', { 'aria-live': 'polite', 'data-testid': 'convert-result', style: 'font-family:var(--display);font-size:calc(22px * var(--ts));font-weight:600;margin-top:10px' });
-      const amount = h('input', { class: 'field', type: 'text', inputmode: 'decimal', 'data-testid': 'convert-amount', 'aria-label': 'Amount', value: st.amount, oninput: (e) => { e.target.value = e.target.value.replace(/[^\d.\-]/g, '').slice(0, 8); st.amount = e.target.value; upd(); } });
-      const kinds = h('div', { class: 'seg' }), from = h('div', { class: 'chips' }), to = h('div', { class: 'chips' });
-      const upd = () => { const v = parseFloat(st.amount); result.textContent = Number.isNaN(v) ? 'Enter a number to convert.' : `${st.amount} ${st.from} = ${Conv.format(st.kind, Conv.convert(st.kind, v, st.from, st.to), st.to)}`; };
-      const drawChips = () => { mount(kinds, Object.values(Conv.Kind).map((k) => chip(k, st.kind === k, () => { st.kind = k; if (!units().includes(st.from)) st.from = units()[0]; if (!units().includes(st.to)) st.to = units()[1] ?? units()[0]; drawChips(); upd(); })));
-        mount(from, units().map((u) => chip(u, st.from === u, () => { st.from = u; drawChips(); upd(); }))); mount(to, units().map((u) => chip(u, st.to === u, () => { st.to = u; drawChips(); upd(); }))); };
-      drawChips(); upd();
-      mount(root, kinds, h('label', { class: 'lbl' }, 'Amount'), amount, h('h3', null, 'From'), from, h('h3', null, 'To'), to, result);
-    }
-    function measuresPanel(root) {
-      mount(root, h('h2', null, 'Kitchen equivalents'), Conv.equivalents.map((e) => p('• ' + e)), h('h2', null, 'Oven temperatures'), Conv.ovenTemps.map((e) => p('• ' + e)), p('Flour and sugar weights are approximate; weighing is more accurate than measuring by volume.', 'sheet-note'));
-    }
-    mount(body, tabs, panel); draw();
-    s.destroy = () => { stopTimer && stopTimer(); };
-  });
-}
-
+// ---- print and share ----
 export function printScreen(params, ctx, nav) {
-  return utilityPage(nav, 'Print & Share', (body, s) => {
-    const week = () => ctx.week.value;
-    const planText = () => { const to = Planner.addDays(week(), 6);
-      return M.planText(week(), ctx.repo.mealsFor(week(), to), ctx.repo.notes(week(), to), new Map(ctx.repo.recipes().map((r) => [r.id, r]))); };
-    const groceryText = () => shoppingText(ctx.repo.shopList().live());
-    const draw = () => {
-      const recipes = ctx.repo.recipes().sort((a, b) => (a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1));
-      mount(body, p('Share as text with any app. In the share sheet, choose Print to print it or Save to Files for a PDF.'), h2('Meal plan and grocery list'), p(Planner.rangeLabel(week())),
-        h('div', { class: 'sheet-row' }, bigButton('Share meal plan', () => shareText('Meal plan', planText()), { primary: false }), bigButton('Print meal plan', () => shareText('Meal plan', planText()), { primary: false })),
-        h('div', { class: 'sheet-row', style: 'margin-top:8px' }, bigButton('Share grocery list', () => shareText('Grocery list', groceryText()), { primary: false }), bigButton('Print grocery list', () => shareText('Grocery list', groceryText()), { primary: false })),
-        h('hr', { class: 'div' }), h2('To another Touch Recipe user'), p('Send recipes exactly as they are, with photos, to a friend who also has Touch Recipe. They choose what to add.'),
-        h('div', { class: 'sheet-row' }, bigButton('Send recipes…', () => sendSheet(ctx), { primary: false, testid: 'send-recipes' }), bigButton('Open a shared recipe file', () => openSharedFileFromPicker(ctx), { primary: false, testid: 'open-shared' })),
-        h('hr', { class: 'div' }), h2('A recipe'), !recipes.length ? p('Save a recipe first, then you can share or print it here.') : null,
-        recipes.map((r) => h('div', { class: 'row-line', style: 'min-height:56px' }, h('div', { style: 'flex:1;font-weight:600' }, r.title.trim() || 'Untitled recipe'), textButton('Share', () => shareText(r.title, recipeText(r, null))), textButton('Print', () => shareText(r.title, recipeText(r, null))))));
-    };
-    draw(); s.destroy = ctx.repo.subscribe(() => { if (body.isConnected && !body.contains(document.activeElement)) draw(); });
-  });
+  const page = drawerPage('Print & Share', nav, { corner: 'rosemary', cornerWidth: 60 }), vm = (params.__vm ||= { find: '' }), week = () => ctx.week.value, rows = h('div');
+  const planText = () => { const to = Planner.addDays(week(), 6); return M.planText(week(), ctx.repo.mealsFor(week(), to), ctx.repo.notes(week(), to), new Map(ctx.repo.recipes().map((r) => [r.id, r]))); };
+  const list = () => {
+    const all = ctx.repo.recipes().sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase())), q = vm.find.trim().toLowerCase(), found = all.filter((r) => !q || r.title.toLowerCase().includes(q));
+    mount(rows, found.slice(0, q || all.length <= 8 ? 40 : 6).map((r) => h('button', { type: 'button', class: 'pick-row', 'aria-label': `Print or share ${r.title}`, 'data-testid': 'print-pick', onclick: () => shareText(r.title, recipeText(r, null)) }, recipePicture(ctx, r, { cls: 'thumb' }), h('span', { class: 'words' }, h('strong', null, r.title.trim() || 'Untitled recipe')), glyph('Print', 22, 'dim'))), q && !found.length ? words(`No recipe with “${vm.find.trim()}”.`, 'soft') : null);
+  };
+  const draw = () => {
+    const recipes = ctx.repo.recipes(), books = ctx.repo.cookbooks(), pair = (what, title, text) => h('div', { class: 'pair' }, painted('Print', () => shareText(title, text()), { tone: 'paper', icon: 'Print', testid: `print:${what}`, hint: `Print the ${what}` }), painted('Share', () => shareText(title, text()), { tone: 'paper', icon: 'Share', testid: `share:${what}`, hint: `Share the ${what}` }));
+    page.show(
+      group('To the family', words('Send recipes exactly as they are, with their photos and stories, to anyone who has Touch Recipe on an iPhone or an Android phone. They choose what to keep.'),
+        h('div', { class: 'stack' }, painted('Send recipes', () => nav.go(Routes.SEND), { tone: 'green', icon: 'Gift', testid: 'send-recipes' }), painted('Open recipes someone sent', () => openSharedFileFromPicker(ctx), { tone: 'paper', icon: 'Folder', testid: 'open-shared' }))),
+      group('On paper, or as a PDF', words('In the panel that opens, choose Print. To keep a PDF, open the preview there and share it.', 'soft small'), recipes.length > 8 ? h('input', { class: 'field', type: 'search', placeholder: 'Which recipe?', 'aria-label': 'Find a recipe to print', 'data-testid': 'print-find', value: vm.find, oninput: (e) => { vm.find = e.target.value; list(); } }) : null, recipes.length ? rows : words('Save a recipe first. Then you can print it here.', 'soft')),
+      group('The week’s meals', words(Planner.rangeLabel(week()), 'soft small'), pair('meal plan', 'Meal plan', planText)), group('The grocery list', pair('grocery list', 'Grocery list', () => shoppingText(ctx.repo.shopList().live()))),
+      books.length ? group(books.length === 1 ? 'Your family cookbook' : 'Your family cookbooks', books.map((b) => h('p', { class: 'quiet-line' }, glyph('Book', 24), h('strong', null, b.title.trim() || 'Our Family Cookbook'))), words('Kept safe here and in every backup. Cookbooks are put together and printed on an Android phone for now.', 'soft small')) : null);
+    list();
+  };
+  draw(); page.destroy = ctx.repo.subscribe(() => { if (page.el.isConnected && !page.el.contains(document.activeElement)) draw(); }); return page;
 }

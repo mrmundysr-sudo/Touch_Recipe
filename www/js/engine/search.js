@@ -1,16 +1,17 @@
 // Port of core/search/RecipeSearch.kt.
-import { effectiveTotal, searchText } from './models.js';
+import { effectiveTotal, familyIsEmpty, searchText } from './models.js';
 
 export const Sort = {
   RECENT: 'Recently added', TITLE: 'Title A–Z', QUICKEST: 'Quickest first', FAVORITES: 'Favorites first', TOP_RATED: 'Top rated', OLDEST: 'Oldest first',
 };
 const lc = (s) => s.toLowerCase();
 
-export function filter(recipes, categories, query, categoryId, favoritesOnly, sort) {
+export function filter(recipes, categories, query, categoryId, favoritesOnly, sort, familyOnly = false) {
   const names = new Map(categories.map((c) => [c.id, lc(c.name)]));
   const words = lc(query).split(/\s+/).filter(Boolean);
   const filtered = recipes.filter((r) => {
     if (favoritesOnly && !r.favorite) return false;
+    if (familyOnly && familyIsEmpty(r.family)) return false;
     if (categoryId != null && !r.categoryIds.includes(categoryId)) return false;
     if (!words.length) return true;
     const hay = searchText(r);

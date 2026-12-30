@@ -1,219 +1,153 @@
-// Review and save (or edit an existing recipe). One open page that scrolls as a whole, laid out like the saved-recipe page: photo, title,
-// Prep/Cook/Total tiles, Servings with − and +, full-width ingredient cards and numbered step cards. Save Recipe is pinned at the bottom.
-// No artwork is needed; the named slots (data-art-slot) are where optional replaceable art can go (docs/VISUAL_ASSET_SPEC.md).
+// The page a recipe is written on: a new one, one that was just brought in, or one that is changed. One open page that scrolls as a whole, on the
+// same paper as the recipe itself, with Save pinned below. What is written is on the phone a moment later (data/atwork.js), so a call, a flat
+// battery or iOS closing the app costs nothing. It begins with the stored recipe and puts back only what it shows (engine/editrows.js).
+// Port of ui/screens/ReviewScreen.kt.
 import { h, mount } from '../ui/dom.js';
-import { ScrollPage } from '../ui/page.js';
-import { tidyAmounts } from '../engine/quantity.js';
 import { Routes } from '../ui/nav.js';
-import { bigButton, chip, sheet, dialog, confirmDialog, say, undoable, photoImg, EditRow, rowsEditorSheet } from '../ui/widgets.js';
-import { Recipe, Ingredient, Direction, Severity, Confidence } from '../engine/models.js';
-import { timerSeconds } from '../engine/durations.js';
-import { pickFile } from '../ui/shared.js';
+import { PaperPage, painted, inkLink, heading, artPiece, glyph, actionRow, seal, field } from '../ui/parts.js';
+import { chip, sheet, dialog, say, undoable } from '../ui/widgets.js';
+import { editableRows } from '../ui/rows.js';
+import { zoomPicture } from '../ui/zoom.js';
+import { pickFile, live } from '../ui/shared.js';
+import { photoPrint, emptyPage } from './recipeparts.js';
 import { addCategorySheet } from './categoryparts.js';
+import { Recipe, Severity, Confidence, newId } from '../engine/models.js';
+import { sameContent } from '../engine/history.js';
+import { formOf, intoRecipe, problems, hasWords } from '../engine/editrows.js';
+import { emptySource, newDraft, openName, sourceIsEmpty } from '../engine/rescue.js';
 
-const intOrNull = (s) => (/^\s*-?\d+\s*$/.test(s) ? parseInt(s, 10) : null);
+const SHOWN = ['photo', 'servings', 'times', 'source'];
+/** The pictures the words were read from: the straightened page where there is one. */
+const pagesOf = (s) => (['IMAGE', 'PDF', 'TEXT'].includes(s?.kind) ? (s.files?.length ? s.files.map((f, i) => s.cleaned?.[i] || f) : s.cleaned ?? []) : []).filter((n) => /\.(jpe?g|png|webp|heic|gif)$/i.test(n ?? ''));
 
 export function reviewScreen(params, ctx, nav) {
-  const editId = params.edit || null;
-  let s, originalPhoto = null, saved = false;
-  const rowsOf = (list) => list.map((x) => ({ id: x.id, text: x.text, header: x.header }));
-  function fromRecipe(r, w, conf, cands) {
-    if (editId) originalPhoto = r.photo;
-    return { title: r.title, description: r.description, notes: r.notes, cuisine: r.cuisine ?? '', sourceText: r.sourceUrl ?? r.sourceName ?? '', sourceUrl: r.sourceUrl, photo: r.photo,
-      ingredients: rowsOf(r.ingredients), directions: rowsOf(r.directions), prep: r.prepMinutes?.toString() ?? '', cook: r.cookMinutes?.toString() ?? '', total: r.totalMinutes?.toString() ?? '', servings: r.servings?.toString() ?? '',
-      categories: new Set(r.categoryIds), rawSource: r.rawSource, warnings: w, confidence: conf, candidates: cands, candidateIndex: 0, showErrors: false, editingId: editId ? r.id : null,
-      favorite: r.favorite, rating: r.rating ?? null, dirty: false, timers: new Map(r.directions.map((d) => [d.id, d.timerSeconds])), createdAt: r.createdAt };
-  }
-  if (editId) { const r = ctx.repo.getRecipe(editId); if (r) s = fromRecipe(r, [], null, []); }
-  else if (ctx.importSession.draft) { const d = ctx.importSession.draft; s = { ...fromRecipe(d.recipe, d.warnings, d.confidence, d.imageCandidates), photo: ctx.importSession.photoFile, dirty: true }; }
-  s ||= { ...fromRecipe(Recipe(), [], null, []), editingId: null };
-  if (!s.ingredients.length) s.ingredients = [EditRow('')];
-  if (!s.directions.length) s.directions = [EditRow('')];
-  const edit = (f) => { s = { ...f(s), dirty: true }; };
+  const editId = params.edit ?? null, { repo, editor, drafts, importSession: session } = ctx, big = document.documentElement.dataset.big === '1';
+  let base, form, source = emptySource(), warnings = [], confidence = null, candidates = [], pictures = [], restored = false, dirty = false, showErrors = false, candidate = 0;
+  let closed = false, typed = false, asked = [], timer = null, told = false, redrawChips = () => {}, unlive = () => {};
+  const page = PaperPage({ title: editId ? 'Edit recipe' : 'Review and save', corner: big ? null : 'lemon_corner', cornerWidth: 128, testid: 'review', slot: 'page_07', onBack: () => leave() });
+  const peek = h('div', { class: 'peek', hidden: true, 'data-testid': 'original-peek' }); page.body.before(peek);
 
-  const problems = () => {
-    const out = [];
-    if (!s.title.trim()) out.push('Add a title.');
-    if (!s.ingredients.some((i) => i.text.trim() && !i.header) && !s.directions.some((d) => d.text.trim() && !d.header)) out.push('Add at least one ingredient or direction.');
-    if (s.prep.trim() && intOrNull(s.prep) == null) out.push('Prep time must be a number of minutes.');
-    if (s.cook.trim() && intOrNull(s.cook) == null) out.push('Cook time must be a number of minutes.');
-    if (s.total.trim() && intOrNull(s.total) == null) out.push('Total time must be a number of minutes.');
-    if (s.servings.trim() && intOrNull(s.servings) == null) out.push('Servings must be a number.');
-    return out;
-  };
-  function buildRecipe() {
-    const src = s.sourceText.trim();
-    const isUrl = /^https?:\/\//i.test(src);
-    const url = isUrl ? src : (s.sourceUrl && s.sourceUrl.trim() && src && !isUrl && !s.sourceUrl.toLowerCase().includes(src.toLowerCase()) ? s.sourceUrl : null);
-    let name = null;
-    if (isUrl) { try { name = new URL(src).host.replace(/^www\./, '') || null; } catch { name = null; } } else name = src || null;
-    return Recipe({ ...(s.editingId ? { id: s.editingId } : {}), title: s.title.trim(), description: s.description.trim(), notes: s.notes.trim(), photo: s.photo,
-      sourceUrl: url ?? (isUrl ? src : s.sourceUrl), sourceName: name, cuisine: s.cuisine.trim() || null,
-      prepMinutes: intOrNull(s.prep), cookMinutes: intOrNull(s.cook), totalMinutes: intOrNull(s.total), servings: intOrNull(s.servings),
-      ingredients: s.ingredients.filter((i) => i.text.trim()).map((i) => Ingredient({ id: i.id, text: i.text.trim(), header: i.header })),
-      directions: s.directions.filter((d) => d.text.trim()).map((d) => Direction({ id: d.id, text: d.text.trim(), header: d.header, timerSeconds: d.header ? null : (s.timers.get(d.id) ?? timerSeconds(d.text)) })),
-      categoryIds: [...s.categories], favorite: s.favorite, rating: s.rating ?? null, rawSource: s.rawSource, createdAt: s.createdAt });
-  }
-  async function save(r) {
-    const savedR = await ctx.repo.saveRecipe(r);
-    if (originalPhoto && originalPhoto !== savedR.photo) await ctx.photos.delete(originalPhoto);
-    const imp = ctx.importSession.draft; if (!editId && imp?.source && ctx.drafts) { try { await ctx.drafts.link(savedR.id, imp.source, []); } catch { /* the recipe is saved either way */ } }
-    ctx.importSession.clear(); saved = true;
-    nav.goPopUpTo(Routes.DETAIL, { id: savedR.id }, Routes.HUB);
-    say('Saved to your collection');
-  }
-  async function trySave() {
-    const p = problems();
-    if (p.length) { s = { ...s, showErrors: true }; renderErrors(); say(p[0]); return; }
-    const r = buildRecipe();
-    const dup = !s.editingId ? ctx.repo.recipes().find((x) => (r.sourceUrl != null && x.sourceUrl === r.sourceUrl) || x.title.toLowerCase() === r.title.toLowerCase()) : null;
-    if (dup) dialog({ title: 'You may already have this', text: `“${dup.title}” is already in your collection. Save this as a separate recipe, or keep the one you have?`, confirm: 'Save as new', cancel: 'Open existing', onConfirm: () => save(buildRecipe()), onCancel: () => nav.go(Routes.DETAIL, { id: dup.id }) });
-    else save(r);
-  }
-  const leave = () => { if (s.dirty && !saved) confirmDialog('Leave without saving?', "Your changes to this recipe haven't been saved.", 'Discard', () => { if (!editId) ctx.importSession.clear(); nav.back(); }, true); else nav.back(); };
+  // ---- on the phone a moment after every change ----
+  const snapshot = () => ({ editId, recipe: intoRecipe(form, base, { blankLines: true }), sourceText: form.sourceText, source, imageCandidates: candidates, helpNotes: asked });
+  async function flush() { clearTimeout(timer); timer = null; if (closed || !dirty) return true; const ok = await editor.save(snapshot()); if (!ok && !told) { told = true; say('What you write can’t be kept as you go right now. The phone may be full. Please save the recipe soon.', { ms: 7000 }); } return ok; }
+  const set = (change) => { form = { ...form, ...change }; dirty = typed = true; clearTimeout(timer); timer = setTimeout(flush, 400); };
+  const away = () => { if (document.hidden) flush(); }; document.addEventListener('visibilitychange', away); window.addEventListener('pagehide', flush);
 
-  const warn = (...fields) => s.warnings.filter((w) => fields.includes(w.field) && (w.severity !== Severity.INFO || ['photo', 'servings', 'times', 'source'].includes(w.field))).map((w) => w.message);
-  const page = ScrollPage({ title: editId ? 'Edit recipe' : 'Review and save', slot: 'page_07', testid: 'review', onBack: leave });
-  const art = { el: page.el, destroy: null, leave };
+  /** `again`: begin once more with what was there before anything was typed. */
+  async function load({ again = false } = {}) {
+    const arrived = editId ? null : session.draft, open = again ? null : editor.find(editId);
+    // the app can be closed while an import is being looked over: then both are here, and what was corrected counts
+    const back = open && (!arrived || editor.isOf(arrived)) ? open : null, stored = editId ? repo.recipe(editId) : null;
+    if (!back && editor.open && !(await editor.setAside())) say('The recipe you were writing before could not be put aside, so it is still open. The phone may be full.', { ms: 7000 });
+    if (editId && !stored && !back) { page.show(emptyPage('This recipe is no longer in your collection.', 'If it was deleted here, it still waits under Recently deleted.')); return; }
+    source = (back ?? arrived)?.source ?? emptySource(); candidates = (back ?? arrived)?.imageCandidates ?? []; warnings = arrived?.warnings ?? []; confidence = arrived?.confidence ?? null; asked = (back ?? arrived)?.helpNotes ?? [];
+    if (arrived) pictures = (session.photos?.candidates ?? []).filter((c) => c.blob);
+    base = stored ?? back?.recipe ?? (arrived ? { ...arrived.recipe, photo: session.photoFile ?? arrived.recipe.photo ?? null } : Recipe());
+    form = back ? { ...formOf(back.recipe), sourceText: back.sourceText } : formOf(base); restored = !!back; dirty = !!(back || arrived); showErrors = false; candidate = 0;
+    draw(); if (arrived && !back) flush();
+    if (!back && confidence && confidence !== Confidence.HIGH && warnings.some((w) => w.severity !== Severity.INFO)) setTimeout(() => { if (page.el.isConnected) say('Some parts were guessed. Look for the marks that say what to check.'); }, 350);
+  }
+  /** Goes back to how it was, and offers what was typed once more. */
+  async function startOver() { const was = snapshot(); await editor.clear(); await load({ again: true }); undoable('Started over', async () => { await editor.clear(); await editor.save(was); load(); }); }
 
-  const badge = (label, messages) => (!messages.length ? null : h('button', { type: 'button', 'aria-label': `Needs a look: ${label}`, 'data-testid': `warn:${label}`, class: 'sp-mini',
-    onclick: () => dialog({ title: `Check: ${label}`, content: h('div', null, messages.map((m) => h('p', null, `• ${m}`))), confirm: 'OK', noCancel: true }) },
-    h('span', { style: 'width:28px;height:28px;border-radius:50%;background:#FFE08A;border:2px solid #8A5A00;color:#5A3A00;font-weight:800;display:inline-flex;align-items:center;justify-content:center' }, '!')));
+  // ---- saving and leaving ----
+  async function save() {
+    closed = true; clearTimeout(timer); let r;
+    try {
+      // onto the recipe as it is now, so a memory added or an ingredient ticked meanwhile is not undone
+      if (editId) r = (await repo.editRecipe(editId, (now) => intoRecipe(form, now))) ?? (await repo.saveRecipe({ ...intoRecipe(form, base), id: editId }));
+      else {
+        r = intoRecipe(form, base); if (repo.recipe(r.id)) r = { ...r, id: newId() };
+        if (!sourceIsEmpty(source)) await drafts.link(r.id, source, asked);   // its original first: should the phone stop in between, this page still has both
+        r = await repo.saveRecipe(r);
+      }
+    } catch (e) { console.error(e); closed = false; flush(); say('It couldn’t be saved. The phone may be full. What you wrote is still here.', { ms: 7000 }); return; }
+    // the page lets go of its words once the recipe is really stored
+    const done = () => { editor.clear(); if (!editId) session.clear(); }; if (await repo.flush()) done(); else { const un = repo.subscribe(() => { if (!repo.trouble) { un(); done(); } }); }
+    nav.goPopUpTo(Routes.DETAIL, { id: r.id }, Routes.HUB); say(editId ? 'Saved' : 'Saved to your collection');
+  }
+  function trySave() {
+    const bad = problems(form); if (bad.length) { showErrors = true; draw(); page.body.scrollTo({ top: 0, behavior: 'smooth' }); say(bad[0]); return; }
+    const r = intoRecipe(form, base), twin = editId ? null : repo.recipes().find((x) => (r.sourceUrl && x.sourceUrl === r.sourceUrl) || x.title.trim().toLowerCase() === r.title.toLowerCase());
+    if (!twin) return save();
+    dialog({ title: 'You may already have this', text: `“${twin.title}” is already in your collection. Save this as a separate recipe, or look at the one you have?`, confirm: 'Save as new', cancel: 'Open existing', onConfirm: save, onCancel: async () => { await flush(); nav.go(Routes.DETAIL, { id: twin.id }); }, dismissable: false });
+  }
+  function leave() {
+    const now = form && intoRecipe(form, base), to = () => nav.backOr(editId ? Routes.DETAIL : Routes.IMPORT, editId ? { id: editId } : {});
+    if (!form || closed || !dirty || (editId ? sameContent(now, base) : !hasWords(now) && sourceIsEmpty(source))) { closed = true; clearTimeout(timer); if (form && dirty) editor.clear(); return to(); }
+    if (restored && !typed) { closed = true; to(); return say('Kept for later'); }   // looked at, nothing changed: it waits as it did
+    const discard = async () => { const was = snapshot(), brought = editId ? null : session.draft, photo = session.photoFile; closed = true; clearTimeout(timer); await editor.clear(); if (brought) await session.clear(); to();
+      undoable('Discarded', async () => { if (brought) { await session.makeRoom(); session.photoFile = photo; session.draft = brought; } await editor.setAside(); await editor.save(was); nav.go(Routes.REVIEW, editId ? { edit: editId } : {}); }); };
+    const keep = async () => { await flush(); closed = true; to(); say('Kept for later'); };
+    dialog({ title: editId ? 'Save your changes?' : 'Leave without saving?', text: editId ? 'You changed this recipe and haven’t saved it yet.' : 'You can keep it and finish it another time. It will wait for you on the Import Recipe page.',
+      confirm: editId ? 'Save' : 'Keep for later', onConfirm: editId ? trySave : keep, cancel: 'Keep writing', other: { label: 'Discard', destructive: true, testid: 'discard', onClick: discard } });
+  }
+  /** Goes on in Recipe Rescue with everything corrected here. Nothing joins the collection until it is saved there. */
+  async function toRescue() {
+    const r = intoRecipe(form, base), found = warnings.filter((w) => w.severity !== Severity.INFO).map((w) => w.message);
+    let d; try { d = await drafts.add(newDraft({ id: openName(r), recipe: r, source, helpNotes: asked, findings: found, imageCandidates: candidates, createdAt: Date.now(), updatedAt: Date.now() })); } catch (e) { console.error(e); say('It couldn’t be put aside. The phone may be full. What you wrote is still here.'); return; }
+    closed = true; clearTimeout(timer); await editor.clear(); await session.clear(); nav.go(Routes.RESCUE, { draftId: d.id, tab: 'original' }, { replace: true });
+  }
 
-  // ---- photo, title, source ----
-  const photoBox = h('div', { 'data-art-slot': 'photo' });
+  // ---- the page ----
+  const found = (...fields) => warnings.filter((w) => fields.includes(w.field) && (w.severity !== Severity.INFO || SHOWN.includes(w.field))).map((w) => w.message);
+  const badge = (label, messages) => (messages.length ? h('button', { type: 'button', class: 'to-check', 'aria-label': `Needs a look: ${label}`, 'data-testid': `warn:${label}`, onclick: () => dialog({ title: `Check: ${label}`, content: h('div', { class: 'dialog-text' }, messages.map((m) => h('p', null, m))), confirm: 'OK', noCancel: true }) }, glyph('Warn', 22)) : null);
+  const grow = (t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; };
+  async function photo(input) { const n = input && (await ctx.photos.saveBlob(input)); if (n) { set({ photo: n }); drawPhoto(); } else if (input) say('That photo couldn’t be used.'); }
+  const photoBox = h('div', { class: 'photo-line', 'data-art-slot': 'photo' });
   function drawPhoto() {
-    mount(photoBox, s.photo ? (() => { const p = photoImg(ctx.photos, s.photo, { fallback: s.title, alt: 'Recipe photo. Tap to change.', cls: 'sp-photo' }); p.setAttribute('role', 'button'); p.style.cursor = 'pointer'; p.dataset.art = 'photo'; p.addEventListener('click', photoMenu); return p; })()
-      : bigButton('Add a photo', photoMenu, { primary: false, testid: 'review-photo' }), badge('photo', warn('photo')));
+    const add = () => h('button', { type: 'button', class: 'photo-frame', 'data-testid': 'review-photo', 'data-art': 'photo', onclick: photoMenu }, glyph('Camera', 38), h('span', null, 'Add a photo'), big ? null : artPiece('sage_sprig'));
+    mount(photoBox, form.photo ? h('div', { class: 'photo-print' }, photoPrint(ctx, form.photo, { turn: 'left', alt: `Photo of ${form.title.trim() || 'the recipe'}. Tap to change it.`, testid: 'review-photo', onclick: photoMenu })) : add(), badge('photo', found('photo')));
   }
-  const title = h('input', { type: 'text', value: s.title, 'data-testid': 'title-field', 'aria-label': 'Recipe title', placeholder: 'Recipe title', autocapitalize: 'words', enterkeyhint: 'next', class: 'field',
-    style: 'font-family:var(--display);font-weight:700;font-size:calc(26px * var(--ts));color:var(--ink);flex:1', oninput: (e) => { edit((x) => ({ ...x, title: e.target.value })); if (s.showErrors) renderErrors(); } });
-  const source = h('input', { type: 'url', value: s.sourceText, 'data-testid': 'source-field', 'aria-label': 'Source', placeholder: 'Source (website or cookbook)', autocapitalize: 'none', enterkeyhint: 'next', class: 'field',
-    oninput: (e) => edit((x) => ({ ...x, sourceText: e.target.value })) });
-  function renderErrors() { const bad = s.showErrors && !s.title.trim(); title.style.borderColor = bad ? 'var(--error)' : ''; title.placeholder = bad ? 'Title needed' : 'Recipe title'; }
-  const cats = h('div', { class: 'chips', 'data-testid': 'review-categories', style: 'flex-wrap:wrap;gap:6px' });
-  function drawCats() {
-    mount(cats, ctx.repo.categories().filter((c) => c.enabled || s.categories.has(c.id)).map((c) => chip(c.name, s.categories.has(c.id), () => { edit((x) => { const set = new Set(x.categories); set.has(c.id) ? set.delete(c.id) : set.add(c.id); return { ...x, categories: set }; }); drawCats(); })),
-      bigButton('+ Category', () => addCategorySheet(ctx, s.categories, (cid, on) => { edit((x) => { const c = new Set(x.categories); on ? c.add(cid) : c.delete(cid); return { ...x, categories: c }; }); drawCats(); }), { primary: false }));
-  }
-
-  // ---- times and servings ----
-  const numField = (label, key, tid) => h('label', { class: 'sp-line', style: 'flex-direction:column;align-items:center;text-align:center;min-height:0;flex:1' }, h('span', { style: 'font-size:13px;opacity:.7' }, label),
-    h('input', { type: 'text', inputmode: 'numeric', 'data-testid': tid, value: s[key], 'aria-label': `${label} in minutes`, placeholder: '—', style: 'width:100%;text-align:center;border:0;background:transparent;font:inherit;font-weight:700;color:var(--ink)',
-      oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); edit((x) => ({ ...x, [key]: e.target.value })); } }), h('span', { style: 'font-size:12px;opacity:.6' }, 'min'));
-  const servVal = h('strong', { 'aria-live': 'polite', 'data-testid': 'servings-value', style: 'min-width:2ch;text-align:center;font-size:22px' });
-  const stepServ = (d) => { const n = Math.min(99, Math.max(1, (intOrNull(s.servings) ?? 4) + d)); edit((x) => ({ ...x, servings: String(n) })); drawServ(); };
-  function drawServ() { servVal.textContent = s.servings.trim() ? s.servings : '—'; servVal.setAttribute('aria-label', `Servings: ${s.servings || 'not set'}`); }
-
-  // ---- rows: full-width cards, text edits in place, ⋯ ▲ ▼ at the end of each ----
-  function rowList(key, numbered, hint, tag) {
-    const list = h('div', { class: 'sp-sec', 'data-testid': tag });
-    let focusId = null, focusCaret = 0;
-    const set = (rows) => { edit((x) => ({ ...x, [key]: rows })); render(); };
-    const mv = (i, to) => { const r = [...s[key]]; if (to < 0 || to >= r.length) return; const [x] = r.splice(i, 1); r.splice(to, 0, x); set(r); };
-    const remove = (row, i) => { const before = s[key]; set(before.length === 1 ? [EditRow('')] : before.filter((r) => r.id !== row.id)); undoable('Line deleted', () => set(before)); };
-    const menu = (row, i) => sheet({ label: 'Line options', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('h2', { class: 'sheet-title' }, 'This line'),
-      bigButton(row.header ? 'Make it a normal line' : 'Make it a section heading', () => { close(false); set(s[key].map((r) => (r.id === row.id ? { ...r, header: !r.header } : r))); }, { primary: false }),
-      bigButton('Add a line below', () => { close(false); const nr = EditRow(''); focusId = nr.id; focusCaret = 0; const r = [...s[key]]; r.splice(i + 1, 0, nr); set(r); }, { primary: false }),
-      bigButton('Delete this line', () => { close(false); remove(row, i); }, { primary: false, testid: `${tag}:delete` })) });
-    function render() {
-      let n = 0;
-      mount(list, s[key].map((row, i) => {
-        const num = row.header ? 0 : ++n;
-        const ta = h('textarea', { class: 'sp-edit', rows: 1, value: row.text, placeholder: row.header ? 'Section heading' : hint, enterkeyhint: 'enter', 'data-row': String(i),
-          'aria-label': (numbered ? `Step ${num}` : `Ingredient ${num}`) + (row.header ? ', section title' : ''), style: row.header ? 'font-weight:700;color:var(--forest)' : '' });
-        ta.value = row.text;
-        const fit = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; };
-        ta.addEventListener('input', () => { fit(); s.dirty = true; s[key] = s[key].map((r) => (r.id === row.id ? { ...r, text: ta.value.replace(/\n/g, ' ') } : r)); });
-        ta.addEventListener('blur', () => { if (row.header) return; const t = tidyAmounts(ta.value.trim()); if (t !== ta.value.trim()) { ta.value = t; s[key] = s[key].map((r) => (r.id === row.id ? { ...r, text: t } : r)); fit(); } });
-        ta.addEventListener('keydown', (e) => {
-          if (e.isComposing) return;
-          const cur = s[key][i];
-          if (e.key === 'Enter' && !e.shiftKey) {
-            // Enter anywhere splits the line at the cursor: the rest becomes a new line below
-            e.preventDefault();
-            const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
-            const nr = EditRow(v.slice(b).trim()); const r = [...s[key]]; r[i] = { ...cur, text: v.slice(0, a).trim() }; r.splice(i + 1, 0, nr);
-            focusId = nr.id; focusCaret = 0; set(r);
-          } else if (e.key === 'Backspace' && ta.selectionStart === 0 && ta.selectionEnd === 0 && i > 0 && !cur.header && !s[key][i - 1].header) {
-            // Backspace at the very start joins this line onto the one above (headings and the first line are left alone)
-            e.preventDefault();
-            const prev = s[key][i - 1], c = ta.value.trim(), sep = !prev.text || !c || /[\s-]$/.test(prev.text) ? '' : ' ';
-            const before = s[key], r = [...before]; r[i - 1] = { ...prev, text: prev.text + sep + c }; r.splice(i, 1);
-            focusId = prev.id; focusCaret = prev.text.length + sep.length; set(r); undoable('Joined with the line above', () => set(before));
-          }
-        });
-        const mini = (label, glyph, fn, dis = false) => h('button', { type: 'button', class: 'sp-mini', 'aria-label': label, disabled: dis, onclick: fn }, glyph);
-        const el = h('div', { class: 'sp-line' + (row.header ? ' header' : ''), 'data-testid': `${tag}:row:${i}`, 'data-id': row.id, style: 'align-items:center' },
-          numbered && !row.header ? h('div', { style: 'width:32px;height:32px;flex:none;border-radius:50%;background:var(--forest);color:var(--cream);font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center' }, String(num)) : null,
-          ta, mini(`Options for ${numbered ? 'step' : 'ingredient'} ${num || i + 1}`, '⋯', () => menu(row, i)), mini('Move up', '▲', () => mv(i, i - 1), i === 0), mini('Move down', '▼', () => mv(i, i + 1), i === s[key].length - 1));
-        requestAnimationFrame(fit);
-        return el;
-      }));
-      if (focusId) { const i = s[key].findIndex((r) => r.id === focusId); focusId = null; const t = list.querySelectorAll('textarea')[i]; t?.focus(); t?.setSelectionRange(focusCaret, focusCaret); t?.scrollIntoView({ block: 'nearest' }); focusCaret = 0; }
-    }
-    return { el: list, render, addRow: () => { const nr = EditRow(''); focusId = nr.id; focusCaret = 0; set([...s[key], nr]); } };
-  }
-  const ing = rowList('ingredients', false, 'Ingredient, e.g. 2 cups flour', 'ing-rows');
-  const dir = rowList('directions', true, 'Describe this step', 'dir-rows');
-  const bulk = (key, label, hint, numbered, lst) => () => rowsEditorSheet({ title: label, initial: s[key], hint, numbered, allowHeaders: true, onSave: (r) => { edit((x) => ({ ...x, [key]: key === 'ingredients' ? r.map((i) => (i.header ? i : { ...i, text: tidyAmounts(i.text) })) : r })); lst.render(); } });
-  const sectionHead = (label, tag, onEdit, ...extra) => h('div', { style: 'display:flex;align-items:center;justify-content:space-between' }, h('button', { class: 'sp-h2', type: 'button', style: 'text-align:left;background:none;border:0;padding:0;min-height:44px', 'data-art': tag, onclick: onEdit }, `${label} ✎`), ...extra);
-
-  // ---- details ----
-  const txt = (label, key, extra = {}, tag = 'input', tid = null) => h('label', { style: 'display:block' }, h('span', { class: 'lbl' }, label), h(tag, { class: 'field', value: s[key] ?? '', 'aria-label': label, 'data-testid': tid, ...extra,
-    oninput: (e) => edit((x) => ({ ...x, [key]: key === 'sourceUrl' ? (e.target.value || null) : e.target.value })) }));
-  const infos = s.warnings.filter((w) => w.severity === Severity.INFO);
-
-  // The picture that was imported (a photo or a PDF page), kept open above the lines while they are corrected. Tap it to make it bigger.
-  const importedSource = !editId ? ctx.importSession.draft?.source : null;
-  const originalName = importedSource && ctx.drafts ? (importedSource.kind === 'IMAGE' || importedSource.kind === 'TEXT' ? importedSource.files?.[0] || importedSource.cleaned?.[0] : importedSource.kind === 'PDF' ? importedSource.cleaned?.[0] : null) : null;
-  const originalBox = (() => {
-    if (!originalName) return null;
-    let big = false;
-    const img = h('img', { alt: 'The picture you imported', 'data-testid': 'original-picture', style: 'display:block;width:100%;max-height:34vh;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--outline, #cfc4ae)' });
-    const wrap = h('div', { style: 'position:sticky;top:0;z-index:5;padding:6px 0;background:var(--cream, #f6f1e4);display:none' }, img);
-    img.addEventListener('click', () => { big = !big; img.style.maxHeight = big ? '75vh' : '34vh'; });
-    const btn = bigButton('Show the picture I imported', async () => {
-      const open = wrap.style.display === 'none';
-      if (open && !img.src) { try { const u = await ctx.drafts.url(originalName); if (u) img.src = u; } catch { /* the lines can still be edited */ } }
-      if (open && !img.src) { say('The original picture is not available.'); return; }
-      wrap.style.display = open ? 'block' : 'none'; btn.textContent = open ? 'Hide the picture' : 'Show the picture I imported';
-    }, { primary: false, testid: 'show-original' });
-    return h('div', null, btn, wrap);
-  })();
-
-  mount(page.body,
-    photoBox,
-    originalBox,
-    h('div', { style: 'display:flex;align-items:center;gap:6px' }, title, badge('title', warn('title'))),
-    source, cats,
-    h('div', { class: 'sheet-row', 'data-art-slot': 'times' }, numField('Prep', 'prep', 'prep-field'), numField('Cook', 'cook', 'cook-field'), numField('Total', 'total', 'total-field')),
-    h('div', { class: 'sp-line', style: 'justify-content:space-between;align-items:center' }, h('strong', null, 'Servings'),
-      h('div', { style: 'display:flex;align-items:center;gap:6px' }, h('button', { type: 'button', class: 'sp-mini', 'aria-label': 'Fewer servings', onclick: () => stepServ(-1) }, '−'), servVal,
-        h('button', { type: 'button', class: 'sp-mini', 'aria-label': 'More servings', onclick: () => stepServ(1) }, '+'), badge('servings', warn('servings', 'times')))),
-    h('section', { class: 'sp-sec', 'data-art-slot': 'ingredients' }, sectionHead('Ingredients', 'ingredients_head', bulk('ingredients', 'Ingredients', 'e.g. 1½ cups flour', false, ing), badge('ingredients', warn('ingredients'))), ing.el,
-      bigButton('+ Add ingredient', () => ing.addRow(), { primary: false, testid: 'add-ingredient' })),
-    h('section', { class: 'sp-sec', 'data-art-slot': 'directions' }, sectionHead('Directions', 'directions_head', bulk('directions', 'Directions', 'Describe this step', true, dir), badge('directions', warn('directions'))), dir.el,
-      bigButton('+ Add step', () => dir.addRow(), { primary: false, testid: 'add-direction' })),
-    h('section', { class: 'sp-sec' }, h('h2', { class: 'sp-h2' }, 'Details'), txt('Cuisine', 'cuisine'), txt('Original link', 'sourceUrl', { type: 'url' }),
-      txt('Description', 'description', { style: 'min-height:90px' }, 'textarea'), txt('Notes and substitutions', 'notes', { style: 'min-height:90px' }, 'textarea', 'notes-field'),
-      s.rawSource != null ? h('p', { class: 'sheet-note' }, 'The original imported text is kept with this recipe so you can fix mistakes later.') : null,
-      infos.length ? h('div', null, h('h3', null, 'Import notes'), infos.map((w) => h('p', { class: 'sheet-note' }, `• ${w.message}`))) : null));
-  // Save Recipe stays on screen while the page scrolls
-  page.el.append(h('div', { class: 'sp-bar', style: 'position:static;padding:8px 16px calc(8px + env(safe-area-inset-bottom));flex:none;border-top:1px solid var(--outline, #cfc4ae)' }, (() => { const b = bigButton('Save Recipe', () => trySave(), { testid: 'save-recipe' }); b.dataset.art = 'save'; return b; })()));
-
   function photoMenu() {
-    const sourcePhotos = (ctx.importSession.photos?.candidates || []).filter((c) => c.blob);
-    sheet({ label: 'Recipe photo', content: (close) => h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('h2', { class: 'sheet-title' }, 'Recipe photo'),
-      ...sourcePhotos.map((c) => bigButton(`Use ${c.label.toLowerCase()}`, async () => { close(false); const n = await ctx.photos.saveBlob(c.blob); if (n) { edit((x) => ({ ...x, photo: n })); drawPhoto(); } else say("That picture couldn't be used."); }, { primary: false })),
-      bigButton('Choose from photo library', async () => { close(false); const f = await pickFile({ accept: 'image/*' }); if (f) { const n = await ctx.photos.saveBlob(f); if (n) { edit((x) => ({ ...x, photo: n })); drawPhoto(); } else say("That photo couldn't be used."); } }),
-      bigButton('Take a photo', async () => { close(false); const f = await pickFile({ accept: 'image/*', capture: 'environment' }); if (f) { const n = await ctx.photos.saveBlob(f); if (n) { edit((x) => ({ ...x, photo: n })); drawPhoto(); } else say("That photo couldn't be used."); } }, { primary: false }),
-      s.candidates.length > 1 ? bigButton('Try another image from the page', async () => { close(false); const next = (s.candidateIndex + 1) % s.candidates.length; const file = await ctx.importer.fetchPhoto([s.candidates[next]]); if (file) { edit((x) => ({ ...x, photo: file, candidateIndex: next })); drawPhoto(); } else say("That image couldn't be downloaded."); }, { primary: false }) : null,
-      s.photo ? bigButton('Remove photo', () => { close(false); edit((x) => ({ ...x, photo: null })); drawPhoto(); }, { primary: false }) : null) });
+    const row = (icon, label, act, tone = '') => (close) => actionRow(icon, label, null, () => { close(false); act(); }, { trailing: null, tone }), was = form.photo;
+    const other = async () => { candidate = (candidate + 1) % candidates.length; const file = await ctx.importer.fetchPhoto([candidates[candidate]]).catch(() => null); if (file) { set({ photo: file }); drawPhoto(); } else say('That picture couldn’t be downloaded.'); };
+    const rows = [...pictures.map((c) => row('Picture', `Use ${c.label.toLowerCase()}`, () => photo(c.blob))), row('Picture', 'Choose from your photos', async () => photo(await pickFile({ accept: 'image/*' }))), row('Camera', 'Take a photo', async () => photo(await pickFile({ accept: 'image/*', capture: 'environment' }))),
+      candidates.length > 1 ? row('Globe', 'Try another picture from the page', other) : null, was ? row('Trash', 'Remove photo', () => { set({ photo: null }); drawPhoto(); undoable('Photo removed', () => { set({ photo: was }); drawPhoto(); }); }, 'danger') : null];
+    sheet({ label: 'Recipe photo', content: (close) => h('div', null, h('h2', { class: 'sheet-title' }, 'Recipe photo'), rows.filter(Boolean).map((r) => r(close))) });
   }
 
-  drawPhoto(); drawCats(); drawServ(); ing.render(); dir.render(); renderErrors();
-  if (s.confidence != null && s.confidence !== Confidence.HIGH) setTimeout(() => say('Some parts were guessed. Look for the yellow ! marks.'), 300);
-  art.destroy = ctx.repo.subscribe(() => { if (page.el.isConnected) drawCats(); });
-  return art;
+  function drawPeek(open) {
+    const pages = pagesOf(source); peek.hidden = !open || !pages.length; if (peek.hidden) { peek.replaceChildren(); return; }
+    let at = 0; const pic = zoomPicture({ alt: 'The original. Two fingers make it larger.' }), where = h('span', { class: 'grow' });
+    const turn = async (by) => { at = (at + by + pages.length) % pages.length; where.textContent = pages.length > 1 ? `Page ${at + 1} of ${pages.length}` : 'Two fingers make it larger'; pic.show(await drafts.url(pages[at]).catch(() => null)); };
+    mount(peek, pic.el, h('div', { class: 'peek-bar' }, where, pages.length > 1 ? [seal('ChevronLeft', 'Page before', () => turn(-1)), seal('Chevron', 'Next page', () => turn(1))] : null, inkLink('Hide', () => { drawPeek(false); draw(); }))); turn(0);
+  }
+
+  function draw() {
+    const isNew = !editId && confidence == null && !restored && sourceIsEmpty(source), pages = pagesOf(source), at = page.body.scrollTop, over = editId || session.draft || sourceIsEmpty(source);
+    page.setTitle(editId ? 'Edit recipe' : isNew ? 'New recipe' : 'Review and save');
+    const title = h('textarea', { class: `title-field${showErrors && !form.title.trim() ? ' bad' : ''}`, rows: 1, 'data-testid': 'title-field', 'aria-label': 'Recipe title', autocapitalize: 'words', enterkeyhint: 'next', placeholder: showErrors && !form.title.trim() ? 'It needs a title' : 'What’s it called?',
+      oninput: () => { if (title.value.includes('\n')) title.value = title.value.replace(/\s*\n\s*/g, ' '); set({ title: title.value }); grow(title); }, onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); where.querySelector('input').focus(); } } });
+    title.value = form.title;
+    const where = field('Where is it from?', form.sourceText, (x) => set({ sourceText: x }), { testid: 'source-field', hint: 'A website, a cookbook, a neighbor', words: true });
+    const from = () => field('Whose recipe is it?', form.from, (x) => set({ from: x }), { testid: 'family-from', hint: 'Grandma Rose', words: true }), family = h('div', null, form.from.trim() ? from() : inkLink('It’s a family recipe', () => { mount(family, from()); family.querySelector('input').focus(); }, { icon: 'Quill', testid: 'family-recipe', cls: 'green' }));
+    const some = (l) => l.filter((x) => x.text.trim() && !x.header).length, head = (word, key, label) => { const el = heading(`${word} (${some(form[key])})`, { action: badge(label, found(label)) }); el.count = () => { el.querySelector('h2').textContent = `${word} (${some(form[key])})`; }; return el; };
+    const ingHead = head('Ingredients', 'ingredients', 'ingredients'), dirHead = head('Directions', 'directions', 'directions');
+    const ing = editableRows({ rows: form.ingredients, hint: 'Ingredient, e.g. 2 cups flour', tag: 'ing-rows', onRows: (r) => { set({ ingredients: r }); ingHead.count(); } });
+    const dir = editableRows({ rows: form.directions, numbered: true, hint: 'Describe this step', tag: 'dir-rows', onRows: (r) => { set({ directions: r }); dirHead.count(); } });
+    const num = (label, key, testid, hint) => field(label, form[key], (x) => set({ [key]: x }), { testid, hint, numbers: true }), sum = (parseInt(form.prep, 10) || 0) + (parseInt(form.cook, 10) || 0), infos = warnings.filter((w) => w.severity === Severity.INFO && !SHOWN.includes(w.field));
+    const details = heading('Details', { testid: 'review-details', action: badge('times and servings', found('servings', 'times', 'prep', 'cook', 'total')) }), cats = h('div', { class: 'chips', 'data-testid': 'review-categories' });
+    const pick = (id, on) => { set({ categories: on ? [...new Set([...form.categories, id])] : form.categories.filter((x) => x !== id) }); redrawChips(); };
+    redrawChips = () => { if (form) mount(cats, repo.categories().filter((c) => c.enabled || form.categories.includes(c.id)).map((c) => chip(c.name, form.categories.includes(c.id), () => pick(c.id, !form.categories.includes(c.id))))); };
+    drawPhoto(); redrawChips();
+    page.show(restored ? h('div', { class: 'continued', 'data-testid': 'restored' }, h('span', null, 'Here is what you were writing. Nothing was lost.'), over ? inkLink('Start over', startOver, { testid: 'start-over' }) : null, h('button', { type: 'button', class: 'line-less', 'aria-label': 'Hide this message', onclick: (e) => { restored = false; e.currentTarget.parentElement.remove(); } }, glyph('Close', 18))) : null,
+      photoBox, h('div', { class: 'title-line' }, title, badge('title', found('title'))), h('div', { class: 'with-badge' }, where, badge('source', found('source'))), family,
+      pages.length && peek.hidden ? painted('Show the original while I check', () => { drawPeek(true); draw(); }, { tone: 'paper', icon: 'Picture', testid: 'show-original', cls: 'wide' }) : null,
+      h('section', { 'data-art-slot': 'ingredients' }, ingHead, ing.el, painted('Add an ingredient', () => ing.add(), { tone: 'paper', icon: 'Plus', testid: 'add-ingredient', art: 'add_ingredient', cls: 'wide' })),
+      h('section', { 'data-art-slot': 'directions' }, dirHead, dir.el, painted('Add a step', () => dir.add(), { tone: 'paper', icon: 'Plus', testid: 'add-direction', art: 'add_direction', cls: 'wide' })),
+      h('section', { 'data-art-slot': 'times' }, details, h('div', { class: 'pair' }, num('Serves', 'servings', 'servings-field', '4'), num('Prep, minutes', 'prep', 'prep-field', '15')), h('div', { class: 'pair' }, num('Cook, minutes', 'cook', 'cook-field', '30'), num('Total, minutes', 'total', 'total-field', sum ? String(sum) : '45')),
+        field('Notes', form.notes, (x) => set({ notes: x }), { testid: 'notes-field', lines: 3, hint: 'Substitutions, tips, what to serve it with' }), field('A few words about it', form.description, (x) => set({ description: x }), { testid: 'description-field', lines: 2 }),
+        field('Cuisine', form.cuisine, (x) => set({ cuisine: x }), { hint: 'Italian, Southern, Mexican', words: true }), field('Web address', form.sourceUrl, (x) => set({ sourceUrl: x.trim() }), { testid: 'link-field', type: 'url', hint: 'https://' })),
+      heading('Categories'), cats, painted('Add a category', () => addCategorySheet(ctx, new Set(form.categories), pick), { tone: 'paper', icon: 'Plus', testid: 'add-category', art: 'add_category', cls: 'wide' }),
+      !editId && !sourceIsEmpty(source) ? painted('Compare with the original (Recipe Rescue)', toRescue, { tone: 'paper', icon: 'Copies', testid: 'review-rescue', cls: 'wide' }) : null,
+      infos.length ? h('section', null, h('h3', { class: 'label' }, 'About this import'), infos.map((w) => h('p', { class: 'soft small' }, w.message))) : null, h('div', { class: 'page-end' }, artPiece('parsley_left', '', 'width:74px;margin-left:-18px')));
+    page.setBar(painted('Details', () => page.body.scrollTo({ top: details.offsetTop - 8, behavior: document.documentElement.dataset.reduced === '1' ? 'auto' : 'smooth' }), { tone: 'paper', icon: big ? null : 'Pencil', art: 'details', hint: 'Details: times, servings, notes and description' }), painted('Save Recipe', trySave, { icon: big ? null : 'Check', art: 'save', testid: 'save-recipe', cls: 'wider' }));
+    page.body.scrollTop = at; requestAnimationFrame(() => { grow(title); document.fonts?.ready.then(() => grow(title)); });
+  }
+
+  load().then(() => { if (form && pagesOf(source).length && !form.title.trim() && !form.ingredients.some((i) => i.text.trim())) { drawPeek(true); draw(); } }).catch((e) => console.error(e));   // a card kept as a picture is what the person types from
+  unlive = live(ctx, page.el, () => redrawChips());
+  page.destroy = () => { unlive(); document.removeEventListener('visibilitychange', away); window.removeEventListener('pagehide', flush); flush(); };
+  return page;
 }

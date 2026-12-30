@@ -1,5 +1,5 @@
 // Port of core/units/Convert.kt.
-import { format as qFormat } from './quantity.js';
+import { format as qFormat, parseLeading } from './quantity.js';
 
 export const Kind = { VOLUME: 'Volume', WEIGHT: 'Weight', TEMPERATURE: 'Temperature' };
 const ML_PER_TSP = 4.92892159375, G_PER_OZ = 28.349523125;
@@ -36,3 +36,17 @@ export const equivalents = ['3 tsp = 1 tbsp', '2 tbsp = 1 fl oz', '4 tbsp = 1/4 
   '1 cup = 8 fl oz = 237 ml', '2 cups = 1 pint', '2 pints = 1 quart', '4 quarts = 1 gallon', '1 stick butter = 1/2 cup = 113 g',
   '1 lb = 16 oz = 454 g', '1 oz = 28 g', '1 cup flour ≈ 120 g', '1 cup sugar ≈ 200 g', '1 cup butter = 227 g'];
 export const ovenTemps = ['Very slow: 250 °F / 120 °C', 'Slow: 300 °F / 150 °C (gas mark 2)', 'Moderate: 350 °F / 180 °C (gas mark 4)', 'Moderately hot: 400 °F / 200 °C (gas mark 6)', 'Hot: 450 °F / 230 °C (gas mark 8)'];
+
+/** What a cup weighs, in grams (the same table as core/units/Measures.kt). */
+export const weights = [['Flour', 120], ['Whole wheat flour', 113], ['Almond flour', 96], ['Sugar', 200], ['Brown sugar, packed', 213], ['Powdered sugar', 120], ['Butter', 227], ['Honey', 340],
+  ['Rolled oats', 90], ['Rice', 185], ['Cocoa powder', 85], ['Chocolate chips', 170], ['Cornstarch', 113], ['Grated Parmesan', 100]];
+/** "2", "1.5", "1,5", "1/2" or "1 ½", the way people write amounts. Null for anything else. */
+export function readAmount(text) {
+  const s = String(text ?? '').trim().replace(',', '.'); if (/^\d*\.?\d+$|^\d+\.$/.test(s)) return parseFloat(s);
+  const q = parseLeading(s); return q && q.high == null && !s.slice(q.endIndex).trim() ? q.low : null;
+}
+/** Between spoons or cups and weight, for one food: `grams` is what a cup of it weighs. */
+export function convertFood(v, from, to, grams) {
+  const g = weightUnits.includes(from) ? convert(Kind.WEIGHT, v, from, 'g') : convert(Kind.VOLUME, v, from, 'cup') * grams;
+  if (to === 'g') return `${Math.round(g)} g`; return weightUnits.includes(to) ? format(Kind.WEIGHT, convert(Kind.WEIGHT, g, 'g', to), to) : format(Kind.VOLUME, convert(Kind.VOLUME, g / grams, 'cup', to), to);
+}

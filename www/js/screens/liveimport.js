@@ -4,12 +4,13 @@
 import { BrowserNative } from '../data/browser.js';
 import { linesToText } from '../engine/livesel.js';
 import { Routes } from '../ui/nav.js';
+import { NO_ROOM } from '../data/atwork.js';
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 /**
  * @param base the draft found while checking the page for recipe data (its details and pictures are used when the person stayed on that site), or null
- * @param ui { status(msg), done(), fail(msg) }: the import screen's own progress card
+ * @param ui { status(msg), done(moved), fail(msg) }: the import screen's own progress card
  * @returns 'opened' (Rescue is showing), 'closed' (the person left the browser without selecting) or 'empty' (nothing was selected)
  */
 export async function liveImport(ctx, nav, { url = '', base = null, ui, native = new BrowserNative(), job = { cancelled: false } }) {
@@ -22,14 +23,11 @@ export async function liveImport(ctx, nav, { url = '', base = null, ui, native =
   let draft = await ctx.importer.fromMarkup(text, { kind: 'WEB', url: cap.url || url || null, pageText: text, ...(sameSite ? { base } : {}),
     markup: { live: true, lines: cap.lines.length, words: cap.count, categories: [...new Set(cap.lines.map((l) => l.cat))] } }, (m) => ui.status(m));
   if (job.cancelled) return 'closed';
-  ctx.importSession.clear();
   draft = await ctx.importer.withPhotoCandidates(draft, (m) => ui.status(m));
-  ctx.importSession.photos = draft.photos || null;
-  const selectedPhoto = draft.photos?.candidates?.find((c) => c.id === draft.photos.selectedId);
-  const sourcePhoto = selectedPhoto?.blob || draft.dishPhotoBlob;
-  if (sourcePhoto) ctx.importSession.photoFile = await ctx.photos.saveBlob(sourcePhoto);
-  ctx.importSession.draft = { ...draft, helpNotes: [] };
-  ui.done();
+  if (job.cancelled) return 'closed';
+  const got = await ctx.importSession.receive({ ...draft, helpNotes: [] }, ctx.photos, cap.url || url);
+  if (!got) { ui.fail(NO_ROOM); return 'full'; }
+  ui.done(got.moved);
   nav.go(Routes.RESCUE, {});
   return 'opened';
 }

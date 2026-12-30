@@ -5,7 +5,7 @@ import * as Text from '../engine/textparser.js';
 import * as Layout from '../engine/layout.js';
 import { choose, statsFromPixels } from '../engine/photopick.js';
 import * as Web from '../engine/webextract.js';
-import { ImportMethod, Confidence, Severity, warn } from '../engine/models.js';
+import { ImportMethod, Confidence, Recipe, Severity, warn } from '../engine/models.js';
 import { emptySource, pageText } from '../engine/rescue.js';
 import * as Img from './imagetools.js';
 import { tidyAmounts } from '../engine/quantity.js';
@@ -387,6 +387,13 @@ export class ImportService {
       try { out.pdfImages = await (this.ocr.extractPdfImages?.(m.pdf) || []); } catch (e) { console.warn('Embedded PDF image extraction skipped', e); out.pdfImages = []; }
     }
     return this.withPhotoCandidates(out, onStatus);
+  }
+  /** Pictures of a card nobody's reader can make out: the photographs themselves are kept, untouched, and the words are typed in beside them. */
+  async keepPictures(files) {
+    const kept = [];
+    try { for (const f of files) { (await createImageBitmap(f)).close?.(); kept.push(await this.originals.saveFile(f, /png/i.test(f.type) ? 'png' : 'jpg')); } }
+    catch (e) { console.error('The card could not be kept', e); for (const n of kept) await this.originals.deleteFile(n).catch(() => {}); throw new ImportFailure('That picture could not be kept. There may be too little room on this phone, or the picture can’t be opened.', { retryable: true }); }
+    return { recipe: Recipe(), method: ImportMethod.MANUAL, confidence: Confidence.HIGH, warnings: [], imageCandidates: [], unplaced: [], source: { ...emptySource(), kind: 'IMAGE', files: kept, capturedAt: this.clock() } };
   }
   async fromImages(files, onStatus, markup = null) {
     if (!files || !files.length) throw new ImportFailure('No photos to read.');

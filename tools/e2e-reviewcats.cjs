@@ -78,7 +78,8 @@ const TEXT = ['Smoky Weeknight Chili', 'Prep Time: 15 minutes Cook Time: 45 minu
   await page.locator('[data-testid=rec-scroll]').evaluate((e) => { e.scrollTop = e.scrollHeight; }); await page.waitForTimeout(300);
   await page.locator('[data-testid=rec-check]').click();
   await page.waitForFunction(() => window.__app.nav.current?.name === 'rescue', null, { timeout: 15000 });
-  const d = await page.evaluate(() => { const x = window.__app.ctx.importSession.draft.recipe; return { title: x.title, prep: x.prepMinutes, cook: x.cookMinutes, ing: x.ingredients.filter((i) => !i.header).length, dir: x.directions.filter((i) => !i.header).length, dirs: x.directions.filter((i) => !i.header).map((i) => i.text), notes: x.notes }; });
+  await page.waitForFunction(async () => (await window.__app.ctx.drafts.list()).length > 0);
+  const d = await page.evaluate(async () => { const x = (await window.__app.ctx.drafts.list())[0].recipe; return { title: x.title, prep: x.prepMinutes, cook: x.cookMinutes, ing: x.ingredients.filter((i) => !i.header).length, dir: x.directions.filter((i) => !i.header).length, dirs: x.directions.filter((i) => !i.header).map((i) => i.text), notes: x.notes }; });
   assert.strictEqual(d.title, 'Smoky Weeknight Chili'); assert.strictEqual(d.prep, 15); assert.strictEqual(d.cook, 45); assert.strictEqual(d.ing, 3);   // "2 tablespoons", the onion, the garlic (the olive oil was moved to Steps by the test)
   assert.strictEqual(d.dir, 4); assert.ok(d.dirs.some((t) => /Keeps four days in the fridge/.test(t)) && d.dirs.some((t) => /^olive oil$/.test(t)), 'the words the test moved to Steps are steps: ' + JSON.stringify(d.dirs));
   console.log('ok  Rescue has title, prep 15, cook 45, 3 ingredients, the 4 steps the person chose', JSON.stringify(d.dirs));

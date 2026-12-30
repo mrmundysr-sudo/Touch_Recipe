@@ -4,7 +4,7 @@
 import { writeZip, openZip, joined } from './zip.js';
 import { Recipe, Ingredient, Direction, FamilyStory, FamilyPhoto, Memory, Cookbook, Chapter, GroceryItem, normalizeRating, photoFiles, newId } from '../engine/models.js';
 import { Kept, sameContent, keepingWhatOnlyIHave } from '../engine/history.js';
-import { emptySource, allFiles } from '../engine/rescue.js';
+import { emptySource, allFiles, findings } from '../engine/rescue.js';
 import { MealEntry, withId, ordered } from '../engine/meals.js';
 import * as Shop from '../engine/shop/backup.js';
 import { FileMaker, fromB64, toB64, saveFile, isPlainName, isPlainId, outOfSpace } from './files.js';
@@ -18,6 +18,10 @@ const NOT_OURS = 'This file is not a Touch Recipe backup, or it is damaged.';
 const readRecipe = (r) => ({ ...Recipe(r), rating: normalizeRating(r.rating), categoryIds: r.categoryIds ?? [], ingredients: (r.ingredients ?? []).map((i) => Ingredient(i)), directions: (r.directions ?? []).map((d) => Direction(d)),
   family: r.family ? FamilyStory({ ...r.family, photos: (r.family.photos ?? []).map((p) => FamilyPhoto(p)), memories: (r.family.memories ?? []).map((m) => Memory(m)) }) : null });
 const readSource = (s) => ({ ...emptySource(), ...(s ?? {}), files: s?.files ?? [], cleaned: s?.cleaned ?? [] });
+
+/** Written in the shape both apps read: Android takes a file only when every value is of the kind it expects. */
+const plainSource = (s) => ({ kind: s?.kind ?? 'NONE', url: s?.url ?? null, files: (s?.files ?? []).filter(Boolean), text: s?.text ?? '', capturedAt: Math.round(s?.capturedAt ?? 0), cleaned: (s?.cleaned ?? []).map((x) => x ?? ''), dishPhoto: s?.dishPhoto ?? null });
+const plainNote = (n) => ({ id: n.id ?? newId(), target: n.target ?? 'f:notes', text: n.text ?? '', resolved: !!n.resolved, page: Math.round(n.page ?? 0), x: n.x ?? null, y: n.y ?? null });
 
 export function decode(text) {
   let f;
@@ -65,12 +69,15 @@ export const blobOf = async (name, entry) => new Blob([await entry.read()], { ty
 export class BackupManager {
   constructor({ repo, photos, prefs, drafts = null, copies = null, appVersion = '1.0.0', clock = () => Date.now() }) { Object.assign(this, { repo, photos, prefs, drafts, copies, appVersion, clock }); }
 
-  /** Everything a person made here, as the file says it; pictures and originals are named, not included. */
+  /** Everything a person made here, as the file says it; pictures and originals are named, not included. What is being written at this moment goes along as an unfinished recipe. */
   async snapshot() {
     const s = this.repo.snapshot(), linked = this.drafts ? (await this.drafts.allLinked()).filter((o) => s.recipes[o.recipeId]) : [], open = this.drafts ? await this.drafts.list({ all: true }) : [];
+    // an import that is being looked over is one recipe: the corrected one
+    const names = new Set(), begun = [...open].sort((a, b) => (a.by ? 0 : 1) - (b.by ? 0 : 1)).filter((d) => !names.has(d.key ?? d.id) && names.add(d.key ?? d.id));
     return { format: FORMAT, version: VERSION, exportedAt: this.clock(), appVersion: this.appVersion, recipes: Object.values(s.recipes), categories: s.categories, mealPlan: ordered(Object.values(s.meals)),
       dayNotes: Object.entries(s.notes).map(([date, text]) => ({ date, text })), menus: s.menus, groceryItems: s.grocery, preferences: this.prefs.exportable(), cookbooks: Object.values(s.cookbooks),
-      originals: linked.map((o) => ({ recipeId: o.recipeId, source: o.source, helpNotes: o.helpNotes ?? [] })), unfinished: open.map((d) => ({ ...d, undo: [], redo: [] })) };
+      originals: linked.map((o) => ({ recipeId: o.recipeId, source: plainSource(o.source), helpNotes: (o.helpNotes ?? []).map(plainNote) })),
+      unfinished: begun.map((d) => ({ id: d.key ?? d.id, recipe: d.recipe, source: plainSource(d.source), helpNotes: (d.helpNotes ?? []).map(plainNote), findings: findings(d), recipeId: d.recipeId ?? null, imageCandidates: d.imageCandidates ?? [], undo: [], redo: [], createdAt: d.createdAt ?? 0, updatedAt: d.updatedAt ?? 0, ...(d.by ? { by: d.by, sourceText: d.sourceText ?? '' } : {}) })) };
   }
   async shoppingJson() {
     const s = this.repo.snapshot().shop, coupons = [];
@@ -157,7 +164,8 @@ export class BackupManager {
     if (!(await repo.replaceAll(st, kept, Kept.REPLACED))) throw new BackupException("This backup could not be stored. There may not be enough free space on this iPhone. Your recipes were not changed.");
     if (this.drafts) {
       for (const o of f.originals) if (st.recipes[o.recipeId] && !(await this.drafts.forRecipe(o.recipeId))) await this.drafts.link(o.recipeId, o.source, o.helpNotes);
-      for (const d of f.unfinished) if (!(await this.drafts.get(d.id))) await this.drafts.backend.putDraft(d.id, d);
+      const atWork = new Set((await this.drafts.list({ all: true })).map((d) => d.key).filter(Boolean));   // still being written here: it is not added a second time
+      for (const d of f.unfinished) if (!atWork.has(d.id) && !(await this.drafts.get(d.id))) await this.drafts.backend.putDraft(d.id, d);
       this.drafts._changed();
     }
     if (mode === 'REPLACE') {

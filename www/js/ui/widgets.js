@@ -1,7 +1,6 @@
 // Port of ui/components/*: snackbar (top, with Undo), bottom sheets, dialogs, buttons, chips, FitText,
-// the photo image with a safe placeholder and EditableRows (drag handles, move up/down, delete with undo).
+// and the photo image with a safe placeholder. Lines that can be written are in rows.js.
 import { h, mount } from './dom.js';
-import { newId } from '../engine/models.js';
 
 // ---------- snackbar: shown at the top, over the pages' decorative title space ----------
 let snackHost = null;
@@ -27,11 +26,11 @@ export function sheet({ content, onDismiss, tall = false, label = '' }) {
   const back = h('div', { class: 'sheet-backdrop' });
   const grab = h('div', { class: 'sheet-grab', 'aria-hidden': 'true' });
   const body = h('div', { class: 'sheet-body' });
-  const panel = h('div', { class: 'sheet' + (tall ? ' tall' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, grab, body);
+  const panel = h('div', { class: 'sheet' + (tall ? ' tall' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': label, tabindex: '-1' }, grab, body);
   const wrap = h('div', { class: 'sheet-wrap' }, back, panel);
   let closed = false;
   const close = (dismissed = true) => {
-    if (closed) return; closed = true;
+    if (closed) return; closed = true; document.removeEventListener('keydown', key);
     panel.classList.add('out'); back.classList.add('out');
     setTimeout(() => { wrap.remove(); try { prev?.focus?.(); } catch { /* ignore */ } }, 180);
     if (dismissed && onDismiss) onDismiss();
@@ -42,22 +41,26 @@ export function sheet({ content, onDismiss, tall = false, label = '' }) {
   grab.addEventListener('touchstart', (e) => { sy = e.touches[0].clientY; }, { passive: true });
   grab.addEventListener('touchmove', (e) => { if (sy != null) { const d = Math.max(0, e.touches[0].clientY - sy); panel.style.transform = `translateY(${d}px)`; } }, { passive: true });
   grab.addEventListener('touchend', (e) => { if (sy != null) { const d = (e.changedTouches[0].clientY - sy); sy = null; if (d > 90) close(); else panel.style.transform = ''; } });
-  wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  // the uppermost sheet goes, wherever the cursor is: what is in a sheet can be drawn anew while it is open
+  const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && wrap === overlayHost.lastElementChild) { e.preventDefault(); close(); } }; document.addEventListener('keydown', key);
   const node = typeof content === 'function' ? content(close) : content;
   body.append(node);
   overlayHost.append(wrap);
-  requestAnimationFrame(() => { panel.classList.add('in'); back.classList.add('in'); const f = panel.querySelector('input,textarea,select,button'); if (f && !tall) { /* leave focus to the user; avoids a surprise keyboard */ } });
+  requestAnimationFrame(() => { panel.classList.add('in'); back.classList.add('in'); });
+  // VoiceOver reads the sheet's name and goes on from there; the keyboard stays away until a field is touched
+  if (!panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
   return { close, el: panel, body };
 }
 
-export function dialog({ title, text, confirm = 'OK', cancel = 'Cancel', destructive = false, onConfirm, onCancel, content = null, noCancel = false, dismissable = true }) {
+export function dialog({ title, text, confirm = 'OK', cancel = 'Cancel', destructive = false, onConfirm, onCancel, content = null, noCancel = false, dismissable = true, other = null }) {
   const back = h('div', { class: 'dialog-backdrop' });
   let wrap;
   const close = () => wrap.remove();
   const box = h('div', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title },
     h('h2', { class: 'dialog-title' }, title),
     content || h('div', { class: 'dialog-text' }, ...String(text || '').split('\n').map((l) => h('p', null, l))),
-    h('div', { class: 'dialog-actions' },
+    h('div', { class: 'dialog-actions' + (other ? ' three' : '') },
+      other ? h('button', { class: 'text-btn' + (other.destructive ? ' danger' : ''), type: 'button', 'data-testid': other.testid ?? null, onclick: () => { close(); other.onClick(); } }, other.label) : null,
       noCancel ? null : h('button', { class: 'text-btn', type: 'button', onclick: () => { close(); onCancel && onCancel(); } }, cancel),
       confirm ? h('button', { class: 'text-btn' + (destructive ? ' danger' : ''), type: 'button', 'data-testid': 'dialog-confirm', onclick: () => { close(); onConfirm && onConfirm(); } }, confirm) : null));
   wrap = h('div', { class: 'dialog-wrap' }, back, box);
@@ -118,99 +121,6 @@ export function photoImg(photos, name, { fallback = '', cls = '', alt = '' } = {
     h('span', { class: 'photo-fallback' }, (fallback.trim()[0] || '✦').toUpperCase()));
   if (name) photos.url(name).then((u) => { if (u) { box.textContent = ''; box.append(h('img', { src: u, alt: '', draggable: 'false' })); } }).catch(() => {});
   return box;
-}
-
-// ---------- EditableRows ----------
-/**
- * rows: [{id,text,header}] ; callbacks onRows(newRows) onDelete(row,index). Returns {el, focusLast()}.
- * Drag handle reorders (pointer events); the up/down buttons and Enter-to-add-next-row serve everyone else.
- */
-export function editableRows({ rows, onRows, onDelete, numbered = false, hint, showErrors = false, newRow, tag = 'rows', compact = false, fontSize = null, lineHeight = null }) {
-  const list = h('div', { class: 'rows' + (compact ? ' compact' : ''), 'data-testid': tag });
-  const state = { rows };
-  let focusId = null;
-  const set = (r) => { state.rows = r; onRows(r); render(); };
-  const move = (from, to) => { if (from === to || to < 0 || to >= state.rows.length) return; const r = [...state.rows]; const [x] = r.splice(from, 1); r.splice(to, 0, x); set(r); };
-  function render() {
-    let n = 0;
-    const kids = state.rows.map((row, index) => {
-      const num = row.header ? 0 : ++n;
-      const invalid = showErrors && !row.text.trim();
-      const input = h('input', {
-        class: 'row-input' + (row.header ? ' header' : ''), type: 'text', value: row.text, style: fontSize ? `font-size:${fontSize};${lineHeight ? 'line-height:' + lineHeight : ''}` : null, autocapitalize: 'sentences', enterkeyhint: 'next',
-        placeholder: invalid ? `${hint} (can't be empty)` : hint, 'aria-label': (numbered ? `Step ${num}` : `Item ${index + 1}`) + (row.header ? ', section title' : ''), 'data-row': String(index),
-        oninput: (e) => { state.rows[index] = { ...state.rows[index], text: e.target.value }; onRows(state.rows); },
-        onkeydown: (e) => {
-          if (e.key === 'Enter') { e.preventDefault(); if (index === state.rows.length - 1) { const nr = newRow(); focusId = nr.id; set([...state.rows, nr]); } else list.querySelectorAll('.row-input')[index + 1]?.focus(); }
-        },
-      });
-      const handle = h('div', { class: 'row-handle', role: 'button', tabindex: '0', 'aria-label': 'Reorder handle. Drag, or use the arrow buttons.',
-        onkeydown: (e) => { if (e.key === 'ArrowUp') { e.preventDefault(); move(index, index - 1); } if (e.key === 'ArrowDown') { e.preventDefault(); move(index, index + 1); } } }, '⠿');
-      handle.addEventListener('pointerdown', (e) => startDrag(e, index, rowEl));
-      const rowEl = h('div', { class: 'row-item' + (invalid ? ' invalid' : ''), 'data-testid': `${tag}:row:${index}`, 'data-id': row.id },
-        handle,
-        numbered && !row.header ? h('div', { class: 'row-num' }, String(num)) : null,
-        input,
-        h('div', { class: 'row-moves' },
-          h('button', { class: 'mini', type: 'button', 'aria-label': 'Move up', disabled: index === 0, onclick: () => move(index, index - 1) }, '▲'),
-          h('button', { class: 'mini', type: 'button', 'aria-label': 'Move down', disabled: index === state.rows.length - 1, onclick: () => move(index, index + 1) }, '▼')),
-        h('button', { class: 'row-del', type: 'button', 'aria-label': `Delete ${numbered ? 'step ' + num : 'item ' + (index + 1)}`, onclick: () => onDelete(row, index) }, '−'));
-      return rowEl;
-    });
-    mount(list, kids);
-    if (focusId) { const i = state.rows.findIndex((r) => r.id === focusId); focusId = null; if (i >= 0) { const inp = list.querySelectorAll('.row-input')[i]; inp?.focus(); inp?.scrollIntoView({ block: 'nearest' }); } }
-  }
-  function startDrag(e, index, rowEl) {
-    e.preventDefault();
-    const items = [...list.children];
-    const rects = items.map((el) => el.getBoundingClientRect());
-    const startY = e.clientY;
-    let to = index;
-    rowEl.classList.add('dragging');
-    const onMove = (ev) => {
-      const dy = ev.clientY - startY;
-      rowEl.style.transform = `translateY(${dy}px)`;
-      const cy = rects[index].top + rects[index].height / 2 + dy;
-      to = rects.findIndex((r) => cy >= r.top && cy <= r.bottom);
-      if (to < 0) to = cy < rects[0].top ? 0 : rects.length - 1;
-    };
-    const end = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); rowEl.classList.remove('dragging'); rowEl.style.transform = ''; if (to !== index) move(index, to); };
-    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
-  }
-  render();
-  return { el: list, setRows(r) { state.rows = r; render(); }, get rows() { return state.rows; }, focusLast() { const i = list.querySelectorAll('.row-input'); i[i.length - 1]?.focus(); } };
-}
-export const EditRow = (text = '', header = false) => ({ id: newId(), text, header });
-
-/** Full-height editor for ingredient/direction lists: add, edit, delete with undo, reorder, auto-renumber. */
-export function rowsEditorSheet({ title, initial, hint, numbered, allowHeaders = false, note = null, onSave }) {
-  let rows = initial.length ? initial : [EditRow('')];
-  let showErrors = false;
-  let ed;
-  const snackSlot = h('div', { class: 'sheet-snack' });
-  const flash = (msg, undo) => { mount(snackSlot, h('div', { class: 'snack' }, h('span', { class: 'snack-text' }, msg), undo ? h('button', { class: 'snack-action', type: 'button', onclick: () => { mount(snackSlot); undo(); } }, 'Undo') : null)); setTimeout(() => mount(snackSlot), 5000); };
-  const build = (close) => {
-    const make = () => editableRows({ rows, hint, numbered, showErrors, newRow: () => EditRow(''), tag: 'editor-rows',
-      onRows: (r) => { rows = r; },
-      onDelete: (row, index) => { const before = rows; rows = rows.filter((x) => x.id !== row.id); ed.setRows(rows); flash(`Removed line ${index + 1}`, () => { rows = before; ed.setRows(rows); }); } });
-    ed = make();
-    const scroller = h('div', { class: 'sheet-scroll' }, ed.el);
-    return h('div', { class: 'sheet-col' },
-      h('h2', { class: 'sheet-title' }, title),
-      note ? h('p', { class: 'sheet-note' }, note) : null,
-      scroller, snackSlot,
-      h('div', { class: 'sheet-row' },
-        bigButton(numbered ? 'Add step' : 'Add line', () => { rows = [...rows, EditRow('')]; ed.setRows(rows); ed.focusLast(); }, { primary: false }),
-        allowHeaders ? bigButton('Add section', () => { rows = [...rows, EditRow('', true)]; ed.setRows(rows); ed.focusLast(); }, { primary: false }) : null),
-      h('div', { class: 'sheet-row' },
-        bigButton('Cancel', () => close(), { primary: false }),
-        bigButton('Save', () => {
-          const cleaned = rows.filter((r) => r.text.trim());
-          if (cleaned.length !== rows.length && !showErrors) { showErrors = true; ed.el.replaceWith((ed = make()).el); flash('Empty lines are marked. Save again to remove them.'); }
-          else { onSave(cleaned); close(false); }
-        }, { testid: 'editor-save' })));
-  };
-  return sheet({ content: build, tall: true, label: title });
 }
 
 export function menu(anchor, items) {

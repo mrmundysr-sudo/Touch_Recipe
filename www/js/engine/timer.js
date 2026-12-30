@@ -12,6 +12,8 @@ export function start(t, now) {
   return { ...t, remainingMs: left, endAtMs: now + left };
 }
 export const pause = (t, now) => (t.endAtMs == null ? t : { ...t, remainingMs: remaining(t, now), endAtMs: null });
+/** A little more time, also after it has rung. */
+export function plus(t, ms, now) { const left = remaining(t, now); return left === 0 ? CookTimer(ms, ms, now + ms) : { ...t, totalMs: t.totalMs + ms, remainingMs: left + ms, endAtMs: t.endAtMs == null ? null : now + left + ms }; }
 export const reset = (t) => ({ ...t, remainingMs: t.totalMs, endAtMs: null });
 export const withDuration = (seconds) => (seconds == null || seconds <= 0 ? CookTimer() : CookTimer(seconds * 1000, seconds * 1000, null));
 export function formatMs(ms) {

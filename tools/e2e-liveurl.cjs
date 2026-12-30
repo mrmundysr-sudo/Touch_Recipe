@@ -31,7 +31,9 @@ const plain = '<html><head><title>Smoky Chili</title></head><body><h1>Smoky Chil
   await openUrlSheet(); await page.fill('[data-testid=url-field]', 'https://example.com/chili'); await page.locator('[data-testid=url-import]').click();
   await page.waitForFunction(() => window.__app.nav.current?.name === 'rescue', null, { timeout: 15000 });
   assert.deepStrictEqual(await page.evaluate(() => window.__liveCalls), ['https://example.com/chili'], 'the live browser opened on the pasted address');
-  const d = await page.evaluate(() => { const x = window.__app.ctx.importSession.draft; return { title: x.recipe.title, ing: x.recipe.ingredients.filter((i) => !i.header).length, dir: x.recipe.directions.filter((i) => !i.header).length, url: x.recipe.sourceUrl }; });
+  await page.waitForFunction(async () => (await window.__app.ctx.drafts.list()).length > 0);
+  const d = await page.evaluate(async () => { const x = (await window.__app.ctx.drafts.list())[0]; return { title: x.recipe.title,   // Rescue has taken it over: it is one of the unfinished recipes now
+    ing: x.recipe.ingredients.filter((i) => !i.header).length, dir: x.recipe.directions.filter((i) => !i.header).length, url: x.recipe.sourceUrl }; });
   assert.deepStrictEqual(d, { title: 'Smoky Weeknight Chili', ing: 2, dir: 1, url: 'https://example.com/chili' });
   console.log('ok  page without recipe data -> live page -> Recipe Rescue', JSON.stringify(d));
   const rescueText = await page.locator('body').innerText(); assert.ok(/Smoky Weeknight Chili/.test(rescueText), 'Rescue shows the selected title');

@@ -6,6 +6,7 @@ import { ingredientLike, text as pageNodeText } from './pagescan.js';
 import { parse as parseText } from './textparser.js';
 import { select as sel } from './htmlparse.js';
 import { parse as parseDoc } from './htmlparse.js';
+import { validate } from './validator.js';
 
 export const TITLE = 'f:title', PHOTO = 'f:photo', SERVINGS = 'f:servings', TIMES = 'f:times', NOTES = 'f:notes', DESCRIPTION = 'f:description', INGREDIENTS = 'f:ingredients', DIRECTIONS = 'f:directions';
 const HISTORY = 40;
@@ -22,6 +23,12 @@ export const allFiles = (s) => [...(s.files || []), ...(s.cleaned || []).filter(
 export function newDraft(o = {}) {
   return { id: newId(), recipe: o.recipe, source: emptySource(), helpNotes: [], findings: [], recipeId: null, imageCandidates: [], undo: [], redo: [], createdAt: 0, updatedAt: 0, ...o };
 }
+/** What is begun with a recipe goes by its name, so a backup never holds it twice. */
+export const openName = (recipe) => `open-${recipe.id}`;
+/** An import as an unfinished recipe: with what to check, and the questions that came up. */
+export const draftFromImport = (d, photoFile = null) => newDraft({ id: openName(d.recipe), recipe: photoFile && !d.recipe.photo ? { ...d.recipe, photo: photoFile } : d.recipe, source: d.source || emptySource(), imageCandidates: d.imageCandidates || [], findings: validate(d).warnings.filter((w) => w.severity !== 'INFO').map((w) => w.message), helpNotes: d.helpNotes || [] });
+/** What the import check found, in words. Older drafts hold more than the words. */
+export const findings = (d) => (d.findings || []).filter((f) => f?.severity !== 'INFO').map((f) => (typeof f === 'string' ? f : f?.message)).filter(Boolean);
 export const state = (draft) => ({ draft, selecting: false, selection: [] });
 export const recipeOf = (s) => s.draft.recipe;
 export const canUndo = (s) => s.draft.undo.length > 0;

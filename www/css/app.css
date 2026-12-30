@@ -21,6 +21,7 @@ body { overflow: hidden; position: fixed; inset: 0; -webkit-user-select: none; u
 input, textarea, select { -webkit-user-select: text; user-select: text; font-family: inherit; }
 button { font-family: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 5px rgba(31, 77, 58, .75); }
+[data-paper='dark'] :focus-visible { outline-color: #17201B; box-shadow: 0 0 0 5px #E9C46A; }
 
 #app { position: fixed; inset: 0; }
 .screen { position: absolute; inset: 0; }
@@ -32,6 +33,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ---------- illustrated page ---------- */
 .art-viewport { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
 .art-stage {
+  --ts: var(--ts-art, 1);
   --w: min(calc(100vw - var(--safe-l) - var(--safe-r)), calc((var(--vh) - var(--safe-t) - var(--safe-b)) * 0.449733));
   --u: calc(var(--w) / 841);
   position: relative; width: var(--w); height: calc(var(--w) * 1870 / 841); margin: 0 auto; overflow: hidden;
@@ -91,9 +93,9 @@ html[data-reduced='1'] .glow.flash { animation-duration: 250ms; }
 .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(var(--vh) * .92); background: var(--surface); color: var(--on-surface); border-radius: 24px 24px 0 0; transform: translateY(100%); transition: transform .2s ease; display: flex; flex-direction: column; padding-bottom: var(--safe-b); max-width: 640px; margin: 0 auto; }
 .sheet.in { transform: none; } .sheet.out { transform: translateY(100%); }
 .sheet.tall { height: calc(var(--vh) * .92); }
-.sheet-grab { width: 36px; height: 5px; border-radius: 3px; background: var(--outline); opacity: .55; margin: 10px auto 6px; flex: none; padding: 10px 0; background-clip: content-box; }
+.sheet-grab { box-sizing: content-box; width: 40px; height: 5px; margin: 0 auto; padding: 11px 60px 9px; background: var(--outline); background-clip: content-box; opacity: .55; flex: none; }
 .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 20px 20px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.sheet-col { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.sheet-col { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; } .sheet-col > :not(.sheet-scroll) { flex-shrink: 0; }
 .sheet-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .sheet-title { font-family: var(--display); font-weight: 600; font-size: calc(24px * var(--ts)); margin: 4px 0; }
 .sheet-note { margin: 0; font-size: calc(14px * var(--ts)); color: var(--on-surface-var); }

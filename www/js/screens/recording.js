@@ -10,6 +10,7 @@
 // The same screen serves every import (photos, PDFs, links, pasted text, handwriting): params.build makes the pages, params.finishDraft
 // turns the kept words into a draft. A page can be moved up or down, and text can be typed onto a page (for handwriting).
 // Nothing leaves the device.
+import { NO_ROOM } from '../data/atwork.js';
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { bigButton, textButton, sheet, confirmDialog, say, iconBtn, backChip } from '../ui/widgets.js';
@@ -415,15 +416,11 @@ export function recordingScreen(params, ctx, nav) {
         const side = (F) => F.lines.some((l) => l.words.some((w) => !w.dim && res.kept(w)));
         if (side(byFi.get(s.from)) && side(byFi.get(s.to))) notes.push({ id: newId(), target: 'f:notes', text: `Some text may be missing between page ${i + 1} and page ${i + 2} of the recording.`, resolved: false, page: i + 1, x: null, y: null });
       });
-      ctx.importSession.clear();
       draft = await ctx.importer.withPhotoCandidates(draft, busyMsg);
-      ctx.importSession.photos = draft.photos || null;
-      const selectedPhoto = draft.photos?.candidates?.find((c) => c.id === draft.photos.selectedId);
-      const sourcePhoto = selectedPhoto?.blob || draft.dishPhotoBlob;
-      if (sourcePhoto) ctx.importSession.photoFile = await ctx.photos.saveBlob(sourcePhoto);
-      ctx.importSession.draft = { ...draft, helpNotes: notes };
+      const got = await ctx.importSession.receive({ ...draft, helpNotes: notes }, ctx.photos);
+      if (!got) throw new Error(NO_ROOM);
       await cleanup();
-      nav.go(Routes.RESCUE, {}, { replace: true });
+      nav.go(Routes.RESCUE, {}, { replace: true }); if (got.moved) say(`“${got.moved}” is kept under Unfinished recipes.`);
     } catch (e) {
       console.error('Recording finish failed', e); finished = false; busyHide(); say((e && e.userMessage) || (e && e.message) || "That didn't work. Nothing was lost; try again.");
     }

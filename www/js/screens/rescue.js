@@ -7,12 +7,8 @@ import { tidyAmounts } from '../engine/quantity.js';
 import { bigButton, textButton, sheet, dialog, confirmDialog, say, undoable, chip, iconBtn, photoImg } from '../ui/widgets.js';
 import * as R from '../engine/rescue.js';
 import { Recipe, newId } from '../engine/models.js';
-import { validate } from '../engine/validator.js';
 import { pickFile } from '../ui/shared.js';
 import { cropSheet } from './crop.js';
-
-/** Starts a rescue draft from an import draft (or edits an existing one), stored privately so it survives leaving the app. */
-export const draftFromImport = (d) => R.newDraft({ recipe: d.recipe, source: d.source || R.emptySource(), imageCandidates: d.imageCandidates || [], findings: validate(d).warnings || [], helpNotes: d.helpNotes || [] });
 
 export function askText({ title, hint = '', initial = '', multiline = false, ok = 'Save', note = null, onOk }) {
   sheet({ label: title, tall: multiline, content: (close) => {
@@ -96,7 +92,7 @@ export function rescueScreen(params, ctx, nav) {
   }
   async function photoMenu() {
     const r = recipe(); const src = st.draft.source;
-    const sourcePhotos = (ctx.importSession.photos?.candidates || []).filter((c) => c.blob);
+    const sourcePhotos = params.pictures ?? [];
     sheet({ label: 'Recipe photo', content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'Recipe photo'),
       ...sourcePhotos.map((c) => bigButton(`Use ${c.label.toLowerCase()}`, async () => { close(false); const n = await ctx.photos.saveBlob(c.blob); n ? apply(R.setPhoto(st, n)) : say("That picture couldn't be used."); }, { primary: false })),
       src.dishPhoto ? bigButton('Use the dish photo found on the page', async () => { close(false); const b = await drafts.file(src.dishPhoto); const n = b && await ctx.photos.saveBlob(b); n ? apply(R.setPhoto(st, n)) : say("That photo couldn't be used."); }) : null,
@@ -121,7 +117,7 @@ export function rescueScreen(params, ctx, nav) {
       const saved = await ctx.repo.saveRecipe(Recipe({ ...r, sourceUrl: r.sourceUrl ?? st.draft.source.url ?? null, sourceName: r.sourceName ?? (st.draft.source.url ? hostOf(st.draft.source.url) : null) }));
       clearTimeout(saveTimer); saveTimer = null;
       await drafts.markDone(st.draft.id, saved.id);
-      alive = false; ctx.importSession.clear();
+      alive = false;
       nav.goPopUpTo(Routes.DETAIL, { id: saved.id }, Routes.HUB); say('Saved to your collection');
     };
     if (open) dialog({ title: 'Questions still open', text: `${open} question${open === 1 ? '' : 's'} for the family ${open === 1 ? 'is' : 'are'} still open. Save the recipe anyway? The questions stay with the original.`, confirm: 'Save anyway', cancel: 'Not yet', onConfirm: go }); else go();
@@ -200,8 +196,8 @@ export function rescueScreen(params, ctx, nav) {
 
   function recipeTab() {
     const r = recipe(); const out = [];
-    const finds = st.draft.findings || [];
-    if (finds.length) out.push(Section('Check these', ...finds.filter((f) => f.severity !== 'INFO').slice(0, 6).map((f) => h('div', { class: `sp-warn${f.severity === 'ERROR' ? ' error' : ''}` }, f.message))));
+    const finds = R.findings(st.draft);
+    if (finds.length) out.push(Section('Check these', ...finds.slice(0, 6).map((f) => h('div', { class: 'sp-warn' }, f))));
     out.push(Section('', h('div', { style: 'position:relative' }, r.photo ? photoImg(ctx.photos, r.photo, { cls: 'sp-photo', alt: 'Recipe photo' }) : h('div', { class: 'sp-photo', style: 'display:flex;align-items:center;justify-content:center;color:#6a5a40' }, 'No photo yet'),
       h('div', { style: 'margin-top:8px' }, bigButton(r.photo ? 'Change photo' : 'Add photo', photoMenu, { primary: false, testid: 'rescue-photo' })))));
     out.push(Section('Details', fieldRow('Title', r.title, 'title'), fieldRow('Servings', r.servings ?? '', 'servings'),
@@ -270,7 +266,10 @@ export function rescueScreen(params, ctx, nav) {
 
   (async () => {
     if (params.draftId) { const d = await drafts.get(params.draftId); if (!d) { say('That unfinished recipe is no longer here.'); nav.backOr(Routes.HUB); return; } st = R.state(d); }
-    else if (ctx.importSession.draft) { st = R.state(draftFromImport(ctx.importSession.draft)); if (ctx.importSession.photoFile && !st.draft.recipe.photo) st = R.state({ ...st.draft, recipe: { ...st.draft.recipe, photo: ctx.importSession.photoFile } }); st = { ...st, draft: await drafts.save(st.draft) }; tab = 'recipe'; }
+    else if (ctx.importSession.draft) {
+      // from here on it is one of the unfinished recipes, and only there
+      const s = ctx.importSession; params.pictures = (s.photos?.candidates || []).filter((c) => c.blob); const d = s.draft, photo = s.photoFile; st = R.state((await s.setAside()) ?? R.draftFromImport(d, photo)); params.draftId = st.draft.id; tab = 'recipe';
+    }
     else { st = R.state(R.newDraft({ recipe: Recipe() })); }
     if (params.tab) tab = params.tab;
     render();

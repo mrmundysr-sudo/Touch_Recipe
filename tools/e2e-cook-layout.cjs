@@ -51,14 +51,14 @@ const words = (n) => Array.from({ length: n }, (_, i) => ['stir', 'the', 'sauce'
     check(await page.evaluate(() => getComputedStyle(document.querySelector('.cook-scrollbar')).display !== 'none'), `${tag}: a scroll bar shows while the step scrolls`);
     // Text size scales both limits
     for (const ts of [1, 1.4]) {
-      await page.evaluate((v) => document.documentElement.style.setProperty('--ts', String(v)), ts);
+      await page.evaluate((v) => window.__app.ctx.prefs.setTextSize(v === 1 ? 'NORMAL' : 'XLARGE'), ts);
       await page.click('[data-testid=cook-prev]'); await page.waitForTimeout(250); await page.click('[data-testid=cook-prev]'); await page.waitForTimeout(350);
       i = await info(); const l = { min: Math.round(22 * ts), max: Math.round(44 * ts) };
       check(i.size <= l.max && i.size >= l.min && (i.size === l.max || !(await biggerFits())), `${tag}: Text size x${ts}: the short step is ${i.size} px (largest that fits, limit ${l.max})`);
       await page.click('[data-testid=cook-next]'); await page.click('[data-testid=cook-next]'); await page.waitForTimeout(350);
       i = await info(); check(i.size === l.min && i.over, `${tag}: Text size x${ts}: the long step is at ${i.size} px (smallest ${l.min}) and scrolls`);
     }
-    await page.evaluate(() => document.documentElement.style.setProperty('--ts', '1.2'));
+    await page.evaluate(() => window.__app.ctx.prefs.setTextSize('LARGE'));
     // the whole recipe is below, scrolls on its own and tapping a step jumps to it
     const lst = await page.evaluate(() => { const b = document.querySelector('.cook-bottom'); const before = document.querySelector('.cook-top').getBoundingClientRect().top; b.scrollTop = 99999; return { scrolls: b.scrollHeight > b.clientHeight, topMoved: Math.abs(document.querySelector('.cook-top').getBoundingClientRect().top - before) > 0.5, ings: document.querySelectorAll('[data-testid^="cook-ing:"]').length, steps: document.querySelectorAll('[data-testid^="jump:"]').length, notes: !!document.querySelector('[data-testid=cook-notes]'), facts: document.querySelector('.cook-facts')?.textContent }; });
     check(lst.scrolls && !lst.topMoved, `${tag}: the recipe list scrolls on its own and the top half stays put`);

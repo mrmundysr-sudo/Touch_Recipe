@@ -81,7 +81,7 @@ export function ArtPage(art, key, opts = {}) {
   const el = h('div', { class: 'art-viewport', role: 'region', 'aria-label': opts.title || key, style: `background:${page.bg}` });
   const stage = h('div', { class: 'art-stage', 'data-page': key });
   el.append(stage);
-  stage.append(h('img', { class: 'art-img', src: page.clean, alt: '', draggable: 'false' }));
+  stage.append(h('img', { class: 'art-img', src: page.clean, alt: '', draggable: 'false' }), h('div', { class: 'art-evening', 'aria-hidden': 'true' }));   // lamp light in the dark themes
   const state = { enabled: opts.enabled || (() => true), glowing: opts.glowing || new Set(), describe: opts.describe || (() => null) };
 
   // illumination layer

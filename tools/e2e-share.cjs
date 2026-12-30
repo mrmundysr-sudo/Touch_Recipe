@@ -1,54 +1,38 @@
-// Developer-only browser regression for app-to-app sharing: send checklist, file produced, receive preview, duplicate prompts, undo, bad file.
-const { chromium } = require('playwright');
+// From one Touch Recipe to another, both real: choose, send one file, look at it on the other phone, add, correct and send again. node tools/e2e-share.cjs
+const { chromium } = require('playwright'); const fs = require('fs'), assert = require('assert');
 (async () => {
-  const fails = []; const check = (c, m) => { if (c) console.log('ok  -', m); else { fails.push(m); console.log('FAIL-', m); } };
-  const { serve } = await import('./serve.mjs'); const srv = await serve(0); const port = srv.address().port;
-  const browser = await chromium.launch();
-  for (const [w, h] of [[390, 844], [320, 568]]) {
-    const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, acceptDownloads: true }); const page = await c.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript(() => { window.Capacitor = { isNativePlatform: () => false, isPluginAvailable: () => false, Plugins: {} }; });
-    await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__app, null, { timeout: 15000 });
-    await page.evaluate(() => { window.__app.ctx.prefs.welcomeSeen = true; }); await page.waitForTimeout(1800);
-    const tag = `${w}x${h}`; const tid = (i) => page.locator(`[data-testid="${i}"]`);
-    await page.evaluate(async () => {
-      const { ctx, nav } = window.__app; const m = await import('/js/engine/models.js');
-      for (const t of ['Apple Pie', 'Beef Stew', 'Chili']) await ctx.repo.saveRecipe(m.Recipe({ title: t, servings: 4, ingredients: [m.Ingredient({ text: '1 cup flour' })], directions: [m.Direction({ text: 'Mix.' })] }));
-      nav.go('print', {});
-    });
-    await page.waitForTimeout(600);
-    check(await tid('send-recipes').count() === 1 && await tid('open-shared').count() === 1, `${tag}: Print & Share offers Send recipes and Open a shared file (old Share/Print still there: ${await page.getByText('Share meal plan').count()})`);
-    await tid('send-recipes').click(); await page.waitForTimeout(300);
-    check(await tid('send-row').count() === 3 && await tid('send-go').isDisabled(), `${tag}: checklist lists 3 recipes, Send disabled until one is ticked`);
-    await tid('send-row').nth(0).click(); await tid('send-row').nth(2).click();
-    check((await tid('send-go').innerText()).includes('2') && !(await tid('send-go').isDisabled()), `${tag}: two ticked -> "Send 2 recipes"`);
-    const box = await tid('send-go').boundingBox(); check(box && box.y + box.height <= h && box.height >= 44, `${tag}: Send button is on screen and large (${JSON.stringify(box)})`);
-    const dl = page.waitForEvent('download'); await tid('send-go').click(); const d = await dl;
-    check(/\.touchrecipe$/.test(d.suggestedFilename()), `${tag}: a .touchrecipe file is produced (${d.suggestedFilename()})`);
-    const path = await d.path(); const fs = require('fs'); const bytes = [...fs.readFileSync(path)];
-    // receive: a duplicate (Apple Pie, Chili exist) and a new one
-    await page.evaluate(async () => { const { ctx } = window.__app; await ctx.repo.deleteRecipe(ctx.repo.recipes().find((r) => r.title === 'Beef Stew').id); });
-    await page.waitForTimeout(300);
-    await page.evaluate(async (b) => { const m = await import('/js/screens/sharing.js'); window.__recv = m.receiveShare(window.__app.ctx, new Uint8Array(b)); }, bytes); await page.waitForTimeout(500);
-    check(await tid('receive-dup').count() === 2 && await tid('receive-new').count() === 0, `${tag}: both received recipes are already here, each shows its own choice`);
-    check(/0 new, 2 already here/.test(await tid('receive-summary').innerText()), `${tag}: summary is honest`);
-    await tid('receive-add').click(); await page.waitForTimeout(500);
-    check(await page.evaluate(() => window.__app.ctx.repo.recipes().length) === 2, `${tag}: default for a duplicate is Skip (nothing added)`);
-    await page.evaluate(async (b) => { const m = await import('/js/screens/sharing.js'); m.receiveShare(window.__app.ctx, new Uint8Array(b)); }, bytes); await page.waitForTimeout(500);
-    await tid('dup-copy').first().click(); await tid('dup-replace').nth(1).click(); await page.waitForTimeout(150);
-    check((await tid('dup-copy').first().getAttribute('aria-checked')) === 'true' && (await tid('dup-skip').first().getAttribute('aria-checked')) === 'false', `${tag}: choosing Keep both is shown and exclusive`);
-    await tid('receive-add').click(); await page.waitForTimeout(500);
-    const titles = await page.evaluate(() => window.__app.ctx.repo.recipes().map((r) => r.title).sort());
-    check(titles.length === 3 && titles.some((t) => /\(shared\)$/.test(t)), `${tag}: Keep both added one copy, Replace changed none extra (${titles.join(' | ')})`);
-    // undo through the snackbar
-    const undo = page.getByText('Undo', { exact: true }); if (await undo.count()) { await undo.first().click(); await page.waitForTimeout(400); }
-    check(await page.evaluate(() => window.__app.ctx.repo.recipes().length) === 2, `${tag}: Undo takes the copy back out`);
-    // a bad file
-    await page.evaluate(async () => { const m = await import('/js/screens/sharing.js'); await m.receiveShare(window.__app.ctx, new TextEncoder().encode('not a recipe')); }); await page.waitForTimeout(300);
-    check(await tid('receive-add').count() === 0 && await page.evaluate(() => window.__app.ctx.repo.recipes().length) === 2, `${tag}: a bad file shows no Add button and changes nothing`);
-    check(errors.length === 0, `${tag}: no page errors ${errors.join('; ')}`);
-    await c.close();
+  const { serve } = await import('./serve.mjs'); const srv = await serve(0), browser = await chromium.launch(), errors = [];
+  async function phone(w, h) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, acceptDownloads: true }), page = await c.newPage(); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`http://localhost:${srv.address().port}/`); await page.waitForFunction(() => window.__app?.nav.current?.name === 'hub', null, { timeout: 15000 }); await page.evaluate(() => { window.__app.ctx.prefs.welcomeSeen = true; document.querySelector('[data-testid=welcome-done]')?.click(); }); await page.waitForTimeout(400);
+    const q = (t) => page.locator(`[data-testid="${t}"]`), wait = (ms) => page.waitForTimeout(ms), go = async (n, p = {}) => { await page.evaluate(([n, p]) => window.__app.nav.go(n, p), [n, p]); await wait(450); };
+    return { page, q, wait, go, h, close: () => c.close(), titles: () => page.evaluate(() => window.__app.ctx.repo.recipes().map((r) => r.title).sort()), recipe: (t) => page.evaluate((t) => window.__app.ctx.repo.recipes().find((r) => r.title === t), t), route: () => page.evaluate(() => window.__app.nav.current.name),
+      open: async (bytes) => { await page.evaluate(async (b) => { const { receiveFile } = await import('/js/screens/sharing.js'); return receiveFile(window.__app.ctx, new Blob([Uint8Array.from(b)])); }, [...bytes]); await wait(500); }, change: (t, over) => page.evaluate(async ([t, o]) => { const { repo } = window.__app.ctx; await repo.editRecipe(repo.recipes().find((r) => r.title === t).id, (r) => ({ ...r, ...o })); }, [t, over]) };
   }
-  await browser.close(); srv.close();
-  if (fails.length) { console.log(`\n${fails.length} FAILED`); process.exit(1); }
-  console.log('share e2e passed');
+  async function family(w, h) {
+    const tag = `${w}x${h}`, ok = (m) => console.log(`ok  - ${tag}: ${m}`), mom = await phone(w, h), ben = await phone(w, h);
+    await mom.page.evaluate(async () => { const { ctx } = window.__app, m = await import('/js/engine/models.js'), pic = async (color) => { const c = document.createElement('canvas'); c.width = 60; c.height = 40; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 60, 40); return new Promise((r) => c.toBlob(r, 'image/jpeg')); };
+      const pie = await ctx.photos.saveBlob(await pic('#c33')), rose = await ctx.photos.saveBlob(await pic('#3c3')), card = await ctx.drafts.saveFile(await pic('#33c'), 'jpg');
+      for (const t of ['Apple Pie', 'Beef Stew', 'Chili']) await ctx.repo.saveRecipe(m.Recipe({ title: t, servings: 4, photo: t === 'Apple Pie' ? pie : null, ingredients: [m.Ingredient({ text: '1 cup flour' })], directions: [m.Direction({ text: 'Mix.' })], family: t === 'Apple Pie' ? m.FamilyStory({ from: 'Grandma Rose', story: 'Every Thanksgiving.', photos: [{ file: rose, caption: 'Rose' }] }) : null }));
+      await ctx.drafts.link(ctx.repo.recipes().find((r) => r.title === 'Apple Pie').id, { kind: 'IMAGE', url: null, files: [card], text: 'Pie', capturedAt: 1, cleaned: [], dishPhoto: null }, []); });
+    const send = async (...titles) => {
+      await mom.go('print'); await mom.q('send-recipes').click(); await mom.wait(450); assert.equal(await mom.q('send-next').isDisabled(), true);
+      for (const t of titles) await mom.page.locator('[data-testid=send-row]', { hasText: t }).click(); assert.match(await mom.q('send-next').innerText(), new RegExp(`${titles.length} recipe`)); const box = await mom.q('send-next').boundingBox(); assert.ok(box.y + box.height <= h && box.height >= 44);
+      await mom.q('send-next').click(); await mom.q('send-go').waitFor(); await mom.q('send-from').fill('Mom'); await mom.q('send-words').fill('Dad’s favorite on Sundays.'); const [d] = await Promise.all([mom.page.waitForEvent('download'), mom.q('send-go').click()]); assert.match(d.suggestedFilename(), /\.touchrecipe$/); return fs.readFileSync(await d.path());
+    };
+    const one = await send('Apple Pie', 'Chili'); ok('two recipes chosen, packed into one .touchrecipe file');
+
+    await ben.open(one); assert.equal(await ben.route(), 'receive'); assert.equal(await ben.q('receive-new').count(), 2); assert.match(await ben.page.locator('.pp-title').innerText(), /From Mom/); assert.match(await ben.q('receive-message').innerText(), /Dad’s favorite on Sundays/); assert.deepEqual(await ben.titles(), []); const add = await ben.q('receive-add').boundingBox(); assert.ok(add.y + add.height <= h && add.height >= 44); ok('the other phone shows who it is from and their words, and has saved nothing yet');
+    await ben.q('receive-add').click(); await ben.wait(700); assert.deepEqual(await ben.titles(), ['Apple Pie', 'Chili']);
+    const kept = await ben.page.evaluate(async () => { const { ctx } = window.__app, r = ctx.repo.recipes().find((x) => x.title === 'Apple Pie'), o = await ctx.drafts.forRecipe(r.id); return { from: r.family.from, story: r.family.story, dish: await ctx.photos.exists(r.photo), rose: await ctx.photos.exists(r.family.photos[0].file), card: !!(await ctx.drafts.file(o.source.files[0])) }; }); assert.deepEqual(kept, { from: 'Grandma Rose', story: 'Every Thanksgiving.', dish: true, rose: true, card: true }); ok('both arrive, with the photo, the story, the family photo and the handwritten card');
+
+    await ben.open(one); assert.equal(await ben.q('receive-add').count(), 0); assert.match(await ben.q('receive-summary').innerText(), /2 you already have/); await ben.q('receive-close').click(); await ben.wait(400); assert.equal((await ben.titles()).length, 2); ok('the same file once more adds nothing');
+    await mom.change('Apple Pie', { notes: 'Use tart apples.' }); const two = await send('Apple Pie'); await ben.open(two); assert.equal(await ben.q('dup-replace').getAttribute('aria-checked'), 'true'); assert.equal((await ben.recipe('Apple Pie')).notes, ''); await ben.q('receive-add').click(); await ben.wait(600); assert.equal((await ben.recipe('Apple Pie')).notes, 'Use tart apples.'); ok('a corrected version of a recipe that was never changed here is offered as an update, and needs a tap');
+    await ben.page.locator('.snack button').first().click(); await ben.wait(500); assert.equal((await ben.recipe('Apple Pie')).notes, ''); ok('Undo brings the version before it back');
+    await ben.change('Apple Pie', { title: 'My Apple Pie' }); await ben.open(two); assert.equal(await ben.q('dup-skip').getAttribute('aria-checked'), 'true'); assert.equal(await ben.q('receive-add').count(), 0); ok('when both changed it, nothing happens unless the person says so');
+    await ben.q('dup-copy').click(); await ben.wait(150); await ben.q('receive-add').click(); await ben.wait(600); assert.equal((await ben.titles()).length, 3); assert.ok((await ben.titles()).includes('My Apple Pie')); await ben.page.locator('.snack button').first().click(); await ben.wait(500); assert.deepEqual(await ben.titles(), ['Chili', 'My Apple Pie']); ok('Keep both puts it beside theirs; Undo takes it out again');
+    await ben.open(Buffer.from('not a recipe')); assert.match(await ben.page.locator('.dialog').innerText(), /can’t be opened/); await ben.q('dialog-confirm').click(); assert.equal((await ben.titles()).length, 2); ok('a file that is something else is explained, and nothing changes');
+    await mom.close(); await ben.close();
+  }
+  await Promise.all([family(390, 844), family(320, 568)]); assert.deepEqual(errors, []); await browser.close(); srv.close(); console.log('share e2e passed');
 })().catch((e) => { console.error(e); process.exit(1); });

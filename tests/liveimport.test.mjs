@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import * as Web from '../www/js/engine/webextract.js';
 import { ImportService } from '../www/js/data/importer.js';
+import { MemoryBackend } from '../www/js/data/repo.js';
+import { DraftStore } from '../www/js/data/drafts.js';
+import { EditorStore, ImportSession } from '../www/js/data/atwork.js';
 import { BrowserNative } from '../www/js/data/browser.js';
 import { liveImport } from '../www/js/screens/liveimport.js';
 import { Routes } from '../www/js/ui/nav.js';
@@ -36,7 +39,7 @@ test('page check: JSON-LD with ingredients but no directions is not enough', asy
 });
 
 const fakeNative = (r) => new BrowserNative({ openLive: async () => r });
-const mkCtx = (page) => { const calls = []; return { calls, importer: importer(page), importSession: { clear() { calls.push('clear'); }, photos: null, photoFile: null, draft: null }, photos: { saveBlob: async () => 'p.jpg' } }; };
+const mkCtx = (page) => { const drafts = new DraftStore(new MemoryBackend()); return { drafts, importer: importer(page), importSession: new ImportSession(drafts, new EditorStore(drafts)), photos: { saveBlob: async () => 'p.jpg' } }; };
 const mkNav = () => { const went = []; return { went, go: (name, params) => went.push([name, params]) }; };
 const mkUi = () => { const log = { status: [], done: 0, fail: [] }; return { log, status: (m) => log.status.push(m), done: () => { log.done++; }, fail: (m) => log.fail.push(m) }; };
 

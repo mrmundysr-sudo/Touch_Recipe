@@ -4,6 +4,9 @@
 import { newId } from '../engine/models.js';
 import { emptySource, allFiles, sourceIsEmpty } from '../engine/rescue.js';
 
+/** What is being worked on at this moment lies beside the unfinished recipes under these names (data/atwork.js). */
+export const NOW = 'now:';
+
 export class DraftStore {
   constructor(backend, clock = () => Date.now()) { this.backend = backend; this.clock = clock; this.subs = new Set(); this.urls = new Map(); }
   subscribe(f) { this.subs.add(f); return () => this.subs.delete(f); }
@@ -15,18 +18,23 @@ export class DraftStore {
     await this.backend.putDraft(d.id, d); this._changed(); return d;
   }
   async get(id) { return this.backend.getDraft(id); }
-  /** Unfinished recipes, newest first. `all` includes the repairs of recipes that are in the collection already. */
+  /** As it is, with its own name and times. */
+  async put(d) { await this.backend.putDraft(d.id, d); this._changed(); }
+  async drop(id) { await this.backend.deleteDraft(id); this._changed(); }
+  /** Under its own name, or a new one when something else has that already. */
+  async add(d) { const x = (await this.backend.getDraft(d.id)) ? { ...d, id: newId() } : d; await this.put(x); return x; }
+  /** Unfinished recipes, newest first. `all` includes what is being worked on at this moment. */
   async list({ all = false } = {}) {
     const out = [];
-    for (const id of await this.backend.draftIds()) { if (String(id).startsWith('link:')) continue; const d = await this.backend.getDraft(id); if (d && (all || !d.recipeId)) out.push(d); }
+    for (const id of await this.backend.draftIds()) { if (String(id).startsWith('link:') || (!all && String(id).startsWith(NOW))) continue; const d = await this.backend.getDraft(id); if (d) out.push(d); }
     return out.sort((a, b) => b.updatedAt - a.updatedAt);
   }
   async count() { return (await this.list()).length; }
-  /** Removes the draft; its original files go too unless a saved recipe still keeps them. */
+  /** Removes the draft; its original files go too unless a saved recipe, or something else that was begun, still needs them. */
   async discard(id, { keepFiles = false } = {}) {
     const d = await this.backend.getDraft(id); if (!d) return;
     await this.backend.deleteDraft(id);
-    if (!keepFiles) for (const f of allFiles(d.source || emptySource())) await this.deleteFile(f);
+    if (!keepFiles) await this.deleteSourceFiles(d.source);
     this._changed();
   }
   // ---- original kept with a saved recipe: { recipeId, source, helpNotes }, stored under "link:<recipeId>"
@@ -35,9 +43,12 @@ export class DraftStore {
   async updateHelp(recipeId, f) { const o = await this.forRecipe(recipeId); if (o) await this.link(recipeId, o.source, f(o.helpNotes || [])); }
   /** Removes the kept original of a recipe (and its files) when the user asks, or when the recipe is deleted. */
   async unlink(recipeId) { const o = await this.forRecipe(recipeId); if (!o) return; await this.backend.deleteDraft('link:' + recipeId); await this.deleteSourceFiles(o.source); this._changed(); }
+  /** The files are removed; the text, the address and the questions stay. */
+  async removeFiles(recipeId) { const o = await this.forRecipe(recipeId); if (!o) return; await this.link(recipeId, { ...o.source, files: [], cleaned: [], dishPhoto: null }, o.helpNotes || []); await this.deleteSourceFiles(o.source); }
   async allLinked() { const out = []; for (const id of await this.backend.draftIds()) if (String(id).startsWith('link:')) { const d = await this.backend.getDraft(id); if (d) out.push(d); } return out; }
   /** Disk used by kept originals, in bytes. */
   async bytesUsed() { let n = 0; for (const name of await this.backend.originalNames()) n += (await this.backend.getOriginal(name))?.size || 0; return n; }
+  async bytesOf(source) { let n = 0; for (const name of allFiles(source || emptySource())) n += (await this.backend.getOriginal(name))?.size || 0; return n; }
   /** The draft became a recipe: it leaves the unfinished list; its files stay with the recipe. */
   async markDone(id, recipeId) {
     const d = await this.backend.getDraft(id); if (!d) return null;
@@ -56,5 +67,10 @@ export class DraftStore {
   }
   async deleteFile(name) { if (!name) return; await this.backend.deleteOriginal(name); const u = this.urls.get(name); if (u) { URL.revokeObjectURL(u); this.urls.delete(name); } }
   forgetUrls() { for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); }
-  async deleteSourceFiles(source) { for (const f of allFiles(source || emptySource())) await this.deleteFile(f); }
+  /** Only those that nothing here refers to any more. */
+  async deleteSourceFiles(source) {
+    const gone = new Set(allFiles(source || emptySource())); if (!gone.size) return;
+    for (const id of await this.backend.draftIds()) for (const f of allFiles((await this.backend.getDraft(id))?.source || emptySource())) gone.delete(f);
+    for (const f of gone) await this.deleteFile(f);
+  }
 }

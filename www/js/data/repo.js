@@ -234,6 +234,8 @@ export class Repository {
   variationsOf(id) { return this.recipes().filter((r) => r.variationOf === id); }
   async setRating(id, rating) { const r = this.state.recipes[id]; if (r) { r.rating = normalizeRating(rating); this._changed(); } }
   async setFavorite(id, fav) { const r = this.state.recipes[id]; if (r) { r.favorite = fav; this._changed(); } }
+  /** Puts a recipe in a category or takes it out. */
+  async setInCategory(id, categoryId, on) { const r = this.state.recipes[id]; if (r) { r.categoryIds = on ? [...new Set([...r.categoryIds, categoryId])] : r.categoryIds.filter((x) => x !== categoryId); this._changed(); } }
   /** Ticks while cooking or shopping. Keeps updatedAt: checking boxes isn't an edit. */
   async updateIngredients(id, f) { const r = this.recipe(id); if (!r) return; const next = { ...r, ingredients: f(r.ingredients) }; this._keepIfChanged(r, next, Kept.EDITED); this.state.recipes[id] = next; this._changed(); }
 

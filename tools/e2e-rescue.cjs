@@ -60,7 +60,7 @@ const assert = require('assert');
   assert.equal(kept, 'TEXT'); ok('original kept with the recipe');
   assert.equal(await page.evaluate(() => window.__app.ctx.drafts.count()), 0);
   await page.evaluate(() => window.__app.nav.go('original', { id: window.__app.nav.current.params.id })); await page.waitForTimeout(700);
-  assert.ok((await page.locator('.sp-line').count()) > 3); ok('original viewer shows the kept text');
+  const words = await tid('original').innerText(); assert.ok(words.includes('2 cups flour') && words.includes('Cook on a hot pan until golden.')); ok('original viewer shows the kept text');
   await page.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/original.png' : '/dev/null' }).catch(() => {});
 
   assert.deepEqual(errors, [], 'no console errors: ' + errors.join('\n'));

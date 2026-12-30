@@ -17,41 +17,53 @@ export const routes = {
   [Routes.SPLASH]: splashScreen, [Routes.HUB]: hubScreen, [Routes.DRAWER]: drawerScreen,
   [Routes.COLLECTION]: collectionScreen, [Routes.DETAIL]: detailScreen,
 };
+const LATE = {
+  [Routes.COOK]: ['cook', 'cookScreen'], [Routes.IMPORT]: ['import', 'importScreen'], [Routes.REVIEW]: ['review', 'reviewScreen'], [Routes.PLANNER]: ['planner', 'plannerScreen'], [Routes.GROCERY]: ['grocery', 'groceryScreen'],
+  [Routes.RESCUE]: ['rescue', 'rescueScreen'], [Routes.UNFINISHED]: ['unfinished', 'unfinishedScreen'], [Routes.ORIGINAL]: ['unfinished', 'originalScreen'], [Routes.PHOTO_REVIEW]: ['photoreview', 'photoReviewScreen'], [Routes.COUPONS]: ['coupons', 'couponsScreen'], [Routes.RECORDING]: ['recording', 'recordingScreen'],
+  [Routes.SETTINGS]: ['utility', 'settingsScreen'], [Routes.CATEGORIES]: ['utility', 'categoriesScreen'], [Routes.THEMES]: ['utility', 'themesScreen'], [Routes.HELP]: ['utility', 'helpScreen'], [Routes.PRINT]: ['utility', 'printScreen'], [Routes.LICENSES]: ['utility', 'aboutScreen'],
+  [Routes.BACKUP]: ['backup', 'backupScreen'], [Routes.TOOLS]: ['tools', 'toolsScreen'], [Routes.FAMILY]: ['family', 'familyScreen'], [Routes.VERSIONS]: ['keeping', 'versionsScreen'], [Routes.DELETED]: ['keeping', 'deletedScreen'], [Routes.SEND]: ['sharing', 'sendScreen'], [Routes.RECEIVE]: ['sharing', 'receiveScreen'],
+};
+/** The pages behind the kitchen. One that can't be loaded never keeps the others from working. */
 export async function registerLateRoutes() {
-  const mods = await Promise.allSettled([import('./screens/cook.js'), import('./screens/import.js'), import('./screens/review.js'), import('./screens/planner.js'), import('./screens/grocery.js'), import('./screens/utility.js'), import('./screens/rescue.js'), import('./screens/unfinished.js'), import('./screens/photoreview.js'), import('./screens/recording.js'), import('./screens/coupons.js')]);
-  const [cook, imp, review, planner, grocery, util, rescue, unf, photo, rec, coupons] = mods.map((m) => (m.status === 'fulfilled' ? m.value : {}));
-  Object.assign(routes, {
-    ...(rescue.rescueScreen ? { [Routes.RESCUE]: rescue.rescueScreen } : {}), ...(unf.unfinishedScreen ? { [Routes.UNFINISHED]: unf.unfinishedScreen, [Routes.ORIGINAL]: unf.originalScreen } : {}),
-    ...(cook.cookScreen ? { [Routes.COOK]: cook.cookScreen } : {}), ...(imp.importScreen ? { [Routes.IMPORT]: imp.importScreen } : {}), ...(review.reviewScreen ? { [Routes.REVIEW]: review.reviewScreen } : {}),
-    ...(planner.plannerScreen ? { [Routes.PLANNER]: planner.plannerScreen } : {}), ...(grocery.groceryScreen ? { [Routes.GROCERY]: grocery.groceryScreen } : {}),
-    ...(util.settingsScreen ? { [Routes.SETTINGS]: util.settingsScreen, [Routes.CATEGORIES]: util.categoriesScreen, [Routes.BACKUP]: util.backupScreen, [Routes.THEMES]: util.themesScreen, [Routes.HELP]: util.helpScreen, [Routes.TOOLS]: util.toolsScreen, [Routes.PRINT]: util.printScreen } : {}),
-    ...(photo.photoReviewScreen ? { [Routes.PHOTO_REVIEW]: photo.photoReviewScreen } : {}),
-    ...(coupons.couponsScreen ? { [Routes.COUPONS]: coupons.couponsScreen } : {}),
-    ...(rec.recordingScreen ? { [Routes.RECORDING]: rec.recordingScreen } : {}),
-  });
+  const files = [...new Set(Object.values(LATE).map(([f]) => f))], mods = new Map(await Promise.all(files.map(async (f) => [f, await import(`./screens/${f}.js`).catch((e) => { console.error(f, e); return {}; })])));
+  for (const [route, [f, name]] of Object.entries(LATE)) { const screen = mods.get(f)[name]; if (screen) routes[route] = screen; else console.error('no page', route); }
 }
 
+/** How much larger than usual the text of the whole iPhone is set (Settings, Display & Brightness, Text Size): its body text is 17 there. */
+function phoneTextScale() {
+  if (!globalThis.CSS?.supports?.('font', '-apple-system-body') || !document.body) return 1;
+  const probe = document.createElement('span'); probe.style.cssText = 'font:-apple-system-body;position:absolute;visibility:hidden'; probe.textContent = 'A';
+  document.body.append(probe); const px = parseFloat(getComputedStyle(probe).fontSize); probe.remove();
+  return px > 0 ? Math.min(1.6, Math.max(1, px / 17)) : 1;
+}
 function applyTheme(prefs) {
   const root = document.documentElement;
   const mq = matchMedia('(prefers-color-scheme: dark)');
   const t = prefs.theme;
   root.dataset.theme = t === 'SYSTEM' ? (mq.matches ? 'dark' : 'light') : t.toLowerCase();
-  root.style.setProperty('--ts', String(TextSize[prefs.textSize].scale));
+  // the app's own text size on top of the one chosen for the whole iPhone; painted pages have fixed room for their words
+  const size = Math.min(1.7, TextSize[prefs.textSize].scale * phoneTextScale());
+  root.style.setProperty('--ts', String(size)); root.style.setProperty('--ts-art', String(Math.min(1.4, size)));
+  root.dataset.big = size > 1.3 ? '1' : '0';
+  applyPaper(root, root.dataset.theme);
   const reduced = prefs.motion === 'REDUCED' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   root.dataset.reduced = reduced ? '1' : '0';
 }
 
 import { ImportService } from './data/importer.js';
+import { applyPaper } from './ui/paper.js';
 import { plugin } from './data/native.js';
 import { SecondCopy } from './data/secondcopy.js';
 import { SafetyCopies } from './data/copies.js';
 import { Housekeeping } from './data/housekeeping.js';
+import { EditorStore, ImportSession } from './data/atwork.js';
 import { openLibrary, watchSaving } from './data/safekeeping.js';
 export async function boot({ backend = new IdbBackend(), storage = globalThis.localStorage } = {}) {
   const prefs = new Prefs(storage);
   applyTheme(prefs);
   prefs.subscribe(() => applyTheme(prefs));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(prefs));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(prefs); });   // back from the phone's Settings, perhaps with larger text
   try { navigator.storage?.persist?.(); } catch { /* best effort: ask the OS not to evict recipes under storage pressure */ }
   const root = document.getElementById('app'), repo = new Repository(backend), drafts = new DraftStore(backend);
   const secondCopy = new SecondCopy({ repo, drafts, backend, storage });
@@ -61,13 +73,14 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   const weekState = { v: Planner.weekStart(Planner.today(), prefs.sundayStart ? 0 : 1), subs: new Set(), get value() { return this.v; }, set(x) { this.v = x; this.subs.forEach((f) => f()); }, subscribe(f) { this.subs.add(f); return () => this.subs.delete(f); } };
   const importer = new ImportService({ photos, originals: drafts });
   let appInfo = null; try { appInfo = await plugin('App')?.getInfo?.(); } catch { /* browser */ }
-  const copies = new SafetyCopies({ repo, prefs });
-  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, copies, secondCopy, week: weekState, importSession: { draft: null, photoFile: null, photos: null, clear() { this.draft = null; this.photoFile = null; this.photos = null; } }, pending: { share: null } };
+  const copies = new SafetyCopies({ repo, prefs }), editor = new EditorStore(drafts), importSession = new ImportSession(drafts, editor);
+  await Promise.all([editor.load(), importSession.load()]).catch((e) => console.error(e));   // what was being worked on when the app was closed
+  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, copies, secondCopy, week: weekState, editor, importSession, pending: { share: null } };
   ctx.housekeeping = new Housekeeping(ctx);
   const host = h('div', { id: 'host', style: 'position:absolute;inset:0' });
   root.append(host);
   initOverlays(root); initSnack(root);
-  watchSaving(root, { repo, sendCopy: () => import('./screens/utility.js').then((m) => m.sendBackup(ctx)).catch((e) => console.error(e)) });
+  watchSaving(root, { repo, sendCopy: () => import('./screens/backup.js').then((m) => m.sendBackup(ctx)).catch((e) => console.error(e)) });
   // one-time amount clean-up (decimals -> fractions), after a backup, with Undo
   try { const [{ runAmountTidy }, { undoable }] = await Promise.all([import('./data/tidyrun.js'), import('./ui/widgets.js')]); setTimeout(() => runAmountTidy(ctx, { say, undoable }).catch((e) => console.error(e)), 1500); } catch (e) { console.error(e); }
   await registerLateRoutes();
