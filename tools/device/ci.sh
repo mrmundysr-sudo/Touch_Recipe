@@ -3,7 +3,7 @@
 set -u
 export ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}; P=com.mundymorning.touchrecipe
 adb wait-for-device; adb shell getprop ro.build.version.release; adb shell getprop ro.build.version.sdk
-adb shell wm size 1080x2340; adb shell wm density 450                                # 384 x 832 dp, as on a Galaxy S26 Ultra
+adb shell wm size 1080x2340; adb shell wm density 450; adb shell wm size; adb shell wm density                                # 384 x 832 dp, as on a Galaxy S26 Ultra
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
 adb shell settings put global hide_error_dialogs 1; adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural; adb shell svc power stayon true; adb shell input keyevent 82

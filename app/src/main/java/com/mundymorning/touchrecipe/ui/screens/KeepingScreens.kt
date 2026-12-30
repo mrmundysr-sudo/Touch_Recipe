@@ -61,10 +61,10 @@ internal val headLine: Alignment.Vertical @Composable get() = if (largeText) Ali
 
 /** When there is nothing to show: the kitchen cat, one sentence, and at most one thing to do. */
 @Composable
-fun EmptyPage(title: String, text: String, modifier: Modifier = Modifier, art: String = "kitchen_cat", action: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onAction: () -> Unit = {}) {
+fun EmptyPage(title: String, text: String, modifier: Modifier = Modifier, art: String = "kitchen_cat", action: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, artWidth: androidx.compose.ui.unit.Dp = 210.dp, onAction: () -> Unit = {}) {
     val p = paperNow
     Column(modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ArtPiece(art, Modifier.width(210.dp))
+        ArtPiece(art, Modifier.width(artWidth))
         Text(title, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = p.heading, textAlign = TextAlign.Center)
         Text(text, color = p.soft, fontSize = 17.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
         if (action != null) PaintedButton(action, onAction, Modifier.padding(top = 6.dp), icon = icon)

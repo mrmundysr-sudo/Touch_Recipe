@@ -217,7 +217,10 @@ private fun LetterRail(letters: List<Pair<Char, Int>>, onJump: (Int) -> Unit) {
 
 @Composable
 private fun EmptyShelf(modifier: Modifier, title: String, text: String, action: String, icon: ImageVectorOrNull, onAction: () -> Unit) {
-    Box(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("empty-state"), contentAlignment = Alignment.Center) { EmptyPage(title, text, action = action, icon = icon, onAction = onAction) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val cat = ((maxHeight - 290.dp * LocalDensity.current.fontScale) * 1.15f).coerceIn(90.dp, 210.dp)   // on a short phone the picture makes room, so the button is in sight
+        Box(Modifier.fillMaxWidth().heightIn(min = maxHeight).verticalScroll(rememberScrollState()).testTag("empty-state"), contentAlignment = Alignment.Center) { EmptyPage(title, text, action = action, icon = icon, artWidth = cat, onAction = onAction) }
+    }
 }
 private typealias ImageVectorOrNull = androidx.compose.ui.graphics.vector.ImageVector?
 

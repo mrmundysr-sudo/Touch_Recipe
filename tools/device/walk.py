@@ -61,8 +61,8 @@ class Walk(Phone):
         tapped = 0
         for _ in range(20):
             time.sleep(0.8 * SLOW); nodes = self.nodes()
-            hit = self.find(name, nodes)
-            if hit and any("documentsui" in n.get("package", "") for n in hit) and tapped < 6:
+            hit = [n for n in self.find(name, nodes) or self.find("~" + name.rsplit(".", 1)[0], nodes) if "documentsui" in n.get("package", "")]
+            if hit and tapped < 6:
                 l, t, r, b = hit[-1].box; self.at((l + r) / 2, (t + b) / 2); tapped += 1; time.sleep(1.2 * SLOW); continue
             if tapped and not any("documentsui" in n.get("package", "") for n in nodes):
                 return
@@ -72,7 +72,7 @@ class Walk(Phone):
                 l, t, r, b = down[-1].box; self.at((l + r) / 2, (t + b) / 2); continue
             if roots:
                 l, t, r, b = roots[0].box; self.at((l + r) / 2, (t + b) / 2); continue
-        self.shot("missing"); raise AssertionError(f"the file picker never showed {name}")
+        self.shot("missing"); raise AssertionError(f"{name} could not be picked ({tapped} taps); there is: " + "; ".join(f"{n.words[:50]} [{n.get('package', '')[-14:]}]" for n in self.nodes() if n.words)[:900])
 
 
 @area
