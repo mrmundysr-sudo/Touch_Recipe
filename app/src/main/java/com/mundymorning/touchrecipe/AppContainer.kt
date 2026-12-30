@@ -3,6 +3,8 @@ package com.mundymorning.touchrecipe
 import android.app.Application
 import android.content.Context
 import com.mundymorning.touchrecipe.core.model.ImportDraft
+import com.mundymorning.touchrecipe.core.rescue.Rescue
+import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.data.*
 import com.mundymorning.touchrecipe.ui.art.ArtLoader
 import kotlinx.coroutines.CoroutineScope
@@ -55,13 +57,18 @@ class AppContainer(
     val originals = OriginalStore(context)
     val drafts = DraftStore(context)
     val importer = ImportService(context, fetcher, ocr, photos, originals)
-    val backup = BackupManager(context, repo, photos, prefs, originals, drafts, clock)
+    val backup = BackupManager(context, repo, photos, prefs, originals, drafts, clock) { atWork() }
     val autoBackup = AutoBackup(context, backup, repo, prefs, clock)
     /** Sending recipes to another phone and receiving them, as files. */
     val sharing = Sharing(context, repo, photos, originals, drafts, clock)
     val importSession = ImportSession(File(File(context.filesDir, "editor"), "import.json"))
     /** The recipe being written right now, saved as the person types. */
     val editor = EditorStore(context, drafts)
+    /** What is being written or waits to be looked over at this moment, as a backup keeps it. */
+    private fun atWork(): List<RescueDraft> {
+        val open = editor.open.value?.takeIf { !it.isEmpty }; val arrived = importSession.draft.value?.takeIf { open?.isOf(it) != true }
+        return listOfNotNull(open?.asUnfinished(), arrived?.let { Rescue.fromImport(it, importSession.photoFile, clock()) })
+    }
     /** Stories and memories being typed in a sheet, kept until they are saved. */
     val unsaved = Unsaved(context)
     val housekeeping = Housekeeping(this)

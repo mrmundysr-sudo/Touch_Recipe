@@ -9,7 +9,7 @@ ADB = os.environ.get("ADB", "adb")
 SLOW = float(os.environ.get("SLOW", "1"))          # a virtual phone without hardware support needs more patience
 
 
-def adb(*a, timeout=180, binary=False, check=False):
+def adb(*a, timeout=60, binary=False, check=False):
     r = subprocess.run([ADB, *a], capture_output=True, timeout=timeout)
     if check and r.returncode:
         raise RuntimeError(r.stderr.decode("utf8", "replace")[:400])
@@ -212,6 +212,10 @@ class Phone:
         except Exception as e:                                                   # noqa: BLE001  every kind of failure is a finding
             self.steps.append((name, False, str(e)))
             print(f"FAIL  {name}: {e}"[:1400], flush=True)
+            try:
+                front = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'").strip(); print(f"      in front: {front[-110:]}", flush=True)
+            except subprocess.TimeoutExpired:
+                print("      the virtual phone does not answer", flush=True)
             try:
                 os.replace(os.path.join(self.shots, f"{self.prefix}missing.png"), os.path.join(self.shots, f"{self.prefix}FAIL-{re.sub('[^a-z0-9]+', '-', name.lower())}.png"))
             except OSError:

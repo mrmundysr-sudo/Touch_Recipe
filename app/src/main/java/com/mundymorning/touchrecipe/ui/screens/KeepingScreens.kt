@@ -177,7 +177,7 @@ fun UnfinishedScreen(c: AppContainer, nav: NavController) {
                     Begun(c, e.recipe, if (e.editId != null) "Changes that are not saved yet" else "Still being written", momentText(e.savedAt), null, "Carry on writing", Modifier.testTag("unfinished-open")) { nav.navigate(Routes.review(e.editId)) }
                 }
             }
-            waiting?.let { d ->
+            waiting?.takeIf { open?.isOf(it) != true }?.let { d ->
                 item(key = "waiting") { Begun(c, d.recipe.copy(photo = c.importSession.photoFile ?: d.recipe.photo), "Just brought in, not looked over yet", null, null, "Look it over", Modifier.testTag("unfinished-waiting")) { nav.navigate(Routes.review()) } }
             }
             items(drafts, key = { it.id }) { d ->

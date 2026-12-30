@@ -77,20 +77,12 @@ import kotlinx.coroutines.withContext
 // Recipe Rescue: the original on one side, the recipe on the other, on the same paper as every other page.
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Turns the import that is waiting for review into an unfinished recipe, so it can be repaired now or later. */
+/** Turns the import that is waiting for review into an unfinished recipe, so it can be repaired now or later. Null when there is none, or when it could not be stored; then it still waits. */
 fun draftFromImport(c: AppContainer): RescueDraft? {
     val d = c.importSession.draft.value ?: return null
-    val src = (if (d.source.isEmpty) OriginalSource(if (d.recipe.rawSource.isNullOrBlank()) SourceKind.NONE else SourceKind.TEXT, d.recipe.sourceUrl, emptyList(), d.recipe.rawSource.orEmpty(), c.clock()) else d.source)
-        .let { it.copy(text = it.text.take(300_000)) }
-    val draft = RescueDraft(
-        // the raw text lives once, in the source, not in every undo step
-        recipe = d.recipe.copy(photo = c.importSession.photoFile ?: d.recipe.photo, rawSource = null), source = src,
-        findings = d.warnings.filter { it.severity != Severity.INFO }.map { it.message } + d.unplaced.map { "Found in the original but not placed: $it" },
-        imageCandidates = d.imageCandidates,
-        createdAt = c.clock(), updatedAt = c.clock(),
-    )
-    c.drafts.save(draft); c.importSession.clear()
-    return draft
+    val draft = Rescue.fromImport(d, c.importSession.photoFile, c.clock()).copy(id = newId())
+    if (!c.drafts.save(draft)) return null
+    c.importSession.clear(); return draft
 }
 
 /** A page that would not import by link can still be opened here and read from the screen the user is looking at. */

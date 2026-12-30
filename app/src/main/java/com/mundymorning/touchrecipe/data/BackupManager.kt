@@ -7,6 +7,7 @@ import androidx.room.withTransaction
 import com.mundymorning.touchrecipe.BuildConfig
 import com.mundymorning.touchrecipe.core.backup.*
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.core.planner.Meals
 import com.mundymorning.touchrecipe.shop.GrocerySession
 import com.mundymorning.touchrecipe.shop.PlannerSession
@@ -36,6 +37,8 @@ data class RestoreSummary(
     val missingFiles: Int = 0,
     /** The shopping list inside could not be read; the list on the phone was left as it was. */
     val listProblem: Boolean = false,
+    /** Things in the file that could not be read, or only in part. */
+    val unread: Int = 0,
 )
 
 /** What a backup holds. [checked] is true once the finished file has been read back and every part of it is intact. */
@@ -48,6 +51,7 @@ data class BackupPreview(val recipes: Int, val cookbooks: Int, val meals: Int, v
 class OpenedBackup internal constructor(internal val parts: Unpacked, /** One of the app's own safety copies, which never leaves this phone. */ internal val own: Boolean = false) {
     val preview: BackupPreview = parts.file.let { f -> BackupPreview(f.recipes.size, f.cookbooks.size, f.mealPlan.size, parts.photos.size, parts.originals.size, f.exportedAt, f.appVersion, f.recipes.sortedByDescending { it.updatedAt }.take(3).map { it.title.ifBlank { "Untitled recipe" } }) }
     val missing: Int = parts.missing
+    val unread: Int = parts.file.unread
     fun close() = parts.clear()
 }
 
@@ -59,6 +63,8 @@ class OpenedBackup internal constructor(internal val parts: Unpacked, /** One of
 class BackupManager(
     private val context: Context, private val repo: Repository, private val photos: PhotoStore, private val prefs: Prefs,
     private val originals: OriginalStore, private val drafts: DraftStore, private val clock: () -> Long = System::currentTimeMillis,
+    /** The recipes being written at this moment. They are not among the unfinished ones yet, and must not be missing from a backup. */
+    private val atWork: () -> List<RescueDraft> = { emptyList() },
 ) {
     val safety = SafetyCopies(context, this, clock)
 
@@ -78,7 +84,7 @@ class BackupManager(
                 preferences = prefs.exportable(),
                 cookbooks = db.cookbooks().all().map { it.toModel() },
                 originals = originals.allLinked().filter { it.recipeId in here },
-                unfinished = drafts.all().map { it.copy(undo = emptyList(), redo = emptyList()) },
+                unfinished = (atWork() + drafts.all()).distinctBy { it.id }.map { it.copy(undo = emptyList(), redo = emptyList()) },
             )
         }
     }
@@ -124,7 +130,7 @@ class BackupManager(
 
     /** Whether there is anything here that somebody could miss. */
     suspend fun hasAnything(): Boolean = withContext(Dispatchers.IO) {
-        repo.recipeCount() > 0 || repo.db.cookbooks().all().isNotEmpty() || repo.db.meals().all().isNotEmpty() || drafts.count() > 0 || GrocerySession.open(context).state.lines.isNotEmpty()
+        repo.recipeCount() > 0 || repo.db.cookbooks().all().isNotEmpty() || repo.db.meals().all().isNotEmpty() || drafts.count() > 0 || atWork().isNotEmpty() || GrocerySession.open(context).state.lines.isNotEmpty()
     }
 
     /** Reads a finished backup from beginning to end; every part carries a checksum that is tested on the way. Null when the place it was saved to does not let it be read back. */
@@ -216,16 +222,17 @@ class BackupManager(
                 file.cookbooks.forEach { b -> val mine = db.cookbooks().get(b.id); if (mine == null || mine.updatedAt < b.updatedAt) db.cookbooks().upsert(b.toEntity()) }
             }
             file.originals.forEach { o -> if (originals.forRecipe(o.recipeId) == null) originals.link(o.recipeId, o.source, o.helpNotes) }
-            file.unfinished.forEach { d -> if (drafts.get(d.id) == null) drafts.save(d) }
+            val writing = atWork().mapTo(HashSet()) { it.id }   // still open here: it is not added a second time
+            file.unfinished.forEach { d -> if (d.id !in writing && drafts.get(d.id) == null) drafts.save(d) }
             var listProblem = false
             val list = try { restoreShopping(u.shopping, file, mode) } catch (e: Exception) { listProblem = true; GrocerySession.close(); PlannerSession.reset(); 0 to false }
             if (mode == RestoreMode.REPLACE) {
                 prefs.restore(file.preferences); MealReminders.sync(context, prefs.reminders.value)
                 // what is here now is exactly what is in that file, so nobody needs to be told that it is not backed up
-                if (!opened.own && missing == 0 && file.exportedAt > 0) prefs.recordBackup(minOf(file.exportedAt, clock()), file.recipes.size)
+                if (!opened.own && missing == 0 && file.unread == 0 && file.exportedAt > 0) prefs.recordBackup(minOf(file.exportedAt, clock()), file.recipes.size)
             }
             RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, list.first, photoCount, list.second,
-                added, updated, same, originalCount, file.cookbooks.size, missing, listProblem)
+                added, updated, same, originalCount, file.cookbooks.size, missing, listProblem, file.unread)
         } catch (e: IOException) {
             throw BackupException(if (outOfSpace(e)) "There isn't enough free space on this phone for this backup. Your recipes were not changed." else "This backup could not be restored. Your recipes were not changed.", e)
         }
@@ -261,7 +268,7 @@ class BackupManager(
     /** The picture names a safety copy still needs. */
     internal fun photosNeededBy(copy: File): Set<String> = runCatching {
         ZipInputStream(copy.inputStream().buffered()).use { z ->
-            while (true) { val e = z.nextEntry ?: break; if (e.name == "data.json") return@use BackupCodec.read(NotClosingIn(z)).let { f -> (f.recipes.flatMap { it.photoFiles } + f.cookbooks.mapNotNull { it.cover } + f.unfinished.flatMap { it.recipe.photoFiles }).toSet() } }
+            while (true) { val e = z.nextEntry ?: break; if (e.name == "data.json") return@use BackupCodec.decode(z.readBytes().decodeToString()).let { f -> (f.recipes.flatMap { it.photoFiles } + f.cookbooks.mapNotNull { it.cover } + f.unfinished.flatMap { it.recipe.photoFiles }).toSet() } }
             emptySet()
         }
     }.getOrDefault(emptySet())

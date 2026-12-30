@@ -88,10 +88,11 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
 
     private suspend fun load(open: OpenEdit?) {
         val arrived = if (editId == null) c.importSession.draft.value else null
-        val back = open.takeIf { arrived == null }
+        // the app can be closed while an import is being looked over: then both are here, and what was corrected counts
+        val back = open.takeIf { arrived == null || it?.isOf(arrived) == true }
         if (back == null) c.editor.setAside()   // something else was still being written: it moves to the unfinished recipes
         val s = when {
-            back != null -> { base = editId?.let { c.repo.getRecipe(it) } ?: back.recipe; source = back.source; read(back.recipe).copy(sourceText = back.sourceText, candidates = back.imageCandidates, dirty = true, restored = true) }
+            back != null -> { base = editId?.let { c.repo.getRecipe(it) } ?: back.recipe; source = back.source; read(back.recipe).copy(sourceText = back.sourceText, candidates = back.imageCandidates, warnings = arrived?.warnings.orEmpty(), confidence = arrived?.confidence, dirty = true, restored = true) }
             arrived != null -> { base = arrived.recipe.copy(photo = c.importSession.photoFile ?: arrived.recipe.photo); source = arrived.source; read(base).copy(warnings = arrived.warnings, confidence = arrived.confidence, candidates = arrived.imageCandidates, dirty = true) }
             else -> { base = editId?.let { c.repo.getRecipe(it) } ?: Recipe(); source = OriginalSource(); read(base) }
         }
@@ -156,11 +157,12 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     fun startOver() = viewModelScope.launch { c.editor.clear(); load(null) }
 
     /** Goes on in Recipe Rescue with everything corrected here. Nothing joins the collection until it is saved there. */
-    fun toRescue(): String {
+    fun toRescue(): String? {
         val r = written(); val now = c.clock()
         val src = if (source.isEmpty) OriginalSource(if (r.rawSource.isNullOrBlank()) SourceKind.NONE else SourceKind.TEXT, r.sourceUrl, emptyList(), r.rawSource.orEmpty(), now) else source
         val d = RescueDraft(recipe = r.copy(rawSource = null), source = src.copy(text = src.text.take(300_000)), findings = state.value.warnings.filter { it.severity != Severity.INFO }.map { it.message }, imageCandidates = state.value.candidates, createdAt = now, updatedAt = now)
-        c.drafts.save(d); closed = true; c.editor.clear(); c.importSession.clear()
+        if (!c.drafts.save(d)) { failed.value = true; return null }
+        closed = true; c.editor.clear(); c.importSession.clear()
         return d.id
     }
 
@@ -211,7 +213,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
         launch { snack.say(if (editId != null) "Saved" else "Saved to your collection") }
     }
     LaunchedEffect(failed) { if (failed) { vm.failed.value = false; snack.say("It couldn’t be saved. The phone may be full. What you wrote is still here.") } }
-    LaunchedEffect(ready) { if (ready && s.confidence != null && s.confidence != Confidence.HIGH) snack.showSnackbar("Some parts were guessed. Look for the marks that say what to check.") }
+    LaunchedEffect(ready) { if (ready && !s.restored && s.confidence != null && s.confidence != Confidence.HIGH) snack.showSnackbar("Some parts were guessed. Look for the marks that say what to check.") }
 
     fun leave() { if (s.dirty && saved == null) asking = true else nav.popBackStack() }
     BackHandler { leave() }
@@ -313,7 +315,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
                 }
                 ArtButton("add_category", "Add a category", Modifier.fillMaxWidth(), icon = Glyph.Plus, tone = Tone.SAGE, minHeight = 50.dp, onClick = { catsOpen = true })
 
-                if (editId == null && !vm.source.isEmpty) PaintedButton("Compare with the original (Recipe Rescue)", { val id = vm.toRescue(); nav.navigate(Routes.rescue(id)) { popUpTo(Routes.IMPORT) } }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("review-rescue"), Tone.PAPER, Glyph.Copies, fontSize = 16.sp)
+                if (editId == null && !vm.source.isEmpty) PaintedButton("Compare with the original (Recipe Rescue)", { vm.toRescue()?.let { id -> nav.navigate(Routes.rescue(id)) { popUpTo(Routes.IMPORT) } } }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("review-rescue"), Tone.PAPER, Glyph.Copies, fontSize = 16.sp)
                 val infos = s.warnings.filter { it.severity == Severity.INFO }
                 if (infos.isNotEmpty()) { Text("About this import", Modifier.padding(top = 6.dp).semantics { heading() }, color = p.heading, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); infos.forEach { Text("• ${it.message}", color = p.soft, fontSize = 15.sp, lineHeight = 21.sp) } }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Start) { ArtPiece("parsley_left", Modifier.width(74.dp).offset(x = (-18).dp)) }

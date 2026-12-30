@@ -34,6 +34,7 @@ class Arrival internal constructor(internal val parts: Unpacked, val rows: List<
     val book: Cookbook? = parts.file.cookbooks.firstOrNull()
     /** Pictures that did not come through. */
     val missing: Int = parts.missing
+    val unread: Int = parts.file.unread
     fun picture(name: String?): File? = name?.let { parts.photo(it) }
     fun hasCard(recipeId: String) = parts.file.originals.any { it.recipeId == recipeId && !it.source.isEmpty }
     fun close() = parts.clear()

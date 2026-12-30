@@ -336,6 +336,61 @@ open class SafekeepingTest {
         c.editor.clear(); c.drafts.eraseAll()
     }
 
+    private fun lemonade(title: String = "Porch Lemonade") = ImportDraft(Recipe(title = title, ingredients = listOf(Ingredient(text = "6 lemons")), directions = listOf(Direction(text = "Squeeze them.")), sourceUrl = "https://example.com/lemonade"),
+        ImportMethod.JSON_LD, Confidence.MEDIUM, listOf(ImportWarning("servings", "Servings were not on the page.")), listOf("https://example.com/a.jpg"), source = OriginalSource(SourceKind.WEB, "https://example.com/lemonade", text = "6 lemons"))
+
+    /** Android may close the app at any moment, also while someone corrects what an import got wrong. */
+    @Test fun whatWasCorrectedInAnImportIsStillThereAfterTheAppWasClosed() = pumped {
+        val c = newPhone(); c.importSession.photoFile = "cover.jpg"; c.importSession.draft.value = lemonade()
+        val file = File(ctx.filesDir, "editor/import.json"); while (!file.isFile) kotlinx.coroutines.delay(10)
+        suspend fun review(at: AppContainer) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { com.mundymorning.touchrecipe.ui.screens.ReviewViewModel(at, null) }.also { it.ready.first { r -> r } }
+        val vm = review(c); assertEquals("cover.jpg", vm.state.value.photo); vm.edit { it.copy(title = "Aunt May's Lemonade", servings = "6") }; vm.flush()
+        val again = testContainer(ctx); assertEquals("Porch Lemonade", again.importSession.draft.value!!.recipe.title); val back = review(again)
+        assertTrue(back.state.value.restored); assertEquals("Aunt May's Lemonade", back.state.value.title); assertEquals("6", back.state.value.servings); assertEquals("cover.jpg", back.state.value.photo)
+        assertEquals("what to check is still said", "Servings were not on the page.", back.state.value.warnings.single().message); assertEquals("https://example.com/lemonade", back.source.url)
+        assertEquals("it is not listed a second time", 0, again.drafts.count())
+        // starting over brings back what the page said
+        back.startOver().join(); assertEquals("Porch Lemonade", back.state.value.title); assertFalse(back.state.value.restored)
+        // another import begins meanwhile: the corrected one is what is kept
+        back.edit { it.copy(title = "Corrected") }; back.flush(); again.importSession.draft.value = lemonade("Something else"); val next = review(again)
+        assertEquals("Something else", next.state.value.title); assertEquals(listOf("Corrected"), again.drafts.all().map { it.recipe.title })
+    }
+
+    @Test fun aBackupHoldsWhatIsBeingWrittenAtThatMoment() = blocking {
+        val c = newPhone(); c.repo.saveRecipe(sampleRecipe("r1", "Soup")); val pic = c.photos.saveBytes(jpegBytes())!!
+        c.editor.save(OpenEdit("r1", sampleRecipe("r1", "Soup, better"), "Mum")); c.importSession.photoFile = pic; c.importSession.draft.value = lemonade()
+        val uri = Uri.fromFile(File(ctx.cacheDir, "writing.zip")); assertEquals("the picture of the import goes along", 1, c.backup.save(uri).photos)
+        c.backup.restore(uri, RestoreMode.MERGE); assertEquals("still open here, so not added again", 0, c.drafts.count())
+        c.editor.setAside(); c.backup.restore(uri, RestoreMode.MERGE); assertEquals("nor after it was put aside", listOf("Soup, better"), c.drafts.all().map { it.recipe.title })
+        val b = newPhone(); b.importSession.clear(); b.backup.restore(uri, RestoreMode.MERGE); b.backup.restore(uri, RestoreMode.MERGE)
+        assertEquals(setOf("Soup, better", "Porch Lemonade"), b.drafts.all().map { it.recipe.title }.toSet()); assertEquals(2, b.drafts.count()); assertEquals("r1", b.drafts.all().single { it.recipe.title == "Soup, better" }.recipeId)
+        assertEquals("Soup", b.repo.getRecipe("r1")!!.title); assertTrue(b.photos.exists(pic))
+        // while an import is being looked over it is one recipe, as corrected
+        val d = lemonade(); b.importSession.draft.value = d; b.editor.save(OpenEdit(recipe = d.recipe.copy(title = "Corrected"))); assertEquals(listOf("Corrected"), b.backup.snapshot().unfinished.filter { it.id !in b.drafts.all().map { x -> x.id } }.map { it.recipe.title })
+    }
+
+    /** The whole way through a file: what could not be read is said, and the rest of the family's recipes are there. */
+    @Test fun aBackupWithOneOddValueIsStillRestored() = blocking {
+        val a = newPhone(); a.repo.saveRecipe(sampleRecipe("r1", "Soup")); a.repo.saveRecipe(sampleRecipe("r2", "Bread")); a.importSession.draft.value = lemonade()
+        val text = BackupCodec.encode(a.backup.snapshot()).replaceFirst("\"Bread\"", "{\"en\": \"Bread\"}").replaceFirst(Regex("\"findings\": \\[[^\\]]*]"), "\"findings\": [{\"field\": \"title\", \"message\": \"Check it\"}]")
+        assertTrue(text.contains("\"en\"") && text.contains("Check it"))
+        val f = File(ctx.cacheDir, "odd.zip"); java.util.zip.ZipOutputStream(f.outputStream()).use { z -> z.putNextEntry(java.util.zip.ZipEntry("data.json")); z.write(text.toByteArray()); z.closeEntry() }
+        val b = newPhone(); b.importSession.clear(); assertTrue("it is known for a backup", b.backup.isBackup(Uri.fromFile(f)))
+        val s = b.backup.restore(Uri.fromFile(f), RestoreMode.REPLACE); assertEquals(2, s.unread); assertEquals(2, b.repo.recipeCount())
+        assertEquals("Soup", b.repo.getRecipe("r1")!!.title); assertEquals(sampleRecipe().ingredients.map { it.text }, b.repo.getRecipe("r2")!!.ingredients.map { it.text }); assertEquals("Porch Lemonade", b.drafts.all().single().recipe.title)
+        assertEquals("not counted as a copy of everything", 0L, b.prefs.lastBackup.value.at)
+    }
+
+    /** A full phone: nothing begun may vanish because the place it was to be moved to could not be written. */
+    @Test fun whatCannotBePutAsideStaysWhereItIs() {
+        val c = newPhone(); val dir = File(ctx.filesDir, "drafts"); dir.deleteRecursively(); dir.writeText("in the way")
+        try {
+            c.editor.save(OpenEdit(recipe = Recipe(id = "a", title = "Half typed"))); assertFalse(c.editor.setAside()); assertEquals("Half typed", c.editor.open.value!!.recipe.title)
+            c.editor.save(OpenEdit(recipe = Recipe(id = "b", title = "Another one"))); assertEquals("never written over", "Half typed", EditorStore(ctx, c.drafts).open.value!!.recipe.title)
+            c.importSession.draft.value = lemonade(); assertNull(com.mundymorning.touchrecipe.ui.screens.draftFromImport(c)); assertEquals("Porch Lemonade", c.importSession.draft.value!!.recipe.title)
+        } finally { dir.delete(); dir.mkdirs() }
+    }
+
     @Test fun cookingRemembersServingsAndEveryTimer() = blocking {
         val c = testContainer(ctx); c.repo.saveRecipe(sampleRecipe())
         c.repo.saveCookSession(Repository.CookSession("r1", 1, setOf(0), CookTimer(600_000, 500_000, 123L), 1, false, servings = 10, others = listOf(StepTimer(0, 60_000, 30_000, 99L))))

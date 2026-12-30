@@ -196,6 +196,7 @@ private fun RestoreSheet(b: OpenedBackup, empty: Boolean, onDismiss: () -> Unit,
             Words(listOfNotNull(count(v.recipes, "recipe"), count(v.photos + v.originals, "picture").takeIf { v.photos + v.originals > 0 }, count(v.cookbooks, "cookbook").takeIf { v.cookbooks > 0 }, count(v.meals, "planned meal").takeIf { v.meals > 0 }).joinToString(" · "))
             if (v.exportedAt > 0) Words("Made ${momentText(v.exportedAt)}", soft = true)
             if (b.missing > 0) Text("${count(b.missing, "picture")} could not be found in the file. The recipes are complete.", color = p.error, fontSize = 15.sp, lineHeight = 20.sp)
+            if (b.unread > 0) Text(notRead(b.unread), color = p.error, fontSize = 15.sp, lineHeight = 20.sp)
         }
         if (empty) PaintedButton("Bring it all back", { onGo(RestoreMode.REPLACE) }, Modifier.fillMaxWidth().testTag("restore-go"), icon = Glyph.Check)
         else {
@@ -221,8 +222,10 @@ private fun said(r: BackupReport): String {
 private fun said(s: RestoreSummary): String = listOfNotNull(
     "Done. " + listOfNotNull(count(s.added, "recipe") + " added", "${s.updated} brought up to date".takeIf { s.updated > 0 }, "${s.unchanged} already here".takeIf { s.unchanged > 0 }).joinToString(", ") + ".",
     "Your own shopping list was kept.".takeIf { s.keptList }, "The shopping list in the backup could not be read; yours was left as it is.".takeIf { s.listProblem },
-    "${count(s.missingFiles, "picture")} could not be found in the file.".takeIf { s.missingFiles > 0 },
+    "${count(s.missingFiles, "picture")} could not be found in the file.".takeIf { s.missingFiles > 0 }, notRead(s.unread).takeIf { s.unread > 0 },
 ).joinToString(" ")
+
+internal fun notRead(n: Int) = "${count(n, "thing")} in this file could not be read, or only in part. Everything else is here."
 
 fun sizeText(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1000).coerceAtLeast(1)} KB" else if (bytes < 10_000_000) "%.1f MB".format(bytes / 1e6) else "${bytes / 1_000_000} MB"
 

@@ -33,10 +33,10 @@ internal object Bundles {
 
     /** Reads only the words at the beginning of a file, to tell what kind it is. Null when they cannot be read. */
     fun words(context: Context, uri: Uri): BackupFile? = runCatching {
-        BufferedInputStream(open(context, uri), 64 * 1024).use { b ->
+        BackupCodec.readWhatIsThere {
+            val b = BufferedInputStream(open(context, uri), 64 * 1024)
             b.mark(8); val zipped = b.read() == 'P'.code && b.read() == 'K'.code; b.reset()
-            if (!zipped) return@runCatching BackupCodec.read(b)
-            ZipInputStream(b).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.name == "data.json") return@runCatching BackupCodec.read(NotClosingIn(z)) }; null }
+            if (!zipped) b else ZipInputStream(b).also { z -> while (true) { val e = z.nextEntry ?: throw BackupException("This file has no recipes in it."); if (e.name == "data.json") break } }
         }
     }.getOrNull()
 
@@ -46,7 +46,6 @@ internal object Bundles {
         try {
             BufferedInputStream(open(context, uri), 64 * 1024).use { b ->
                 b.mark(8); val zipped = b.read() == 'P'.code && b.read() == 'K'.code; b.reset()
-                if (!zipped) return Unpacked(BackupCodec.read(b), dir)
                 var data: BackupFile? = null; var parts = 0; var total = 0L
                 fun keep(z: InputStream, to: File, limit: Long) {
                     to.parentFile?.mkdirs()
@@ -60,6 +59,8 @@ internal object Bundles {
                         }
                     }
                 }
+                fun words(z: InputStream): BackupFile { val f = File(dir, "data.json"); keep(z, f, MAX_DATA); return BackupCodec.readWhatIsThere { f.inputStream().buffered() } }
+                if (!zipped) return Unpacked(words(b), dir)
                 ZipInputStream(b).use { z ->
                     while (true) {
                         val e = z.nextEntry ?: break
@@ -67,7 +68,7 @@ internal object Bundles {
                         val name = e.name.substringAfter('/', "")
                         when {
                             e.isDirectory -> Unit
-                            e.name == "data.json" -> { val f = File(dir, "data.json"); keep(z, f, MAX_DATA); data = f.inputStream().buffered().use { BackupCodec.read(it) } }
+                            e.name == "data.json" -> data = words(z)
                             e.name == SHOPPING -> keep(z, File(dir, SHOPPING), MAX_DATA)
                             // names from outside are only ever used when they are plain file names
                             e.name.startsWith("photos/") && SafeFiles.isPlainName(name) -> keep(z, File(dir, "photos/$name"), PhotoStore.MAX_BYTES)

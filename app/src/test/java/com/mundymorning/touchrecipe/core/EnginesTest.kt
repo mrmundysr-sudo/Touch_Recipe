@@ -66,7 +66,23 @@ class EnginesTest {
         val back = BackupCodec.decode(BackupCodec.encode(file))
         assertEquals(file, back)
         assertThrows(BackupException::class.java) { BackupCodec.decode("not json") }
+        for (other in listOf("[1, 2]", "{}", """{"recipes":[{"title":"Not ours"}]}""")) assertThrows(other, BackupException::class.java) { BackupCodec.decode(other) }
         assertThrows(BackupException::class.java) { BackupCodec.decode("""{"format":"other","version":1,"exportedAt":1}""") }
         assertThrows(BackupException::class.java) { BackupCodec.decode("""{"format":"touch-recipe-backup","version":99,"exportedAt":1}""") }
+    }
+
+    /** Another version of the app, or a hand, may have written a value this one can't read. The other recipes, and the rest of the same recipe, must still arrive. */
+    @Test fun oneUnreadableThingDoesNotCostTheRest() {
+        val f = BackupCodec.decode("""{"format":"touch-recipe-backup","version":1,"exportedAt":"long ago","recipes":[
+            {"id":"a","title":"Whole","ingredients":[{"text":"1 egg"}]}, 7, null, {"id":"n"},
+            {"id":"b","title":"Part","servings":"many","notes":"Mum's","ingredients":[{"text":"flour"},{"text":["what"]},"milk",{"text":"sugar"}],"directions":[{"text":"Stir"}]}],
+            "categories":"none","mealPlan":[{"date":"2026-12-24","recipeId":"a"},{"recipeId":"a"}],"preferences":{"theme":"DARK","odd":{"x":1}},"contents":7,
+            "unfinished":[{"id":"u","recipe":{"title":"Half done","rating":[]},"findings":[{"field":"title","message":"Check it"}],"createdAt":5}],"later":{"any":"thing"}}""")
+        assertEquals(listOf("Whole", "", "Part"), f.recipes.map { it.title }); val b = f.recipes.last()
+        assertEquals(listOf("flour", "sugar"), b.ingredients.map { it.text }); assertEquals("Mum's", b.notes); assertEquals("Stir", b.directions.single().text); assertNull(b.servings)
+        assertEquals("2026-12-24", f.mealPlan.single().date); assertEquals(mapOf("theme" to "DARK"), f.preferences); assertNull(f.contents)
+        val u = f.unfinished.single(); assertEquals("Half done", u.recipe.title); assertEquals(5L, u.createdAt); assertTrue(u.findings.isEmpty())
+        assertEquals("two recipes left out, one in part, the categories, one meal, and one unfinished recipe with its fields", 7, f.unread)
+        assertEquals(0, BackupCodec.decode(BackupCodec.encode(f)).unread)
     }
 }

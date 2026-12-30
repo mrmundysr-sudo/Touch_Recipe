@@ -94,7 +94,9 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
     private suspend fun makeRoom(url: String?) {
         val waiting = c.importSession.draft.value ?: return
         val same = url != null && waiting.source.url != null && c.importer.normalizeUrl(url)?.trimEnd('/') == waiting.source.url.trimEnd('/')
-        if (same || waiting.recipe.title.isBlank() && waiting.recipe.ingredients.isEmpty() && waiting.recipe.directions.isEmpty() && waiting.source.files.isEmpty()) c.importSession.clear()
+        if (c.editor.open.value?.isOf(waiting) == true) {   // already being looked over: what was corrected is what is kept
+            if (withContext(Dispatchers.IO) { c.editor.setAside() }) { c.importSession.clear(); movedAside.value = waiting.recipe.title.ifBlank { "The recipe you brought in before" } }
+        } else if (same || waiting.recipe.title.isBlank() && waiting.recipe.ingredients.isEmpty() && waiting.recipe.directions.isEmpty() && waiting.source.files.isEmpty()) c.importSession.clear()
         else if (withContext(Dispatchers.IO) { draftFromImport(c) } != null) movedAside.value = waiting.recipe.title.ifBlank { "The recipe you brought in before" }
     }
 
@@ -299,11 +301,12 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
         Text("Photos and PDFs from your gallery or files can be shared here the same way.", color = paperNow.soft, fontSize = 15.sp, lineHeight = 21.sp)
         PaintedButton("Got it", { shareHelp = false }, Modifier.fillMaxWidth())
     }
+    val notKept: () -> Unit = { scope.launch { snack.say("It couldn’t be put aside. The phone may be full. It still waits here.") } }
     if (resultOpen && ui !is ImportUi.Idle) ResultSheet(c, ui, onCancel = { vm.cancel(); resultOpen = false }, onRetry = vm::retry,
         onClose = { resultOpen = false; vm.dismiss() }, onPasteInstead = { resultOpen = false; vm.dismiss(); textSheet = true },
         onContinue = { resultOpen = false; vm.keepUnplaced(); nav.navigate(Routes.review()) }, onDiscard = { resultOpen = false; vm.discard() },
-        onRescue = { resultOpen = false; draftFromImport(c)?.let { d -> vm.discard(); nav.navigate(Routes.rescue(d.id)) } },
-        onLater = { resultOpen = false; if (draftFromImport(c) != null) { vm.discard(); scope.launch { snack.say("Kept in Unfinished Recipes") } } },
+        onRescue = { resultOpen = false; draftFromImport(c)?.let { d -> vm.discard(); nav.navigate(Routes.rescue(d.id)) } ?: notKept() },
+        onLater = { resultOpen = false; if (draftFromImport(c) != null) { vm.discard(); scope.launch { snack.say("Kept in Unfinished Recipes") } } else notKept() },
         onOpenPage = vm.lastUrl?.let { u -> { resultOpen = false; vm.openBrowser(BrowserRequest(u)) } },
         onKeepCard = vm.lastPictures.ifEmpty { null }?.let { p -> { byHand = true; vm.keepCard(p) } },
         onAddress = if (vm.lastWasWords) ({ resultOpen = false; vm.dismiss(); urlSheet = true }) else null)
@@ -356,7 +359,7 @@ private fun rememberWaiting(c: AppContainer, nav: NavController, before: () -> U
     val arrived by c.importSession.draft.collectAsState(); val open by c.editor.open.collectAsState(); val tick by c.drafts.changes.collectAsState()
     val counted by produceState<Int?>(null, tick) { value = withContext(Dispatchers.IO) { c.drafts.count() } }
     val kept = counted ?: return null   // read in a moment; until then nobody can say whether one thing waits or several
-    val a = arrived; val o = open?.takeIf { !it.isEmpty }
+    val o = open?.takeIf { !it.isEmpty }; val a = arrived?.takeIf { o?.isOf(it) != true }
     // one thing opens by itself; with more than one waiting, the page that lists them all is the honest place to land
     val others = kept + (if (a != null && o != null) 1 else 0); val more = if (others > 0) "and $others more unfinished" else ""
     val all = { before(); nav.navigate(Routes.UNFINISHED) }

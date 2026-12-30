@@ -116,10 +116,13 @@ class DraftStore(context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     val changes = MutableStateFlow(0)
 
-    @Synchronized fun save(d: RescueDraft) {
-        if (SafeFiles.isPlainId(d.id)) runCatching { SafeFiles.write(File(dir, d.id + ".json"), json.encodeToString(d).toByteArray()) }
-        changes.value++
+    /** False when it could not be written, for example because the phone is full: what it was made from must then stay where it is. */
+    @Synchronized fun save(d: RescueDraft): Boolean {
+        val done = SafeFiles.isPlainId(d.id) && runCatching { SafeFiles.write(File(dir, d.id + ".json"), json.encodeToString(d).toByteArray()) }.isSuccess
+        changes.value++; return done
     }
+    /** Under its own name, or a new one when something else has that already. */
+    @Synchronized fun add(d: RescueDraft): Boolean = save(if (SafeFiles.isPlainId(d.id) && !File(dir, d.id + ".json").exists()) d else d.copy(id = com.mundymorning.touchrecipe.core.model.newId()))
     fun get(id: String): RescueDraft? = runCatching { json.decodeFromString<RescueDraft>(File(dir, "$id.json").readText()) }.getOrNull()
     fun all(): List<RescueDraft> = dir.listFiles { f -> f.name.endsWith(".json") }?.mapNotNull { f -> runCatching { json.decodeFromString<RescueDraft>(f.readText()) }.getOrNull() }.orEmpty().sortedByDescending { it.updatedAt }
     fun count(): Int = dir.listFiles { f -> f.name.endsWith(".json") }?.size ?: 0

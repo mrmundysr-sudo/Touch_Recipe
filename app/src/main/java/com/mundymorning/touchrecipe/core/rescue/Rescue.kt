@@ -43,6 +43,16 @@ object Rescue {
     const val NOTES = "f:notes"; const val DESCRIPTION = "f:description"; const val INGREDIENTS = "f:ingredients"; const val DIRECTIONS = "f:directions"
     private const val HISTORY = 40
 
+    /** A recipe that was brought in, as an unfinished one: with what the import check found, and what could not be placed. Its name follows the recipe, so a backup never holds it twice. */
+    fun fromImport(d: ImportDraft, photo: String?, now: Long): RescueDraft {
+        val src = if (d.source.isEmpty) OriginalSource(if (d.recipe.rawSource.isNullOrBlank()) SourceKind.NONE else SourceKind.TEXT, d.recipe.sourceUrl, emptyList(), d.recipe.rawSource.orEmpty(), now) else d.source
+        return RescueDraft(
+            // the raw text lives once, in the source, not in every undo step
+            id = "open-${d.recipe.id}", recipe = d.recipe.copy(photo = photo ?: d.recipe.photo, rawSource = null), source = src.copy(text = src.text.take(300_000)),
+            findings = d.warnings.filter { it.severity != Severity.INFO }.map { it.message } + d.unplaced.map { "Found in the original but not placed: $it" }, imageCandidates = d.imageCandidates, createdAt = now, updatedAt = now,
+        )
+    }
+
     private val bullet = Regex("""^[^\p{L}\p{Nd}(\[¼½¾⅓⅔⅛⅜⅝⅞]+""")
     private val stepNum = Regex("""^\s*(?:step\s*)?\d{1,2}\s*[.):]\s+(?=\S)|^\s*step\s*\d{1,2}\s*[.):\-–—]?\s*""", RegexOption.IGNORE_CASE)
 

@@ -57,12 +57,15 @@ class Walk(Phone):
         return " ".join(n.words for n in nodes if n.words and n.box[0] >= l and n.box[1] >= t and n.box[2] <= r and n.box[3] <= b)
 
     def pick_file(self, name):
-        """Android's own file picker: opens Downloads if needed and taps the file."""
-        for _ in range(12):
+        """Android's own file picker: opens Downloads if needed and taps the file, until the picker has gone. It lists files a moment before it takes a tap."""
+        tapped = 0
+        for _ in range(20):
             time.sleep(0.8 * SLOW); nodes = self.nodes()
             hit = self.find(name, nodes)
-            if hit:
-                l, t, r, b = hit[0].box; self.at((l + r) / 2, (t + b) / 2); return
+            if hit and any("documentsui" in n.get("package", "") for n in hit) and tapped < 6:
+                l, t, r, b = hit[-1].box; self.at((l + r) / 2, (t + b) / 2); tapped += 1; time.sleep(1.2 * SLOW); continue
+            if tapped and not any("documentsui" in n.get("package", "") for n in nodes):
+                return
             roots = self.find("Show roots", nodes)
             down = self.find("Downloads", nodes) or self.find("Download", nodes)
             if down and not self.find("~Recent", nodes[:0]) and any(n.get("resource-id", "").endswith("title") for n in down):
@@ -93,8 +96,9 @@ def first_start(w, a):
         w.step("Everything arrives from the file of the old phone", move_in)
 
     def kitchen():
-        w.home(); w.shot("kitchen"); seen = " ".join(n.words for n in w.nodes()); assert "Sunday Pot Roast" in seen or "Rolodex" in seen, seen[:300]
-    w.step("The kitchen shows the family's own things", kitchen)
+        w.home(); w.shot("kitchen"); w.tap("#art:rolodex"); w.wait("#recipe-card:*", "#rolodex-card"); w.home()
+    if not w.step("The kitchen shows the family's own things", kitchen):
+        raise SystemExit("There are no recipes on this phone, so nothing else can be tried.")
 
 
 @area
@@ -200,23 +204,35 @@ def bringing_in(w, a):
     def shared():
         w.home()
         sh("am start -a android.intent.action.SEND -t text/plain -n %s/com.mundymorning.touchrecipe.ShareImport --es android.intent.extra.TEXT '%s'" % (w.p, "Skillet Peach Crisp\nServes 6\nIngredients\n6 ripe peaches\n1/2 cup brown sugar\n1 cup rolled oats\n1/3 cup flour\n1/2 cup butter\nDirections\n1. Heat the oven to 375 F.\n2. Slice the peaches into a skillet.\n3. Rub the rest into crumbs, scatter over and bake for 35 minutes."))
-        w.wait("#import-result", "#result-continue", "#title-field", seconds=60); w.shot("import-text")
-        if w.sees("#result-continue"):
-            w.reach("#result-continue"); w.tap("#result-continue")
-        w.wait("#title-field"); w.shot("review"); w.tap("#art:save"); w.wait("#ingredient-list", seconds=40); w.shot("import-saved"); assert w.sees("~Skillet Peach Crisp")
+        seen = w.wait("#markup-done", "#result-continue", "#title-field", seconds=60); w.shot("import-text")
+        if seen == "#markup-done":                                               # the words are shown as they came, already sorted; the person has the last say
+            w.tap(seen); seen = w.wait("#result-continue", "#title-field", "#rescue-save", "#rescue-list", seconds=60); w.shot("import-made")
+        if seen == "#result-continue":
+            w.reach(seen); w.tap(seen); seen = w.wait("#title-field")
+        if seen == "#title-field":
+            w.shot("review"); w.tap("#art:save")
+        else:
+            w.tap("#rescue-save")
+        w.wait("#ingredient-list", seconds=40); w.shot("import-saved"); assert w.sees("~Skillet Peach Crisp")
+
+    def web():
+        """A real page from the internet, by its web address."""
+        w.hub("new_recipe", "#art:url"); w.shot("import"); w.tap("#art:url"); w.wait("#url-field"); w.shot("import-address"); w.tap("#url-field"); w.write("https://en.wikibooks.org/wiki/Cookbook:Pancake"); w.hide_keyboard(); w.reach("#url-import"); w.tap("#url-import")
+        seen = w.wait("#result-continue", "#title-field", "#markup-done", "#result-open-page", "#browser-web", seconds=60); time.sleep(1.5 * SLOW); w.shot("import-web"); return f"{seen}: {w.text_of('#title-field') or w.text_of('#result-headline')}"[:160]
 
     def by_hand():
-        w.hub("new_recipe", "#url-field"); w.shot("import"); w.reach("#write-blank"); w.tap("#write-blank"); w.wait("#title-field"); w.tap("#title-field"); w.write("Midnight Toast"); w.hide_keyboard(); w.reach("#ing-rows:row:0"); w.tap("#ing-rows:row:0"); w.write("2 slices bread\nbutter"); w.hide_keyboard(); w.shot("write")
+        w.hub("new_recipe", "#art:text"); w.tap("#art:text"); w.wait("#write-blank"); w.shot("import-write"); w.tap("#write-blank"); w.wait("#title-field"); w.tap("#title-field"); w.write("Midnight Toast"); w.hide_keyboard(); w.reach("#ing-rows:row:0"); w.tap("#ing-rows:row:0"); w.write("2 slices bread\nbutter"); w.hide_keyboard(); w.shot("write")
         rows = " ".join(n.words for n in w.nodes()); assert "butter" in rows, rows[:300]
         w.key(3); time.sleep(2 * SLOW); sh(f"am kill {w.p}"); w.start(); w.wait("#art:rolodex", "#title-field", seconds=60); w.shot("write-after-kill")
         if not w.sees("#title-field"):
-            w.home(); w.tap("#art:new_recipe"); w.wait("#url-field")
+            w.home(); w.tap("#art:new_recipe"); w.wait("#art:url")
         seen = w.wait("#waiting-bar", "#title-field", "~Midnight Toast"); 
         if seen == "#waiting-bar":
             w.tap("#waiting-bar"); w.wait("#title-field")
         words = " ".join(n.words for n in w.nodes()); assert "Midnight Toast" in words, words[:400]
         w.tap("#art:save"); w.wait("#ingredient-list", "Save anyway", seconds=40); return "typed by hand, app closed by the system in between, nothing lost"
     w.step("A recipe shared from another app", shared)
+    w.step("A page from the internet, by its web address", web)
     w.step("Writing one by hand, interrupted", by_hand)
 
 
@@ -287,7 +303,10 @@ def main():
     for name in a.areas or list(AREAS):
         print(f"-- {name.replace('_', ' ')}", flush=True)
         AREAS[name](w, a)
-        bad = w.crashes()
+        try:
+            bad = w.crashes()
+        except subprocess.TimeoutExpired:
+            print("GONE  the virtual phone stopped answering", flush=True); w.steps.append((f"the virtual phone lives through {name}", False, "it stopped answering")); break
         if bad:
             w.steps.append((f"no crash during {name}", False, " | ".join(bad[:3]))); print("CRASH", "\n".join(adb("logcat", "-d", "-b", "crash").splitlines()[:40]), flush=True); adb("logcat", "-b", "crash", "-c")
     failed = [s for s in w.steps if not s[1]]
