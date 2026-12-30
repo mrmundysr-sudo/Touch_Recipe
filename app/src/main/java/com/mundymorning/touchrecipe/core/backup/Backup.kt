@@ -40,9 +40,17 @@ data class BackupFile(
     val unfinished: List<RescueDraft> = emptyList(),
     /** How many files belong in this backup, so a copy that was cut short is noticed. Null in older files. */
     val contents: BackupContents? = null,
+    /** "share" for recipes someone sends (a `.touchrecipe` file); null for a backup. */
+    val kind: String? = null,
+    val share: ShareNote? = null,
 ) {
-    companion object { const val FORMAT = "touch-recipe-backup"; const val VERSION = 1 }
+    val isShare: Boolean get() = kind == SHARE
+    companion object { const val FORMAT = "touch-recipe-backup"; const val VERSION = 1; const val SHARE = "share" }
 }
+
+/** Who sent the recipes, and the few words that came with them. Both are only what the sender typed. */
+@Serializable
+data class ShareNote(val from: String = "", val message: String = "")
 
 @Serializable
 data class BackupContents(val photos: Int = 0, val originals: Int = 0)

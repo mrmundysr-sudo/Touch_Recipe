@@ -68,16 +68,35 @@ fun ComposeContentTestRule.assertPage(title: String) {
     }
 }
 
-fun ComposeContentTestRule.tapArt(id: String) { waitTag("art:$id"); onNodeWithTag("art:$id", useUnmergedTree = true).performClick(); waitForIdle() }
+/** Taps a control by its art id, scrolling to it first when it is further along the page, as a person would. */
+fun ComposeContentTestRule.tapArt(id: String) {
+    val list = hasTestTag("ingredient-list")
+    waitUntil(25000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); onAllNodesWithTag("art:$id", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() || (id.startsWith("serv_") && onAllNodes(list).fetchSemanticsNodes().isNotEmpty()) }
+    if (id.startsWith("serv_") && onAllNodesWithTag("art:$id", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) onNode(list).performScrollToNode(hasTestTag("art:$id"))
+    val node = onNodeWithTag("art:$id", useUnmergedTree = true)
+    if (onAllNodes(hasTestTag("art:$id") and hasAnyAncestor(hasScrollAction()), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) node.performScrollTo()
+    node.performClick(); waitForIdle()
+}
 
 /** Saves a PNG of the current screen under build/screens so layouts can be reviewed. */
 fun AndroidComposeTestRule<*, ComponentActivity>.shot(name: String) {
     val dir = File("build/screens").apply { mkdirs() }
     mainClock.advanceTimeBy(2500)
     org.robolectric.shadows.ShadowLooper.idleMainLooper()
-    val view = activity.window.decorView
-    val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-    view.draw(android.graphics.Canvas(bmp))
+    val page = activity.window.decorView
+    val bmp = Bitmap.createBitmap(page.width.coerceAtLeast(1), page.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bmp)
+    // sheets and dialogs are windows of their own, on top of the page
+    val global = Class.forName("android.view.WindowManagerGlobal"); val all = global.getMethod("getInstance").invoke(null)
+    @Suppress("UNCHECKED_CAST") val views = (global.getDeclaredField("mViews").apply { isAccessible = true }.get(all) as List<android.view.View>).toList()
+    for (v in if (page in views) listOf(page) + (views - page) else listOf(page)) {
+        if (!v.isShown && v !== page) continue
+        val lp = v.layoutParams as? android.view.WindowManager.LayoutParams
+        if (v !== page && lp != null && lp.flags and android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0) canvas.drawColor(Color.argb((lp.dimAmount * 255).toInt(), 0, 0, 0))
+        val at = IntArray(2).also { v.getLocationOnScreen(it) }
+        val centred = v !== page && at[0] == 0 && at[1] == 0 && v.width < page.width
+        canvas.save(); canvas.translate(if (centred) (page.width - v.width) / 2f else at[0].toFloat(), if (centred) (page.height - v.height) / 2f else at[1].toFloat()); v.draw(canvas); canvas.restore()
+    }
     File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
 

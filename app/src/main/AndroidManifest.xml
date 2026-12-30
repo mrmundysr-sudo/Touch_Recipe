@@ -11,6 +11,10 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Normal permission (no prompt): vibrate when a cooking timer finishes. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The person allows this in Android's settings ("Alarms and reminders") so a kitchen timer can ring on the minute while the phone sleeps. Without it timers still ring, possibly late. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Normal permission (no prompt): Android 16 may show a running timer as a live chip in the status bar. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Only asked for at the moment the person turns on voice control in Cook Mode, after an explanation. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
@@ -122,6 +126,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

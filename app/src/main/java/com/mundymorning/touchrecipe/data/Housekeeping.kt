@@ -28,6 +28,7 @@ class Housekeeping(private val c: AppContainer) {
             c.prefs.lastVersion = BuildConfig.VERSION_NAME
         }
         if (c.clock() - c.prefs.tidiedAt > WEEK_MS) {
+            listOf(Sharing.FOLDER, "restoring").forEach { java.io.File(c.context.filesDir, it).deleteRecursively() }   // left behind if the app was closed while a file was open
             runCatching { c.photos.sweep(photosInUse(), c.clock()) }
             c.prefs.tidiedAt = c.clock()
         }
@@ -49,12 +50,12 @@ class Housekeeping(private val c: AppContainer) {
      */
     suspend fun eraseEverything(keepCopy: Boolean) = withContext(Dispatchers.IO) {
         val copy = if (keepCopy) c.backup.safety.make(SafetyReason.BEFORE_DELETE_ALL) else null
-        c.prefs.timers.value.forEach { TimerAlarm.cancel(c.context, it.id) }
+        TimerAlarm.cancelAll(c.context)
         c.repo.clearEverything()
         c.db.categories().clear(); c.repo.ensureSeeded()
         withContext(Dispatchers.Main.immediate) { c.eraseShopping() }
         c.prefs.saveTimers(emptyList())
-        c.editor.clear(); c.importSession.clear(); c.drafts.eraseAll()
+        c.editor.clear(); c.unsaved.eraseAll(); c.importSession.clear(); c.drafts.eraseAll()
         if (copy == null) { c.backup.safety.eraseAll(); c.originals.eraseAll(); c.photos.all().forEach { it.delete() } }
         c.context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
         c.prefs.recordBackup(0L, 0)

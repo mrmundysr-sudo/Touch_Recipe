@@ -101,6 +101,9 @@ class Repository(val db: AppDatabase, private val clock: () -> Long = System::cu
     }
 
     /** Undoes a delete, or puts back exactly the version given (the undo of a replace). */
+    /** Undoes an addition made a moment ago. Unlike deleting, it leaves nothing in Recently deleted. */
+    suspend fun takeBack(ids: List<String>) { ids.chunked(500).forEach { l -> db.withTransaction { l.forEach { db.recipes().delete(it) } } } }
+
     suspend fun restoreRecipe(r: Recipe) { db.withTransaction {
         val gone = db.history().deletedRow(r.id)
         db.recipes().upsert(r.toEntity())

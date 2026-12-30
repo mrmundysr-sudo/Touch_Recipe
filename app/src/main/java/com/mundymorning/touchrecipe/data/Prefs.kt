@@ -6,6 +6,7 @@ import com.mundymorning.touchrecipe.core.planner.ReminderKind
 import com.mundymorning.touchrecipe.core.planner.Reminders
 import com.mundymorning.touchrecipe.core.timer.NamedTimer
 import com.mundymorning.touchrecipe.core.timer.NamedTimers
+import com.mundymorning.touchrecipe.core.units.MeasureSystem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,9 +41,19 @@ class Prefs(private val sp: SharedPreferences) {
     val motion: StateFlow<MotionPref> = _motion.asStateFlow()
     fun setMotion(m: MotionPref) { sp.edit().putString("motion", m.name).apply(); _motion.value = m }
 
+    /** The measures ingredients are shown in. The recipes themselves keep the words they were written in. */
+    private val _measures = MutableStateFlow(runCatching { MeasureSystem.valueOf(sp.getString("measures", "AS_WRITTEN")!!) }.getOrDefault(MeasureSystem.AS_WRITTEN))
+    val measures: StateFlow<MeasureSystem> = _measures.asStateFlow()
+    fun setMeasures(v: MeasureSystem) { sp.edit().putString("measures", v.name).apply(); _measures.value = v }
+
     private val _keepAwake = MutableStateFlow(sp.getBoolean("keep_awake", true))
     val keepAwake: StateFlow<Boolean> = _keepAwake.asStateFlow()
     fun setKeepAwake(v: Boolean) { sp.edit().putBoolean("keep_awake", v).apply(); _keepAwake.value = v }
+
+    /** Cook Mode: the volume buttons turn the steps. */
+    private val _volumeSteps = MutableStateFlow(sp.getBoolean("volume_steps", false))
+    val volumeSteps: StateFlow<Boolean> = _volumeSteps.asStateFlow()
+    fun setVolumeSteps(v: Boolean) { sp.edit().putBoolean("volume_steps", v).apply(); _volumeSteps.value = v }
 
     private val _sundayStart = MutableStateFlow(sp.getBoolean("sunday_start", false))
     val sundayStart: StateFlow<Boolean> = _sundayStart.asStateFlow()
@@ -82,6 +93,8 @@ class Prefs(private val sp: SharedPreferences) {
 
     var welcomeSeen: Boolean get() = sp.getBoolean("welcome_seen", false); set(v) { sp.edit().putBoolean("welcome_seen", v).apply() }
     var notifAsked: Boolean get() = sp.getBoolean("notif_asked", false); set(v) { sp.edit().putBoolean("notif_asked", v).apply() }
+    /** The one-time hint that Android may ring timers late was shown. */
+    var exactAsked: Boolean get() = sp.getBoolean("exact_asked", false); set(v) { sp.edit().putBoolean("exact_asked", v).apply() }
     /** Cook Mode read-aloud / voice control (this phone only; not part of backups). */
     var ttsVoice: String get() = sp.getString("tts_voice", "")!!; set(v) { sp.edit().putString("tts_voice", v).apply() }
     var voiceEnabled: Boolean get() = sp.getBoolean("voice_enabled", false); set(v) { sp.edit().putBoolean("voice_enabled", v).apply() }
@@ -90,6 +103,8 @@ class Prefs(private val sp: SharedPreferences) {
     private val _markup = MutableStateFlow(sp.getBoolean("markup_review", true))
     val markupReview: StateFlow<Boolean> = _markup.asStateFlow()
     fun setMarkupReview(v: Boolean) { sp.edit().putBoolean("markup_review", v).apply(); _markup.value = v }
+    /** How the person signs the recipes they send ("Mom"). */
+    var senderName: String get() = sp.getString("sender_name", "")!!; set(v) { sp.edit().putString("sender_name", v.trim().take(60)).apply() }
     var sortOrder: String get() = sp.getString("sort", "RECENT")!!; set(v) { sp.edit().putString("sort", v).apply() }
 
     /** How many times a page's first-load illumination has played. */
@@ -115,6 +130,7 @@ class Prefs(private val sp: SharedPreferences) {
         "theme" to _theme.value.name, "text_size" to _textSize.value.name, "glow" to _glow.value.toString(), "motion" to _motion.value.name,
         "keep_awake" to _keepAwake.value.toString(), "sunday_start" to _sundayStart.value.toString(), "vibrate" to _vibrate.value.toString(),
         "reminders" to Reminders.encode(_reminders.value), "plan_slots" to _planSlots.value.joinToString(","), "plan_servings" to _planServings.value.toString(),
+        "measures" to _measures.value.name, "volume_steps" to _volumeSteps.value.toString(),
     )
 
     fun restore(map: Map<String, String>) {
@@ -127,6 +143,8 @@ class Prefs(private val sp: SharedPreferences) {
         map["reminders"]?.let { setReminders(Reminders.decode(it)) }
         map["plan_slots"]?.let { v -> setPlanSlots(v.split(",").filter { it.isNotBlank() }.toSet()) }
         map["plan_servings"]?.toIntOrNull()?.let { setPlanServings(it) }
+        map["measures"]?.let { runCatching { setMeasures(MeasureSystem.valueOf(it)) } }
+        map["volume_steps"]?.let { setVolumeSteps(it.toBoolean()) }
         map["vibrate"]?.let { setTimerVibrate(it.toBoolean()) }
     }
 }

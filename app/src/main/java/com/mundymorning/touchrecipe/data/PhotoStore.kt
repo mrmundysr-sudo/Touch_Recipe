@@ -60,6 +60,9 @@ class PhotoStore(private val context: Context) {
         return name
     }
 
+    /** Takes a picture that came with a shared recipe. */
+    internal fun adopt(from: File): String = SafeFiles.adopt(from, dir)
+
     fun delete(name: String?) { if (name != null) file(name).delete() }
 
     /** Removes photo files nothing refers to any more. Only files older than a week, so a recipe being edited or undone is safe. */

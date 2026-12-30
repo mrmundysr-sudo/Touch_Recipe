@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Lifts single decorations out of the owner's page art into app/src/main/assets/art/pieces.
+
+Usage:
+    python3 -I tools/build_pieces.py <extracted-package-dir> [out-dir]
+
+The package is the same one tools/build_assets.py reads. Needs: Pillow, numpy, scipy, opencv-python-headless.
+
+Why pieces: recipes have any length, so the long pages can't use one fixed picture. Each decoration is
+lifted off its paper with its soft shadow and a clear background, and code decides where it goes.
+No words are ever part of a piece. To replace one, drop in a WebP of the same name (any size; code
+scales it to the width it wants) or change its box below and run this again.
+"""
+import json
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+
+PAGES = {"detail": "page_04_recipe_detail", "cook": "page_05_cook_mode", "review": "page_07_import_review",
+         "import": "page_06_import_recipe", "planner": "page_08_meal_planner"}
+
+# name: page, picture, box(l, t, r, b), options
+#   tol    how far (Lab) a pixel must be from the paper to belong to the drawing
+#   holes  fill closed outlines larger than this many pixels (a clock's dial, a garlic bulb)
+#   fill   outlines (page pixels) that are solid although they are as pale as the paper, such as petals;
+#          an oval is written (centre x, centre y, half width, half height)
+#   erase  outlines to leave out: words, neighbours
+#   edge   sides on which the drawing runs off the page and must stay cut straight
+#   shape  for photographs: keep exactly this outline, with an edge softened by `soft` pixels
+#   fade   for full-width strips: how many pixels the top takes to appear
+#   dial   centre and radius of a face that code draws on (stored as fractions of the piece)
+PETALS = [
+    [(655, 57), (664, 54), (675, 60), (685, 66), (676, 67), (664, 62)],
+    [(655, 84), (655, 77), (664, 71), (676, 69), (681, 73), (670, 81), (661, 85)],
+    [(682, 73), (687, 69), (693, 74), (698, 81), (698, 87), (692, 90), (686, 87), (682, 80)],
+    [(807, 126), (809, 116), (815, 112), (821, 113), (825, 122), (824, 134), (820, 141), (811, 138), (808, 133)],
+    [(824, 137), (828, 122), (834, 115), (841, 113), (841, 127), (835, 136), (826, 142)],
+    [(780, 143), (783, 136), (794, 133), (808, 134), (816, 142), (812, 148), (802, 151), (790, 153), (782, 150)],
+    [(797, 173), (798, 164), (805, 154), (815, 148), (818, 153), (815, 166), (808, 175), (800, 178)],
+    [(818, 152), (824, 149), (834, 157), (838, 168), (836, 176), (831, 179), (824, 172), (819, 162)],
+    [(826, 143), (834, 138), (841, 136), (841, 155), (834, 153), (827, 149)],
+]
+CAT = [(178, 405), (177, 395), (184, 380), (195, 369), (207, 362), (204, 350), (209, 336), (222, 320), (240, 306), (262, 294), (280, 281),
+       (295, 269), (303, 251), (306, 241), (312, 234), (322, 237), (332, 251), (345, 259), (360, 265), (376, 271), (390, 275), (410, 278),
+       (425, 285), (440, 280), (455, 277), (466, 275), (473, 277), (469, 292), (462, 312), (465, 322), (472, 338), (479, 352), (485, 366), (489, 378),
+       (494, 384), (497, 430), (501, 480), (503, 497), (484, 517), (470, 521), (300, 514), (273, 512), (271, 508), (290, 430), (294, 407),
+       (275, 402), (255, 404), (235, 408), (215, 413), (200, 419), (188, 417), (181, 412)]
+TOMATOES = [(0, 1762), (12, 1764), (24, 1772), (32, 1784), (35, 1797), (40, 1803), (52, 1804), (62, 1799), (60, 1805), (70, 1810), (80, 1819),
+            (86, 1829), (94, 1834), (98, 1833), (102, 1822), (103, 1812), (106, 1814), (108, 1824), (113, 1826), (119, 1821), (131, 1818),
+            (145, 1820), (157, 1827), (167, 1837), (175, 1851), (178, 1870), (0, 1870)]
+KNOB = [(196, 1746), (214, 1737), (243, 1734), (274, 1737), (298, 1746), (302, 1757), (284, 1767), (276, 1785), (292, 1806), (292, 1816), (200, 1816), (200, 1806), (214, 1785), (208, 1767), (188, 1757)]
+
+PIECES = {
+    "blossom_corner": ("cook", "other_1", (606, 0, 841, 186), dict(tol=11, fill=PETALS, edge="tr", erase=[[(600, 108), (662, 108), (662, 186), (600, 186)]])),
+    "laurel": ("cook", "clean", (296, 268, 524, 352), dict(tol=10, holes=60)),
+    "thyme_tall": ("cook", "other_1", (650, 938, 808, 1300), dict(tol=9)),
+    "brass_clock": ("cook", "other_1", (52, 1326, 362, 1524), dict(tol=12, fill=[(211.5, 1433.5, 78, 80)], dial=(211.5, 1433.5, 66))),
+    "pot_lid": ("cook", "other_1", (0, 1716, 841, 1870), dict(fade=52, fill=[KNOB], edge="ltrb")),
+    "sprig": ("cook", "other_1", (380, 938, 466, 992), dict(tol=12)),
+    "lemon_corner": ("review", "clean", (548, 0, 841, 250), dict(tol=17, fill=[(838, 135, 74, 76), (770, 44, 64, 50)], edge="tr", erase=[[(540, 170), (655, 170), (655, 262), (540, 262)]])),
+    "parsley_left": ("review", "clean", (0, 104, 150, 352), dict(tol=17, edge="l")),
+    "sage_sprig": ("review", "clean", (14, 556, 128, 658), dict(tol=24)),
+    "leaf": ("review", "clean", (297, 670, 362, 716), dict(tol=11)),
+    "tomatoes": ("review", "clean", (0, 1744, 180, 1870), dict(shape=[TOMATOES], soft=0.9, edge="lb")),
+    "brand_sprig": ("review", "clean", (346, 26, 460, 86), dict(tol=17)),
+    "thyme": ("detail", "clean", (612, 400, 786, 662), dict(tol=15)),
+    "vegetables": ("detail", "clean", (524, 880, 841, 1332), dict(tol=20, fill=[(664, 1076, 70, 58), (694, 1160, 66, 56), (720, 1236, 34, 34), [(780, 1100), (841, 1080), (841, 1300), (812, 1325), (796, 1300), (770, 1180)]], edge="r")),
+    "rosemary": ("detail", "clean", (676, 1570, 812, 1756), dict(tol=16)),
+    "dutch_oven": ("detail", "clean", (42, 1360, 208, 1478), dict(tol=16, fill=[(124, 1391, 60, 19), [(70, 1400), (178, 1400), (173, 1458), (150, 1468), (98, 1468), (76, 1458)]])),
+    "grocery_bag": ("detail", "clean", (452, 1344, 600, 1496), dict(tol=16, fill=[[(492, 1397), (567, 1397), (565, 1471), (534, 1474), (493, 1467)]])),
+    "kitchen_cat": ("planner", "clean", (170, 226, 510, 526), dict(shape=[CAT], soft=1.6)),
+}
+
+
+def paper_behind(rgb, drawing):
+    """The paper as it would look without the drawing: its own colour, carried smoothly across."""
+    known = ~ndi.binary_dilation(drawing, iterations=9)
+    if known.mean() < 0.02:
+        known = ~drawing
+    out = np.empty_like(rgb)
+    for sigma in (14, 40, 160):
+        w = ndi.gaussian_filter(known.astype(np.float32), sigma)
+        for c in range(3):
+            v = ndi.gaussian_filter(rgb[..., c] * known, sigma) / np.maximum(w, 1e-4)
+            if sigma == 14:
+                out[..., c] = v
+            else:
+                out[..., c] = np.where(filled, out[..., c], v)
+        filled = (w > 0.02) if sigma == 14 else (filled | (w > 0.02))
+    return out
+
+
+def lift(rgb, box, opt):
+    l, t, r, b = box
+    h, w = rgb.shape[:2]
+
+    def inside(polys):
+        m = np.zeros((h * 4, w * 4), np.uint8)
+        for poly in polys:
+            if not isinstance(poly[0], (tuple, list)):
+                cx, cy, rx, ry = poly
+                poly = [(cx + rx * np.cos(a), cy + ry * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 72)]
+            cv2.fillPoly(m, [np.array([((x - l) * 4, (y - t) * 4) for x, y in poly], np.int32)], 255)
+        return cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+
+    if "shape" in opt or "fade" in opt:
+        if "shape" in opt:
+            m = np.pad(inside(opt["shape"]), 12, mode="edge")
+            a = np.clip(ndi.gaussian_filter(m, opt["soft"]) * 1.25 - 0.25, 0, 1)[12:-12, 12:-12]
+        else:
+            ramp = np.clip((np.arange(h) - 6) / opt["fade"], 0, 1)
+            a = np.maximum(np.repeat((ramp * ramp * (3 - 2 * ramp))[:, None], w, 1), ndi.gaussian_filter(inside(opt.get("fill", [])), 0.8))
+        return Image.fromarray(np.dstack([rgb, (a * 255).round()]).astype(np.uint8), "RGBA")
+    lab = cv2.cvtColor(rgb.astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    # first guess of the paper: the most common light colour of the crop
+    light = lab[..., 0] > np.percentile(lab[..., 0], 55)
+    base = np.median(lab[light], axis=0)
+    far = np.sqrt((((lab - base) * (0.75, 1.25, 1.25)) ** 2).sum(-1))
+    drawing = far > opt["tol"] * 1.3
+    paper = paper_behind(rgb.astype(np.float32), drawing)
+    plab = cv2.cvtColor((paper / 255).astype(np.float32), cv2.COLOR_RGB2LAB)
+    d = lab - plab
+    # a shadow is darker paper of the same hue; the drawing itself changes hue too
+    far = np.sqrt((d[..., 0] * 0.6) ** 2 + (d[..., 1] * 1.35) ** 2 + (d[..., 2] * 1.1) ** 2)
+    core = far > opt["tol"]
+    core = ndi.binary_opening(core, iterations=1) | (far > opt["tol"] * 2)
+    pad, side = 6, opt.get("edge", "")
+    big = np.pad(core, pad)
+    # where the drawing leaves the page its outline is open: close it there before filling
+    if "t" in side: big[:pad, pad:-pad] = core[0]
+    if "b" in side: big[-pad:, pad:-pad] = core[-1]
+    if "l" in side: big[pad:-pad, :pad] = core[:, :1]
+    if "r" in side: big[pad:-pad, -pad:] = core[:, -1:]
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)).astype(bool)
+    closed = ndi.binary_closing(big, disc, iterations=2)
+    holes = ndi.binary_fill_holes(closed) & ~big
+    lbl, n = ndi.label(holes)
+    if n:
+        # gaps between leaves stay open; pin-holes in a leaf and big closed faces are filled
+        size = ndi.sum(holes, lbl, range(1, n + 1))
+        big |= np.isin(lbl, [i + 1 for i in range(n) if size[i] < 14 or size[i] >= opt.get("holes", 10 ** 9)])
+    core = big[pad:-pad, pad:-pad]
+    lbl, n = ndi.label(core, structure=np.ones((3, 3)))
+    if n:
+        size = ndi.sum(core, lbl, range(1, n + 1))
+        core = np.isin(lbl, [i + 1 for i in range(n) if size[i] > 18])
+    keepout = inside(opt.get("erase", [])) > 0.5
+    core = (core | (inside(opt.get("fill", [])) > 0.5)) & ~keepout
+    # soft edge: how much of the paper's light is missing, beyond the grain of the paper itself
+    c, p = rgb.astype(np.float32), np.maximum(paper, 1)
+    missing = np.clip(1 - (c / p).min(-1), 0, 1)
+    soft = np.clip((missing - 0.045) / (1 - 0.045), 0, 1)
+    near = np.clip(1 - ndi.distance_transform_edt(~core) / opt.get("shadow", 16), 0, 1)
+    soft = ndi.gaussian_filter(soft, 0.6) * near
+    solid = np.clip(ndi.gaussian_filter(core.astype(np.float32), 0.7) * 1.9 - 0.45, 0, 1)
+    alpha = np.maximum(solid, soft) * ~keepout
+    a = alpha[..., None]
+    colour = np.where(a > 0.02, (c - (1 - a) * p) / np.maximum(a, 0.02), c)
+    colour = np.where(solid[..., None] > 0.97, c, np.clip(colour, 0, 255))
+    out = np.dstack([colour, alpha * 255]).round().clip(0, 255).astype(np.uint8)
+    out[out[..., 3] < 4] = 0
+    return Image.fromarray(out, "RGBA")
+
+
+def trim(im, edge):
+    l, t, r, b = im.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+    if "l" in edge: l = 0
+    if "t" in edge: t = 0
+    if "r" in edge: r = im.width
+    if "b" in edge: b = im.height
+    return im.crop((l, t, r, b)), (l, t)
+
+
+def grain(n=512):
+    """Paper fibres as a grey tile (mid-grey = plain paper). Drawn here, not cut from a page, so it repeats without a seam in every direction."""
+    rng = np.random.default_rng(1962)
+    fx, fy = np.fft.fftfreq(n)[None, :], np.fft.fftfreq(n)[:, None]
+
+    def cloud(sx, sy):
+        z = np.fft.ifft2(np.fft.fft2(rng.standard_normal((n, n))) * np.exp(-2 * np.pi ** 2 * ((sx * fx) ** 2 + (sy * fy) ** 2))).real
+        return (z - z.mean()) / z.std()
+
+    z = 0.55 * cloud(5.0, 1.0) + 0.45 * cloud(0.9, 0.9) + 0.45 * cloud(16, 11)
+    fibres = np.zeros((n, n), np.float32)
+    for _ in range(420):   # short hairs of the pulp, lighter and darker
+        x, y, a, bend = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, 2 * np.pi), rng.normal(0, 0.03)
+        tone = rng.choice([-1.0, 1.0]) * rng.uniform(0.6, 1.6)
+        for _ in range(int(rng.uniform(10, 34))):
+            fibres[int(y) % n, int(x) % n] += tone
+            x, y, a = x + np.cos(a), y + np.sin(a) * 0.6, a + bend
+    z = z + 1.5 * ndi.gaussian_filter(fibres, 0.7, mode="wrap") / max(ndi.gaussian_filter(np.abs(fibres), 0.7, mode="wrap").max(), 0.1) * 2.2
+    z = np.clip((z - z.mean()) / z.std() * 15, -52, 52)
+    return Image.fromarray((128 + z).round().astype(np.uint8), "L")
+
+
+def main():
+    src = Path(sys.argv[1]) / "pages"
+    out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / "app/src/main/assets/art/pieces"
+    out.mkdir(parents=True, exist_ok=True)
+    pages, info = {}, {}
+    for name, (page, pic, box, opt) in PIECES.items():
+        key = (page, pic)
+        if key not in pages:
+            pages[key] = Image.open(src / PAGES[page] / f"{pic}.png").convert("RGB")
+        im, (dx, dy) = trim(lift(np.asarray(pages[key].crop(box)), box, opt), opt.get("edge", ""))
+        im.save(out / f"{name}.webp", "WEBP", quality=88, alpha_quality=92, method=6)
+        info[name] = {"file": f"art/pieces/{name}.webp", "size": list(im.size), "from": f"{PAGES[page]}/{pic}.png", "box": list(box)}
+        if "dial" in opt:
+            cx, cy, rad = opt["dial"]
+            info[name]["dial"] = [round((cx - box[0] - dx) / im.width, 4), round((cy - box[1] - dy) / im.height, 4), round(rad / im.width, 4)]
+    grain().save(out / "paper_grain.webp", "WEBP", quality=80, method=6)
+    info["paper_grain"] = {"file": "art/pieces/paper_grain.webp", "size": [512, 512], "from": "drawn by tools/build_pieces.py"}
+    (out / "pieces.json").write_text(json.dumps({"schema": "touch-recipe/pieces@1", "pieces": info}, indent=1) + "\n")
+    print(len(info), "pieces", sum(f.stat().st_size for f in out.glob("*.webp")) // 1024, "KB")
+
+
+if __name__ == "__main__":
+    main()

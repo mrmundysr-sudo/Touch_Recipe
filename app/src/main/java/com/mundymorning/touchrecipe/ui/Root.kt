@@ -33,6 +33,7 @@ import com.mundymorning.touchrecipe.data.MotionPref
 import com.mundymorning.touchrecipe.ui.art.GlowController
 import com.mundymorning.touchrecipe.ui.art.LocalArt
 import com.mundymorning.touchrecipe.ui.art.LocalGlowController
+import com.mundymorning.touchrecipe.ui.components.LocalAppScope
 import com.mundymorning.touchrecipe.ui.components.LocalSnack
 import com.mundymorning.touchrecipe.ui.screens.*
 import com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme
@@ -49,6 +50,11 @@ object Routes {
     const val HELP = "help"; const val TOOLS = "tools"; const val PRINT = "print"
     const val RESCUE = "rescue/{id}"; fun rescue(draftId: String) = "rescue/$draftId"
     const val UNFINISHED = "unfinished"
+    const val FAMILY = "family/{id}"; fun family(recipeId: String) = "family/$recipeId"
+    const val VERSIONS = "versions/{id}"; fun versions(recipeId: String) = "versions/$recipeId"
+    const val DELETED = "deleted"
+    const val RECEIVE = "receive"
+    const val SEND = "send?ids={ids}"; fun send(vararg recipeIds: String) = "send?ids=${recipeIds.joinToString(",")}"
     const val ORIGINAL = "original/{id}"; fun original(recipeId: String) = "original/$recipeId"
 }
 
@@ -97,13 +103,13 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
         // "planner/2026-12-28" opens the planner on the week holding that day.
         val day = wanted.removePrefix("planner/").takeIf { wanted.startsWith("planner/") }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
         if (day != null) c.selectedWeek.value = com.mundymorning.touchrecipe.core.planner.Planner.weekStart(day, if (c.prefs.sundayStart.value) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY)
-        val target = when (wanted.substringBefore('/')) { "planner" -> Routes.PLANNER; "import" -> Routes.IMPORT; "collection" -> Routes.collection(); else -> wanted.takeIf { it.startsWith("detail/") } }
+        val target = when (wanted.substringBefore('/')) { "planner" -> Routes.PLANNER; "import" -> Routes.IMPORT; "collection" -> Routes.collection(); "tools" -> Routes.TOOLS; "cook" -> Routes.cook(wanted.substringAfter('/')); else -> wanted.takeIf { it.startsWith("detail/") } }
         if (target != null) nav.navigate(target) { launchSingleTop = true }
     }
 
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
     TouchRecipeTheme(theme, reduced, glow) {
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, (baseDensity.fontScale * textSize.scale).coerceAtMost(2.2f)), LocalArt provides c.art, LocalGlowController provides remember { PrefsGlow(c) }, LocalSnack provides snack) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, (baseDensity.fontScale * textSize.scale).coerceAtMost(2.2f)), LocalArt provides c.art, LocalGlowController provides remember { PrefsGlow(c) }, LocalSnack provides snack, LocalAppScope provides rememberCoroutineScope()) {
             Box(Modifier.fillMaxSize()) {
                 val enter: androidx.compose.animation.AnimatedContentTransitionScope<*>.() -> EnterTransition = { if (reduced) EnterTransition.None else fadeIn(tween(220)) }
                 val exit: androidx.compose.animation.AnimatedContentTransitionScope<*>.() -> ExitTransition = { if (reduced) ExitTransition.None else fadeOut(tween(160)) }
@@ -128,9 +134,14 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                     composable(Routes.PRINT) { PrintShareScreen(c, nav) }
                     composable(Routes.RESCUE, listOf(navArgument("id") { type = NavType.StringType })) { RescueScreen(c, nav, it.arguments!!.getString("id")!!) }
                     composable(Routes.UNFINISHED) { UnfinishedScreen(c, nav) }
+                    composable(Routes.FAMILY, listOf(navArgument("id") { type = NavType.StringType })) { FamilyScreen(c, nav, it.arguments!!.getString("id")!!) }
+                    composable(Routes.VERSIONS, listOf(navArgument("id") { type = NavType.StringType })) { VersionsScreen(c, nav, it.arguments!!.getString("id")!!) }
+                    composable(Routes.DELETED) { DeletedScreen(c, nav) }
+                    composable(Routes.RECEIVE) { ReceiveScreen(c, nav) }
+                    composable(Routes.SEND, listOf(navArgument("ids") { type = NavType.StringType; defaultValue = "" })) { SendScreen(c, nav, it.arguments?.getString("ids").orEmpty().split(',').filter { s -> s.isNotBlank() }) }
                     composable(Routes.ORIGINAL, listOf(navArgument("id") { type = NavType.StringType })) { OriginalScreen(c, nav, it.arguments!!.getString("id")!!) }
                 }
-                ReceiveShareHost(c)
+                ReceiveShareHost(c, nav, arrived)
                 // Top, over the pages' decorative title space: a bottom snackbar would cover (and swallow taps on) Save, Next, Add Item.
                 SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp))
             }

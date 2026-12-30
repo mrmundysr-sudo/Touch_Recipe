@@ -119,21 +119,21 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
                 // ---- which week or month ----
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val m = month
-                    IconButtonBox(if (m == null) "Previous week" else "Previous month", "‹", MaterialTheme.colorScheme.primary) { if (m == null) c.selectedWeek.value = week.minusWeeks(1) else month = m.minusMonths(1) }
+                    IconButtonBox(if (m == null) "Previous week" else "Previous month", com.mundymorning.touchrecipe.ui.art.Glyph.ChevronLeft, MaterialTheme.colorScheme.primary) { if (m == null) c.selectedWeek.value = week.minusWeeks(1) else month = m.minusMonths(1) }
                     FitText(
                         if (m == null) Planner.rangeLabel(week) else m.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
                         MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onBackground),
                         Modifier.weight(1f).clickable(onClickLabel = "Choose a week", role = Role.Button) { sheet = PlanSheet.PickWeek }.padding(vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("range-label"),
                         textAlign = TextAlign.Center, minScale = 0.65f,
                     )
-                    IconButtonBox(if (m == null) "Next week" else "Next month", "›", MaterialTheme.colorScheme.primary) { if (m == null) c.selectedWeek.value = week.plusWeeks(1) else month = m.plusMonths(1) }
+                    IconButtonBox(if (m == null) "Next week" else "Next month", com.mundymorning.touchrecipe.ui.art.Glyph.Chevron, MaterialTheme.colorScheme.primary) { if (m == null) c.selectedWeek.value = week.plusWeeks(1) else month = m.plusMonths(1) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PlanChip("Week", month == null, { month = null }, Modifier.testTag("view-week"))
                     PlanChip("Month", month != null, { month = YearMonth.from(if (today in days) today else week.plusDays(3)) }, Modifier.testTag("view-month"))
                     Spacer(Modifier.weight(1f))
                     TextButton({ month = null; c.selectedWeek.value = Planner.weekStart(today, firstDay); showDay = today }, Modifier.testTag("plan-today")) { Text("Today") }
-                    IconButtonBox("Week options", "⋮", MaterialTheme.colorScheme.primary) { sheet = PlanSheet.Week }
+                    IconButtonBox("Week options", com.mundymorning.touchrecipe.ui.art.Glyph.MoreVertical, MaterialTheme.colorScheme.primary) { sheet = PlanSheet.Week }
                 }
 
                 val m = month
@@ -270,7 +270,7 @@ private fun DayCard(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("day-date:$index"),
                     )
                 }
-                IconButtonBox("${Planner.dayLabel(date)} options", "⋮", MaterialTheme.colorScheme.primary) { onDayMenu() }
+                IconButtonBox("${Planner.dayLabel(date)} options", com.mundymorning.touchrecipe.ui.art.Glyph.MoreVertical, MaterialTheme.colorScheme.primary) { onDayMenu() }
             }
             MealSlot.entries.forEach { slot ->
                 val dishes = entries.filter { MealSlot.of(it.slot) == slot }
@@ -314,7 +314,7 @@ private fun DishRow(c: AppContainer, e: MealEntry, recipes: Map<String, Recipe>,
                 textDecoration = if (e.cooked) TextDecoration.LineThrough else null, color = MaterialTheme.colorScheme.onSurface)
             if (facts.isNotEmpty()) Text(facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        IconButtonBox("Options for $title", "⋯", MaterialTheme.colorScheme.primary) { onOptions() }
+        IconButtonBox("Options for $title", com.mundymorning.touchrecipe.ui.art.Glyph.More, MaterialTheme.colorScheme.primary) { onOptions() }
     }
 }
 

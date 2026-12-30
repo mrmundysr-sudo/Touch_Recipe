@@ -1,89 +1,240 @@
 package com.mundymorning.touchrecipe.ui.art
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mundymorning.touchrecipe.ui.theme.Palette
+import com.mundymorning.touchrecipe.ui.theme.DisplayFont
+import com.mundymorning.touchrecipe.ui.theme.HandFont
+import com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion
 
 /**
  * A page whose content decides its own length: a pinned top bar, a pinned bottom bar and, between them, whatever
- * scrolling content the screen provides. Unlike [ArtScreen] nothing is placed by artwork coordinates, so a recipe with
- * 5 ingredients makes a short page and one with 40 makes a long one.
- *
- * The visuals are deliberate placeholders. Final artwork arrives as separate pieces: a top piece, a strip that repeats
- * down the sides, a bottom piece shown only at the real end of the content, and one cutout per pinned button. Each
- * [ArtButton] and [ArtSlot] below names the piece that will replace it (see docs/ART_WIRING.md).
+ * scrolling content the screen provides. Nothing here is placed by artwork coordinates, so a recipe with 5
+ * ingredients makes a short page and one with 40 makes a long one. The page is a sheet of the current theme's paper;
+ * decorations are separate [ArtPiece]s that a screen adds where it wants them (docs/ART_WIRING.md).
  */
 @Composable
 fun PageFrame(
-    title: String, modifier: Modifier = Modifier,
+    title: String, modifier: Modifier = Modifier, corner: String? = null, cornerWidth: Dp = 150.dp, maxWidth: Dp = 640.dp,
     topBar: @Composable () -> Unit, bottomBar: (@Composable () -> Unit)? = null, content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier.fillMaxSize().background(Palette.Parchment).semantics { paneTitle = title }) {
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding()) {
-            val w = minOf(maxWidth, 640.dp)   // a comfortable reading column on tablets
-            Column(Modifier.width(w).fillMaxHeight().align(Alignment.TopCenter)) {
-                topBar()
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    // placeholder for the repeating herb border down both edges; the centre stays open for content
-                    Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(8.dp).background(Palette.Forest.copy(alpha = 0.16f)).clearAndSetSemantics { })
-                    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(8.dp).background(Palette.Forest.copy(alpha = 0.16f)).clearAndSetSemantics { })
-                    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), content = content)
-                }
-                if (bottomBar != null) bottomBar()
-            }
+    val p = paperNow
+    Box(modifier.fillMaxSize().paper(p.page).semantics { paneTitle = title }) {
+        if (corner != null) ArtPiece(corner, Modifier.align(Alignment.TopEnd).width(cornerWidth))
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) { topBar() }
+            Box(Modifier.weight(1f).widthIn(max = maxWidth).fillMaxWidth().padding(horizontal = 18.dp), content = content)
+            if (bottomBar != null) PinnedBar { Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) { bottomBar() } }
+            else Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
 }
 
-/**
- * A pinned control drawn by code for now. It keeps the id of the artwork target it stands in for (`art:<id>`), so the
- * cutout that replaces it later, and every test that presses it, address the same control.
- */
+/** The bar at the bottom of a page: a second sheet of paper lying over the first, down to the edge of the screen. */
 @Composable
-fun ArtButton(
-    id: String, label: String, modifier: Modifier = Modifier, primary: Boolean = false, round: Boolean = false, enabled: Boolean = true,
-    description: String? = null, hint: String? = null, onClick: () -> Unit, content: (@Composable () -> Unit)? = null,
-) {
-    val shape = if (round) CircleShape else RoundedCornerShape(14.dp)
-    val fill = if (primary) Palette.Forest else Color(0xFFFBF4E6)
+fun PinnedBar(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val p = paperNow
     Box(
-        modifier.then(if (round) Modifier.size(48.dp) else Modifier.heightIn(min = 48.dp)).clip(shape).background(if (enabled) fill else fill.copy(alpha = 0.5f)).border(1.5.dp, Palette.Brass, shape)
-            .clickable(enabled = enabled, onClickLabel = hint ?: label, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description ?: label }.testTag("art:$id")
-            .padding(horizontal = if (round) 0.dp else 12.dp, vertical = if (round) 0.dp else 6.dp),
-        contentAlignment = Alignment.Center,
+        modifier.fillMaxWidth().shadow(10.dp, ambientColor = Color(0x553A2A14), spotColor = Color(0x553A2A14)).paper(p.card)
+            .drawBehind { drawLine(p.rule.copy(alpha = 0.55f), Offset(0f, 0.5.dp.toPx()), Offset(size.width, 0.5.dp.toPx()), 1.dp.toPx()) }
+            .navigationBarsPadding(), contentAlignment = Alignment.TopCenter,
+    ) { content() }
+}
+
+/** A press that feels like pushing something real; nothing moves when the person asked for less motion. */
+@Composable
+internal fun Modifier.pressed(source: MutableInteractionSource): Modifier {
+    val down by source.collectIsPressedAsState()
+    val still = LocalReducedMotion.current
+    val s by animateFloatAsState(if (down && !still) 0.965f else 1f, tween(90), label = "press")
+    return graphicsLayer { scaleX = s; scaleY = s }
+}
+
+enum class Tone { MAIN, GREEN, PAPER, SAGE, APRICOT }
+
+/** A control painted on the page: tomato for the one main action, green or paper for the others. */
+@Composable
+fun PaintedButton(
+    label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: Tone = Tone.MAIN, icon: ImageVector? = null, enabled: Boolean = true,
+    description: String? = null, hint: String? = null, minHeight: Dp = 54.dp, fontSize: TextUnit = 18.sp, maxLines: Int = 3, trailing: ImageVector? = null, labelModifier: Modifier = Modifier,
+) {
+    val p = paperNow; val source = remember { MutableInteractionSource() }
+    val (fill, ink) = when (tone) {
+        Tone.MAIN -> p.button to p.onButton; Tone.GREEN -> p.green to p.onGreen; Tone.PAPER -> p.lifted to p.heading; Tone.SAGE -> p.sage to p.heading; Tone.APRICOT -> p.apricot to p.heading
+    }
+    Row(
+        modifier.pressed(source).heightIn(min = minHeight).graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .painted(fill, seed = label.length * 7 + tone.ordinal, lift = if (tone == Tone.MAIN || tone == Tone.GREEN) 1.5.dp else 1.dp, strength = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.55f else 0.4f, pool = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.075f else 0.022f)
+            .then(if (tone == Tone.PAPER) Modifier.border(1.2.dp, p.rule, TornShape(label.length * 7 + tone.ordinal, 1.1.dp, 14.dp)) else Modifier)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(source, LocalIndication.current, enabled = enabled, onClickLabel = hint ?: label, role = Role.Button, onClick = onClick)
+            .semantics { if (description != null) contentDescription = description }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (content != null) content()
-        else Text(label, color = if (primary) Palette.Cream else Palette.Ink, fontWeight = FontWeight.SemiBold, fontSize = if (round) 22.sp else 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        if (icon != null) Ink(icon, ink, 22.dp)
+        Text(label, labelModifier.weight(1f, fill = false).wholeWords(), color = ink, fontWeight = FontWeight.SemiBold, fontSize = fontSize, lineHeight = fontSize * 1.18f, textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        if (trailing != null) Ink(trailing, ink, 22.dp)
     }
 }
 
-/** Marks where a decorative artwork piece will sit. Purely visual; hidden from screen readers. */
+/** A round control on a small paper seal: back, more, favourite. Always at least 48 dp to touch. */
 @Composable
-fun ArtSlot(name: String, height: Dp = 26.dp, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(vertical = 6.dp).height(height).clip(RoundedCornerShape(10.dp)).background(Palette.Forest.copy(alpha = 0.10f)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Text("artwork: $name", color = Palette.Forest.copy(alpha = 0.55f), fontSize = 11.sp, maxLines = 1)
+fun SealButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, hint: String? = null, tint: Color? = null, size: Dp = 48.dp, enabled: Boolean = true, iconModifier: Modifier = Modifier) {
+    val p = paperNow; val source = remember { MutableInteractionSource() }
+    Box(
+        modifier.size(size).pressed(source).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.shadow(3.dp, CircleShape, ambientColor = Color(0x663A2A14), spotColor = Color(0x663A2A14)).clip(CircleShape).background(p.lifted).border(1.dp, p.rule.copy(alpha = 0.6f), CircleShape)
+            .clickable(source, LocalIndication.current, enabled = enabled, onClickLabel = hint ?: label, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Ink(icon, tint ?: p.heading, size * 0.5f, iconModifier) }
+}
+
+/**
+ * A pinned control. It keeps the id of the artwork target it stands in for (`art:<id>`), so a cutout that replaces it
+ * later, and every test that presses it, address the same control.
+ */
+@Composable
+fun ArtButton(
+    id: String, label: String, modifier: Modifier = Modifier, primary: Boolean = false, round: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null,
+    description: String? = null, hint: String? = null, tone: Tone = if (primary) Tone.MAIN else Tone.PAPER, tint: Color? = null, iconModifier: Modifier = Modifier, minHeight: Dp = 54.dp, fontSize: TextUnit = 17.sp, trailing: ImageVector? = null, onClick: () -> Unit,
+) {
+    if (round) SealButton(icon ?: Glyph.More, description ?: label, onClick, modifier.testTag("art:$id"), hint, tint, enabled = enabled, iconModifier = iconModifier)
+    else PaintedButton(label, onClick, modifier.testTag("art:$id"), tone, icon, enabled, description ?: label, hint, minHeight, fontSize, trailing = trailing)
+}
+
+/** Numbers that stand on the line, all one height. The display face's own figures dip below it, which reads well in a title and badly across a kitchen. */
+val LiningFigures = TextStyle(fontFeatureSettings = "lnum")
+
+/** A heading in the magazine's display face. The words take all the room they need; a leaf and a brass rule fill what is left of the line. */
+@Composable
+fun SectionHeading(text: String, modifier: Modifier = Modifier, size: TextUnit = 25.sp, sprig: Boolean = true, action: (@Composable () -> Unit)? = null) {
+    val p = paperNow; val leaf = if (sprig) rememberPiece("leaf") else null
+    var end by remember(text) { mutableStateOf(Float.NaN) }
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).drawBehind {
+            if (end.isNaN()) return@drawBehind
+            var x = end + 10.dp.toPx(); val y = this.size.height / 2
+            if (leaf != null && this.size.width - x > 72.dp.toPx()) {
+                val w = 30.dp.toPx(); val h = w * leaf.height / leaf.width
+                drawImage(leaf, dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), (y - h / 2).toInt()), dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+                x += w + 10.dp.toPx()
+            }
+            val to = this.size.width - 10.dp.toPx()
+            if (to - x > 20.dp.toPx()) brassRule(p.rule, x, to, y)
+        }, contentAlignment = Alignment.CenterStart) {
+            Text(text, Modifier.wholeWords().semantics { heading() }, onTextLayout = { l -> end = if (l.lineCount == 1) l.getLineRight(0) else l.size.width.toFloat() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.2f, color = p.heading))
+        }
+        action?.invoke()
     }
 }
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.brassRule(color: Color, from: Float, to: Float, y: Float) {
+    drawLine(color.copy(alpha = 0.75f), Offset(from, y), Offset(to, y), 1.dp.toPx(), StrokeCap.Round)
+    drawLine(color.copy(alpha = 0.55f), Offset(from + (to - from) * 0.12f, y), Offset(from + (to - from) * 0.7f, y), 1.7.dp.toPx(), StrokeCap.Round)
+}
+
+/**
+ * Words are never broken in the middle and never cut off with dots: when even one word is wider than the room there is, the text is
+ * drawn a little smaller instead. [line] keeps the whole text on one line the same way.
+ */
+fun Modifier.wholeWords(line: Boolean = false): Modifier = layout { m, c ->
+    val need = if (line) m.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) else m.minIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity)
+    if (!c.hasBoundedWidth || need <= c.maxWidth || c.maxWidth == 0) { val r = m.measure(c); layout(r.width, r.height) { r.place(0, 0) } }
+    else {
+        val s = c.maxWidth.toFloat() / need
+        val r = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = need))
+        layout((r.width * s).toInt().coerceAtMost(c.maxWidth), (r.height * s).toInt()) { r.placeWithLayer(0, 0) { scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) } }
+    }
+}
+
+/** A thin line that swells and fades like one drawn with a pen. */
+@Composable
+fun BrassRule(modifier: Modifier = Modifier, color: Color = paperNow.rule) {
+    Canvas(modifier.fillMaxWidth().height(3.dp).clearAndSetSemantics { }) { brassRule(color, 0f, size.width, size.height / 2) }
+}
+
+/** A quiet text action with a full-size touch area. */
+@Composable
+fun InkLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color? = null, hint: String? = null, size: TextUnit = 16.sp) {
+    val tint = color ?: paperNow.accent
+    Row(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = hint ?: label, role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (icon != null) Ink(icon, tint, 20.dp)
+        Text(label, color = tint, fontSize = size, lineHeight = size * 1.25f, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** A box ticked with a pen. The tick is drawn on as it is made. */
+@Composable
+fun PaperCheck(checked: Boolean, modifier: Modifier = Modifier, size: Dp = 27.dp) {
+    val p = paperNow; val still = LocalReducedMotion.current
+    val t by animateFloatAsState(if (checked) 1f else 0f, tween(if (still) 0 else 220), label = "tick")
+    Canvas(modifier.size(size).clearAndSetSemantics { }) {
+        val w = this.size.width; val s = 1.9.dp.toPx(); val r = androidx.compose.ui.geometry.CornerRadius(w * 0.24f)
+        val box = androidx.compose.ui.geometry.Size(w - s, w - s)
+        drawRoundRect(p.lifted, Offset(s / 2, s / 2), box, r)
+        if (t > 0f) drawRoundRect(p.green.copy(alpha = t), Offset(s / 2, s / 2), box, r)
+        drawRoundRect(if (checked) p.green else p.heading.copy(alpha = 0.75f), Offset(s / 2, s / 2), box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(s))
+        if (t > 0f) {
+            val a = Offset(w * 0.24f, w * 0.54f); val b = Offset(w * 0.43f, w * 0.72f); val c = Offset(w * 0.79f, w * 0.29f)
+            val first = (t / 0.4f).coerceAtMost(1f); val second = ((t - 0.4f) / 0.6f).coerceIn(0f, 1f); val pen = 2.7.dp.toPx()
+            drawLine(p.onGreen, a, Offset(a.x + (b.x - a.x) * first, a.y + (b.y - a.y) * first), pen, StrokeCap.Round)
+            if (second > 0) drawLine(p.onGreen, b, Offset(b.x + (c.x - b.x) * second, b.y + (c.y - b.y) * second), pen, StrokeCap.Round)
+        }
+    }
+}
+
+/** A step's number on a spot of terracotta paint. */
+@Composable
+fun NumberSeal(n: Int, modifier: Modifier = Modifier, size: Dp = 34.dp, done: Boolean = false) {
+    val p = paperNow
+    Box(modifier.size(size).painted(if (done) p.green else p.button, seed = n * 13 + 3, corner = size / 2, strength = 0.5f), contentAlignment = Alignment.Center) {
+        if (done) Ink(Glyph.Check, p.onGreen, size * 0.6f)
+        else Text("$n", style = LiningFigures, color = p.onButton, fontWeight = FontWeight.Bold, fontFamily = DisplayFont, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * (if (n > 9) 0.44f else 0.52f)).toSp() }, maxLines = 1, softWrap = false)
+    }
+}
+
+/** A line in the family's own handwriting. */
+@Composable
+fun Handwritten(text: String, modifier: Modifier = Modifier, size: TextUnit = 24.sp, color: Color? = null, align: TextAlign? = null, maxLines: Int = Int.MAX_VALUE) =
+    Text(text, modifier, color = color ?: paperNow.accent, fontFamily = HandFont, fontSize = size, lineHeight = size * 1.08f, textAlign = align, maxLines = maxLines, overflow = TextOverflow.Ellipsis)

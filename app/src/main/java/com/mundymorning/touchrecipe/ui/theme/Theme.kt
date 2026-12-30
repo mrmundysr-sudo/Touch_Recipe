@@ -12,6 +12,9 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.R
 import com.mundymorning.touchrecipe.data.ThemeMode
+import com.mundymorning.touchrecipe.ui.art.LocalPaper
+import com.mundymorning.touchrecipe.ui.art.PaperColors
+import com.mundymorning.touchrecipe.ui.art.paperFor
 
 object Palette {
     val Forest = Color(0xFF1F4D3A)
@@ -30,6 +33,10 @@ object Palette {
 private fun variable(res: Int, w: Int) = Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
 
 val DisplayFont = FontFamily(variable(R.font.playfair_display, 400), variable(R.font.playfair_display, 600), variable(R.font.playfair_display, 700))
+/** For stories and descriptions: a book's own type, easy on the eyes at length. */
+val StoryFont = FontFamily(variable(R.font.source_serif_4, 400), variable(R.font.source_serif_4, 600), variable(R.font.source_serif_4, 700), Font(R.font.source_serif_4_italic, FontWeight.Normal, FontStyle.Italic))
+/** Names, dates and captions written by the family. Only for short lines, always 20 sp or larger. */
+val HandFont = FontFamily(Font(R.font.caveat_semibold, FontWeight.Normal))
 val BodyFont = FontFamily(variable(R.font.source_sans_3, 400), variable(R.font.source_sans_3, 600), variable(R.font.source_sans_3, 700))
 
 private val LightColors = lightColorScheme(
@@ -64,6 +71,14 @@ private val BerryColors = darkColorScheme(
     outline = Color(0xFFB596AE), error = Color(0xFFFFB4AB),
 )
 
+/** Fills in the roles the schemes above leave open; Material would otherwise use its own purple for them. */
+private fun ColorScheme.on(p: PaperColors) = copy(
+    primaryContainer = p.sage, onPrimaryContainer = p.ink, secondaryContainer = p.sage, onSecondaryContainer = p.ink, tertiaryContainer = p.butter, onTertiaryContainer = p.ink,
+    surfaceDim = p.page, surfaceBright = p.lifted, surfaceContainerLowest = p.lifted, surfaceContainerLow = p.card, surfaceContainer = p.card, surfaceContainerHigh = p.card, surfaceContainerHighest = p.lifted,
+    surfaceTint = Color.Transparent, outlineVariant = p.line, errorContainer = if (p.dark) Color(0xFF5B231C) else Color(0xFFF8DCD5), onErrorContainer = p.ink,
+    inverseSurface = if (p.dark) Color(0xFFF1E6D0) else Color(0xFF17392B), inverseOnSurface = if (p.dark) Color(0xFF17392B) else Color(0xFFF8EFDD), inversePrimary = if (p.dark) Color(0xFFA8341A) else Color(0xFFFFC79C),
+)
+
 private val AppTypography = Typography(
     displayLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 40.sp),
     headlineLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 30.sp),
@@ -92,7 +107,8 @@ fun TouchRecipeTheme(mode: ThemeMode = ThemeMode.SYSTEM, reducedMotion: Boolean 
         ThemeMode.DARK -> DarkColors; ThemeMode.LIGHT -> LightColors
         ThemeMode.GARDEN -> GardenColors; ThemeMode.HARVEST -> HarvestColors; ThemeMode.BERRY -> BerryColors
     }
-    CompositionLocalProvider(LocalReducedMotion provides reducedMotion, LocalGlowGuide provides glowGuide) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
+    val paper = paperFor(mode, systemDark)
+    CompositionLocalProvider(LocalReducedMotion provides reducedMotion, LocalGlowGuide provides glowGuide, LocalPaper provides paper) {
+        MaterialTheme(colorScheme = scheme.on(paper), typography = AppTypography, content = content)
     }
 }

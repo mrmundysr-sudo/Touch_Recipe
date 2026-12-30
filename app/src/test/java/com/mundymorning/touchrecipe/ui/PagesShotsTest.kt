@@ -1,0 +1,93 @@
+package com.mundymorning.touchrecipe.ui
+
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.core.backup.ShareNote
+import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.data.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Walks through every page with a family's library in it and draws each one to build/screens, so that a change to the look can be seen
+ * before it is on a phone. Set TOUCH_LOOK_PHOTOS to a folder of pictures for real food; without it plain colours stand in.
+ */
+abstract class PagesBase(private val tag: String) {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    protected val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val folder = System.getenv("TOUCH_LOOK_PHOTOS")?.let(::File)
+    private var hue = 0
+    private fun AppContainer.pic(name: String): String = photos.saveBytes(folder?.let { File(it, "$name.jpg") }?.takeIf { it.isFile }?.readBytes() ?: jpegBytes(android.graphics.Color.HSVToColor(floatArrayOf((hue++ * 47f) % 360, 0.45f, 0.7f))))!!
+
+    private fun AppContainer.fill() = runBlocking {
+        fun ing(vararg s: String) = s.mapIndexed { i, t -> Ingredient("i$i", t.removePrefix("#"), header = t.startsWith("#")) }
+        fun dir(vararg s: Pair<String, Int?>) = s.mapIndexed { i, (t, sec) -> Direction("d$i", t, sec) }
+        repo.saveRecipe(Recipe(id = "tacos", title = "Beef Tacos", photo = pic("tacos"), prepMinutes = 10, cookMinutes = 10, servings = 6, categoryIds = listOf("b_dinner"), ingredients = ing("1 lb ground beef", "12 corn tortillas"), directions = dir("Brown the beef." to null)))
+        repo.saveRecipe(Recipe(id = "soup", title = "Tomato Basil Soup", photo = pic("soup"), prepMinutes = 10, cookMinutes = 25, servings = 4, categoryIds = listOf("b_dinner"), rating = 4, ingredients = ing("2 lb Roma tomatoes", "1/2 cup fresh basil"), directions = dir("Roast the tomatoes for 25 minutes." to 1500)))
+        repo.saveRecipe(Recipe(id = "salmon", title = "Teriyaki Salmon Bowls", photo = pic("salmon"), prepMinutes = 15, cookMinutes = 15, servings = 4, categoryIds = listOf("b_dinner"), ingredients = ing("4 salmon fillets"), directions = dir("Bake for 12 minutes." to 720)))
+        repo.saveRecipe(Recipe(id = "lasagna", title = "One-Pot Lasagna", photo = pic("lasagna"), prepMinutes = 10, cookMinutes = 30, servings = 6, categoryIds = listOf("b_dinner"), favorite = true, family = FamilyStory(from = "Uncle Tony"), ingredients = ing("1 lb Italian sausage"), directions = dir("Simmer for 20 minutes." to 1200)))
+        repo.saveRecipe(Recipe(id = "pasta", title = "Creamy Garlic Chicken Pasta", photo = pic("pasta"), description = "Tender chicken, al dente pasta and a rich, creamy garlic sauce with Parmesan.", prepMinutes = 10, cookMinutes = 20, servings = 4, categoryIds = listOf("b_dinner"), rating = 5, favorite = true,
+            ingredients = ing("2 boneless, skinless chicken breasts", "12 oz penne pasta", "3 tbsp olive oil", "4 cloves garlic, minced", "1 cup heavy cream", "1/2 cup chicken broth", "1 cup freshly grated Parmesan cheese"), directions = dir("Cook the penne in salted water until al dente." to null, "Season the chicken and sear it in the olive oil for 6 minutes." to 360, "Add the garlic, cream and broth and simmer for 4 minutes." to 240)))
+        val card = originals.saveBytes(folder?.let { File(it, "card.jpg") }?.takeIf { it.isFile }?.readBytes() ?: jpegBytes(), "jpg")!!
+        repo.saveRecipe(Recipe(id = "roast", title = "Sunday Pot Roast", photo = pic("roast"), description = "Fall-apart beef, tender vegetables and a rich gravy. The kind of meal that turns an ordinary Sunday into something special.", prepMinutes = 20, cookMinutes = 180, totalMinutes = 200, servings = 6, rating = 5, favorite = true, categoryIds = listOf("b_dinner"),
+            ingredients = ing("3-4 lb chuck roast", "2 tbsp olive oil", "1 large onion, cut into chunks", "4 carrots, peeled and cut into large pieces", "3 celery stalks, cut into large pieces", "4 garlic cloves, minced", "2 tbsp tomato paste", "2 cups beef broth", "1 tbsp Worcestershire sauce", "2 tsp fresh thyme", "1 tsp salt, plus more to taste", "#For the gravy", "2 tbsp all-purpose flour"),
+            directions = dir("Pat the roast dry and season with salt. Heat the olive oil in a large Dutch oven and sear the roast on all sides until deeply browned, 4 to 5 minutes per side." to 300, "Add the onion, carrots and celery and cook for 7 minutes. Add the garlic and cook for 1 minute more." to 420,
+                "Stir in the tomato paste, broth, Worcestershire sauce and thyme. Cover and cook in a 300°F oven for 3 hours." to 10800, "Rest the meat for 10 minutes. Whisk the flour into the juices for the gravy." to 600),
+            notes = "Don’t lift the lid. If it looks dry after two hours, add half a cup of broth.",
+            family = FamilyStory(from = "Grandma Rose", since = "1962", place = "Dayton, Ohio", occasion = "Sunday dinner", story = "Rose made this every Sunday after church. The whole street could smell it, and somehow there was always an extra plate for whoever knocked.",
+                photos = listOf(FamilyPhoto(pic("kitchen1962"), "Rose’s kitchen, 1962"), FamilyPhoto(pic("table"), "Easter at our house")), memories = listOf(Memory("m2", "2026-11-26", "Made it for Thanksgiving. Dad went quiet for a minute, then asked for seconds.", null, "Mom"), Memory("m1", "2024-04-01", "First time I got the gravy right.", null, "Jo")))))
+        originals.link("roast", OriginalSource(SourceKind.IMAGE, files = listOf(card), capturedAt = 1_700_000_000_000L), emptyList())
+    }
+
+    private fun start(): AppContainer { val c = testContainer(ctx); c.fill(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); return c }
+    private fun shot(name: String) = rule.shot("${tag}_$name")
+    private fun AppContainer.go(route: String, page: String) { rule.runOnUiThread { pendingRoute.value = route }; rule.assertPage(page) }
+    private fun list(tag: String, to: SemanticsMatcher) { rule.onNodeWithTag(tag).performScrollToNode(to); rule.waitForIdle() }
+
+    @Test fun recipePages() {
+        start(); shot("hub")
+        rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-card:roast"); shot("collection")
+        rule.clickTag("recipe-card:roast"); rule.assertPage("Sunday Pot Roast"); shot("recipe_1")
+        list("ingredient-list", hasTestTag("ingredient:i8")); shot("recipe_2")
+        list("ingredient-list", hasTestTag("detail-notes")); shot("recipe_3")
+        list("ingredient-list", hasTestTag("family-line")); rule.clickTag("family-line"); rule.waitTag("family-page"); shot("family_1")
+        list("family-page", hasTestTag("memory-add")); shot("family_2")
+        rule.clickTag("memory-add"); rule.waitTag("memory-text"); shot("family_memory")
+    }
+
+    @Test fun cookingPages() {
+        val c = start(); c.go("detail/roast", "Sunday Pot Roast"); rule.tapArt("cook"); rule.waitTag("step-number"); shot("cook_1")
+        rule.clickTag("timer-button"); rule.waitForIdle(); if (rule.onAllNodesWithText("Not now").fetchSemanticsNodes().isNotEmpty()) { rule.onNodeWithText("Not now").performClick(); rule.waitForIdle() }
+        rule.tapArt("next"); shot("cook_2")
+        rule.clickTag("cook-more"); shot("cook_comforts")
+    }
+
+    @Test fun sharingPages() {
+        val c = start(); rule.tapArt("drawer"); rule.tapArt("print"); rule.assertPage("Print & Share"); shot("print")
+        rule.clickTag("send-recipes"); rule.waitTag("send-row:roast"); rule.clickTag("send-row:roast"); rule.clickTag("send-row:lasagna"); shot("send_1")
+        rule.clickTag("send-next"); rule.waitTag("send-from"); rule.onNodeWithTag("send-from").performTextInput("Mom"); rule.onNodeWithTag("send-words").performTextInput("Rose’s roast, the way she wrote it down. Make it for your crew!"); shot("send_2")
+        val f = runBlocking { c.sharing.build(listOf("roast", "lasagna", "soup"), note = ShareNote("Mom", "Rose’s roast, the way she wrote it down. Make it for your crew!")) }.file
+        runBlocking { c.repo.deleteRecipe("roast"); c.repo.editRecipe("lasagna") { it.copy(notes = "I use ricotta.", servings = 8) } }
+        rule.runOnUiThread { c.pendingRecipeFile.value = Uri.fromFile(f) }; rule.waitTag("receive-list"); shot("receive")
+    }
+
+    @Test fun writingPages() {
+        val c = start(); c.go("detail/roast", "Sunday Pot Roast"); rule.clickTag("detail-more"); shot("recipe_menu")
+    }
+}
+
+@RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w384dp-h832dp-xxhdpi")
+class PagesShotsTest : PagesBase("page")
+
+@RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w384dp-h832dp-night-xxhdpi")
+class PagesDarkShotsTest : PagesBase("night")

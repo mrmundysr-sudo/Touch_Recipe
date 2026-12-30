@@ -42,6 +42,9 @@ class OriginalStore(context: Context) {
         return name
     }
 
+    /** Takes a page that came with a shared recipe. */
+    internal fun adopt(from: File): String = SafeFiles.adopt(from, dir)
+
     fun saveText(text: String, extension: String): String? = saveBytes(text.take(MAX_TEXT).toByteArray(Charsets.UTF_8), extension)
 
     /** Copies the document or picture the user chose, unchanged. Returns null when it cannot be read or is too large to keep. */

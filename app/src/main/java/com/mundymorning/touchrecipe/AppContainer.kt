@@ -43,9 +43,13 @@ class AppContainer(
     val importer = ImportService(context, fetcher, ocr, photos, originals)
     val backup = BackupManager(context, repo, photos, prefs, originals, drafts, clock)
     val autoBackup = AutoBackup(context, backup, repo, prefs, clock)
+    /** Sending recipes to another phone and receiving them, as files. */
+    val sharing = Sharing(context, repo, photos, originals, drafts, clock)
     val importSession = ImportSession()
     /** The recipe being written right now, saved as the person types. */
     val editor = EditorStore(context, drafts)
+    /** Stories and memories being typed in a sheet, kept until they are saved. */
+    val unsaved = Unsaved(context)
     val housekeeping = Housekeeping(this)
     /** Work that must outlive the screen that started it (a backup, tidying up). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -57,10 +61,14 @@ class AppContainer(
     val pendingRoute = MutableStateFlow<String?>(null)
     /** True while the shopping list is what the person last had open, so the app icon returns to it. */
     var shoppingOpen = false
+    /** Set by Cook Mode while the volume buttons turn the steps: called with true for volume up. */
+    var volumeKeys: ((Boolean) -> Unit)? = null
     val markup = MarkupHolder()
     val browser = BrowserHolder()
-    /** A `.touchrecipe` file opened from another app (or picked in Print & Share): shown as a preview sheet before anything is added. */
+    /** A `.touchrecipe` file opened from another app (or picked in Print & Share): shown on a page of its own before anything is added. */
     val pendingRecipeFile = MutableStateFlow<android.net.Uri?>(null)
+    /** The file once it is unpacked, while the person decides what to add. */
+    val arrival = MutableStateFlow<Arrival?>(null)
 }
 
 class TouchRecipeApplication : Application() {

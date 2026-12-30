@@ -24,7 +24,7 @@ import androidx.compose.material3.Text
 import com.mundymorning.touchrecipe.core.cook.StepFit
 import com.mundymorning.touchrecipe.core.speech.Spoken
 import com.mundymorning.touchrecipe.ui.components.fadeBottom
-import com.mundymorning.touchrecipe.ui.theme.Palette
+import com.mundymorning.touchrecipe.ui.art.paperNow
 
 /**
  * The top half of Cook Mode: the step as large as it can be while still fitting (44 down to 22, scaled by the Text size setting because the sizes are
@@ -42,20 +42,21 @@ fun StepTextArea(text: String, range: Spoken.Range?, wholeStep: Boolean, modifie
         val padPx = with(density) { 10.dp.roundToPx() }
         val availW = (constraints.maxWidth - 2 * padPx).coerceAtLeast(1)
         val availH = (constraints.maxHeight - 2 * padPx).coerceAtLeast(1)
-        val plain = remember(text) { highlightedStep(text, null, false) }
-        fun styleFor(sp: Int) = TextStyle(fontSize = sp.sp, lineHeight = (sp * StepFit.LINE_HEIGHT).sp)
+        val p = paperNow
+        val plain = remember(text) { highlightedStep(text, null, false, p.accent, p.rule) }
+        fun styleFor(sp: Int) = TextStyle(fontFamily = com.mundymorning.touchrecipe.ui.theme.BodyFont, fontSize = sp.sp, lineHeight = (sp * StepFit.LINE_HEIGHT).sp)
         fun fits(sp: Int) = measurer.measure(plain, styleFor(sp), constraints = Constraints(maxWidth = availW), density = density).size.height <= availH
         // recomputed whenever something that changes the fit changes: the step, the area, the Text size setting
         val fitSp = remember(text, availW, availH, density.fontScale, density.density) { StepFit.largest(fits = ::fits) }
         val overflow = remember(text, availW, availH, density.fontScale, density.density) { !fits(StepFit.MIN_SP) }
-        val shown = highlightedStep(text, range, wholeStep)
+        val shown = highlightedStep(text, range, wholeStep, p.accent, p.rule)
         Box(Modifier.fillMaxSize(), contentAlignment = if (overflow) Alignment.TopStart else Alignment.CenterStart) {
             Text(shown, Modifier.fillMaxWidth()
                 .then(if (overflow) Modifier.fadeBottomWhenMore(scroll).verticalScroll(scroll) else Modifier)
                 .padding(10.dp).testTag("step-text"),
-                color = Palette.Ink, style = styleFor(fitSp), onTextLayout = { layout = it })
+                color = p.ink, style = styleFor(fitSp), onTextLayout = { layout = it })
             if (overflow && scroll.maxValue > 0) {
-                val barColor = Palette.Forest.copy(alpha = 0.55f)
+                val barColor = p.heading.copy(alpha = 0.5f)
                 Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(5.dp).drawBehind {
                     val viewport = size.height; val total = viewport + scroll.maxValue
                     val thumb = (viewport * viewport / total).coerceAtLeast(24f)

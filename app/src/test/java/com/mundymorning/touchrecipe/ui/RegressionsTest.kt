@@ -7,7 +7,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
-import com.mundymorning.touchrecipe.ui.components.EditRow
 import com.mundymorning.touchrecipe.ui.screens.DetailViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*

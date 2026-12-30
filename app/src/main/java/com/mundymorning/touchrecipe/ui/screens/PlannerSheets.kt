@@ -273,7 +273,7 @@ fun PlannerSheets(
                                 act { val done = c.repo.applyMenu(menu, week); if (done.isEmpty()) snack.say("None of those recipes are saved any more.") else added(done, "Added “${menu.name}”") }
                             }
                         }
-                        IconButtonBox("Delete menu ${menu.name}", "−", MaterialTheme.colorScheme.error) { confirm = menu }
+                        IconButtonBox("Delete menu ${menu.name}", com.mundymorning.touchrecipe.ui.art.Glyph.Minus, MaterialTheme.colorScheme.error) { confirm = menu }
                     }
                 }
             }
@@ -447,7 +447,7 @@ private fun AutoFillSheet(c: AppContainer, week: LocalDate, days: List<LocalDate
                     Text("${Planner.dayLabel(s.date)} · ${s.slot.label}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(s.recipe.title.ifBlank { "Untitled recipe" }, style = MaterialTheme.typography.titleMedium)
                 }
-                IconButtonBox("Leave ${Planner.dayLabel(s.date)} ${s.slot.label.lowercase()} empty", "−", MaterialTheme.colorScheme.error) { dropped = dropped + (s.date to s.slot) }
+                IconButtonBox("Leave ${Planner.dayLabel(s.date)} ${s.slot.label.lowercase()} empty", com.mundymorning.touchrecipe.ui.art.Glyph.Minus, MaterialTheme.colorScheme.error) { dropped = dropped + (s.date to s.slot) }
             }
         }
         BigButton("Shuffle", { seed = Random.nextInt(); dropped = emptySet() }, Modifier.fillMaxWidth(), primary = false)

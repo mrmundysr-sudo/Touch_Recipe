@@ -18,6 +18,21 @@ object SafeFiles {
         } finally { part.delete() }
     }
 
+    fun moveIn(from: File, to: File) { to.parentFile?.mkdirs(); if (!from.renameTo(to)) write(to) { out -> from.inputStream().use { it.copyTo(out) } } }
+
+    fun same(a: File, b: File): Boolean {
+        if (a.length() != b.length()) return false
+        a.inputStream().buffered(64 * 1024).use { x -> b.inputStream().buffered(64 * 1024).use { y -> while (true) { val n = x.read(); if (n != y.read()) return false; if (n < 0) return true } } }
+    }
+
+    /** Takes a file from outside into [dir] under its own name, or under a new one when that name already means another picture. Returns the name it has now. */
+    fun adopt(from: File, dir: File): String {
+        val to = File(dir, from.name)
+        if (!to.exists()) { moveIn(from, to); return to.name }
+        if (same(from, to)) return to.name
+        return File(dir, "${java.util.UUID.randomUUID()}.${from.extension}").also { moveIn(from, it) }.name
+    }
+
     /** Leftovers of a write that was interrupted. They were never in use. */
     fun clearParts(dir: File) { dir.listFiles { f -> f.name.endsWith(PART) }?.forEach { it.delete() } }
 

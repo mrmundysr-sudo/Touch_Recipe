@@ -149,65 +149,14 @@ class BackupManager(
 
     // ---- restore ----
 
-    private class Unpacked(val file: BackupFile, val dir: File) {
-        val photos: List<File> get() = File(dir, "photos").listFiles()?.filter { it.isFile }.orEmpty()
-        val originals: List<File> get() = File(dir, "originals").listFiles()?.filter { it.isFile }.orEmpty()
-        val shopping: File? get() = File(dir, SHOPPING).takeIf { it.isFile }
-        val missing: Int get() = file.contents?.let { (it.photos - photos.size).coerceAtLeast(0) + (it.originals - originals.size).coerceAtLeast(0) } ?: 0
-    }
-
-    private fun open(uri: Uri): InputStream = try { (if (uri.scheme == "file") File(uri.path!!).inputStream() else context.contentResolver.openInputStream(uri)) } catch (e: Exception) { null } ?: throw BackupException("The backup could not be opened.")
-
-    /** Unpacks and checks a whole backup in a folder of its own. Nothing in the library is touched. */
-    private fun unpack(uri: Uri): Unpacked {
-        val dir = File(context.filesDir, "restoring").apply { deleteRecursively(); mkdirs() }
-        try {
-            BufferedInputStream(open(uri), 64 * 1024).use { b ->
-                b.mark(8); val zipped = b.read() == 'P'.code && b.read() == 'K'.code; b.reset()
-                if (!zipped) return Unpacked(BackupCodec.read(b), dir)
-                var data: BackupFile? = null; var parts = 0; var total = 0L
-                fun keep(z: InputStream, to: File, limit: Long) {
-                    to.parentFile?.mkdirs()
-                    FileOutputStream(to).use { out ->
-                        val buf = ByteArray(64 * 1024); var size = 0L
-                        while (true) {
-                            val n = z.read(buf); if (n < 0) break
-                            size += n; total += n
-                            if (size > limit || total > MAX_TOTAL) throw BackupException("This backup is too large.")
-                            out.write(buf, 0, n)
-                        }
-                    }
-                }
-                ZipInputStream(b).use { z ->
-                    while (true) {
-                        val e = z.nextEntry ?: break
-                        if (++parts > MAX_PARTS) throw BackupException("This backup is too large.")
-                        val name = e.name.substringAfter('/', "")
-                        when {
-                            e.isDirectory -> Unit
-                            e.name == "data.json" -> { val f = File(dir, "data.json"); keep(z, f, MAX_DATA); data = f.inputStream().buffered().use { BackupCodec.read(it) } }
-                            e.name == SHOPPING -> keep(z, File(dir, SHOPPING), MAX_DATA)
-                            // names from outside are only ever used when they are plain file names
-                            e.name.startsWith("photos/") && SafeFiles.isPlainName(name) -> keep(z, File(dir, "photos/$name"), PhotoStore.MAX_BYTES)
-                            e.name.startsWith("originals/") && SafeFiles.isPlainName(name) -> keep(z, File(dir, "originals/$name"), OriginalStore.MAX_FILE.toLong())
-                        }
-                    }
-                }
-                return Unpacked(data ?: throw BackupException("This archive has no recipe data."), dir)
-            }
-        } catch (e: BackupException) { dir.deleteRecursively(); throw e
-        } catch (e: IOException) {
-            dir.deleteRecursively()
-            throw BackupException(if (outOfSpace(e)) "There isn't enough free space on this phone to open the backup. Nothing was changed." else "This backup is damaged or incomplete, so nothing was changed.", e)
-        }
-    }
+    private fun unpack(uri: Uri): Unpacked = Bundles.unpack(context, uri, "restoring", "This backup is damaged or incomplete, so nothing was changed.")
 
     /** What is in a backup, without restoring it. */
     suspend fun preview(uri: Uri): BackupPreview = withContext(Dispatchers.IO) {
         val u = unpack(uri)
         try {
             BackupPreview(u.file.recipes.size, u.file.cookbooks.size, u.file.mealPlan.size, u.photos.size, u.originals.size, u.file.exportedAt, u.file.appVersion, u.file.recipes.take(3).map { it.title.ifBlank { "Untitled recipe" } })
-        } finally { u.dir.deleteRecursively() }
+        } finally { u.clear() }
     }
 
     /**
@@ -217,12 +166,13 @@ class BackupManager(
     suspend fun restore(uri: Uri, mode: RestoreMode): RestoreSummary = withContext(Dispatchers.IO) {
         val u = unpack(uri)
         try {
+            if (u.file.isShare) throw BackupException("This file holds recipes someone sent you, not a backup. Open it from Print & Share to add them.")
             if (mode == RestoreMode.REPLACE) safety.make(SafetyReason.BEFORE_RESTORE)
             val missing = u.missing
             // pictures first: they only ever add files under names nothing else uses, so stopping here changes nothing the person can see
             var photoCount = 0; var originalCount = 0
-            u.photos.forEach { f -> if (!photos.exists(f.name)) { moveIn(f, photos.file(f.name)); photoCount++ } }
-            u.originals.forEach { f -> if (!originals.exists(f.name)) { moveIn(f, originals.file(f.name)); originalCount++ } }
+            u.photos.forEach { f -> if (!photos.exists(f.name)) { SafeFiles.moveIn(f, photos.file(f.name)); photoCount++ } }
+            u.originals.forEach { f -> if (!originals.exists(f.name)) { SafeFiles.moveIn(f, originals.file(f.name)); originalCount++ } }
             val file = plainIds(u.file)
             var added = 0; var updated = 0; var same = 0
             val db = repo.db
@@ -247,10 +197,8 @@ class BackupManager(
                 added, updated, same, originalCount, file.cookbooks.size, missing, listProblem)
         } catch (e: IOException) {
             throw BackupException(if (outOfSpace(e)) "There isn't enough free space on this phone for this backup. Your recipes were not changed." else "This backup could not be restored. Your recipes were not changed.", e)
-        } finally { u.dir.deleteRecursively() }
+        } finally { u.clear() }
     }
-
-    private fun moveIn(from: File, to: File) { to.parentFile?.mkdirs(); if (!from.renameTo(to)) SafeFiles.write(to) { out -> from.inputStream().use { it.copyTo(out) } } }
 
     /** Ids become file names, so one that is not plain gets a new id everywhere it is used. The app never makes such ids itself. */
     private fun plainIds(f: BackupFile): BackupFile {
@@ -288,10 +236,7 @@ class BackupManager(
     }.getOrDefault(emptySet())
 
     companion object {
-        private const val SHOPPING = "shopping.json"
-        private const val MAX_DATA = 512L * 1024 * 1024
-        private const val MAX_TOTAL = 12L * 1024 * 1024 * 1024
-        private const val MAX_PARTS = 200_000
+        private const val SHOPPING = Bundles.SHOPPING
         fun outOfSpace(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it.message.orEmpty().let { m -> m.contains("ENOSPC") || m.contains("No space left", true) || m.contains("EDQUOT") } }
     }
 }
@@ -303,7 +248,7 @@ internal class NotClosing(private val out: OutputStream) : OutputStream() {
     override fun flush() = out.flush()
     override fun close() = out.flush()
 }
-private class NotClosingIn(private val input: InputStream) : InputStream() {
+internal class NotClosingIn(private val input: InputStream) : InputStream() {
     override fun read(): Int = input.read()
     override fun read(b: ByteArray, off: Int, len: Int): Int = input.read(b, off, len)
     override fun close() = Unit

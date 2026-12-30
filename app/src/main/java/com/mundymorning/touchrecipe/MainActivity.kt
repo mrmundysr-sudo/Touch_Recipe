@@ -25,6 +25,14 @@ class MainActivity : ComponentActivity() {
         setContent { TouchRecipeRoot(container, activity = this) }
     }
 
+    /** Cook Mode can use the volume buttons to turn the steps. Everywhere else, and while a step is read aloud, they stay volume buttons. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val turn = container.volumeKeys
+        if (turn == null || (event.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) return super.dispatchKeyEvent(event)
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) turn(event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP)
+        return true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

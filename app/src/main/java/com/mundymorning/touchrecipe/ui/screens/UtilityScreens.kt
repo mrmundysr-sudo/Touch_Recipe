@@ -44,6 +44,7 @@ import com.mundymorning.touchrecipe.core.timer.NamedTimers
 import com.mundymorning.touchrecipe.core.units.Convert
 import com.mundymorning.touchrecipe.core.units.Kind
 import com.mundymorning.touchrecipe.data.*
+import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.components.*
 import com.mundymorning.touchrecipe.ui.theme.Palette
 import kotlinx.coroutines.delay
@@ -60,7 +61,7 @@ fun UtilityPage(title: String, onBack: () -> Unit, content: @Composable ColumnSc
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(title = { Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) },
-                navigationIcon = { IconButtonBox("Back", "←", MaterialTheme.colorScheme.onBackground, 56.dp, onBack) },
+                navigationIcon = { IconButtonBox("Back", com.mundymorning.touchrecipe.ui.art.Glyph.Back, MaterialTheme.colorScheme.onBackground, 56.dp, onClick = onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         },
     ) { pad ->
@@ -228,14 +229,14 @@ private fun KitchenTimer(c: AppContainer) {
     LaunchedEffect(anyRunning) { while (anyRunning) { now = c.clock(); delay(250) }; now = c.clock() }
     LaunchedEffect(now) {
         val (settled, finished) = NamedTimers.settle(c.prefs.timers.value, now)
-        if (finished.isNotEmpty()) { c.prefs.saveTimers(settled); finished.forEach { TimerAlarm.cancel(ctx, "kt-" + it.id) } }
+        if (finished.isNotEmpty()) { c.prefs.saveTimers(settled); finished.forEach { TimerAlarm.rangHere(ctx, "kt-" + it.id) }; KitchenBell.ring(ctx) }
     }
     fun save(list: List<NamedTimer>) = c.prefs.saveTimers(list)
     fun addTimer(minutes: Int) {
         val before = timers
         val list = NamedTimers.add(before, name, minutes, c.clock())
         if (list.size == before.size) return
-        save(list); list.last().let { t -> t.endAtMs?.let { TimerAlarm.ensureChannel(ctx); TimerAlarm.schedule(ctx, "kt-" + t.id, t.name + " is done", it) } }
+        save(list); list.last().let { t -> t.endAtMs?.let { TimerAlarm.schedule(ctx, "kt-" + t.id, t.name, it, "tools") } }
         name = ""; mins = ""
     }
     Column(Modifier.fillMaxWidth().testTag("tool-timer"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -264,7 +265,7 @@ private fun KitchenTimer(c: AppContainer) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton(if (timer.running) "Pause" else "Start", {
                         if (timer.running) { save(timers.map { if (it.id == t.id) it.with(timer.pause(c.clock())) else it }); TimerAlarm.cancel(ctx, "kt-" + t.id) }
-                        else { val started = timer.start(c.clock()); save(timers.map { if (it.id == t.id) it.with(started) else it }); started.endAtMs?.let { TimerAlarm.ensureChannel(ctx); TimerAlarm.schedule(ctx, "kt-" + t.id, t.name + " is done", it) } }
+                        else { val started = timer.start(c.clock()); save(timers.map { if (it.id == t.id) it.with(started) else it }); started.endAtMs?.let { TimerAlarm.schedule(ctx, "kt-" + t.id, t.name, it, "tools") } }
                     }, Modifier.weight(1f))
                     BigButton("Reset", { save(timers.map { if (it.id == t.id) it.with(timer.reset()) else it }); TimerAlarm.cancel(ctx, "kt-" + t.id) }, Modifier.weight(1f), primary = false)
                     BigButton("Delete", { save(timers.filter { it.id != t.id }); TimerAlarm.cancel(ctx, "kt-" + t.id) }, Modifier.weight(1f), primary = false)
@@ -314,7 +315,6 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
     val recipes by remember { c.repo.recipes() }.collectAsState(initial = emptyList())
     val week by c.selectedWeek.collectAsState()
     var chosen by remember { mutableStateOf<String?>(null) }
-    var sendSheet by remember { mutableStateOf(false) }
     val openShared = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) c.pendingRecipeFile.value = u }
     suspend fun planText(): String = Meals.planText(week, c.repo.mealsFor(week, week.plusDays(6)), c.repo.notes(week, week.plusDays(6)).first(), recipes.associateBy { it.id })
     suspend fun groceryText(): String { c.migrateEarlierList(); return Suggest.shareText(c.shoppingList().live()) }
@@ -334,7 +334,7 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
         Text("To another Touch Recipe user", style = MaterialTheme.typography.titleMedium)
         Text("Send recipes exactly as they are, with photos, to a friend who also has Touch Recipe (iPhone or Android). They choose what to add.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton("Send recipes…", { sendSheet = true }, Modifier.weight(1f).testTag("send-recipes"), primary = false)
+            BigButton("Send recipes…", { nav.navigate(Routes.send()) }, Modifier.weight(1f).testTag("send-recipes"), primary = false)
             BigButton("Open a shared recipe file", { openShared.launch(arrayOf("*/*")) }, Modifier.weight(1f).testTag("open-shared"), primary = false)
         }
         HorizontalDivider()
@@ -348,7 +348,6 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
             }
         }
     }
-    if (sendSheet) SendRecipesSheet(c, recipes, onDismiss = { sendSheet = false })
 }
 
 /** Prints plain recipe/plan text through Android's print framework (also offers "Save as PDF"). */

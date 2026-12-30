@@ -16,7 +16,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import androidx.core.content.FileProvider
+import com.mundymorning.touchrecipe.core.model.EditRow
 import com.mundymorning.touchrecipe.core.model.newId
+import com.mundymorning.touchrecipe.ui.art.*
 import java.io.File
 
 /** Gallery picker (no storage permission needed) and camera capture via the system camera app (no CAMERA permission needed). */
@@ -93,23 +95,31 @@ fun openLink(context: Context, url: String): Boolean = try {
     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
 } catch (e: Exception) { false }
 
-/** Full-height editor for ingredient/direction lists: add, edit, delete with undo, reorder, auto-renumber. */
+/** Full-height editor for ingredient/direction lists: add, edit, delete with undo, reorder, auto-renumber. Closing it with changes asks first. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RowsEditorSheet(
     title: String, initial: List<EditRow>, hint: String, numbered: Boolean, allowHeaders: Boolean,
     note: String? = null, onSave: (List<EditRow>) -> Unit, onDismiss: () -> Unit,
 ) {
-    var rows by remember { mutableStateOf(initial.ifEmpty { listOf(EditRow(newId(), "")) }) }
+    val start = remember { initial.ifEmpty { listOf(EditRow(newId(), "")) } }
+    var rows by remember { mutableStateOf(start) }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showErrors by remember { mutableStateOf(false) }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 16.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
+    var asking by remember { mutableStateOf(false) }
+    var added by remember { mutableStateOf<String?>(null) }
+    fun add(header: Boolean) { val r = EditRow(newId(), "", header); rows = rows + r; added = r.id }
+    val changed by rememberUpdatedState(rows.filter { it.text.isNotBlank() } != start.filter { it.text.isNotBlank() })
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { v -> if (v == SheetValue.Hidden && changed) { asking = true; false } else true })
+    val p = paperNow
+    fun save() {
+        val cleaned = rows.filter { it.text.isNotBlank() }
+        if (cleaned.size != rows.size && !showErrors) { showErrors = true; scope.launch { snack.showSnackbar("Empty lines are marked. Save again to remove them.") } }
+        else onSave(cleaned)
+    }
+    PaperSheet(title, { if (changed) asking = true else onDismiss() }, state, note, scroll = false) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.86f)) {
             Box(Modifier.weight(1f)) {
                 EditableRows(
                     rows, { rows = it }, onDelete = { row, index ->
@@ -117,24 +127,23 @@ fun RowsEditorSheet(
                         rows = rows.filter { it.id != row.id }
                         scope.launch { snack.undoable("Removed line ${index + 1}") { rows = before } }
                     },
-                    Modifier.fillMaxSize(), numbered = numbered, hint = hint, showErrors = showErrors,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = com.mundymorning.touchrecipe.ui.theme.Palette.Ink),
-                    newRow = { EditRow(newId(), "") }, tag = "editor-rows",
+                    Modifier.fillMaxSize(), numbered = numbered, hint = hint, showErrors = showErrors, tag = "editor-rows", onJoined = { before -> scope.launch { snack.undoable("Joined with the line above") { rows = before } } }, focusRow = added, onFocused = { added = null },
                 )
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ rows = rows + EditRow(newId(), "") }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text(if (numbered) "Add step" else "Add line") }
-                if (allowHeaders) OutlinedButton({ rows = rows + EditRow(newId(), "", header = true) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Add section") }
+                PaintedButton(if (numbered) "Add step" else "Add line", { add(false) }, Modifier.weight(1f), Tone.SAGE, Glyph.Plus, fontSize = 16.sp, minHeight = 48.dp)
+                if (allowHeaders) PaintedButton("Add section", { add(true) }, Modifier.weight(1f), Tone.SAGE, Glyph.Plus, fontSize = 16.sp, minHeight = 48.dp)
             }
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onDismiss, Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Cancel") }
-                Button({
-                    val cleaned = rows.filter { it.text.isNotBlank() }
-                    if (cleaned.size != rows.size && !showErrors) { showErrors = true; scope.launch { snack.showSnackbar("Empty lines are marked. Save again to remove them.") } }
-                    else onSave(cleaned)
-                }, Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Save") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PaintedButton("Cancel", { if (changed) asking = true else onDismiss() }, Modifier.weight(1f), Tone.PAPER)
+                PaintedButton("Save", { save() }, Modifier.weight(1.4f))
             }
         }
     }
+    if (asking) AlertDialog(
+        { asking = false }, title = { Text("Save your changes?") }, text = { Text("You changed the ${title.lowercase()} and haven’t saved yet.") },
+        confirmButton = { TextButton({ asking = false; onSave(rows.filter { it.text.isNotBlank() }) }) { Text("Save") } },
+        dismissButton = { Row { TextButton({ asking = false; onDismiss() }) { Text("Discard") }; TextButton({ asking = false }) { Text("Keep editing") } } },
+    )
 }

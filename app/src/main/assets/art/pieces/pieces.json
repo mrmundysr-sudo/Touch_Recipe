@@ -1,0 +1,270 @@
+{
+ "schema": "touch-recipe/pieces@1",
+ "pieces": {
+  "blossom_corner": {
+   "file": "art/pieces/blossom_corner.webp",
+   "size": [
+    228,
+    181
+   ],
+   "from": "page_05_cook_mode/other_1.png",
+   "box": [
+    606,
+    0,
+    841,
+    186
+   ]
+  },
+  "laurel": {
+   "file": "art/pieces/laurel.webp",
+   "size": [
+    228,
+    68
+   ],
+   "from": "page_05_cook_mode/clean.png",
+   "box": [
+    296,
+    268,
+    524,
+    352
+   ]
+  },
+  "thyme_tall": {
+   "file": "art/pieces/thyme_tall.webp",
+   "size": [
+    156,
+    358
+   ],
+   "from": "page_05_cook_mode/other_1.png",
+   "box": [
+    650,
+    938,
+    808,
+    1300
+   ]
+  },
+  "brass_clock": {
+   "file": "art/pieces/brass_clock.webp",
+   "size": [
+    310,
+    194
+   ],
+   "from": "page_05_cook_mode/other_1.png",
+   "box": [
+    52,
+    1326,
+    362,
+    1524
+   ],
+   "dial": [
+    0.5145,
+    0.5438,
+    0.2129
+   ]
+  },
+  "pot_lid": {
+   "file": "art/pieces/pot_lid.webp",
+   "size": [
+    841,
+    154
+   ],
+   "from": "page_05_cook_mode/other_1.png",
+   "box": [
+    0,
+    1716,
+    841,
+    1870
+   ]
+  },
+  "sprig": {
+   "file": "art/pieces/sprig.webp",
+   "size": [
+    82,
+    48
+   ],
+   "from": "page_05_cook_mode/other_1.png",
+   "box": [
+    380,
+    938,
+    466,
+    992
+   ]
+  },
+  "lemon_corner": {
+   "file": "art/pieces/lemon_corner.webp",
+   "size": [
+    289,
+    250
+   ],
+   "from": "page_07_import_review/clean.png",
+   "box": [
+    548,
+    0,
+    841,
+    250
+   ]
+  },
+  "parsley_left": {
+   "file": "art/pieces/parsley_left.webp",
+   "size": [
+    147,
+    240
+   ],
+   "from": "page_07_import_review/clean.png",
+   "box": [
+    0,
+    104,
+    150,
+    352
+   ]
+  },
+  "sage_sprig": {
+   "file": "art/pieces/sage_sprig.webp",
+   "size": [
+    112,
+    101
+   ],
+   "from": "page_07_import_review/clean.png",
+   "box": [
+    14,
+    556,
+    128,
+    658
+   ]
+  },
+  "leaf": {
+   "file": "art/pieces/leaf.webp",
+   "size": [
+    57,
+    38
+   ],
+   "from": "page_07_import_review/clean.png",
+   "box": [
+    297,
+    670,
+    362,
+    716
+   ]
+  },
+  "tomatoes": {
+   "file": "art/pieces/tomatoes.webp",
+   "size": [
+    179,
+    109
+   ],
+   "from": "page_07_import_review/clean.png",
+   "box": [
+    0,
+    1744,
+    180,
+    1870
+   ]
+  },
+  "brand_sprig": {
+   "file": "art/pieces/brand_sprig.webp",
+   "size": [
+    106,
+    60
+   ],
+   "from": "page_07_import_review/clean.png",
+   "box": [
+    346,
+    26,
+    460,
+    86
+   ]
+  },
+  "thyme": {
+   "file": "art/pieces/thyme.webp",
+   "size": [
+    164,
+    252
+   ],
+   "from": "page_04_recipe_detail/clean.png",
+   "box": [
+    612,
+    400,
+    786,
+    662
+   ]
+  },
+  "vegetables": {
+   "file": "art/pieces/vegetables.webp",
+   "size": [
+    309,
+    445
+   ],
+   "from": "page_04_recipe_detail/clean.png",
+   "box": [
+    524,
+    880,
+    841,
+    1332
+   ]
+  },
+  "rosemary": {
+   "file": "art/pieces/rosemary.webp",
+   "size": [
+    125,
+    175
+   ],
+   "from": "page_04_recipe_detail/clean.png",
+   "box": [
+    676,
+    1570,
+    812,
+    1756
+   ]
+  },
+  "dutch_oven": {
+   "file": "art/pieces/dutch_oven.webp",
+   "size": [
+    156,
+    112
+   ],
+   "from": "page_04_recipe_detail/clean.png",
+   "box": [
+    42,
+    1360,
+    208,
+    1478
+   ]
+  },
+  "grocery_bag": {
+   "file": "art/pieces/grocery_bag.webp",
+   "size": [
+    144,
+    144
+   ],
+   "from": "page_04_recipe_detail/clean.png",
+   "box": [
+    452,
+    1344,
+    600,
+    1496
+   ]
+  },
+  "kitchen_cat": {
+   "file": "art/pieces/kitchen_cat.webp",
+   "size": [
+    328,
+    289
+   ],
+   "from": "page_08_meal_planner/clean.png",
+   "box": [
+    170,
+    226,
+    510,
+    526
+   ]
+  },
+  "paper_grain": {
+   "file": "art/pieces/paper_grain.webp",
+   "size": [
+    512,
+    512
+   ],
+   "from": "drawn by tools/build_pieces.py"
+  }
+ }
+}
