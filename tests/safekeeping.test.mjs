@@ -1,0 +1,137 @@
+// Nothing a family wrote may get lost: failed saves, earlier versions, Recently deleted, whole backups, the second copy as files, and clean-up.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { Repository, MemoryBackend } from '../www/js/data/repo.js';
+import { PhotoStore } from '../www/js/data/photos.js';
+import { DraftStore } from '../www/js/data/drafts.js';
+import { Prefs, MemoryStorage } from '../www/js/data/prefs.js';
+import { SafetyCopies } from '../www/js/data/copies.js';
+import { SecondCopy } from '../www/js/data/secondcopy.js';
+import { Housekeeping } from '../www/js/data/housekeeping.js';
+import { BackupManager, BackupException, decode } from '../www/js/data/backup.js';
+import { unzip, zip, openZip } from '../www/js/data/zip.js';
+import { Recipe, Ingredient, Direction, FamilyStory, Memory, Cookbook, Chapter, photoFiles } from '../www/js/engine/models.js';
+import { sameContent, differences, KEEP_VERSIONS } from '../www/js/engine/history.js';
+import { newDraft } from '../www/js/engine/rescue.js';
+
+let clock = 1_700_000_000_000; const now = () => (clock += 1000);
+async function home(backend = new MemoryBackend(), storage = new MemoryStorage()) {
+  const repo = await new Repository(backend, now).init(), photos = new PhotoStore(backend), drafts = new DraftStore(backend, now), prefs = new Prefs(storage), copies = new SafetyCopies({ repo, prefs, clock: now });
+  const ctx = { repo, photos, drafts, prefs, copies, backend, storage, importSession: { clear() {} } };
+  return { ...ctx, mgr: new BackupManager({ ...ctx, clock: now }), housekeeping: new Housekeeping(ctx, () => clock) };
+}
+const pic = (n) => new Blob([new Uint8Array(n).fill(n)], { type: 'image/jpeg' });
+const rec = (id, title, o = {}) => Recipe({ id, title, ingredients: [Ingredient({ id: `${id}i`, text: '2 cups flour' })], directions: [Direction({ id: `${id}d`, text: 'Bake.' })], ...o });
+const rose = () => rec('rose', 'Molasses Cookies', { photo: 'cover.jpg', directions: [Direction({ id: 'd1', text: 'Cream the butter.', image: 'step.jpg' })],
+  family: FamilyStory({ from: 'Grandma Rose', since: '1962', story: 'Every Christmas Eve.', photos: [{ file: 'rose.jpg', caption: 'Rose, 1962' }], memories: [Memory({ id: 'm1', date: '2025-12-24', text: 'Ben ate nine.', photo: 'ben.jpg', by: 'Mom' })] }) });
+async function family(h) {
+  await h.repo.saveRecipe(rose()); await h.repo.saveRecipe(rec('soup', 'Tomato Soup')); for (const [n, s] of [['cover.jpg', 11], ['step.jpg', 12], ['rose.jpg', 13], ['ben.jpg', 14], ['book.jpg', 15]]) await h.backend.putPhoto(n, pic(s));
+  await h.repo.saveCookbook(Cookbook({ id: 'book', title: 'The Rose Table', cover: 'book.jpg', chapters: [Chapter({ id: 'c1', title: 'Cookies', recipeIds: ['rose'] })] }));
+  await h.backend.putOriginal('card.jpg', pic(21)); await h.drafts.link('rose', { kind: 'IMAGE', url: null, files: ['card.jpg'], text: 'Molasses', capturedAt: 5, cleaned: [], dishPhoto: null }, [{ id: 'q', target: 'f:title', text: 'Which molasses?', resolved: false }]);
+  await h.backend.putOriginal('half.jpg', pic(22)); await h.drafts.save(newDraft({ id: 'open', recipe: rec('x', 'Half a card'), source: { kind: 'IMAGE', url: null, files: ['half.jpg'], text: '', capturedAt: 0, cleaned: [], dishPhoto: null } }));
+  await h.repo.addMeal('2026-12-24', h.repo.recipe('rose'), 12); await h.repo.setNote('2026-12-24', 'Church at five'); h.repo.shopList().add([{ raw: 'Milk', quantity: 1, unit: 'L' }]); await h.repo.flush();
+}
+
+test('an edit keeps what was there; ticks, hearts and an unchanged save do not', async () => {
+  const { repo } = await home(); await repo.saveRecipe(rec('a', 'Soup')); await repo.saveRecipe({ ...repo.recipe('a'), title: 'Better Soup' });
+  await repo.setFavorite('a', true); await repo.updateIngredients('a', (l) => l.map((i) => ({ ...i, checked: true }))); await repo.saveRecipe({ ...repo.recipe('a') });
+  assert.equal(repo.versionCount('a'), 1); const [v] = await repo.versions('a'); assert.equal(v.recipe.title, 'Soup'); assert.deepEqual(differences(v.recipe, repo.recipe('a')), ['Title: “Soup” is now “Better Soup”']);
+  await repo.returnTo(v.id); assert.equal(repo.recipe('a').title, 'Soup'); assert.equal(repo.recipe('a').favorite, true); assert.equal((await repo.versions('a'))[0].recipe.title, 'Better Soup');
+  for (let i = 0; i < 40; i++) await repo.saveRecipe({ ...repo.recipe('a'), notes: `n${i}` }); assert.equal(repo.versionCount('a'), KEEP_VERSIONS); assert.equal((await repo.versions('a'))[0].recipe.notes, 'n38');
+});
+
+test('a deleted recipe waits in Recently deleted with its meals, comes back beside a newer one, and is removed for good only when asked', async () => {
+  const { repo, backend } = await home(); await repo.saveRecipe(rec('a', 'Soup')); await repo.addMeal('2026-12-30', repo.recipe('a'), 4); await repo.deleteRecipe('a'); await repo.flush();
+  const again = await new Repository(backend, now).init(); assert.equal(again.deletedCount(), 1); const [k] = await again.deletedRecipes(); assert.equal(k.title, 'Soup');
+  await again.bringBack(k.id); assert.equal(again.recipe('a').title, 'Soup'); assert.equal(again.allMeals().length, 1); assert.equal(again.deletedCount(), 0);
+  const r = await again.deleteRecipe('a'); await again.restoreRecipe(r); assert.equal(again.deletedCount(), 0); assert.equal(again.allMeals().length, 1);
+  await again.deleteRecipe('a'); await again.saveRecipe(rec('a', 'New Soup')); await again.bringBack((await again.deletedRecipes())[0].id); assert.deepEqual(again.recipes().map((x) => x.title).sort(), ['New Soup', 'Soup (brought back)']);
+  await again.deleteRecipe('a'); await again.forgetDeleted((await again.deletedRecipes()).map((x) => x.id)); await again.flush(); assert.deepEqual((await backend.keptIds()).filter((x) => x.includes('|a|')), []);
+});
+
+test('a save that fails is never forgotten: it is said, tried again, and nothing written meanwhile is lost', async () => {
+  const backend = new MemoryBackend(), save = backend.save.bind(backend); let broken = false; backend.save = async (...a) => { if (broken) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); return save(...a); };
+  const repo = await new Repository(backend, now).init(); await repo.saveRecipe(rec('a', 'Soup')); assert.equal(await repo.flush(), true); broken = true;
+  await repo.saveRecipe({ ...repo.recipe('a'), title: 'Better' }); assert.equal(await repo.flush(), false); assert.equal(repo.trouble.full, true); assert.equal((await repo.versions('a'))[0].recipe.title, 'Soup', 'the earlier version can be read before it is stored');
+  await repo.saveRecipe(rec('b', 'Bread')); assert.equal(await repo.saveNow(), false); assert.ok(repo.trouble.tries >= 2);
+  broken = false; assert.equal(await repo.saveNow(), true); assert.equal(repo.trouble, null);
+  const again = await new Repository(backend, now).init(); assert.deepEqual(again.recipes().map((r) => r.title).sort(), ['Better', 'Bread']); assert.equal((await again.versions('a'))[0].recipe.title, 'Soup');
+});
+
+test('a library that cannot be read is never replaced by an empty one', async () => {
+  const backend = new MemoryBackend({ recipes: { a: rec('a', 'Soup') } }); backend.load = async () => { throw new Error('damaged'); }; let saved = 0; backend.save = async () => { saved++; };
+  await assert.rejects(new Repository(backend, now).init()); await new Promise((r) => setTimeout(r, 20)); assert.equal(saved, 0);
+});
+
+test('a whole backup holds everything, and a new phone has all of it afterwards', async () => {
+  const a = await home(); await family(a); a.prefs.setTheme('GARDEN'); const { bytes } = await a.mgr.exportZip(), names = (await unzip(bytes)).map((e) => e.name).sort();
+  assert.deepEqual(names, ['data.json', 'originals/card.jpg', 'originals/half.jpg', 'photos/ben.jpg', 'photos/book.jpg', 'photos/cover.jpg', 'photos/rose.jpg', 'photos/step.jpg', 'shopping.json']);
+  const b = await home(), opened = await b.mgr.open(bytes); assert.equal(b.repo.recipeCount(), 0, 'looking changes nothing'); assert.deepEqual([opened.preview.recipes, opened.preview.photos, opened.preview.originals, opened.preview.cookbooks, opened.missing], [2, 5, 2, 1, 0]);
+  const s = await b.mgr.restore(opened, 'REPLACE'); assert.deepEqual([s.added, s.photos, s.originals, s.cookbooks, s.groceries, s.missing], [2, 5, 2, 1, 1, 0]);
+  assert.ok(sameContent(a.repo.recipe('rose'), b.repo.recipe('rose'))); assert.deepEqual(b.repo.recipe('rose').family, a.repo.recipe('rose').family); assert.deepEqual(b.repo.cookbook('book'), a.repo.cookbook('book'));
+  assert.equal((await b.drafts.forRecipe('rose')).helpNotes[0].text, 'Which molasses?'); assert.equal((await b.drafts.list())[0].recipe.title, 'Half a card'); assert.equal((await b.drafts.file('card.jpg')).size, 21); assert.equal(b.repo.notes('2026-12-24', '2026-12-24')['2026-12-24'], 'Church at five');
+  assert.equal(b.prefs.lastBackup.recipes, 2, 'the file they came from is their backup'); assert.equal(b.prefs.theme, 'GARDEN');
+});
+
+test('merging keeps what it replaces and never empties a family story; replacing can be undone from the safety copy', async () => {
+  const a = await home(); await a.repo.saveRecipe(rec('rose', 'Molasses Cookies', { notes: 'from an older app' })); clock += 1e6; await a.repo.saveRecipe({ ...a.repo.recipe('rose'), notes: 'newer words' }); const { bytes } = await a.mgr.exportZip();
+  clock -= 9e5; const b = await home(); await family(b); clock += 2e6; const s = await b.mgr.restore(bytes, 'MERGE'); assert.deepEqual([s.updated, s.added], [1, 0]);
+  assert.equal(b.repo.recipe('rose').notes, 'newer words'); assert.equal(b.repo.recipe('rose').family.from, 'Grandma Rose'); assert.equal((await b.repo.versions('rose'))[0].kind, 'REPLACED'); assert.ok(b.repo.recipe('soup'));
+  await b.mgr.restore(bytes, 'REPLACE'); assert.equal(b.repo.recipe('soup'), null); const [c] = await b.copies.all(); assert.equal(c.reason, 'BEFORE_RESTORE'); assert.equal(c.recipes, 2);
+  await b.copies.restore(c.id); assert.ok(b.repo.recipe('soup')); assert.equal(b.repo.cookbooks().length, 1); assert.equal((await b.copies.all()).length, 2, 'what was replaced the second time is kept as well');
+});
+
+test('a backup that is cut short, damaged or too big for the phone changes nothing', async () => {
+  const a = await home(); await family(a); const { bytes } = await a.mgr.exportZip(), b = await home(); await b.repo.saveRecipe(rec('mine', 'Mine')); await b.repo.flush(); const before = JSON.stringify(b.backend.data);
+  for (const bad of [bytes.slice(0, bytes.length - 30), bytes.slice(0, 2000), (() => { const x = bytes.slice(); x[60] ^= 0xff; return x; })()]) await assert.rejects(b.mgr.restore(bad, 'REPLACE'), BackupException);
+  const hurt = bytes.slice(); const at = Buffer.from(hurt).indexOf(Buffer.from(new Uint8Array(14).fill(14))); hurt[at] ^= 1; await assert.rejects(b.mgr.restore(hurt, 'MERGE'), BackupException);
+  const save = b.backend.save.bind(b.backend); b.backend.save = async () => { throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); }; await assert.rejects(b.mgr.restore(bytes, 'MERGE'), /not changed/); b.backend.save = save;
+  assert.equal(JSON.stringify(b.backend.data), before); assert.deepEqual(b.repo.recipes().map((r) => r.title), ['Mine']); assert.equal(b.repo.trouble, null); await b.repo.saveRecipe(rec('next', 'Next')); assert.equal(await b.repo.flush(), true); assert.equal((await new Repository(b.backend, now).init()).recipeCount(), 2);
+});
+
+test('a ZIP is read piece by piece from a Blob, and a wrong checksum is noticed', async () => {
+  const bytes = await zip([{ name: 'data.json', data: 'hello' }, { name: 'photos/a.jpg', data: new Uint8Array([1, 2, 3]) }]), list = await openZip(new Blob([bytes])); assert.deepEqual([...(await list[1].read())], [1, 2, 3]);
+  const bad = bytes.slice(); bad[bad.indexOf(104)] = 105; await assert.rejects((await openZip(bad))[0].read()); await assert.rejects(openZip(bytes.slice(0, 50)));
+});
+
+test('a whole kitchen from an Android phone arrives complete, and goes back the same', async (t) => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kitchen-')), 'kitchen.touchrecipe'); try { execFileSync('python3', ['tools/device/kitchen.py', file], { stdio: 'pipe' }); } catch (e) { return t.skip('needs Python with Pillow'); }
+  const h = await home(), bytes = new Uint8Array(readFileSync(file)), s = await h.mgr.restore(bytes, 'MERGE'); assert.equal(s.recipes, 18); assert.equal(s.missing, 0); assert.ok(s.photos > 3 && s.originals > 0 && s.cookbooks === 1);
+  const said = decode(new TextDecoder().decode((await unzip(bytes)).find((e) => e.name === 'data.json').data)), again = await home(); await again.mgr.restore((await h.mgr.exportZip()).bytes, 'REPLACE');
+  for (const r of said.recipes) assert.ok(sameContent(r, again.repo.recipe(r.id)), r.title); assert.deepEqual(again.repo.cookbooks()[0].chapters, said.cookbooks[0].chapters); assert.equal((await again.photos.all()).length, (await h.photos.all()).length);
+});
+
+/** The Filesystem plugin, in memory; `sick` cuts the next library file short, as a dying battery would. */
+class Disk {
+  constructor() { this.files = new Map(); this.sick = false; }
+  async writeFile({ path, data, encoding }) { if (this.sick && /library/.test(path)) { this.files.set(path, { data: data.slice(0, data.length / 2), encoding }); throw new Error('no power'); } this.files.set(path, { data, encoding }); return { uri: path }; }
+  async readFile({ path }) { const f = this.files.get(path); if (!f) throw new Error('missing'); return { data: f.data }; }
+  async deleteFile({ path }) { if (!this.files.delete(path)) throw new Error('missing'); }
+  async rmdir({ path }) { for (const k of [...this.files.keys()]) if (k.startsWith(path)) this.files.delete(k); }
+  async readdir({ path }) { return { files: [...this.files].filter(([k]) => k.startsWith(`${path}/`)).map(([k, f]) => ({ name: k.slice(path.length + 1), type: 'file', size: f.encoding ? f.data.length : atob(f.data).length })) }; }
+}
+test('when iOS clears the database, everything comes back from the second copy', async () => {
+  const fs = new Disk(), a = await home(), second = new SecondCopy({ ...a, fs, clock: now }); await family(a); await a.repo.saveRecipe({ ...a.repo.recipe('soup'), notes: 'more basil' }); await a.repo.deleteRecipe('soup'); a.prefs.setTheme('BERRY');
+  assert.equal((await second.write()).pictures, 7); assert.equal((await second.write()).pictures, 0, 'every picture is written once');
+  const empty = new MemoryBackend(), b = await home(empty); assert.equal(b.repo.fresh, true); const again = new SecondCopy({ ...b, fs, clock: now }); assert.equal((await again.find()).recipes, 1);
+  await again.bringBack(); await b.repo.init(); assert.ok(sameContent(b.repo.recipe('rose'), a.repo.recipe('rose'))); assert.equal((await b.repo.deletedRecipes())[0].title, 'Tomato Soup'); assert.equal((await b.repo.versions('soup'))[0].recipe.notes, '');
+  assert.equal((await b.photos.blob('ben.jpg')).size, 14); assert.equal((await b.drafts.file('card.jpg')).size, 21); assert.equal((await b.drafts.list())[0].recipe.title, 'Half a card'); assert.equal(new Prefs(b.storage).theme, 'BERRY'); assert.equal(b.repo.cookbooks().length, 1);
+});
+test('a second copy that was cut short never costs the last good one, and "delete everything" empties it', async () => {
+  const fs = new Disk(), a = await home(), second = new SecondCopy({ ...a, fs, clock: now }); await family(a); await second.write();
+  fs.sick = true; await a.repo.saveRecipe(rec('late', 'Late')); await assert.rejects(second.write()); assert.equal((await new SecondCopy({ ...a, fs }).find()).recipes, 2); fs.sick = false; await second.write(); assert.equal((await second.find()).recipes, 3);
+  const kept = await new Housekeeping({ ...a, secondCopy: second }, now).eraseEverything(true); assert.equal(kept.recipes, 3); assert.equal(a.repo.recipeCount(), 0); assert.ok(await a.photos.exists('rose.jpg'), 'the safety copy still needs it');
+  await a.copies.restore(kept.id); assert.equal(a.repo.recipeCount(), 3); await new Housekeeping({ ...a, secondCopy: second }, now).eraseEverything(false);
+  assert.equal((await a.photos.all()).length + (await a.backend.originalNames()).length + (await a.backend.keptIds()).length + (await a.copies.all()).length, 0); assert.equal((await second.find()).recipes, 0); assert.ok(![...fs.files.keys()].some((k) => /jpg|history/.test(k)));
+});
+
+test('clean-up only ever takes pictures that nothing has used for two days', async () => {
+  const h = await home(); await family(h); await h.repo.saveRecipe({ ...h.repo.recipe('rose'), photo: 'new.jpg' }); await h.backend.putPhoto('new.jpg', pic(16)); await h.backend.putPhoto('left.jpg', pic(17)); await h.repo.deleteRecipe('soup'); h.prefs.lastVersion = '1';
+  await h.housekeeping.upkeep('1'); assert.ok(await h.photos.exists('left.jpg')); clock += 3 * 86400000; await h.housekeeping.upkeep('1');
+  assert.equal(await h.photos.exists('left.jpg'), false); for (const n of [...photoFiles(rose()), 'book.jpg', 'new.jpg']) assert.ok(await h.photos.exists(n), n);
+  await h.housekeeping.upkeep('2'); assert.equal((await h.copies.all())[0].reason, 'AFTER_UPDATE');
+});

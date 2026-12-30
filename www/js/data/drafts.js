@@ -15,9 +15,10 @@ export class DraftStore {
     await this.backend.putDraft(d.id, d); this._changed(); return d;
   }
   async get(id) { return this.backend.getDraft(id); }
-  async list() {
+  /** Unfinished recipes, newest first. `all` includes the repairs of recipes that are in the collection already. */
+  async list({ all = false } = {}) {
     const out = [];
-    for (const id of await this.backend.draftIds()) { const d = await this.backend.getDraft(id); if (d && !d.recipeId) out.push(d); }
+    for (const id of await this.backend.draftIds()) { if (String(id).startsWith('link:')) continue; const d = await this.backend.getDraft(id); if (d && (all || !d.recipeId)) out.push(d); }
     return out.sort((a, b) => b.updatedAt - a.updatedAt);
   }
   async count() { return (await this.list()).length; }
@@ -54,5 +55,6 @@ export class DraftStore {
     const u = URL.createObjectURL(b); this.urls.set(name, u); return u;
   }
   async deleteFile(name) { if (!name) return; await this.backend.deleteOriginal(name); const u = this.urls.get(name); if (u) { URL.revokeObjectURL(u); this.urls.delete(name); } }
+  forgetUrls() { for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); }
   async deleteSourceFiles(source) { for (const f of allFiles(source || emptySource())) await this.deleteFile(f); }
 }

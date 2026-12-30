@@ -18,10 +18,10 @@ export function planTidy(recipes) {
   return out;
 }
 
-async function writeBackup({ repo, photos, prefs }, backend) {
+async function writeBackup({ repo, photos, prefs, drafts }) {
   if (!isNative()) return false;
   const fs = plugin('Filesystem'); if (!fs) return false;
-  const r = await new BackupManager({ repo, photos, prefs }).exportZip(false);
+  const r = await new BackupManager({ repo, photos, prefs, drafts }).exportZip(false);
   let bin = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) bin += String.fromCharCode(...r.bytes.subarray(i, i + 0x8000));
   await fs.writeFile({ path: 'Backups/before-amount-tidy.zip', data: btoa(bin), directory: 'DATA', recursive: true });
   return true;

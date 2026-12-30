@@ -12,7 +12,7 @@ const rec = (id, title, o = {}) => Recipe({ id, title, servings: 4, prepMinutes:
   ingredients: [Ingredient({ text: '1 lb pasta' }), Ingredient({ text: 'Sauce', header: true }), Ingredient({ text: '2 cloves garlic' })], directions: [Direction({ text: 'Boil.', timerSeconds: 600 })], ...o });
 const putPhoto = (a, name) => a.be.putPhoto(name, new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/jpeg' }));
 
-test('share: round trip keeps every field and the photo, with new ids', async () => {
+test('share: round trip keeps every field and the photo, under the sender’s own id', async () => {
   const a = await mk(); await putPhoto(a, 'p1.jpg'); await a.repo.saveRecipe(rec('r1', 'Spaghetti', { photo: 'p1.jpg' })); await a.repo.saveRecipe(rec('r2', 'Salad'));
   const s = await buildShare(a, ['r1', 'r2']); assert.equal(s.count, 2); assert.match(s.name, /\.touchrecipe$/);
   const b = await mk(); const parsed = await parseShare(s.bytes); const res = await importShared(b, parsed);
@@ -20,7 +20,7 @@ test('share: round trip keeps every field and the photo, with new ids', async ()
   for (const k of ['title', 'servings', 'prepMinutes', 'cookMinutes', 'course', 'notes', 'sourceUrl', 'sourceName', 'photoFrame', 'photo']) assert.deepEqual(got[k], orig[k], k);
   assert.deepEqual(got.ingredients.map((i) => [i.text, i.header]), orig.ingredients.map((i) => [i.text, i.header]));
   assert.deepEqual(got.directions.map((d) => [d.text, d.timerSeconds]), orig.directions.map((d) => [d.text, d.timerSeconds]));
-  assert.notEqual(got.id, 'r1'); assert.ok(await b.photos.exists('p1.jpg'));
+  assert.equal(got.id, 'r1', 'so that it is recognised when it is sent again'); assert.ok(await b.photos.exists('p1.jpg'));
 });
 test('share: the sender keeps everything untouched', async () => {
   const a = await mk(); await a.repo.saveRecipe(rec('r1', 'A')); const before = JSON.stringify(a.repo.recipe('r1')); await buildShare(a, ['r1']); assert.equal(JSON.stringify(a.repo.recipe('r1')), before);
@@ -33,7 +33,7 @@ test('share: duplicates are found by id, or by title + source, never by title al
   assert.ok(findDuplicate(rec('z', 'Spaghetti', { sourceUrl: 'http://www.x.com/a/' }), mine));
   const noUrl = [rec('m2', 'Toast', { sourceUrl: null })]; assert.ok(findDuplicate(rec('q', 'Toast', { sourceUrl: null }), noUrl));
   assert.equal(findDuplicate(rec('q', 'Toast', { sourceUrl: null, ingredients: [] }), noUrl), null);
-  assert.equal(classify([rec('z', 'Soup')], mine)[0].dup, null);
+  assert.equal(classify([rec('z', 'Soup')], mine)[0].state, 'NEW');
 });
 test('share: duplicate choices - skip (default), copy, replace + undo; others are added', async () => {
   const a = await mk(); await a.repo.saveRecipe(rec('r1', 'Spaghetti', { notes: 'sender version' })); await a.repo.saveRecipe(rec('r2', 'Salad'));
@@ -51,10 +51,12 @@ test('share: undo removes what was added', async () => {
   const a = await mk(); await a.repo.saveRecipe(rec('r1', 'A')); const parsed = await parseShare((await buildShare(a, ['r1'])).bytes);
   const b = await mk(); const r = await importShared(b, parsed); assert.equal(b.repo.recipes().length, 1); await r.undo(); assert.equal(b.repo.recipes().length, 0);
 });
-test('share: a photo the receiver already has is copied under a new name for a copy', async () => {
+test('share: a copy keeps its photo, and another picture under the same name is never replaced', async () => {
   const a = await mk(); await putPhoto(a, 'p1.jpg'); await a.repo.saveRecipe(rec('r1', 'A', { photo: 'p1.jpg' }));
   const parsed = await parseShare((await buildShare(a, ['r1'])).bytes); await importShared(a, parsed, { r1: 'copy' });
-  const c = a.repo.recipes().find((r) => r.title === 'A (shared)'); assert.ok(c.photo && c.photo !== 'p1.jpg'); assert.ok(await a.photos.exists(c.photo));
+  const c = a.repo.recipes().find((r) => r.title === 'A (shared)'); assert.ok(await a.photos.exists(c.photo));
+  const b = await mk(); await b.be.putPhoto('p1.jpg', new Blob([new Uint8Array(9)])); await importShared(b, parsed); const got = b.repo.recipe('r1');
+  assert.notEqual(got.photo, 'p1.jpg'); assert.equal((await b.photos.blob(got.photo)).size, 4); assert.equal((await b.photos.blob('p1.jpg')).size, 9);
 });
 test('share: bad files change nothing and say so', async () => {
   for (const bytes of [new Uint8Array(0), new TextEncoder().encode('hello'), new TextEncoder().encode('{"format":"other"}'), new TextEncoder().encode('{"format":"touch-recipe-backup","version":99,"recipes":[]}'), new TextEncoder().encode('{"format":"touch-recipe-backup","version":1,"recipes":[]}'), new Uint8Array([0x50, 0x4B, 1, 2, 3, 4, 5])])

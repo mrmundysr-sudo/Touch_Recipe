@@ -12,7 +12,7 @@ export function splashScreen(params, ctx, nav) {
   // Prepare local data while the splash is visible, but never trap the user: a hard 1.6 s ceiling and tap-to-skip.
   (async () => {
     const min = new Promise((r) => setTimeout(r, 900));
-    await Promise.race([(async () => { await ctx.repo.ensureSeeded(); await ctx.photos.sweep(new Set(ctx.repo.recipes().map((r) => r.photo).filter(Boolean))); })(), new Promise((r) => setTimeout(r, 1600))]).catch(() => {});
+    await Promise.race([ctx.repo.ensureSeeded(), new Promise((r) => setTimeout(r, 1600))]).catch(() => {});
     await min; go();
   })();
   return art;

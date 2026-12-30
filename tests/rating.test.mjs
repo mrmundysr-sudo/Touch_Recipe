@@ -44,7 +44,7 @@ test('Top rated works with Favorites only and a category', () => {
   assert.deepEqual(filter(rec, [{ id: 'x', name: 'X' }], '', 'x', true, Sort.TOP_RATED).map((r) => r.id), ['a', 'b']);
 });
 
-const fakePhotos = () => { const m = new Map(); return { backend: { putPhoto: async (n, b) => m.set(n, b) }, blob: async (n) => m.get(n) ?? null, exists: async (n) => m.has(n), m }; };
+const fakePhotos = () => { const m = new Map(); return { backend: { putPhoto: async (n, b) => m.set(n, b) }, blob: async (n) => m.get(n) ?? null, all: async () => [], exists: async (n) => m.has(n), m }; };
 async function setup() { const repo = await mk(); return { repo, mgr: new BackupManager({ repo, photos: fakePhotos(), prefs: new Prefs(new MemoryStorage()), clock: () => 5 }) }; }
 
 test('backup: the rating survives export and restore; older backups and bad values restore as not rated', async () => {

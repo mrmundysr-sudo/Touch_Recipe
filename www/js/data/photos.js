@@ -37,6 +37,6 @@ export class PhotoStore {
   }
   async delete(name) { if (name) { await this.backend.deletePhoto(name); const u = this.urls.get(name); if (u) { URL.revokeObjectURL(u); this.urls.delete(name); } } }
   async all() { return this.backend.photoNames(); }
-  /** Removes photos that no recipe refers to (called at startup). */
-  async sweep(referenced) { for (const n of await this.all()) if (!referenced.has(n)) await this.delete(n); }
+  /** Lets go of the links to pictures shown so far, after everything was deleted. */
+  forgetUrls() { for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); }
 }

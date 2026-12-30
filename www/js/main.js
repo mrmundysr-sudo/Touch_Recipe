@@ -1,8 +1,8 @@
 // App boot: storage, preferences, theme, art manifest, routes.
-import { h } from './ui/dom.js';
+import { h, mount } from './ui/dom.js';
 import { ArtLoader } from './ui/art.js';
 import { Nav, Routes } from './ui/nav.js';
-import { initSnack, initOverlays } from './ui/widgets.js';
+import { initSnack, initOverlays, say } from './ui/widgets.js';
 import { Repository } from './data/repo.js';
 import { IdbBackend } from './data/idb.js';
 import { PhotoStore } from './data/photos.js';
@@ -43,28 +43,33 @@ function applyTheme(prefs) {
 
 import { ImportService } from './data/importer.js';
 import { plugin } from './data/native.js';
+import { SecondCopy } from './data/secondcopy.js';
+import { SafetyCopies } from './data/copies.js';
+import { Housekeeping } from './data/housekeeping.js';
+import { openLibrary, watchSaving } from './data/safekeeping.js';
 export async function boot({ backend = new IdbBackend(), storage = globalThis.localStorage } = {}) {
   const prefs = new Prefs(storage);
   applyTheme(prefs);
   prefs.subscribe(() => applyTheme(prefs));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(prefs));
   try { navigator.storage?.persist?.(); } catch { /* best effort: ask the OS not to evict recipes under storage pressure */ }
-  const repo = await new Repository(backend).init();
+  const root = document.getElementById('app'), repo = new Repository(backend), drafts = new DraftStore(backend);
+  const secondCopy = new SecondCopy({ repo, drafts, backend, storage });
+  const broughtBack = await openLibrary(root, { repo, second: secondCopy }); mount(root);
   const photos = new PhotoStore(backend);
   const art = await new ArtLoader('art/').init();
   const weekState = { v: Planner.weekStart(Planner.today(), prefs.sundayStart ? 0 : 1), subs: new Set(), get value() { return this.v; }, set(x) { this.v = x; this.subs.forEach((f) => f()); }, subscribe(f) { this.subs.add(f); return () => this.subs.delete(f); } };
-  const drafts = new DraftStore(backend);
   const importer = new ImportService({ photos, originals: drafts });
   let appInfo = null; try { appInfo = await plugin('App')?.getInfo?.(); } catch { /* browser */ }
-  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, week: weekState, importSession: { draft: null, photoFile: null, photos: null, clear() { this.draft = null; this.photoFile = null; this.photos = null; } }, pending: { share: null } };
-  const root = document.getElementById('app');
+  const copies = new SafetyCopies({ repo, prefs });
+  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, copies, secondCopy, week: weekState, importSession: { draft: null, photoFile: null, photos: null, clear() { this.draft = null; this.photoFile = null; this.photos = null; } }, pending: { share: null } };
+  ctx.housekeeping = new Housekeeping(ctx);
   const host = h('div', { id: 'host', style: 'position:absolute;inset:0' });
   root.append(host);
   initOverlays(root); initSnack(root);
-  // originals kept for recipes that no longer exist (deleted earlier, undo window long gone) are removed
-  try { const keep = new Set(repo.recipes().map((r) => r.id)); for (const o of await drafts.allLinked()) if (!keep.has(o.recipeId)) await drafts.unlink(o.recipeId); } catch (e) { console.error(e); }
+  watchSaving(root, { repo, sendCopy: () => import('./screens/utility.js').then((m) => m.sendBackup(ctx)).catch((e) => console.error(e)) });
   // one-time amount clean-up (decimals -> fractions), after a backup, with Undo
-  try { const [{ runAmountTidy }, { undoable, say }] = await Promise.all([import('./data/tidyrun.js'), import('./ui/widgets.js')]); setTimeout(() => runAmountTidy(ctx, { say, undoable }).catch((e) => console.error(e)), 1500); } catch (e) { console.error(e); }
+  try { const [{ runAmountTidy }, { undoable }] = await Promise.all([import('./data/tidyrun.js'), import('./ui/widgets.js')]); setTimeout(() => runAmountTidy(ctx, { say, undoable }).catch((e) => console.error(e)), 1500); } catch (e) { console.error(e); }
   await registerLateRoutes();
   const nav = new Nav(host, routes, ctx);
   ctx.nav = nav;
@@ -72,6 +77,9 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   window.__app = { ctx, nav };
   import('./data/reminders.js').then((m) => m.watchReminders(ctx, nav)).catch((e) => console.error(e));
   nav.go(Routes.SPLASH, {}, { root: true });
+  // quietly, once the kitchen is up: copies the app keeps by itself, and a tidy of pictures nothing uses
+  setTimeout(() => { secondCopy.watch(); ctx.housekeeping.upkeep(appInfo ? `${appInfo.version} (${appInfo.build})` : '').catch((e) => console.error(e)); }, 4000);
+  if (broughtBack) setTimeout(() => say(`Your ${broughtBack.recipes} recipe${broughtBack.recipes === 1 ? '' : 's'} were brought back from the copy on this phone.`, { ms: 9000 }), 2500);
   if (window.__TOUR__) setTimeout(() => import('./tour.js').then((m) => m.runTour({ ctx, nav })).catch((e) => console.error(e)), 2500);
   return { ctx, nav };
 }

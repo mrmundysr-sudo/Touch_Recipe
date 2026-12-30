@@ -9,8 +9,21 @@ export const Direction = (o) => ({ id: newId(), text: '', timerSeconds: null, he
 export const Recipe = (o = {}) => ({
   id: newId(), title: '', description: '', notes: '', photo: null, sourceUrl: null, sourceName: null, cuisine: null,
   prepMinutes: null, cookMinutes: null, totalMinutes: null, servings: null, ingredients: [], directions: [], categoryIds: [],
-  favorite: false, rating: null, rawSource: null, createdAt: 0, updatedAt: 0, ...def(o),
+  favorite: false, rating: null, rawSource: null, family: null, variationOf: null, variationOfTitle: null, createdAt: 0, updatedAt: 0, ...def(o),
 });
+/** Who a recipe comes from, its story, the family's photographs and memories. Every field is what somebody typed; nothing is required. */
+export const FamilyStory = (o) => ({ from: '', since: '', place: '', occasion: '', story: '', photos: [], memories: [], ...def(o ?? {}) });
+export const FamilyPhoto = (o) => ({ file: '', caption: '', ...def(o) });
+export const Memory = (o) => ({ id: newId(), date: '', text: '', photo: null, by: '', ...def(o) });
+export const familyIsEmpty = (f) => !f || (!['from', 'since', 'place', 'occasion', 'story'].some((k) => (f[k] ?? '').trim()) && !(f.photos ?? []).length && !(f.memories ?? []).length);
+/** Every picture a recipe uses: cover, step pictures, the family's photographs and the pictures with memories. */
+export const photoFiles = (r) => [...new Set([r.photo, ...(r.directions ?? []).map((d) => d.image), ...(r.family?.photos ?? []).map((p) => p.file), ...(r.family?.memories ?? []).map((m) => m.photo)].filter(Boolean))];
+/** The recipe with every picture under another name; `name(file)` gives the new name, or null when the picture did not come along. */
+export const withPhotos = (r, name) => ({ ...r, photo: r.photo ? name(r.photo) : null, directions: (r.directions ?? []).map((d) => (d.image ? { ...d, image: name(d.image) } : d)),
+  family: r.family ? { ...r.family, photos: (r.family.photos ?? []).map((p) => ({ ...p, file: name(p.file) })).filter((p) => p.file), memories: (r.family.memories ?? []).map((m) => (m.photo ? { ...m, photo: name(m.photo) } : m)) } : null });
+/** A family cookbook: chapters of recipes, a dedication and a cover. */
+export const Cookbook = (o) => ({ id: newId(), title: '', subtitle: '', dedication: '', cover: null, chapters: [], createdAt: 0, updatedAt: 0, cards: true, paper: '', ...def(o) });
+export const Chapter = (o) => ({ id: newId(), title: '', intro: '', recipeIds: [], ...def(o) });
 /** A rating is a whole number from 1 to 5, or null (not rated). Anything else in a file or backup is treated as not rated. */
 export const normalizeRating = (n) => (Number.isInteger(n) && n >= 1 && n <= 5 ? n : null);
 /** Tapping the star that is already the rating clears it; any other star sets it. */
@@ -21,8 +34,9 @@ export const GroceryItem = (o) => ({
 });
 
 export const effectiveTotal = (r) => r.totalMinutes ?? ((r.prepMinutes != null || r.cookMinutes != null) ? (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0) : null);
+const familyText = (f) => (f ? [f.from, f.since, f.place, f.occasion, f.story, ...(f.photos ?? []).map((p) => p.caption), ...(f.memories ?? []).flatMap((m) => [m.text, m.by])].filter(Boolean).join('\n') : '');
 export const searchText = (r) => (
-  [r.title, r.description, r.notes, r.sourceUrl ?? '', r.sourceName ?? '', r.cuisine ?? '', ...r.ingredients.map((i) => i.text)].join('\n') + '\n'
+  [r.title, r.description, r.notes, r.sourceUrl ?? '', r.sourceName ?? '', r.cuisine ?? '', ...r.ingredients.map((i) => i.text), familyText(r.family)].join('\n') + '\n'
 ).toLowerCase();
 
 export const Confidence = { HIGH: 'HIGH', MEDIUM: 'MEDIUM', LOW: 'LOW' };

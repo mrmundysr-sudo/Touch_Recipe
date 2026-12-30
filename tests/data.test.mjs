@@ -54,7 +54,7 @@ test('repo: persists through the backend and notifies subscribers', async () => 
 
 test('zip: stored round trip with crc and unicode names', async () => {
   const data = new TextEncoder().encode('{"hello":"wörld"}'); const photo = Uint8Array.from({ length: 5000 }, (_, i) => i % 251);
-  const out = await unzip(zip([{ name: 'data.json', data }, { name: 'photos/ä.jpg', data: photo }]));
+  const out = await unzip(await zip([{ name: 'data.json', data }, { name: 'photos/ä.jpg', data: photo }]));
   assert.deepEqual(out.map((e) => e.name), ['data.json', 'photos/ä.jpg']); assert.deepEqual([...out[1].data], [...photo]); assert.equal(new TextDecoder().decode(out[0].data), '{"hello":"wörld"}');
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
 });
@@ -68,7 +68,7 @@ test('zip: reads deflate entries (what Android backups contain)', async () => {
   await assert.rejects(() => unzip(new Uint8Array([1, 2, 3])));
 });
 
-const fakePhotos = () => { const m = new Map(); return { backend: { putPhoto: async (n, b) => m.set(n, b) }, blob: async (n) => m.get(n) ?? null, exists: async (n) => m.has(n), m }; };
+const fakePhotos = () => { const m = new Map(); return { backend: { putPhoto: async (n, b) => m.set(n, b) }, all: async () => [...m.keys()], blob: async (n) => m.get(n) ?? null, exists: async (n) => m.has(n), m }; };
 async function setup() { const repo = await mk(); const photos = fakePhotos(); const prefs = new Prefs(new MemoryStorage()); return { repo, photos, prefs, mgr: new BackupManager({ repo, photos, prefs, clock: () => 5 }) }; }
 
 test('backup: round trip through a ZIP with photos and every data type', async () => {
@@ -77,7 +77,7 @@ test('backup: round trip through a ZIP with photos and every data type', async (
   const { bytes, recipes } = await a.mgr.exportZip(); assert.equal(recipes, 1);
   const b = await setup(); b.prefs.setTheme('LIGHT');
   const s = await b.mgr.restore(bytes, 'REPLACE');
-  assert.deepEqual(s, { recipes: 1, categories: a.repo.categories().length, meals: 1, groceries: 1, photos: 1, keptList: false });
+  assert.deepEqual([s.recipes, s.categories, s.meals, s.groceries, s.photos, s.keptList, s.added, s.missing], [1, a.repo.categories().length, 1, 1, 1, false, 1, 0]);
   assert.equal(b.repo.recipe('r1').title, 'Spaghetti'); assert.equal(b.repo.mealsFor(WEEK, '2026-11-08')[0].servings, 6); assert.equal(b.repo.shopList().live()[0].label, 'Milk'); assert.equal(b.prefs.theme, 'GARDEN'); assert.ok(b.photos.m.has('p1.jpg'));
 });
 test('backup: merge keeps newer local recipes; replace swaps everything', async () => {
@@ -94,7 +94,7 @@ test('backup: validation never touches data when the file is bad', async () => {
   assert.equal(a.repo.recipeCount(), 1);
 });
 test('backup: a recipes-only JSON export restores too', async () => {
-  const a = await setup(); await a.repo.saveRecipe(sample()); const { text } = a.mgr.exportRecipesJson(); assert.equal(decode(text).categories.length, 0);
+  const a = await setup(); await a.repo.saveRecipe(sample()); const { text } = await a.mgr.exportRecipesJson(); assert.equal(decode(text).categories.length, 0);
   const b = await setup(); const s = await b.mgr.restore(new TextEncoder().encode(text), 'MERGE'); assert.equal(s.recipes, 1); assert.equal(b.repo.recipe('r1').title, 'Spaghetti');
 });
 test('backup: reads a file in the Android format (field names and defaults)', async () => {

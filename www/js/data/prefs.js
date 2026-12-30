@@ -52,6 +52,24 @@ export class Prefs {
   get amountTidyUndo() { try { return JSON.parse(this._str('amount_tidy_v1_undo', 'null')); } catch { return null; } }
   set amountTidyUndo(v) { this._set('amount_tidy_v1_undo', v == null ? 'null' : JSON.stringify(v)); }
 
+  // ---- keeping the library safe
+  /** The last backup somebody made: { at, recipes }; at = 0 when there is none. */
+  get lastBackup() { return { at: Number(this._str('backup_at', '0')) || 0, recipes: Number(this._str('backup_recipes', '0')) || 0 }; }
+  recordBackup(at, recipes) { this._set('backup_recipes', recipes); this._set('backup_at', at); }
+  forgetBackup() { this.recordBackup(0, 0); }
+  get lastVersion() { return this._str('last_version', ''); }
+  set lastVersion(v) { this._set('last_version', v); }
+  get dailyCopyAt() { return Number(this._str('daily_copy_at', '0')) || 0; }
+  set dailyCopyAt(v) { this._set('daily_copy_at', v); }
+  get tidiedAt() { return Number(this._str('tidied_at', '0')) || 0; }
+  set tidiedAt(v) { this._set('tidied_at', v); }
+  /** Pictures nothing used at the last tidy; those still unused at the next one are removed. */
+  get idlePhotos() { try { return JSON.parse(this._str('idle_photos', '[]')); } catch { return []; } }
+  set idlePhotos(v) { this._set('idle_photos', JSON.stringify(v)); }
+  /** How this person signs what they send, if they typed it. */
+  get senderName() { return this._str('sender_name', ''); }
+  set senderName(v) { this._set('sender_name', String(v ?? '').trim().slice(0, 60)); }
+
   get welcomeSeen() { return this._bool('welcome_seen', false); }
   set welcomeSeen(v) { this._set('welcome_seen', v); }
   get notifAsked() { return this._bool('notif_asked', false); }
