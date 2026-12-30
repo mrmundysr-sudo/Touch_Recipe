@@ -40,7 +40,11 @@ jobs:
           set -euo pipefail
           git worktree add ../old d0f9d5a; cp tools/device/Seed151.kt ../old/app/src/androidTest/java/com/mundymorning/touchrecipe/
           cd ../old; ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain | tail -5
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/built/old.apk"; cp app/build/outputs/apk/androidTest/debug/*.apk "$GITHUB_WORKSPACE/built/old-test.apk"; ls -la "$GITHUB_WORKSPACE/built"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/built/old.apk"; cp app/build/outputs/apk/androidTest/debug/*.apk "$GITHUB_WORKSPACE/built/old-test.apk"
+          # for the comparison of speed and memory: built as for the store, signed with this machine's throw-away test key
+          export TR_KEYSTORE=$HOME/.android/debug.keystore TR_KEYSTORE_PASSWORD=android TR_KEY_ALIAS=androiddebugkey TR_KEY_PASSWORD=android
+          [ -f "$TR_KEYSTORE" ] || TR_KEYSTORE=$(find "$HOME" -name debug.keystore | head -1); ./gradlew :app:assembleRelease -PstudioAbi=x86_64 --console=plain | tail -5
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/built/old-release.apk"; ls -la "$GITHUB_WORKSPACE/built"
       - uses: actions/upload-artifact@v4
         with: { name: built, path: built, retention-days: 1, compression-level: 0 }
 
@@ -52,7 +56,9 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.build.outputs.what) }}
-    name: ${{ matrix.do }} on Android API ${{ matrix.api }} ${{ matrix.areas }}
+    name: ${{ matrix.do }} on Android API ${{ matrix.api }} ${{ matrix.areas }} ${{ matrix.mode }}
+    env:
+      MODE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -73,6 +79,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 6000M
+          emulator-build: 13610412   # 35.6.11; the 37.3.10 that is installed otherwise dies within seconds of the app's first picture
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash tools/device/ci.sh ${{ matrix.do }} ${{ matrix.areas }}
@@ -87,6 +94,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 6000M
+          emulator-build: 13610412   # 35.6.11; the 37.3.10 that is installed otherwise dies within seconds of the app's first picture
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash tools/device/ci.sh ${{ matrix.do }} ${{ matrix.areas }}

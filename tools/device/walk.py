@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A walk through the whole app on a phone or a virtual one, with real taps, typing and swipes.
 
-    tools/device/walk.py <package> <folder for pictures> [areas …] [--kitchen file.touchrecipe] [--fresh]
+    tools/device/walk.py <package> <folder for pictures> [areas …] [--kitchen file.touchrecipe] [--fresh] [--anna file.touchrecipe] [--apk file.apk]
 
 Without areas it does all of them. Every step says what it checked; a step that fails leaves a picture and the walk goes on.
 The phone needs animations off (see tools/device/README.md). SLOW=2.5 gives a virtual phone without hardware support more time.
@@ -29,20 +29,29 @@ class Walk(Phone):
                 return
             if seen == "#welcome-done":
                 self.tap(seen); continue
-            top = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'")
-            if self.p not in top:
+            if self.p not in self.front():
                 self.start(); time.sleep(1.5 * SLOW); continue
-            self.back()
+            self.back(); time.sleep(0.4 * SLOW)                                  # the page that closes is on top for a moment and would take the next touch
         self.stop(); self.start(); self.wait("#art:rolodex", seconds=60)
 
     def hub(self, thing, page):
-        self.home(); self.tap(f"#art:{thing}"); self.wait(page)
+        self.home(); self.tap(f"#art:{thing}")
+        if not self.wait(page, seconds=8, quiet=True):
+            print(f"      note: the first tap on {thing} opened nothing", flush=True); self.tap(f"#art:{thing}"); self.wait(page)
 
     def recipe(self, id="roast", title="Sunday Pot Roast"):
         self.home(); self.tap("#art:rolodex"); self.wait("#recipe-list", "#rolodex-card")
         if not self.sees(f"#recipe-card:{id}"):
             self.tap("#art:search"); self.tap("#search-field"); self.write(re.sub(r"[^A-Za-z ]", " ", title).strip()); self.hide_keyboard()
         self.tap(f"#recipe-card:{id}"); self.wait("#ingredient-list", "#servings-value")
+
+    def start_timer(self):
+        """The first timer asks in the app's own words, then Android asks; both are answered with yes."""
+        self.tap("#timer-button"); time.sleep(1 * SLOW)
+        if self.sees("Timer alerts"):
+            self.shot("timer-alerts"); self.tap("Continue"); yes = self.wait("Allow", seconds=10, quiet=True)
+            if yes:
+                self.shot("timer-permission"); self.tap(yes); time.sleep(0.8 * SLOW)
 
     def text_of(self, what):
         n = self.find(what)
@@ -120,10 +129,10 @@ def collection(w, a):
 @area
 def recipe(w, a):
     def page():
-        w.recipe(); w.shot("recipe"); w.reach("#servings-value"); w.tap("#art:serv_inc"); w.tap("#art:serv_inc"); time.sleep(0.6 * SLOW)
-        assert "8" in w.inside("#servings-value") + w.text_of("#servings-value"), "servings did not change"
-        w.reach("#edit-ingredients"); w.shot("recipe-servings"); words = " ".join(n.words for n in w.nodes()); assert "4-5 1/3" in words or "4–5" in words or "5 1/3" in words or "4-" in words, words[:500]
-        w.tap("#art:serv_dec"); w.tap("#art:serv_dec")
+        w.recipe(); w.shot("recipe"); w.reach("#servings-value"); was = w.inside("#servings-value"); w.tap("#art:serv_inc"); w.tap("#art:serv_inc"); time.sleep(0.6 * SLOW)
+        now = w.inside("#servings-value"); assert was != now and "8" in now, (was, now)
+        w.reach("#ingredient:*"); w.shot("recipe-servings"); first = w.inside("#ingredient:*"); assert re.search(r"4\s*[-–]\s*5", first), first      # 3 to 4 lb for 6 is 4 to 5 1/3 lb for 8
+        w.up(); w.tap("#art:serv_dec"); w.tap("#art:serv_dec"); return f"for {now}: {first[:60]}"
 
     def family():
         w.recipe(); w.reach("#story-card"); w.shot("recipe-family"); w.tap("#story-card"); w.wait("#family-page"); w.shot("family")
@@ -151,7 +160,7 @@ def cooking(w, a):
     def cook():
         w.recipe(); w.tap("#art:cook"); w.wait("#step-text"); time.sleep(0.8 * SLOW); w.shot("cook-1"); first = w.text_of("#step-text")
         w.tap("#art:next"); time.sleep(0.6 * SLOW); second = w.text_of("#step-text"); assert first != second and second, (first, second)
-        w.tap("#timer-button"); time.sleep(4 * SLOW); w.shot("cook-timer"); left = w.text_of("#clock-face"); assert "04:" in left, left
+        w.start_timer(); time.sleep(3 * SLOW); w.shot("cook-timer"); left = w.text_of("#clock-face"); assert "04:" in left, left
         return f"step 2 of the pot roast, timer at {left}"
 
     def leave():
@@ -190,7 +199,10 @@ def planning(w, a):
 @area
 def groceries(w, a):
     def listed():
-        w.hub("grocery", "#shop-list"); w.shot("groceries"); n = len(w.find("#shop-check:*")); assert n > 3, n
+        w.hub("grocery", "#shop-list")
+        if w.sees("#shop-add-week"):
+            w.shot("groceries-empty"); w.reach("#shop-add-week"); w.tap("#shop-add-week"); w.wait("#shop-check:*", seconds=30); time.sleep(1 * SLOW)
+        w.shot("groceries"); n = len(w.find("#shop-check:*")); assert n > 3, n
         w.tap("#shop-entry"); w.write("2 lb potatoes, milk, paper towels"); w.tap("#shop-add-now"); time.sleep(1 * SLOW); w.hide_keyboard(); w.reach("~Paper towels"); w.shot("groceries-added")
 
     def tick():
@@ -256,12 +268,30 @@ def safekeeping(w, a):
 def sharing(w, a):
     def send():
         w.recipe(); w.tap("#detail-more"); w.wait("#detail-send"); w.tap("#detail-send"); w.wait("#send-go", "#send-parcel"); w.shot("send"); w.reach("#send-go"); w.tap("#send-go"); time.sleep(5 * SLOW); w.shot("send-sheet")
-        top = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'"); w.back(); assert w.p not in top or w.sees("#send-status"), top
-        return top.strip()[-90:]
+        top = w.front(); w.back(); assert w.p not in top or w.sees("#send-status"), top
+        return top[-90:]
 
     def receive():
-        w.home(); adb("push", a.kitchen, "/sdcard/Download/from-anna.touchrecipe")
+        """Anna sends her version of our soup and a recipe that is new here. Nothing of ours may change without a tap."""
+        adb("push", a.anna, "/sdcard/Download/from-anna.touchrecipe"); sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/from-anna.touchrecipe")
+        w.hub("drawer", "#art:print"); w.tap("#art:print"); w.wait("#open-shared"); w.shot("print-and-share"); w.reach("#open-shared"); w.tap("#open-shared"); w.pick_file("from-anna.touchrecipe")
+        w.wait("#receive-summary", seconds=60); w.shot("receive"); said = w.text_of("#receive-summary"); assert "1 new" in said and "1 different" in said, said
+        w.down(0.4); w.shot("receive-below"); button = w.inside("#receive-add"); w.reach("#receive-add"); w.tap("#receive-add"); w.wait("#recipe-list", seconds=40); time.sleep(1 * SLOW); w.shot("received")
+        w.recipe("plums", "Plum Cake"); w.shot("received-recipe"); return f"{said[:60]}; “{button}”"
+
+    def opened():
+        """The same file tapped in Android's own Files app."""
+        w.home(); files = next((p for p in ("com.google.android.documentsui", "com.android.documentsui") if p in sh("pm list packages documentsui")), ""); sh(f"am start -n {files}/com.android.documentsui.files.FilesActivity"); time.sleep(2.5 * SLOW); w.shot("files-app")
+        w.pick_file("from-anna.touchrecipe"); time.sleep(1.5 * SLOW); seen = w.wait("#receive-summary", "~Recipe Preview", "~Touch Recipe", seconds=30); w.shot("files-opened")
+        if seen != "#receive-summary":                                           # two apps can open it, so Android asks which
+            w.tap(seen); time.sleep(1 * SLOW); once = w.sees("Just once", "JUST ONCE")
+            if once:
+                w.tap(once)
+            w.wait("#receive-summary", seconds=40)
+        w.shot("files-received"); said = w.text_of("#receive-summary"); w.tap("#receive-close"); return said[:80]
     w.step("Sending a recipe opens Android's share sheet", send)
+    w.step("What Anna sent", receive)
+    w.step("Opening what Anna sent from the Files app", opened)
 
 
 @area
@@ -270,7 +300,7 @@ def printing(w, a):
         w.recipe(); w.tap("#detail-more"); w.reach("#detail-print"); w.tap("#detail-print"); w.wait("#page:0", seconds=60); time.sleep(3 * SLOW); w.shot("pages"); w.tap("#page:0"); w.wait("#page-close"); time.sleep(4 * SLOW); w.shot("page-large"); w.tap("#page-close"); w.wait("#pages-print")
 
     def dialog():
-        w.tap("#pages-print"); time.sleep(8 * SLOW); w.shot("print-dialog"); seen = " ".join(n.words for n in w.nodes()); top = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'"); w.back(); assert "printspooler" in top or "PDF" in seen, top + seen[:200]
+        w.tap("#pages-print"); time.sleep(8 * SLOW); w.shot("print-dialog"); seen = " ".join(n.words for n in w.nodes()); top = w.front(); w.back(); assert "printspooler" in top or "PDF" in seen, top + seen[:200]
         return "Android's print dialog opens with the pages"
 
     def book():
@@ -287,7 +317,7 @@ def printing(w, a):
 def drawer(w, a):
     def each():
         for id, page in (("settings", "Settings"), ("categories", "Category Management"), ("themes", "Themes"), ("help", "Help"), ("tools", "Timer & Tools")):
-            w.home(); w.tap("#art:drawer"); w.tap(f"#art:{id}"); w.wait(f"#utility:{page}"); w.shot("drawer-" + id)
+            w.home(); w.tap("#art:drawer"); w.tap(f"#art:{id}"); w.wait(f"#utility:{page}", "#tool-timer"); w.shot("drawer-" + id)
         return "Settings, Categories, Themes, Help, Timer & Tools"
 
     def dark():
@@ -297,10 +327,51 @@ def drawer(w, a):
     w.step("The dark theme", dark)
 
 
+@area
+def restart(w, a):
+    """The phone is switched off and on again while a timer counts."""
+    def reboot():
+        w.recipe(); w.tap("#art:cook"); w.wait("#step-text"); w.tap("#art:next"); time.sleep(0.6 * SLOW); w.start_timer(); time.sleep(2 * SLOW); left = w.text_of("#clock-face"); began = time.time(); assert "04:" in left, left
+        adb("reboot"); time.sleep(12); adb("wait-for-device", timeout=240); end = time.time() + 240
+        while sh("getprop sys.boot_completed").strip() != "1" and time.time() < end:
+            time.sleep(2)
+        up = time.time() - began; sh("input keyevent 82"); end = time.time() + 120; set_again = ""
+        while not set_again and time.time() < end:
+            set_again = sh(f"dumpsys alarm | grep -A4 '{w.p}' | grep -m1 -B1 -A3 TimerReceiver"); time.sleep(3)
+        w.eyes.start(); assert set_again, "no alarm for the timer after the restart"
+        w.start(); w.wait("#art:stove", seconds=60); w.home(); time.sleep(1 * SLOW); w.shot("restart-kitchen"); w.tap("#art:stove"); w.wait("#clock-face"); time.sleep(0.6 * SLOW); now = w.text_of("#clock-face"); w.shot("restart-cook"); passed = time.time() - began
+        m, s = (int(x) for x in re.search(r"(\d+):(\d\d)", now).groups()); m0, s0 = (int(x) for x in re.search(r"(\d+):(\d\d)", left).groups()); wrong = abs((m0 * 60 + s0) - passed - (m * 60 + s)); assert wrong < 6, f"{left} before, {passed:.0f} s later {now}"
+        w.key(3); w.until = began + m0 * 60 + s0; return f"back after {up:.0f} s, the alarm was set again by itself, the clock is right ({now})"
+
+    def rings():
+        time.sleep(max(0, w.until - time.time()) + 6); shade = sh("dumpsys notification --noredact"); mine = [x.strip() for x in shade.splitlines() if "android.title" in x or "android.text" in x]
+        sh("cmd statusbar expand-notifications"); time.sleep(1.5 * SLOW); w.shot("restart-rings"); seen = " ".join(n.words for n in w.nodes()); sh("cmd statusbar collapse"); assert re.search(r"[Tt]ime.s up|is done|finished", seen), seen[:300] + " | " + " ".join(mine)[:300]
+        return "it rings with the app closed: " + next((x for x in mine if re.search(r"[Tt]ime.s up|done|finished", x)), "")[:90]
+    if w.step("A timer lives through a restart of the phone", reboot):
+        w.step("It rings when its time is up", rings)
+
+
+@area
+def android_backup(w, a):
+    """Android's own backup, on a new phone with nothing but the person's Google account. Android's test service on the phone stands in for Google's."""
+    def saved():
+        sh("bmgr enable true"); names = [x.strip(" *") for x in sh("bmgr list transports").splitlines()]; local = next((x for x in names if "LocalTransport" in x), None); assert local, names
+        sh("settings put secure backup_local_transport_parameters is_encrypted=true"); chosen = sh(f"bmgr transport {local}").strip(); w.home(); w.key(3); time.sleep(2 * SLOW)
+        out = sh(f"bmgr backupnow {w.p}", timeout=400).strip(); assert f"Package {w.p} with result: Success" in out, chosen + " " + out[-500:]; return out.splitlines()[-1][:120]
+
+    def back():
+        adb("uninstall", w.p, timeout=120); adb("install", a.apk, timeout=240); out = sh(f"bmgr restore 1 {w.p}", timeout=400).strip()
+        w.start(); seen = w.wait("#art:rolodex", "#welcome-done", seconds=60); w.shot("android-backup-kitchen"); assert seen == "#art:rolodex", "the welcome page of an empty app; " + out[-300:]
+        w.recipe(); w.shot("android-backup-recipe"); w.reach("#view-original"); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("android-backup-original")
+        w.hub("rolodex", "#recipe-list"); n = w.text_of("~18 recipes"); return f"the kitchen, the photo and the handwritten card are back; {out.splitlines()[-1][:80]} {n[:40]}"
+    if w.step("Android's own backup takes the kitchen", saved):
+        w.step("On a new phone everything is there again", back)
+
+
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("package"); p.add_argument("shots"); p.add_argument("areas", nargs="*"); p.add_argument("--kitchen", default="kitchen.touchrecipe"); p.add_argument("--fresh", action="store_true"); p.add_argument("--prefix", default="")
+    p = argparse.ArgumentParser(); p.add_argument("--anna", default="from-anna.touchrecipe"); p.add_argument("--apk", default="built/app-preview.apk"); p.add_argument("package"); p.add_argument("shots"); p.add_argument("areas", nargs="*"); p.add_argument("--kitchen", default="kitchen.touchrecipe"); p.add_argument("--fresh", action="store_true"); p.add_argument("--prefix", default="")
     a = p.parse_args(); w = Walk(a.package, a.shots, a.prefix); adb("logcat", "-b", "crash", "-c"); began = time.time()
-    for name in a.areas or list(AREAS):
+    for name in a.areas or [x for x in AREAS if x not in ("restart", "android_backup")]:                   # those two change the phone, so they are only done when asked for
         print(f"-- {name.replace('_', ' ')}", flush=True)
         AREAS[name](w, a)
         try:

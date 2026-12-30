@@ -130,7 +130,7 @@ class Phone:
         self.eyes.ask(f"press {int(x)} {int(y)}")
         time.sleep(0.5 * SLOW)
 
-    def tap(self, what, seconds=25, nth=0, scroll=True):
+    def tap(self, what, seconds=25, nth=0):
         end = time.time() + seconds * SLOW
         while True:
             found = self.find(what)
@@ -155,13 +155,17 @@ class Phone:
     def up(self, part=0.45, at=0.3):
         self.swipe(self.w * 0.5, self.h * at, self.w * 0.5, self.h * (at + part), 500)
 
-    def reach(self, what, tries=14, at=0.72):
-        """Scrolls down until it can be seen clear of the bottom edge."""
+    def reach(self, what, tries=16, at=0.72):
+        """Scrolls down until it can be seen clear of the bottom edge. What is pinned there, or stands at the end of the page, counts as soon as scrolling no longer moves it."""
+        was = None
         for _ in range(tries):
-            found = self.find(what)
-            if found and found[0].box[3] < self.h * 0.9 and found[0].box[1] > self.h * 0.05:
+            found = self.find(what); box = found[0].box if found else None
+            if box and self.h * 0.05 < box[1] and box[3] < self.h * 0.9:
                 return found[0]
-            self.down(0.3, at)
+            if box and box == was and box[1] >= 0 and box[3] <= self.h:
+                return found[0]
+            was = box
+            self.up(0.25) if box and box[1] <= self.h * 0.05 else self.down(0.3, at)
         self.shot("missing")
         raise AssertionError(f"scrolled, but {what} never came")
 
@@ -180,6 +184,10 @@ class Phone:
     def back(self):
         self.key(4)
         time.sleep(0.6 * SLOW)
+
+    def front(self):
+        """Which page of which app is in front."""
+        return sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'").strip()
 
     def back_swipe(self):
         """The gesture from the left edge."""
@@ -218,7 +226,7 @@ class Phone:
             self.steps.append((name, False, str(e)))
             print(f"FAIL  {name}: {e}"[:1400], flush=True)
             try:
-                front = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'").strip(); print(f"      in front: {front[-110:]}", flush=True)
+                print(f"      in front: {self.front()[-110:]}", flush=True)
                 gone = adb("get-state", timeout=20).strip() != "device"
             except subprocess.TimeoutExpired:
                 gone = True

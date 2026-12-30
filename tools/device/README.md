@@ -1,0 +1,39 @@
+# Trying the app on a real or virtual Android phone
+
+These scripts use Touch Recipe the way a family does: they look at the screen, tap it with a finger, type, swipe, and take a picture of
+every page they pass. They need `adb`, Python 3 with Pillow, and a phone with developer options on. Everything in the sample kitchen
+is invented. **Use a phone or virtual phone without recipes of your own:** `--fresh` clears the Preview build before it begins, and the
+upgrade trial removes the debug build.
+
+| File | What it is for |
+|---|---|
+| `kitchen.py` | Writes a lived-in sample kitchen (18 recipes, photos, a handwritten card, a meal plan, a cookbook) into one `.touchrecipe` file, or what a relative would send (`--from Anna`) |
+| `eyes/` | A small helper app for the phone that sees and touches the screen; `eyes/build.sh eyes.apk` builds it |
+| `phone.py` | What a person can do with a phone: find, tap, reach, write, swipe, look |
+| `walk.py` | The walk through the app, area by area |
+| `upgrade.sh`, `Seed151.kt` | Version 1.5.1 with a full kitchen, this version installed over it, every recipe and picture compared afterwards |
+| `measure.py` | Starting time and memory of several builds, taking turns on the same phone |
+| `ci.sh`, `run.txt` | The same on GitHub's virtual phones: `run.txt` lists what to try, and pushing it starts `.github/workflows/device-walk.yml` |
+| `pictures.py` | Puts the pictures into a job's log and gets them out again (`pictures.py read log.txt folder`) |
+
+## By hand
+
+```bash
+./gradlew :app:assemblePreview
+adb install app/build/outputs/apk/preview/app-preview.apk
+tools/device/eyes/build.sh eyes.apk && adb install -g eyes.apk
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
+python3 tools/device/kitchen.py kitchen.touchrecipe
+python3 tools/device/kitchen.py from-anna.touchrecipe --from Anna
+python3 tools/device/walk.py com.mundymorning.touchrecipe.preview pictures --fresh --kitchen kitchen.touchrecipe
+```
+
+Without area names the walk goes everywhere except `restart` (restarts the phone while a timer counts) and `android_backup` (removes the
+app and brings it back from Android's own backup); name those to try them. `SLOW=2.5` gives a slow virtual phone more time. Set the
+three animation scales back to 1 afterwards.
+
+## On GitHub
+
+The virtual phones have the size of a Galaxy S26 Ultra (384 × 832 dp) unless `mode` in `run.txt` says otherwise: `dark`, `large`
+(Android's text at 150 percent), `tablet` and `tablet-wide`. The emulator is held at version 35.6.11, because 37.3.10 ends without a word
+soon after the app draws its first picture. Nothing is published, and the built files are kept for one day.
