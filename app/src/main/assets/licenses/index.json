@@ -1,0 +1,68 @@
+[
+ {
+  "name": "Playfair Display",
+  "use": "Titles",
+  "license": "SIL Open Font License 1.1",
+  "file": "PlayfairDisplay-OFL.txt"
+ },
+ {
+  "name": "Source Sans 3",
+  "use": "Text",
+  "license": "SIL Open Font License 1.1",
+  "file": "SourceSans3-OFL.txt"
+ },
+ {
+  "name": "Source Serif 4",
+  "use": "Family stories and cooking steps",
+  "license": "SIL Open Font License 1.1",
+  "file": "SourceSerif4-OFL.txt"
+ },
+ {
+  "name": "Caveat",
+  "use": "Handwriting",
+  "license": "SIL Open Font License 1.1",
+  "file": "Caveat-OFL.txt"
+ },
+ {
+  "name": "AndroidX, Jetpack Compose, Room and CameraX",
+  "use": "The app's foundation",
+  "license": "Apache License 2.0",
+  "file": "Apache-2.0.txt"
+ },
+ {
+  "name": "Kotlin and its coroutines and serialization libraries",
+  "use": "The app's foundation",
+  "license": "Apache License 2.0",
+  "file": "Apache-2.0.txt"
+ },
+ {
+  "name": "Google ML Kit text recognition and barcode scanning",
+  "use": "Reads pictures and barcodes on the phone",
+  "license": "ML Kit terms of service, with the notices below",
+  "file": "google-libraries.txt"
+ },
+ {
+  "name": "jsoup",
+  "use": "Reads recipe pages",
+  "license": "MIT License",
+  "file": "jsoup-MIT.txt"
+ },
+ {
+  "name": "PdfBox-Android",
+  "use": "Reads PDF files",
+  "license": "Apache License 2.0, with the notices of its parts",
+  "file": "PdfBox-Android.txt"
+ },
+ {
+  "name": "Bouncy Castle",
+  "use": "Used by PdfBox-Android",
+  "license": "Bouncy Castle License (MIT style)",
+  "file": "BouncyCastle.txt"
+ },
+ {
+  "name": "JSpecify, javax.inject",
+  "use": "Used by the libraries above",
+  "license": "Apache License 2.0",
+  "file": "Apache-2.0.txt"
+ }
+]

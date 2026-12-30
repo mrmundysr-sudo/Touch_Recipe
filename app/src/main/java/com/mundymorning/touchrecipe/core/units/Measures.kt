@@ -19,6 +19,9 @@ object Measures {
         "powdered sugar" to 120, "confectioners sugar" to 120, "icing sugar" to 120, "brown sugar" to 213, "almond flour" to 96, "whole wheat flour" to 113, "bread flour" to 120, "cake flour" to 120, "flour" to 120,
         "sugar" to 200, "butter" to 227, "cocoa powder" to 85, "cocoa" to 85, "rolled oats" to 90, "oats" to 90, "honey" to 340, "chocolate chips" to 170, "rice" to 185, "cornstarch" to 113, "grated parmesan" to 100,
     )
+    /** The same weights by name, for the converter. */
+    val weights: List<Pair<String, Int>> = listOf("Flour" to 120, "Whole wheat flour" to 113, "Almond flour" to 96, "Sugar" to 200, "Brown sugar, packed" to 213, "Powdered sugar" to 120, "Butter" to 227, "Honey" to 340,
+        "Rolled oats" to 90, "Rice" to 185, "Cocoa powder" to 85, "Chocolate chips" to 170, "Cornstarch" to 113, "Grated Parmesan" to 100)
     private const val ML_PER_CUP = 236.588
     private val spoons = setOf("tsp", "tbsp")
 

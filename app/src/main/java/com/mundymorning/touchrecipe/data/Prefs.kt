@@ -103,6 +103,10 @@ class Prefs(private val sp: SharedPreferences) {
     private val _markup = MutableStateFlow(sp.getBoolean("markup_review", true))
     val markupReview: StateFlow<Boolean> = _markup.asStateFlow()
     fun setMarkupReview(v: Boolean) { sp.edit().putBoolean("markup_review", v).apply(); _markup.value = v }
+    /** The copied web address that was already used or put away, by the moment it was copied. */
+    private val _copiedSeen = MutableStateFlow(sp.getLong("copied_seen", 0L))
+    val copiedSeen: StateFlow<Long> = _copiedSeen.asStateFlow()
+    fun setCopiedSeen(at: Long) { sp.edit().putLong("copied_seen", at).apply(); _copiedSeen.value = at }
     /** The slip on the kitchen counter: what was put away, and until which day. */
     private val _hiddenNotes = MutableStateFlow(sp.getString("hidden_notes", "")!!.lines().mapNotNull { l -> l.substringAfterLast('|').toLongOrNull()?.let { l.substringBeforeLast('|') to it } }.toMap())
     val hiddenNotes: StateFlow<Map<String, Long>> = _hiddenNotes.asStateFlow()

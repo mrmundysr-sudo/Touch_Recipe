@@ -24,7 +24,7 @@ data class CounterNote(
     val recipeId: String? = null,
     val query: String? = null,
 ) {
-    enum class Kind { COOKING, WRITING, CHECKING, BACKUP, MEAL, MEMORY, HOLIDAY }
+    enum class Kind { COOKING, COPIED, WRITING, CHECKING, BACKUP, MEAL, MEMORY, HOLIDAY }
 }
 
 /** Everything the slip is chosen from. */
@@ -33,6 +33,8 @@ data class CounterFacts(
     val recipes: List<Recipe> = emptyList(),
     /** Today's plan. */
     val meals: List<MealEntry> = emptyList(),
+    /** When a web address was copied, if that was just now. */
+    val copiedAt: Long? = null,
     val cookingId: String? = null,
     val cookingStep: Int = 0,
     /** The recipe being written, when there is one that was not saved. */
@@ -50,6 +52,7 @@ data class CounterFacts(
 object Counter {
     fun choose(f: CounterFacts): CounterNote? = sequence {
         cooking(f)?.let { yield(it) }
+        f.copiedAt?.let { yield(CounterNote(CounterNote.Kind.COPIED, "copied:$it", "You copied a web address", "Bring in its recipe?", "")) }
         f.writing?.let { yield(CounterNote(CounterNote.Kind.WRITING, "writing:${it.id}", "Not saved yet", it.title.ifBlank { "A recipe without a name" }, "Carry on writing")) }
         f.checking?.let { yield(CounterNote(CounterNote.Kind.CHECKING, "checking:${it.id}", "Just brought in", it.title.ifBlank { "A new recipe" }, "Look it over and save it")) }
         backup(f)?.let { yield(it) }

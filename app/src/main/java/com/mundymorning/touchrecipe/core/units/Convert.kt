@@ -33,7 +33,7 @@ object Convert {
 
     fun format(kind: Kind, v: Double, unit: String): String =
         if (kind == Kind.TEMPERATURE) (if (unit == "Gas mark") v.toInt().toString() else Math.round(v).toString()) + (if (unit == "Gas mark") " (gas mark)" else unit)
-        else (if (v < 0.01) "%.4f".format(v) else if (v < 10) Quantities.format(v).let { f -> if (f.contains('/')) "$f (${"%.2f".format(v)})" else f } else "%.1f".format(v).removeSuffix(".0")) + " $unit"
+        else (if (v < 0.01) "%.4f".format(v) else if (v < 10) Quantities.format(v).let { f -> if (f.contains('/')) "$f (${"%.2f".format(v)})" else f } else if (v < 100) "%.1f".format(v).removeSuffix(".0") else "${Math.round(v)}") + " $unit"
 
     val equivalents = listOf(
         "3 tsp = 1 tbsp", "2 tbsp = 1 fl oz", "4 tbsp = 1/4 cup", "5 1/3 tbsp = 1/3 cup", "8 tbsp = 1/2 cup", "16 tbsp = 1 cup",

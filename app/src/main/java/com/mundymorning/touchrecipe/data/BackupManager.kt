@@ -44,6 +44,13 @@ data class BackupReport(val recipes: Int, val photos: Int, val originals: Int, v
 /** What is inside a backup, read before anything is changed, so the person can see what they are about to restore. */
 data class BackupPreview(val recipes: Int, val cookbooks: Int, val meals: Int, val photos: Int, val originals: Int, val exportedAt: Long, val appVersion: String, val names: List<String>)
 
+/** A backup that was unpacked and found whole, waiting for the person to decide. */
+class OpenedBackup internal constructor(internal val parts: Unpacked) {
+    val preview: BackupPreview = parts.file.let { f -> BackupPreview(f.recipes.size, f.cookbooks.size, f.mealPlan.size, parts.photos.size, parts.originals.size, f.exportedAt, f.appVersion, f.recipes.sortedByDescending { it.updatedAt }.take(3).map { it.title.ifBlank { "Untitled recipe" } }) }
+    val missing: Int = parts.missing
+    fun close() = parts.clear()
+}
+
 /**
  * Local backup and restore. Files only move when the person picks a destination or a source (Storage Access Framework).
  * A backup is streamed out and then read back and checked. A restore unpacks and checks the whole file beside the library first;
@@ -115,6 +122,11 @@ class BackupManager(
 
     suspend fun export(uri: Uri): Int = save(uri).recipes
 
+    /** Whether there is anything here that somebody could miss. */
+    suspend fun hasAnything(): Boolean = withContext(Dispatchers.IO) {
+        repo.recipeCount() > 0 || repo.db.cookbooks().all().isNotEmpty() || repo.db.meals().all().isNotEmpty() || drafts.count() > 0 || GrocerySession.open(context).state.lines.isNotEmpty()
+    }
+
     /** Reads a finished backup from beginning to end; every part carries a checksum that is tested on the way. Null when the place it was saved to does not let it be read back. */
     private fun verify(uri: Uri): Pair<BackupReport?, Long> {
         val input = try { context.contentResolver.openInputStream(uri) } catch (e: Exception) { null } ?: return null to 0L
@@ -151,22 +163,37 @@ class BackupManager(
 
     private fun unpack(uri: Uri): Unpacked = Bundles.unpack(context, uri, "restoring", "This backup is damaged or incomplete, so nothing was changed.")
 
-    /** What is in a backup, without restoring it. */
-    suspend fun preview(uri: Uri): BackupPreview = withContext(Dispatchers.IO) {
+    /** Unpacks and checks a backup beside the library. Nothing is changed until [restore]; close it when done with it. */
+    suspend fun open(uri: Uri): OpenedBackup = withContext(Dispatchers.IO) {
         val u = unpack(uri)
-        try {
-            BackupPreview(u.file.recipes.size, u.file.cookbooks.size, u.file.mealPlan.size, u.photos.size, u.originals.size, u.file.exportedAt, u.file.appVersion, u.file.recipes.take(3).map { it.title.ifBlank { "Untitled recipe" } })
-        } finally { u.clear() }
+        if (u.file.isShare) { u.clear(); throw BackupException("This file holds recipes someone sent you, not a backup. Open it from Print & Share to add them.") }
+        OpenedBackup(u)
+    }
+
+    /** What is in a backup, without restoring it. */
+    suspend fun preview(uri: Uri): BackupPreview = open(uri).let { b -> b.preview.also { b.close() } }
+
+    /** True for a whole backup, false for recipes someone sent. Only the beginning of the file is read. */
+    suspend fun isBackup(uri: Uri): Boolean = withContext(Dispatchers.IO) { Bundles.words(context, uri)?.isShare == false }
+
+    /** Everything in one file for another phone. It is made in the app's own temporary folder, so it is not counted as a backup. */
+    suspend fun forNewPhone(onProgress: (Int, Int) -> Unit = { _, _ -> }): File = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        dir.listFiles()?.filter { it.lastModified() < clock() - 24 * 3_600_000L }?.forEach { it.delete() }
+        val out = File(dir, "My-recipes-${java.time.Instant.ofEpochMilli(clock()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}.${com.mundymorning.touchrecipe.core.share.RecipeShare.EXT}")
+        try { writeTo(out.outputStream(), true, onProgress) } catch (e: IOException) { out.delete(); throw BackupException(if (outOfSpace(e)) "There isn't enough free space on this phone to make the file." else "The file could not be made.", e) }
+        verify(Uri.fromFile(out)); out
     }
 
     /**
      * Brings a backup in. Merging adds what is missing and takes newer versions, keeping what they replace as earlier versions.
      * Replacing first makes a safety copy of everything that is here now.
      */
-    suspend fun restore(uri: Uri, mode: RestoreMode): RestoreSummary = withContext(Dispatchers.IO) {
-        val u = unpack(uri)
+    suspend fun restore(uri: Uri, mode: RestoreMode): RestoreSummary = open(uri).let { b -> try { restore(b, mode) } finally { b.close() } }
+
+    suspend fun restore(opened: OpenedBackup, mode: RestoreMode): RestoreSummary = withContext(Dispatchers.IO) {
+        val u = opened.parts
         try {
-            if (u.file.isShare) throw BackupException("This file holds recipes someone sent you, not a backup. Open it from Print & Share to add them.")
             if (mode == RestoreMode.REPLACE) safety.make(SafetyReason.BEFORE_RESTORE)
             val missing = u.missing
             // pictures first: they only ever add files under names nothing else uses, so stopping here changes nothing the person can see
@@ -197,7 +224,7 @@ class BackupManager(
                 added, updated, same, originalCount, file.cookbooks.size, missing, listProblem)
         } catch (e: IOException) {
             throw BackupException(if (outOfSpace(e)) "There isn't enough free space on this phone for this backup. Your recipes were not changed." else "This backup could not be restored. Your recipes were not changed.", e)
-        } finally { u.clear() }
+        }
     }
 
     /** Ids become file names, so one that is not plain gets a new id everywhere it is used. The app never makes such ids itself. */

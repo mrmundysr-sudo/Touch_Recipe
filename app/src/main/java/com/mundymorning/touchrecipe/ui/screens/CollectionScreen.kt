@@ -109,7 +109,7 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, q
             if (list != null && !all.isNullOrEmpty()) ShelfHeader(list.size, want, tabCats) { filters = true }
             when {
                 all == null || list == null -> Unit   // read in a few milliseconds: an empty shelf must never flash by
-                all!!.isEmpty() -> EmptyShelf(Modifier.weight(1f), "Your Rolodex is ready", "Bring in a recipe from a web page, a photo of an old card, or a PDF, or write one down yourself.", "Add the first recipe", Glyph.Plus, add)
+                all!!.isEmpty() -> EmptyShelf(Modifier.weight(1f), "Your Rolodex is ready", "Found a recipe online? Paste its web address and it writes itself down, photo and all. A photo of an old card, a PDF or your own words work too.", "Add the first recipe", Glyph.Plus, add)
                 list.isEmpty() -> EmptyShelf(Modifier.weight(1f), "No recipes match", if (want.query.isNotBlank()) "Nothing here mentions “${want.query.trim()}”." else "No recipe is filed here yet.", "Show all recipes", null) { vm.show(Shelving(sort = want.sort)) }
                 else -> ShelfList(c, list, cats, want.sort, wide, foot, Modifier.weight(1f), open, heart, { categoryFor = it.id }) {
                     if (deleted.isNotEmpty() && !want.narrowed) InkLink("Recently deleted (${deleted.size})", { nav.navigate(Routes.DELETED) }, Modifier.testTag("open-deleted"), Glyph.Trash, paperNow.soft)

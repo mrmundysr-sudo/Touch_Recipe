@@ -1,111 +1,112 @@
 package com.mundymorning.touchrecipe.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.categories.*
 import com.mundymorning.touchrecipe.core.model.Category
+import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
+import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import kotlinx.coroutines.launch
 
 /**
- * The full category catalog + custom entry. Used by the review screen's "Add Category" (with [selected]/[onSelect] for the recipe
- * being edited) and by Category Management (selection hidden).
+ * Every category there is, and a line to write a new one. On the review page ([selected] given) a tap puts the recipe in a category
+ * or takes it out; on Category Management it decides which categories are offered at all.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryCatalogContent(c: AppContainer, selected: Set<String>?, onSelect: ((String, Boolean) -> Unit)?, modifier: Modifier = Modifier) {
+    val p = paperNow; val scope = rememberCoroutineScope()
     val cats by remember { c.repo.categories() }.collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope()
     val customs = cats.filter { !it.builtIn }
-    var name by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var renaming by remember { mutableStateOf<Category?>(null) }
-    var deleting by remember { mutableStateOf<Category?>(null) }
-    var deleteCount by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf("") }; var error by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<Category?>(null) }; var deleting by remember { mutableStateOf<Category?>(null) }; var deleteCount by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
 
     fun commit() {
         scope.launch {
             val (res, id) = c.repo.addCustomCategoryReturningId(name)
             when (res) {
-                is CategoryResult.Ok -> { onSelect?.invoke(id!!, true); name = ""; error = null; runCatching { focus.requestFocus() } }   // fresh field ready immediately
+                is CategoryResult.Ok -> { onSelect?.invoke(id!!, true); name = ""; error = null; runCatching { focus.requestFocus() } }   // an empty line, ready for the next one
                 is CategoryResult.Rejected -> error = res.reason
             }
         }
     }
+    fun tap(cat: Category) {
+        if (selected == null) { scope.launch { c.repo.setCategoryEnabled(cat.id, !cat.enabled) }; return }
+        val now = cat.id !in selected
+        if (now && !cat.enabled) scope.launch { c.repo.setCategoryEnabled(cat.id, true) }
+        onSelect?.invoke(cat.id, now)
+    }
+    fun on(cat: Category) = if (selected != null) cat.id in selected else cat.enabled
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Custom categories (${customs.size} of $MAX_CUSTOM_CATEGORIES)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        OutlinedTextField(
-            name, { name = it; error = null }, Modifier.fillMaxWidth().focusRequester(focus).testTag("custom-category-field"),
-            label = { Text("New custom category") }, singleLine = true, isError = error != null,
-            supportingText = { Text(error ?: "Press Enter to add it. New categories are switched on right away.") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
-            keyboardActions = KeyboardActions(onDone = { commit() }),
-        )
-        customs.forEach { cat ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(if (selected != null) cat.id in selected else cat.enabled, { v -> if (selected != null) onSelect?.invoke(cat.id, v) else scope.launch { c.repo.setCategoryEnabled(cat.id, v) } })
-                Text(cat.name, Modifier.weight(1f))
-                TextButton({ renaming = cat }) { Text("Edit") }
-                TextButton({ scope.launch { deleteCount = c.repo.recipesUsingCategory(cat.id); deleting = cat } }) { Text("Delete") }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        PaperGroup("Your own", gap = 10.dp) {
+            OutlinedTextField(
+                name, { name = it; error = null }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "New category" }.testTag("custom-category-field"), singleLine = true, isError = error != null,
+                placeholder = { Text("Sunday at Grandma’s", color = p.soft.copy(alpha = 0.8f), fontSize = 17.sp) }, supportingText = { Text(error ?: "Write a name and press Enter.", fontSize = 14.sp) },
+                trailingIcon = { IconButtonBox("Add this category", Glyph.Plus, if (name.isBlank()) p.soft else p.accent) { commit() } }, shape = RoundedCornerShape(12.dp), textStyle = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, color = p.ink),
+                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = p.lifted, unfocusedContainerColor = p.lifted, errorContainerColor = p.lifted, focusedBorderColor = p.accent, unfocusedBorderColor = p.rule.copy(alpha = 0.55f), cursorColor = p.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words), keyboardActions = KeyboardActions(onDone = { commit() }),
+            )
+            customs.forEach { cat ->
+                Row(Modifier.fillMaxWidth().testTag("custom:${cat.name}"), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Chip(cat.name, on(cat), { tap(cat) }, icon = if (on(cat)) Glyph.Check else null) }
+                    IconButtonBox("Rename ${cat.name}", Glyph.Pencil, p.heading, iconSize = 21.dp) { renaming = cat }
+                    IconButtonBox("Delete ${cat.name}", Glyph.Trash, p.soft, iconSize = 21.dp) { scope.launch { deleteCount = c.repo.recipesUsingCategory(cat.id); deleting = cat } }
+                }
             }
+            Text("Custom categories (${customs.size} of $MAX_CUSTOM_CATEGORIES)", color = p.soft, fontSize = 14.sp)
         }
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-        Text("Built-in categories", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Text("Switch on the categories you want to see when organizing recipes. Turning one off only hides it; recipes keep their categories.", style = MaterialTheme.typography.bodySmall)
         CategoryCatalog.groups.forEach { (group, names) ->
-            Text(group, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
-            names.forEach { n ->
-                val cat = cats.firstOrNull { it.id == CategoryCatalog.idFor(n) } ?: return@forEach
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(cat.name, Modifier.weight(1f))
-                    if (selected != null && cat.id in selected) Text("✓ on this recipe  ", style = MaterialTheme.typography.labelMedium)
-                    Switch(cat.enabled, { v ->
-                        scope.launch { c.repo.setCategoryEnabled(cat.id, v) }
-                        if (selected != null) onSelect?.invoke(cat.id, v)
-                    }, Modifier.semantics { contentDescription = "${cat.name}, ${if (cat.enabled) "on" else "off"}" })
+            PaperGroup(group) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    names.forEach { n -> cats.firstOrNull { it.id == CategoryCatalog.idFor(n) }?.let { cat -> Chip(cat.name, on(cat), { tap(cat) }, Modifier.testTag("category:${cat.id}"), if (on(cat)) Glyph.Check else null, small = true) } }
                 }
             }
         }
+        if (selected == null) Text("A category you turn off is only hidden. Your recipes stay in it, and it comes back as it was.", Modifier.padding(horizontal = 4.dp), color = p.soft, fontSize = 15.sp, lineHeight = 20.sp)
     }
     renaming?.let { cat ->
-        var v by remember(cat.id) { mutableStateOf(cat.name) }
-        var err by remember(cat.id) { mutableStateOf<String?>(null) }
-        AlertDialog({ renaming = null }, title = { Text("Rename category") },
-            text = { OutlinedTextField(v, { v = it; err = null }, singleLine = true, isError = err != null, supportingText = { err?.let { Text(it) } }) },
-            confirmButton = { TextButton({ scope.launch { when (val r = c.repo.renameCategory(cat.id, v)) { is CategoryResult.Ok -> renaming = null; is CategoryResult.Rejected -> err = r.reason } } }) { Text("Save") } },
-            dismissButton = { TextButton({ renaming = null }) { Text("Cancel") } })
+        var v by remember(cat.id) { mutableStateOf(cat.name) }; var err by remember(cat.id) { mutableStateOf<String?>(null) }
+        fun save() { scope.launch { when (val r = c.repo.renameCategory(cat.id, v)) { is CategoryResult.Ok -> renaming = null; is CategoryResult.Rejected -> err = r.reason } } }
+        PaperSheet("Rename category", { renaming = null }) { PaperField(v, { v = it; err = null }, "Name", error = err, fieldTag = "category-rename", onDone = ::save); PaintedButton("Save", ::save, Modifier.fillMaxWidth(), icon = Glyph.Check) }
     }
     deleting?.let { cat ->
-        ConfirmDialog("Delete “${cat.name}”?", if (deleteCount == 0) "No recipes use it." else "It will be removed from $deleteCount ${if (deleteCount == 1) "recipe" else "recipes"}. The recipes themselves are kept.", "Delete", destructive = true,
+        ConfirmDialog("Delete “${cat.name}”?", if (deleteCount == 0) "No recipes use it." else "It will be removed from ${count(deleteCount, "recipe")}. The recipes themselves are kept.", "Delete", destructive = true,
             onDismiss = { deleting = null }, onConfirm = { scope.launch { c.repo.deleteCustomCategory(cat.id); if (selected?.contains(cat.id) == true) onSelect?.invoke(cat.id, false); deleting = null } })
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The same choice while a recipe is being written. */
 @Composable
-fun AddCategorySheet(c: AppContainer, selected: Set<String>, onSelect: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 20.dp).imePadding()) {
-            Text("Add Category", style = MaterialTheme.typography.headlineSmall)
-            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-                CategoryCatalogContent(c, selected, onSelect, Modifier.fillMaxSize().then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())))
-            }
-            BigButton("Done", onDismiss, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+fun AddCategorySheet(c: AppContainer, selected: Set<String>, onSelect: (String, Boolean) -> Unit, onDismiss: () -> Unit) = PaperSheet("Which categories?", onDismiss, scroll = false) {
+    Box(Modifier.fillMaxHeight(0.86f)) {
+        Column(Modifier.fillMaxSize()) {
+            CategoryCatalogContent(c, selected, onSelect, Modifier.weight(1f).verticalScroll(rememberScrollState()))
+            PaintedButton("Done", onDismiss, Modifier.fillMaxWidth().padding(top = 12.dp).testTag("categories-done"), icon = Glyph.Check)
         }
     }
 }

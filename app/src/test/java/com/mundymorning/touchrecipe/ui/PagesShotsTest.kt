@@ -120,6 +120,29 @@ abstract class PagesBase(private val tag: String) {
         runBlocking { c.repo.deleteRecipe("tacos") }
     }
 
+    private fun down(page: String, times: Int = 1) { repeat(times) { rule.onNodeWithTag("utility:$page").performTouchInput { swipeUp(bottom * 0.94f, bottom * 0.2f, 700) }; rule.waitForIdle() } }
+
+    @Test fun drawerPages() {
+        val now = java.time.LocalDateTime.of(2026, 12, 17, 15, 40); val clock = TestClock(now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+        val c = testContainer(ctx, clock = clock); c.fill(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("drawer")
+        fun open(id: String, page: String) { rule.tapArt(id); rule.assertPage(page) }; fun back() { rule.systemBack(); rule.assertPage("Kitchen Junk Drawer") }
+        open("settings", "Settings"); shot("set_1"); down("Settings"); shot("set_2"); down("Settings"); shot("set_3"); down("Settings", 2); shot("set_4")
+        rule.clickTag("wipe"); shot("set_wipe"); rule.sheetBack(); rule.clickTag("open-about"); rule.assertPage("About"); rule.waitTag("notice:jsoup-MIT.txt"); shot("about"); rule.onNodeWithTag("notice:google-libraries.txt").performScrollTo().performClick(); rule.assertPage("License"); rule.waitText("Google", substring = true); shot("license")
+        rule.systemBack(); rule.assertPage("About"); rule.systemBack(); rule.assertPage("Settings"); back()
+        val file = File(ctx.cacheDir, "look.zip"); runBlocking { c.backup.save(Uri.fromFile(file)); c.repo.deleteRecipe("tacos"); c.backup.safety.make(SafetyReason.AFTER_UPDATE) }
+        clock.now += 3 * 86_400_000L; runBlocking { c.repo.editRecipe("soup") { it.copy(notes = "More basil.") }; c.repo.editRecipe("salmon") { it.copy(notes = "Less sugar.") } }
+        c.prefs.setAutoBackup(AutoBackupState("content://x/tree/y", "Family backups", listOf(AutoBackupFile("a", "b", clock.now - 3_600_000L))))
+        open("backup", "Backup & Export"); rule.waitText("changed since", substring = true); shot("backup_1"); down("Backup & Export", 2); shot("backup_2")
+        rule.runOnUiThread { c.pendingBackup.value = Uri.fromFile(file) }; try { rule.waitTag("restore-merge") } catch (e: Throwable) { throw AssertionError("working: ${c.backupWork.value}, inside: ${rule.onAllNodesWithTag("restore-inside", true).fetchSemanticsNodes().size}, waiting: ${c.pendingBackup.value}", e) }; shot("backup_inside"); rule.clickTag("restore-go"); rule.waitText("Done.", substring = true); shot("backup_done"); back()
+        open("categories", "Category Management"); rule.onNodeWithTag("custom-category-field").performTextInput("Sunday at Rose’s"); rule.onNodeWithTag("custom-category-field").performImeAction(); rule.waitText("Custom categories (1 of 50)"); shot("cat"); back()
+        open("themes", "Themes"); shot("themes_1"); back()
+        open("help", "Help"); rule.onNodeWithText("Never lose a recipe").performScrollTo().performClick(); rule.waitForIdle(); shot("help_1"); back()
+        open("tools", "Timer & Tools"); rule.onNodeWithTag("timer-name").performTextInput("Biscuits"); rule.onNodeWithText("15 min").performClick(); rule.waitForIdle(); rule.onNodeWithText("5 min").performScrollTo().performClick(); clock.now += 200_000; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        rule.onNodeWithTag("utility:Timer & Tools").performTouchInput { swipeDown() }; rule.waitForIdle(); shot("tools_timers")
+        rule.onNodeWithText("Convert").performClick(); rule.waitTag("convert-result"); shot("tools_convert"); rule.clickTag("turn:INGREDIENT"); shot("tools_grams"); rule.onNodeWithText("Measures").performClick(); rule.waitForIdle(); shot("tools_measures"); back()
+        open("print", "Print & Share"); shot("print_1"); rule.onNodeWithTag("print-pick:roast").performScrollTo(); rule.waitForIdle(); shot("print_2"); rule.clickTag("print-pick:roast"); shot("print_3"); rule.sheetBack(); back()
+    }
+
     @Test fun arrivingPages() {
         val c = testContainer(ctx, ocr = FakeOcr("")); c.fill(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); c.go("import", "Import Recipe")
         for (id in listOf("url", "text", "scan", "share")) { rule.tapArt(id); rule.waitForIdle(); shot("import_$id"); rule.sheetBack() }
@@ -129,6 +152,21 @@ abstract class PagesBase(private val tag: String) {
         rule.onNodeWithTag("title-field").performTextInput("Rose’s Biscuits"); rule.systemBack(); rule.clickTag("keep-for-later"); rule.assertPage("Import Recipe"); rule.waitTag("waiting-bar"); shot("import_waiting")
         rule.runOnUiThread { c.pendingShare.value = ImportInput.Text("Summer Peach Cobbler\nServes 8\nIngredients\n6 ripe peaches, sliced\n1 cup sugar\n1 cup flour\n1/2 cup butter\nDirections\n1. Heat the oven to 350°F.\n2. Melt the butter in the dish. Stir the batter and pour it in.\n3. Add the peaches and bake for 45 minutes.") }
         rule.waitTag("result-continue"); shot("import_found")
+    }
+
+    @Test fun addressPages() {
+        val clock = TestClock(java.time.LocalDateTime.of(2026, 12, 17, 15, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java); cm.setPrimaryClip(android.content.ClipData(android.content.ClipDescription("", arrayOf("x-chrome/link")), android.content.ClipData.Item("https://example.com/pie")))
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(cm.primaryClipDescription!!, "setTimestamp", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, clock.now))
+        val c = testContainer(ctx, clock = clock); c.fill(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.waitText("Bring in its recipe?"); shot("home_copied")
+        rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.waitText("Bring in its recipe?"); shot("import_copied")
+        rule.runOnUiThread { c.browser.request.value = com.mundymorning.touchrecipe.BrowserRequest("https://example.com/pie", "<html><body>Pie</body></html>") }; rule.waitTag("browser-address"); shot("browser")
+    }
+    @Test fun browserBars() {
+        rule.setContent { com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme(if (tag == "night") ThemeMode.DARK else ThemeMode.LIGHT, false, false) { androidx.compose.foundation.layout.Column {
+            for ((whole, reading, n) in listOf(Triple(true, false, 0), Triple(false, true, 0), Triple(false, false, 0), Triple(false, false, 12))) com.mundymorning.touchrecipe.ui.art.PinnedBar { com.mundymorning.touchrecipe.ui.screens.BrowserBar(whole, reading, n, n > 0, false, n > 0, {}, {}, {}, {}, {}) }
+        } } }
+        rule.waitForIdle(); shot("browser_bars")
     }
 
     /** A week in the middle of being cooked: seen on its Wednesday. */

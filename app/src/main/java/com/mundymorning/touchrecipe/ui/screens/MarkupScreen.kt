@@ -157,8 +157,8 @@ internal enum class Ic { BACK, BOX, ERASE, PAGE, UNDO, REDO, MORE }
 /** The small vector icons of the tool row (drawn here, so they stay crisp at any size and need no extra library). */
 @Composable
 internal fun ToolIcon(ic: Ic, label: String, tag: String, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) {
-    val fg = if (on) Color.White else Palette.Forest
-    Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Palette.Tomato else Color.Transparent).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+    val paper = com.mundymorning.touchrecipe.ui.art.paperNow; val fg = if (on) paper.onButton else paper.heading
+    Box(Modifier.size(48.dp).clip(CircleShape).background(if (on) paper.button else Color.Transparent).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; if (ic == Ic.BOX) stateDescription = if (on) "On" else "Off" }.testTag(tag).alpha(if (enabled) 1f else 0.3f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(26.dp)) {
             val sw = 2.2.dp.toPx(); val st = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)

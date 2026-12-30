@@ -1,0 +1,32 @@
+[
+ {
+  "name": "Playfair Display",
+  "use": "Titles",
+  "license": "SIL Open Font License 1.1",
+  "file": "PlayfairDisplay-OFL.txt"
+ },
+ {
+  "name": "Source Sans 3",
+  "use": "Text",
+  "license": "SIL Open Font License 1.1",
+  "file": "SourceSans3-OFL.txt"
+ },
+ {
+  "name": "Source Serif 4",
+  "use": "Family stories and cooking steps",
+  "license": "SIL Open Font License 1.1",
+  "file": "SourceSerif4-OFL.txt"
+ },
+ {
+  "name": "Caveat",
+  "use": "Handwriting",
+  "license": "SIL Open Font License 1.1",
+  "file": "Caveat-OFL.txt"
+ },
+ {
+  "name": "Capacitor",
+  "use": "The app's foundation on iPhone",
+  "license": "MIT License",
+  "file": "Capacitor-MIT.txt"
+ }
+]

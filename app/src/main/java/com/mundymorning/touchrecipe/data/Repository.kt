@@ -42,6 +42,7 @@ class Repository(val db: AppDatabase, private val clock: () -> Long = System::cu
     fun recipe(id: String): Flow<Recipe?> = db.recipes().observe(id).map { it?.toModel() }
     suspend fun getRecipe(id: String): Recipe? = db.recipes().get(id)?.toModel()
     suspend fun recipeCount() = db.recipes().count()
+    fun howMany(): Flow<Int> = db.recipes().observeCount()
     /** How many recipes were added or changed after a moment in time: what a backup made then would be missing. */
     fun recipesChangedSince(at: Long): Flow<Int> = db.recipes().observeChangedSince(at)
     suspend fun changedSince(at: Long): Int = db.recipes().countChangedSince(at) + db.cookbooks().countChangedSince(at)

@@ -22,6 +22,10 @@ data class CookTimer(
     }
 
     fun pause(nowMs: Long): CookTimer = if (endAtMs == null) this else copy(remainingMs = remaining(nowMs), endAtMs = null)
+    /** A little longer. One that already rang starts again with just the extra time. */
+    fun plus(ms: Long, nowMs: Long): CookTimer = remaining(nowMs).let { left ->
+        if (left == 0L) CookTimer(ms, ms, nowMs + ms) else copy(totalMs = totalMs + ms, remainingMs = left + ms, endAtMs = if (endAtMs == null) null else nowMs + left + ms)
+    }
     fun reset(): CookTimer = copy(remainingMs = totalMs, endAtMs = null)
     fun withDuration(seconds: Int?): CookTimer = if (seconds == null || seconds <= 0) CookTimer() else CookTimer(seconds * 1000L, seconds * 1000L, null)
 

@@ -14,7 +14,7 @@ class Housekeeping(private val c: AppContainer) {
         val out = HashSet(c.repo.photoNames())
         c.drafts.all().forEach { d -> out += d.recipe.photoFiles; (d.undo + d.redo).forEach { out += it.photoFiles } }
         c.editor.open.value?.let { out += it.recipe.photoFiles }
-        c.importSession.photoFile?.let { out += it }
+        c.importSession.photoFile?.let { out += it }; c.importSession.draft.value?.let { d -> out += d.recipe.photoFiles; d.suggestedPhoto?.let { out += it } }
         out += c.backup.safety.photosNeeded()
         out
     }

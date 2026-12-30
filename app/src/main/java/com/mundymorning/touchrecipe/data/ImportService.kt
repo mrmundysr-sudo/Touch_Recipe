@@ -24,6 +24,8 @@ sealed interface ImportInput {
     data class Images(val uris: List<Uri>) : ImportInput
     data class Pdf(val uri: Uri) : ImportInput
     data class File(val uri: Uri, val mime: String?) : ImportInput
+    /** A page that is open in the in-app browser, as the browser holds it. */
+    class Page(val url: String, val html: String) : ImportInput
 }
 
 class ImportFailure(val userMessage: String, val retryable: Boolean = false, val offline: Boolean = false, val blocked: Boolean = false) : Exception(userMessage)
@@ -60,11 +62,19 @@ class ImportService(
 
     private suspend fun importRaw(input: ImportInput, onStatus: (String) -> Unit): ImportDraft = when (input) {
         is ImportInput.Url -> fromUrl(input.url, onStatus)
+        is ImportInput.Page -> { onStatus("Reading the recipe…"); fromPage(input.url, input.html) }
         is ImportInput.Text -> TextRecipeParser.parse(input.text).copy(source = OriginalSource(SourceKind.TEXT, text = input.text, capturedAt = now()))
         is ImportInput.Image -> fromImages(listOf(input.uri), onStatus)
         is ImportInput.Images -> fromImages(input.uris, onStatus)
         is ImportInput.Pdf -> fromPdf(input.uri, onStatus)
         is ImportInput.File -> fromFile(input, onStatus)
+    }
+
+    /** Reads the recipe data of a page that is already open in the in-app browser; it is not fetched again, and kept as the original like any other page. */
+    suspend fun fromPage(url: String, html: String): ImportDraft = withContext(Dispatchers.Default) {
+        val d = WebRecipeExtractor.extract(html, url)
+        val source = OriginalSource(SourceKind.WEB, url, listOfNotNull(originals?.saveText(html, "html")), com.mundymorning.touchrecipe.core.rescue.Rescue.pageText(html), now())
+        d.copy(recipe = d.recipe.copy(sourceUrl = d.recipe.sourceUrl ?: url), source = source)
     }
 
     suspend fun fromUrl(raw: String, onStatus: (String) -> Unit): ImportDraft {

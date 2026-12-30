@@ -126,6 +126,11 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 - **Decision (owner, 2026-12-28):** while dictating, a + button keeps what was just said as an entry and listening continues; without it, adding works as before.
 - **Implemented as:** Android and iPhone show the same "Add by voice" sheet (kept entries, live words, Cancel, +, Review items). Words said before a pause are no longer replaced by words said after it. Android had no sheet before and went to the review list as soon as speech stopped; it now waits for Review items. Android 1.5.1.
 
+### DEC-028 — The web address comes first
+- **Decision (owner, 2026-12-30):** encourage people to import by web address first where that applies, without making the other ways any smaller; it works best and is easiest for most website recipes.
+- **Implemented as (Android, `claude-premium-polish`):** a handwritten slip "On a website? Start here" on the envelope of the import page (drawn by the app, the artwork is unchanged and no other object moved); one button that pastes and brings in at once; when a web address was copied within the last half hour, a slip on the kitchen counter and on the import page offers to bring in its recipe (only Android's label of the clipboard is looked at until the person taps); an address pasted as text opens its page; quiet tips where a website recipe is being scanned or pasted; and the in-app browser brings in a page's whole recipe with one tap when the page carries it as data. Welcome, the empty collection and Help say so too.
+- **Also:** as on the iPhone since 2026-12-01, a page with complete recipe data opens "Review and save" directly. Nothing is saved by itself.
+
 ## Open questions
 | ID | Question | Status |
 |---|---|---|

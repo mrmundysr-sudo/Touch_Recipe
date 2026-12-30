@@ -123,9 +123,8 @@ class FlowsTest {
         fetcher.pages["https://example.com/carbonara"] = FetchOutcome.Page(LD_PAGE, "https://example.com/carbonara")
         start(false); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.tapArt("url")
         rule.onNodeWithTag("url-field").performTextInput("example.com/carbonara"); rule.onNodeWithTag("url-import").performClick()
-        rule.waitTag("result-continue"); rule.onNodeWithText("We found a recipe", substring = true).assertExists()
-        assertTrue("nothing saved before review", recipes().isEmpty())
-        rule.onNodeWithTag("result-continue").performClick(); rule.assertPage("Review and save")
+        // the page's own recipe data is complete: it opens for review at once
+        rule.assertPage("Review and save"); assertTrue("nothing saved before review", recipes().isEmpty())
         rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara")
         rule.tapArt("save"); rule.assertPage("Imported Carbonara")
         val saved = recipes().single()
@@ -175,7 +174,7 @@ class FlowsTest {
         fetcher.pages["https://example.com/carbonara"] = FetchOutcome.Page(LD_PAGE, "https://example.com/carbonara")
         start(false)
         c.pendingShare.value = c.importer.classify("Look at this! https://example.com/carbonara")
-        rule.assertPage("Import Recipe"); rule.waitTag("result-continue")
+        rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara")
         assertNull(c.pendingShare.value)
         assertTrue(recipes().isEmpty())
     }
@@ -187,7 +186,7 @@ class FlowsTest {
         rule.onNodeWithText("Paste or type the recipe instead").assertExists()
         assertTrue(recipes().isEmpty())
         fetcher.pages["https://offline.example.com/x"] = FetchOutcome.Page(LD_PAGE, "https://offline.example.com/x")
-        rule.onNodeWithText("Try again").performClick(); rule.waitTag("result-continue")
+        rule.onNodeWithText("Try again").performClick(); rule.assertPage("Review and save")
     }
 
     @Test fun blockedSiteOpensInTheInAppBrowserInstead() {

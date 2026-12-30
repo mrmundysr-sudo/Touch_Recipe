@@ -84,7 +84,7 @@ class AutoBackup(private val context: Context, private val backup: BackupManager
 
     private fun nameOf(tree: Uri): String = runCatching {
         val doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        resolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        resolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null as android.os.Bundle?, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
     }.getOrNull() ?: tree.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/').orEmpty().ifEmpty { "your folder" }
 
     companion object { const val KEEP = 3; const val EVERY_MS = 20L * 3600 * 1000 }

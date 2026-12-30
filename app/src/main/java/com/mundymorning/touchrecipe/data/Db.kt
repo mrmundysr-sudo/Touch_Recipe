@@ -128,6 +128,7 @@ interface RecipeDao {
     @Query("SELECT id FROM recipes") suspend fun ids(): List<String>
     @Query("SELECT id, title FROM recipes WHERE variationOf = :id ORDER BY title COLLATE NOCASE") fun observeVariations(id: String): Flow<List<RecipeName>>
     @Query("SELECT id, title FROM recipes WHERE id = :id") fun observeName(id: String): Flow<RecipeName?>
+    @Query("SELECT COUNT(*) FROM recipes") fun observeCount(): Flow<Int>
     @Query("SELECT COUNT(*) FROM recipes WHERE updatedAt > :since") fun observeChangedSince(since: Long): Flow<Int>
     @Query("SELECT COUNT(*) FROM recipes WHERE updatedAt > :since") suspend fun countChangedSince(since: Long): Int
     @Query("SELECT * FROM recipes WHERE id = :id") fun observe(id: String): Flow<RecipeEntity?>

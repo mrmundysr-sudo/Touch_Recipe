@@ -47,6 +47,7 @@ object Routes {
     const val REVIEW = "review?edit={edit}"; fun review(editId: String? = null) = "review?edit=${editId ?: ""}"
     const val PLANNER = "planner"; const val DRAWER = "drawer"
     const val SETTINGS = "settings"; const val CATEGORIES = "categories"; const val BACKUP = "backup"; const val THEMES = "themes"
+    const val ABOUT = "about"; const val NOTICE = "notice/{file}"; fun notice(file: String) = "notice/$file"
     const val HELP = "help"; const val TOOLS = "tools"; const val PRINT = "print"
     const val RESCUE = "rescue/{id}"; fun rescue(draftId: String) = "rescue/$draftId"
     const val UNFINISHED = "unfinished"
@@ -130,6 +131,8 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
                     composable(Routes.BACKUP) { BackupScreen(c, nav) }
                     composable(Routes.THEMES) { ThemesScreen(c, nav) }
                     composable(Routes.HELP) { HelpScreen(c, nav) }
+                    composable(Routes.ABOUT) { AboutScreen(c, nav) }
+                    composable(Routes.NOTICE, listOf(navArgument("file") { type = NavType.StringType })) { NoticeScreen(nav, it.arguments!!.getString("file")!!) }
                     composable(Routes.TOOLS) { ToolsScreen(c, nav) }
                     composable(Routes.PRINT) { PrintShareScreen(c, nav) }
                     composable(Routes.RESCUE, listOf(navArgument("id") { type = NavType.StringType })) { RescueScreen(c, nav, it.arguments!!.getString("id")!!) }

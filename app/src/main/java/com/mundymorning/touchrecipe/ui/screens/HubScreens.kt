@@ -71,7 +71,7 @@ fun SplashScreen(c: AppContainer, onDone: () -> Unit) {
         val minShow = launch { delay(900) }
         runCatching { kotlinx.coroutines.withTimeout(1600) { c.repo.ensureSeeded() } }
         minShow.join()
-        if (!skip) { skip = true; onDone() }
+        withContext(Dispatchers.Main.immediate) { if (!skip) { skip = true; onDone() } }
     }
     ArtScreen("splash", title = "Touch Recipe", safe = 0.06f..0.36f, onTarget = {}, modifier = Modifier.clickable(onClickLabel = "Continue") { if (!skip) { skip = true; onDone() } })
 }
@@ -108,9 +108,10 @@ fun HubScreen(c: AppContainer, nav: NavController) {
     val print = remember(recipes, today, fridgeOn) {
         if (!fridgeOn) null else fridgePictures(recipes.orEmpty()).let { all -> all.firstOrNull { it.file == c.prefs.fridgePinned } ?: all.getOrNull(Math.floorMod(today.toEpochDay(), maxOf(1, all.size).toLong()).toInt()) }
     }
-    val note = remember(recipes, meals, active, writing, checking, unsaved, hidden, now) {
+    val copiedAt = rememberCopiedAddress(c)
+    val note = remember(recipes, meals, active, writing, checking, unsaved, hidden, now, copiedAt) {
         recipes?.let { all ->
-            Counter.choose(CounterFacts(now, all, meals, active?.recipeId, active?.stepIndex ?: 0, writing?.recipe, checking?.recipe, unsaved, dayOf(backup.at), dayOf(all.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt } ?: 0L), Locale.getDefault().country) { c.prefs.isHidden(it.key, today) })
+            Counter.choose(CounterFacts(now, all, meals, copiedAt, active?.recipeId, active?.stepIndex ?: 0, writing?.recipe, checking?.recipe, unsaved, dayOf(backup.at), dayOf(all.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt } ?: 0L), Locale.getDefault().country) { c.prefs.isHidden(it.key, today) })
         }
     }
     val planned = remember(meals) { meals.mapNotNull { m -> runCatching { LocalDate.parse(m.date) }.getOrNull() }.toSet() }
@@ -136,6 +137,7 @@ fun HubScreen(c: AppContainer, nav: NavController) {
     val openNote: (CounterNote) -> Unit = { n ->
         when (n.kind) {
             CounterNote.Kind.COOKING -> nav.navigate(Routes.cook(n.recipeId!!))
+            CounterNote.Kind.COPIED -> { bringInCopied(c, copiedAt); nav.navigate(Routes.IMPORT) }
             CounterNote.Kind.WRITING -> nav.navigate(Routes.review(writing?.editId))
             CounterNote.Kind.CHECKING -> nav.navigate(Routes.review())
             CounterNote.Kind.BACKUP -> nav.navigate(Routes.BACKUP)
@@ -170,7 +172,7 @@ fun HubScreen(c: AppContainer, nav: NavController) {
             enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(260, 150)) + slideInVertically(tween(380, 150)) { it }, exit = fadeOut(tween(if (reduced) 0 else 180))) {
             last?.let { n ->
                 val away = when (n.kind) { CounterNote.Kind.COOKING, CounterNote.Kind.WRITING, CounterNote.Kind.CHECKING -> null; CounterNote.Kind.BACKUP -> 14L; CounterNote.Kind.HOLIDAY -> 30L; else -> 1L }
-                CounterSlip(n, active, { openNote(n) }, away?.let { d -> { c.prefs.hideNote(n.key, today.plusDays(d)) } })
+                CounterSlip(n, active, { openNote(n) }, if (n.kind == CounterNote.Kind.COPIED) ({ c.prefs.setCopiedSeen(copiedAt ?: 0L) }) else away?.let { d -> { c.prefs.hideNote(n.key, today.plusDays(d)) } })
             }
         }
     }
@@ -190,7 +192,7 @@ private fun Welcome(onDone: () -> Unit, onRestore: () -> Unit) = Dialog({}, Dial
         Text("Welcome to your kitchen", Modifier.wholeWords().padding(top = 8.dp).semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp, textAlign = TextAlign.Center)
         BrassRule(Modifier.width(150.dp).padding(top = 8.dp, bottom = 6.dp))
         WelcomeLine(Glyph.Book, "The Rolodex", "holds your recipes.")
-        WelcomeLine(Glyph.Note, "The card on the fridge", "brings new ones in: from a web page, a photo of an old card, or written by you.")
+        WelcomeLine(Glyph.Note, "The card on the fridge", "brings new ones in. Found one online? Just paste its web address. A photo of an old card or your own writing works too.")
         WelcomeLine(Glyph.PotFull, "The stove", "starts cooking, one step at a time.")
         WelcomeLine(Glyph.Lock, "Only yours.", "Everything stays on this phone. No account, no ads.")
         PaintedButton("Let's cook", onDone, Modifier.fillMaxWidth().padding(top = 14.dp))

@@ -26,11 +26,11 @@ class SafetyCopies(context: Context, private val backup: BackupManager, private 
 
     /** Null when there is nothing to protect yet. */
     suspend fun make(reason: SafetyReason): SafetyCopy? = withContext(Dispatchers.IO) {
+        if (!backup.hasAnything()) return@withContext null
         dir.mkdirs(); SafeFiles.clearParts(dir)
         val temp = File(dir, "new.zip")
         var recipes = 0
         SafeFiles.write(temp) { out -> recipes = kotlinx.coroutines.runBlocking { backup.writeTo(NotClosing(out), files = false) }.recipes }
-        if (recipes == 0) { temp.delete(); return@withContext null }
         val done = File(dir, "${clock()}-${reason.name}-$recipes.zip")
         if (!temp.renameTo(done)) { temp.delete(); return@withContext null }
         all().drop(KEEP).forEach { it.file.delete() }

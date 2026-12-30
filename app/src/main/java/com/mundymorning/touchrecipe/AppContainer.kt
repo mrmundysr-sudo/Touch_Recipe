@@ -10,20 +10,34 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
 
-/** Holds an import between "Continue to Review" and Save. Nothing here is persisted until the user saves. */
-class ImportSession {
-    val draft = MutableStateFlow<ImportDraft?>(null)
-    var photoFile: String? = null
+/**
+ * Holds an import between "We found a recipe" and Save. It is not a recipe until the user saves it, but it is written down here,
+ * so an import nobody looked over yet is still waiting when the phone closed the app in between.
+ */
+class ImportSession(private val file: File) {
+    @Serializable private class Kept(val draft: ImportDraft, val photo: String? = null)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val before = runCatching { if (file.isFile) json.decodeFromString(Kept.serializer(), file.readText()) else null }.getOrNull()
+    val draft = MutableStateFlow(before?.draft)
+    @Volatile var photoFile: String? = before?.photo
     fun clear() { draft.value = null; photoFile = null }
+    /** Runs as long as the app does. */
+    suspend fun keep(): Nothing = draft.collect { d -> runCatching { if (d == null) file.delete() else SafeFiles.write(file, json.encodeToString(Kept.serializer(), Kept(d, photoFile)).toByteArray()) } }
 }
 
 /** An import waiting for the word-by-word review (Pick the words): the automatic reading, until the person makes the recipe or skips. */
 class MarkupHolder { val request = MutableStateFlow<ImportDraft?>(null) }
 
 /** A page waiting to be opened in the in-app browser to pick the recipe's words on it. [html] is a saved page opened from a file; [base] is what the automatic check found. */
-class BrowserRequest(val url: String, val html: String? = null, val base: ImportDraft? = null)
+class BrowserRequest(val url: String, val html: String? = null, val base: ImportDraft? = null, /** The person asked for this very page: as soon as it shows a complete recipe, bring it in. */ val readIt: Boolean = false)
 class BrowserHolder { val request = MutableStateFlow<BrowserRequest?>(null) }
+
+/** What the Backup page is doing ([doing], [part] of it done), and what came of the last thing it did. */
+data class BackupWork(val doing: String? = null, val part: Float? = null, val said: String? = null, val failed: Boolean = false, val restored: Boolean = false)
 
 /** Manual dependency graph; every collaborator can be replaced in tests. */
 class AppContainer(
@@ -45,7 +59,7 @@ class AppContainer(
     val autoBackup = AutoBackup(context, backup, repo, prefs, clock)
     /** Sending recipes to another phone and receiving them, as files. */
     val sharing = Sharing(context, repo, photos, originals, drafts, clock)
-    val importSession = ImportSession()
+    val importSession = ImportSession(File(File(context.filesDir, "editor"), "import.json"))
     /** The recipe being written right now, saved as the person types. */
     val editor = EditorStore(context, drafts)
     /** Stories and memories being typed in a sheet, kept until they are saved. */
@@ -53,8 +67,11 @@ class AppContainer(
     val housekeeping = Housekeeping(this)
     /** Work that must outlive the screen that started it (a backup, tidying up). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    init { scope.launch(Dispatchers.IO) { importSession.keep() } }
     /** The week shown by both the Meal Planner and the Grocery List. */
     val selectedWeek = MutableStateFlow(com.mundymorning.touchrecipe.core.planner.Planner.weekStart(java.time.LocalDate.now(), if (prefs.sundayStart.value) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY))
+    /** A web address copied a moment ago, to offer it for the import. */
+    val copied by lazy { CopiedLink(context, clock) }
     /** Content handed over by the Android share sheet, consumed by the Import screen. */
     val pendingShare = MutableStateFlow<ImportInput?>(null)
     /** A screen asked for by the shopping list, e.g. "planner" or "detail/<id>". */
@@ -67,6 +84,10 @@ class AppContainer(
     val browser = BrowserHolder()
     /** A `.touchrecipe` file opened from another app (or picked in Print & Share): shown on a page of its own before anything is added. */
     val pendingRecipeFile = MutableStateFlow<android.net.Uri?>(null)
+    /** A whole backup opened from another app (sent from the old phone): the Backup page shows what is inside. */
+    val pendingBackup = MutableStateFlow<android.net.Uri?>(null)
+    /** A backup being made or brought back. It goes on when the person leaves the page, and its result waits for them. */
+    val backupWork = MutableStateFlow(BackupWork())
     /** The file once it is unpacked, while the person decides what to add. */
     val arrival = MutableStateFlow<Arrival?>(null)
 }

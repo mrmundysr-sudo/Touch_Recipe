@@ -49,7 +49,7 @@ fun PlainPage(title: String, onBack: () -> Unit, corner: String? = "sage_sprig",
     PageFrame(title, corner = corner, cornerWidth = cornerWidth, topBar = {
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 18.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SealButton(Glyph.Back, "Back", onBack, Modifier.testTag(backTag)); Spacer(Modifier.width(13.dp))
-            Text(title, Modifier.weight(1f), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 29.sp, color = paperNow.heading)
+            Text(title, Modifier.weight(1f).padding(end = if (corner != null) (cornerWidth - 34.dp).coerceIn(0.dp, 62.dp) else 0.dp).wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 29.sp, color = paperNow.heading)
         }
     }, bottomBar = bottomBar, content = content)
 

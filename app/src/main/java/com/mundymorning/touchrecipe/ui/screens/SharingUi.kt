@@ -193,13 +193,17 @@ private fun send(context: Context, f: ShareFile) {
 @Composable
 fun ReceiveShareHost(c: AppContainer, nav: NavController, ready: Boolean) {
     val uri by c.pendingRecipeFile.collectAsState()
-    var opening by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf(false) }; var opened by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(opened, ready) { if (opened && ready) { opened = false; nav.navigate(Routes.BACKUP) { launchSingleTop = true } } }
     LaunchedEffect(uri) {
         val u = uri ?: return@LaunchedEffect
         opening = true
         // the marker is cleared only when reading has finished: clearing it first would restart (and cancel) this very effect
-        try { val a = c.sharing.open(u); c.arrival.value?.close(); c.arrival.value = a }
+        try {
+            // the whole collection of another phone, not a few recipes: the Backup page knows what to do with it
+            if (c.backup.isBackup(u)) { c.pendingBackup.value = u; opened = true } else { val a = c.sharing.open(u); c.arrival.value?.close(); c.arrival.value = a }
+        }
         catch (e: CancellationException) { throw e } catch (e: Exception) { problem = msgOf(e) }
         finally { opening = false; if (c.pendingRecipeFile.value == u) c.pendingRecipeFile.value = null }
     }

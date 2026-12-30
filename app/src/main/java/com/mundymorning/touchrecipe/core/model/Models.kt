@@ -130,9 +130,11 @@ enum class Confidence { HIGH, MEDIUM, LOW }
 enum class ImportMethod { JSON_LD, MICRODATA, HTML, TEXT, OCR, SOCIAL_CAPTION, MANUAL }
 enum class Severity { INFO, WARNING, ERROR }
 
+@Serializable
 data class ImportWarning(val field: String, val message: String, val severity: Severity = Severity.WARNING)
 
 /** Result of any import path. Never saved directly: it always goes through Import Review. */
+@Serializable
 data class ImportDraft(
     val recipe: Recipe,
     val method: ImportMethod,

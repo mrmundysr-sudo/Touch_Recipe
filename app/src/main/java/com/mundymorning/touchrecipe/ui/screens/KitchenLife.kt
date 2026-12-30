@@ -87,10 +87,10 @@ private fun DrawScope.onto(w: Float, h: Float, tl: Offset, tr: Offset, br: Offse
 }
 
 /** Words at a size given in the artwork's pixels, whatever the text size of the phone. */
-private fun DrawScope.words(measure: TextMeasurer, text: String, px: Float, font: FontFamily, weight: FontWeight, color: Color, maxWidth: Float = 4000f): TextLayoutResult =
+internal fun DrawScope.words(measure: TextMeasurer, text: String, px: Float, font: FontFamily, weight: FontWeight, color: Color, maxWidth: Float = 4000f): TextLayoutResult =
     measure.measure(text, TextStyle(color = color, fontSize = px.toSp(), fontFamily = font, fontWeight = weight, fontFeatureSettings = "lnum"), overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = maxWidth.toInt().coerceAtLeast(1)))
 
-private fun DrawScope.centred(t: TextLayoutResult, x: Float, y: Float) = drawText(t, topLeft = Offset(x - t.size.width / 2f, y - t.size.height / 2f))
+internal fun DrawScope.centred(t: TextLayoutResult, x: Float, y: Float) = drawText(t, topLeft = Offset(x - t.size.width / 2f, y - t.size.height / 2f))
 
 /** A centre-crop of [img] into [at]. */
 private fun DrawScope.photo(img: ImageBitmap, at: Rect) {
@@ -205,7 +205,7 @@ fun CounterSlip(note: CounterNote, running: Repository.CookSession?, onOpen: () 
     val left = running?.takeIf { note.kind == CounterNote.Kind.COOKING }?.let { countdownOf(it) }
     val detail = listOfNotNull(note.detail.ifBlank { null }, left?.let { "timer $it" }).joinToString(" · ")
     val icon = when (note.kind) {
-        CounterNote.Kind.COOKING -> Glyph.PotFull; CounterNote.Kind.WRITING -> Glyph.Pencil; CounterNote.Kind.CHECKING -> Glyph.Note; CounterNote.Kind.BACKUP -> Glyph.Shield
+        CounterNote.Kind.COOKING -> Glyph.PotFull; CounterNote.Kind.COPIED -> Glyph.Globe; CounterNote.Kind.WRITING -> Glyph.Pencil; CounterNote.Kind.CHECKING -> Glyph.Note; CounterNote.Kind.BACKUP -> Glyph.Shield
         CounterNote.Kind.MEAL -> Glyph.ForkKnife; CounterNote.Kind.MEMORY -> Glyph.Quill; CounterNote.Kind.HOLIDAY -> Glyph.Calendar
     }
     PaperSlip(icon, note.lead, note.title, detail, onOpen, modifier, "counter-note", onHide)

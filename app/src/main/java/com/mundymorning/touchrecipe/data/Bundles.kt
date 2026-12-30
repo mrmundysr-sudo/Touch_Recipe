@@ -31,6 +31,15 @@ internal object Bundles {
 
     private fun open(context: Context, uri: Uri): InputStream = try { if (uri.scheme == "file") File(uri.path!!).inputStream() else context.contentResolver.openInputStream(uri) } catch (e: Exception) { null } ?: throw BackupException("The file could not be opened.")
 
+    /** Reads only the words at the beginning of a file, to tell what kind it is. Null when they cannot be read. */
+    fun words(context: Context, uri: Uri): BackupFile? = runCatching {
+        BufferedInputStream(open(context, uri), 64 * 1024).use { b ->
+            b.mark(8); val zipped = b.read() == 'P'.code && b.read() == 'K'.code; b.reset()
+            if (!zipped) return@runCatching BackupCodec.read(b)
+            ZipInputStream(b).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.name == "data.json") return@runCatching BackupCodec.read(NotClosingIn(z)) }; null }
+        }
+    }.getOrNull()
+
     /** Streams the whole file into [folder], one part at a time, whatever its size. [broken] is said when it was cut short or damaged. */
     fun unpack(context: Context, uri: Uri, folder: String, broken: String): Unpacked {
         val dir = File(context.filesDir, folder).apply { deleteRecursively(); mkdirs() }

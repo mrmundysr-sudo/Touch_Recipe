@@ -1,5 +1,8 @@
 package com.mundymorning.touchrecipe.ui
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -7,7 +10,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.data.CopiedLink
+import com.mundymorning.touchrecipe.data.FetchOutcome
 import com.mundymorning.touchrecipe.data.ImportInput
+import com.mundymorning.touchrecipe.ui.screens.isWhole
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -16,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 /** Every way a recipe can come in that does not depend on somebody else's web page. */
 @RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w384dp-h832dp-xxhdpi")
@@ -59,10 +66,82 @@ class BringingInTest {
         assertEquals(SourceKind.IMAGE, o!!.source.kind); assertTrue(o.source.files.isNotEmpty() && o.source.files.all { c.originals.exists(it) })
     }
 
-    @Test fun aWebAddressIsFoundInsideCopiedWords() {
-        start(); (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("", "Look at this! https://example.com/pie?x=1 so good"))
-        rule.tapArt("url"); rule.waitTag("url-field"); rule.onNodeWithText("Paste").performClick(); rule.waitForIdle()
-        rule.onNodeWithTag("url-field").assert(hasText("https://example.com/pie?x=1"))
+    // ---- the web address comes first ----
+
+    private val pie = "https://example.com/pie?x=1"
+    private val clock = TestClock()
+    /** Copies text the way a phone does: [mime] says what it is, and the phone writes down when. */
+    private fun copy(text: String, mime: String = "x-chrome/link", at: Long = clock.now) {
+        val clip = ClipData(ClipDescription("url", arrayOf(mime, "text/plain")), ClipData.Item(text))
+        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        ReflectionHelpers.callInstanceMethod<Unit>(ctx.getSystemService(ClipboardManager::class.java).primaryClipDescription!!, "setTimestamp", ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, at))
+    }
+    private fun kitchen() { c = testContainer(ctx, fetcher = FakeFetcher().apply { pages[pie] = FetchOutcome.Page(LD_PAGE, pie) }, ocr = ocr, clock = clock) }
+
+    @Test fun whatWasCopiedIsPastedAndBroughtInWithOneTouch() {
+        kitchen(); copy("Look at this! $pie so good", "text/html"); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe")
+        rule.tapArt("url"); rule.waitTag("url-field"); rule.onNodeWithText("Paste and bring it in").performClick()
+        rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara"); assertTrue("nothing is saved by itself", recipes().isEmpty())
+    }
+
+    @Test fun withNothingToPasteTheSheetSaysWhatToDo() {
+        start(); rule.tapArt("url"); rule.waitTag("url-field"); rule.clickTag("url-import"); rule.waitText("Nothing is copied yet. Copy the address in your browser first.")
+        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", "two cups of flour"))
+        rule.clickTag("url-import"); rule.waitText("What you copied is not a web address."); assertTrue(c.importSession.draft.value == null)
+        rule.onNodeWithTag("url-field").performTextReplacement("example.com/pie"); rule.waitForIdle(); rule.onNodeWithText("Bring in the recipe").assertExists()
+    }
+
+    @Test fun aCopiedAddressIsOfferedOnTheCounterAndOnlyOnce() {
+        kitchen(); copy(pie); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.waitText("You copied a web address"); rule.waitText("Bring in its recipe?")
+        rule.clickTag("counter-note"); rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara")
+        rule.tapArt("save"); rule.waitUntil(10000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); recipes().isNotEmpty() }
+        assertEquals("the page stays with the recipe", pie, recipes().single().sourceUrl); assertNotNull(c.copied.since()); assertEquals("used once is enough", c.copied.since(), c.prefs.copiedSeen.value)
+        rule.assertPage("Imported Carbonara"); rule.runOnUiThread { c.pendingRoute.value = "import" }; rule.assertPage("Import Recipe"); rule.waitForIdle(); rule.onAllNodesWithText("You copied a web address", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun onlyAWebAddressCopiedJustNowIsOffered() {
+        kitchen()
+        copy(pie, at = clock.now - 31 * 60_000); assertNull("half an hour ago is not now", c.copied.since())
+        copy("two cups of flour", "text/html"); assertNull(c.copied.since())
+        copy(pie, at = clock.now - 60_000); assertEquals(clock.now - 60_000, c.copied.since())
+        assertEquals(pie, CopiedLink.addressIn("Look ($pie), it is good")); assertNull(CopiedLink.addressIn("example")); assertNull(CopiedLink.addressIn("http://"))
+        assertTrue(CopiedLink.isJustAnAddress("Look at this! $pie")); assertFalse(CopiedLink.isJustAnAddress("Pie\n2 cups flour\n1 cup butter\nBake it well for an hour at 350 degrees and let it cool\n$pie"))
+    }
+
+    @Test fun anAddressPastedAsTextIsOpenedAsAPage() {
+        kitchen(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe")
+        rule.tapArt("text"); rule.waitTag("text-field"); rule.waitTag("use-address"); rule.onNodeWithTag("text-field").performTextInput(pie); rule.clickTag("text-import"); rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara")
+    }
+
+    @Test fun anImportNobodyLookedOverIsKeptWhenAnotherOneStarts() {
+        kitchen(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub")
+        rule.runOnUiThread { c.pendingShare.value = ImportInput.Text("Porch Lemonade\nIngredients\n6 lemons\n1 cup sugar\nDirections\n1. Squeeze the lemons.\n2. Stir in the sugar.") }; rule.waitTag("result-continue"); rule.waitText("Porch Lemonade")
+        rule.runOnUiThread { c.pendingShare.value = ImportInput.Url(pie) }; rule.assertPage("Review and save")
+        assertEquals(listOf("Porch Lemonade"), c.drafts.all().map { it.recipe.title }); assertEquals("Imported Carbonara", c.importSession.draft.value!!.recipe.title)
+    }
+
+    @Test fun thePageReadASecondTimeReplacesItsFirstReading() {
+        kitchen(); val vm = com.mundymorning.touchrecipe.ui.screens.ImportViewModel(c); var turn = 0
+        fun read() { val now = ++turn; vm.start(ImportInput.Url(pie)); rule.waitUntil(10000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); vm.ui.value is com.mundymorning.touchrecipe.ui.screens.ImportUi.Done && c.importSession.draft.value != null }; assertTrue("$now", c.drafts.all().isEmpty()) }
+        read(); read(); vm.start(ImportInput.Text("Porch Lemonade\nIngredients\n6 lemons\nDirections\n1. Squeeze the lemons."))
+        rule.waitUntil(10000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); c.importSession.draft.value?.recipe?.title == "Porch Lemonade" }; assertEquals(listOf("Imported Carbonara"), c.drafts.all().map { it.recipe.title }); assertEquals("Imported Carbonara", vm.movedAside.value)
+    }
+
+    @Test fun anImportSurvivesTheAppBeingClosedBeforeItIsLookedOver() {
+        kitchen(); val card = runBlocking { c.importer.import(ImportInput.Text("Porch Lemonade\nIngredients\n6 lemons\nDirections\n1. Squeeze the lemons.")) }
+        c.importSession.photoFile = "kept.jpg"; c.importSession.draft.value = card
+        val file = java.io.File(ctx.filesDir, "editor/import.json"); rule.waitUntil(5000) { file.isFile && file.length() > 100 }
+        val again = testContainer(ctx, clock = clock); assertEquals("Porch Lemonade", again.importSession.draft.value!!.recipe.title); assertEquals("kept.jpg", again.importSession.photoFile); assertEquals(card, again.importSession.draft.value)
+        assertTrue("its picture is not tidied away", runBlocking { "kept.jpg" in again.housekeeping.photosInUse() })
+        again.importSession.clear(); rule.waitUntil(5000) { !file.exists() }; assertNull(testContainer(ctx, clock = clock).importSession.draft.value)
+    }
+
+    @Test fun aPageOpenInTheBrowserIsReadWithoutFetchingItAgain() {
+        val f = FakeFetcher(); c = testContainer(ctx, fetcher = f, clock = clock)
+        val d = runBlocking { c.importer.fromPage(pie, LD_PAGE) }; assertTrue(d.isWhole()); assertEquals(0, f.calls); assertEquals(pie, d.source.url)
+        assertEquals("the page is kept as the original", LD_PAGE, c.originals.file(d.source.files.single()).readText())
+        assertFalse(runBlocking { c.importer.fromPage(pie, "<html><body><h1>Pie</h1></body></html>") }.isWhole())
+        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.runOnUiThread { c.pendingShare.value = ImportInput.Page(pie, LD_PAGE) }; rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara"); assertEquals(0, f.calls)
     }
 
     @Test fun pastedTextIsNotDroppedByAnAccidentalSwipe() {
