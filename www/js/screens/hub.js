@@ -11,7 +11,7 @@ import { today } from '../engine/planner.js';
 export function splashScreen(params, ctx, nav) {
   let done = false;
   const go = () => { if (done) return; done = true; nav.go(Routes.HUB, {}, { root: true }); };
-  const art = ArtPage(ctx.art, 'splash', { title: 'Touch Recipe', prefs: ctx.prefs, onTarget: () => {} });
+  const art = ArtPage(ctx.art, 'splash', { title: 'Touch Recipe', safe: [0.06, 0.36], prefs: ctx.prefs, onTarget: () => {} });
   art.el.addEventListener('click', go);
   // Prepare local data while the splash is visible, but never trap the user: a hard 1.6 s ceiling and tap-to-skip.
   (async () => {
@@ -57,7 +57,7 @@ function welcomeSlip(ctx, nav) {
 
 export function hubScreen(params, ctx, nav) {
   const art = ArtPage(ctx.art, 'hub', {
-    title: 'Kitchen Hub', prefs: ctx.prefs,
+    title: 'Kitchen Hub', safe: [0.068, 0.9], prefs: ctx.prefs,
     onTarget: (id) => {
       switch (id) {
         case 'stove': {
@@ -82,7 +82,7 @@ export function hubScreen(params, ctx, nav) {
 
 export function drawerScreen(params, ctx, nav) {
   return ArtPage(ctx.art, 'drawer', {
-    title: 'Kitchen Junk Drawer', prefs: ctx.prefs,
+    title: 'Kitchen Junk Drawer', safe: [0.013, 0.84], beside: 0.075, prefs: ctx.prefs,
     onTarget: (id) => {
       const m = { settings: Routes.SETTINGS, categories: Routes.CATEGORIES, backup: Routes.BACKUP, themes: Routes.THEMES, help: Routes.HELP, tools: Routes.TOOLS, print: Routes.PRINT };
       if (id === 'back') nav.backOr(Routes.HUB); else if (m[id]) nav.go(m[id]);

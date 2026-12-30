@@ -11,6 +11,7 @@ import { DraftStore } from '../www/js/data/drafts.js';
 import { Prefs, MemoryStorage } from '../www/js/data/prefs.js';
 import { SafetyCopies } from '../www/js/data/copies.js';
 import { SecondCopy } from '../www/js/data/secondcopy.js';
+import { openLibrary } from '../www/js/data/safekeeping.js';
 import { Housekeeping } from '../www/js/data/housekeeping.js';
 import { BackupManager, BackupException, decode } from '../www/js/data/backup.js';
 import { unzip, zip, openZip } from '../www/js/data/zip.js';
@@ -120,6 +121,18 @@ test('when iOS clears the database, everything comes back from the second copy',
   const empty = new MemoryBackend(), b = await home(empty); assert.equal(b.repo.fresh, true); const again = new SecondCopy({ ...b, fs, clock: now }); assert.equal((await again.find()).recipes, 1);
   await again.bringBack(); await b.repo.init(); assert.ok(sameContent(b.repo.recipe('rose'), a.repo.recipe('rose'))); assert.equal((await b.repo.deletedRecipes())[0].title, 'Tomato Soup'); assert.equal((await b.repo.versions('soup'))[0].recipe.notes, '');
   assert.equal((await b.photos.blob('ben.jpg')).size, 14); assert.equal((await b.drafts.file('card.jpg')).size, 21); assert.equal((await b.drafts.list())[0].recipe.title, 'Half a card'); assert.equal(new Prefs(b.storage).theme, 'BERRY'); assert.equal(b.repo.cookbooks().length, 1);
+});
+test('a way back from the second copy that is interrupted begins again at the next start', async () => {
+  const fs = new Disk(), a = await home(); await family(a); await new SecondCopy({ ...a, fs, clock: now }).write();
+  const node = () => ({ style: {}, dataset: {}, append() {}, replaceChildren() {}, setAttribute() {}, addEventListener() {}, classList: { add() {} } }); globalThis.document = { createElement: node, createElementNS: node, createTextNode: node }; const shout = console.error; console.error = () => {};
+  try {
+    const backend = new MemoryBackend(), storage = new MemoryStorage();
+    const start = async () => { const ctx = { repo: new Repository(backend, now), photos: new PhotoStore(backend), drafts: new DraftStore(backend, now), prefs: new Prefs(storage), backend, storage }; return { ...ctx, back: await openLibrary(node(), { repo: ctx.repo, second: new SecondCopy({ ...ctx, fs, clock: now }) }) }; };
+    const save = backend.save; let tried = 0; backend.save = async () => { tried++; throw new Error('no power'); };
+    await Promise.race([start(), new Promise((r) => setTimeout(r, 60))]); assert.equal(tried, 1); assert.equal(await backend.load(), null, 'an empty library must not be stored before everything is back');
+    backend.save = save; const b = await start(); assert.equal(b.back.recipes, 2); assert.ok(sameContent(b.repo.recipe('rose'), a.repo.recipe('rose'))); assert.equal((await b.photos.blob('ben.jpg')).size, 14); assert.equal((await start()).back, null, 'the next start is an ordinary one');
+    const none = new MemoryBackend(), first = new Repository(none, now); assert.equal(await openLibrary(node(), { repo: first, second: new SecondCopy({ ...a, repo: first, backend: none, fs: new Disk(), clock: now }) }), null); assert.ok(first.categories().length > 5, 'a first start has its categories');
+  } finally { delete globalThis.document; console.error = shout; }
 });
 test('a second copy that was cut short never costs the last good one, and "delete everything" empties it', async () => {
   const fs = new Disk(), a = await home(), second = new SecondCopy({ ...a, fs, clock: now }); await family(a); await second.write();

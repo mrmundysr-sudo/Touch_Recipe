@@ -15,8 +15,9 @@ export async function openLibrary(root, { repo, second }) {
   for (;;) {
     let error = null;
     try {
-      await repo.init(); if (!repo.fresh || !second.available) return null;
-      const found = await second.find(); if (!found?.recipes) return null;
+      // nothing is written into an empty database before the copy was looked for: whatever interrupts the way back, the next start begins it again
+      await repo.init({ hold: second.available }); if (!repo.fresh || !second.available) return null;
+      const found = await second.find(); if (!found?.recipes) { await repo.ensureSeeded(); return null; }
       // the database is new, but this phone holds recipes: iOS has cleared it
       const line = h('p', { 'aria-live': 'polite' }, 'One moment.'); mount(root, page(`Bringing your ${many(found.recipes)} back`, line));
       const back = await second.bringBack((n, total) => { if (total && n % 10 === 0) line.textContent = `Picture ${n + 1} of ${total}`; });

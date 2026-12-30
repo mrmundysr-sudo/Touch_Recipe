@@ -10,12 +10,14 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); 
 
 /**
  * @param base the draft found while checking the page for recipe data (its details and pictures are used when the person stayed on that site), or null
- * @param ui { status(msg), done(moved), fail(msg) }: the import screen's own progress card
+ * @param ui { status(msg), done(moved), fail(msg), whole(page) }: the import screen's own progress card; `whole` takes a page that was brought in as it is
+ * @param ask what the browser should offer (see BrowserNative.openLive)
  * @returns 'opened' (Rescue is showing), 'closed' (the person left the browser without selecting) or 'empty' (nothing was selected)
  */
-export async function liveImport(ctx, nav, { url = '', base = null, ui, native = new BrowserNative(), job = { cancelled: false } }) {
-  const cap = await native.openLive(url);
+export async function liveImport(ctx, nav, { url = '', base = null, ui, native = new BrowserNative(), job = { cancelled: false }, ask = {} }) {
+  const cap = await native.openLive(url, ask);
   if (!cap) return 'closed';
+  if (cap.html) { await ui.whole(cap); return 'opened'; }
   const text = linesToText(cap.lines);
   if (!text.trim()) { ui.fail('Nothing was selected, so there was nothing to make a recipe from. Try again, or use Paste or Type Recipe.'); return 'empty'; }
   ui.status('Making your recipe…');

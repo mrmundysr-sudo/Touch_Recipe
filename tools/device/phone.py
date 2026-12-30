@@ -125,6 +125,11 @@ class Phone:
         self.eyes.ask(f"tap {int(x)} {int(y)}")
         time.sleep(0.5 * SLOW)
 
+    def press(self, x, y):
+        """The way a screen reader presses the thing at this place."""
+        self.eyes.ask(f"press {int(x)} {int(y)}")
+        time.sleep(0.5 * SLOW)
+
     def tap(self, what, seconds=25, nth=0, scroll=True):
         end = time.time() + seconds * SLOW
         while True:
@@ -214,8 +219,11 @@ class Phone:
             print(f"FAIL  {name}: {e}"[:1400], flush=True)
             try:
                 front = sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'").strip(); print(f"      in front: {front[-110:]}", flush=True)
+                gone = adb("get-state", timeout=20).strip() != "device"
             except subprocess.TimeoutExpired:
-                print("      the virtual phone does not answer", flush=True)
+                gone = True
+            if gone:
+                print("GONE  the virtual phone is no longer there", flush=True); raise SystemExit(75)
             try:
                 os.replace(os.path.join(self.shots, f"{self.prefix}missing.png"), os.path.join(self.shots, f"{self.prefix}FAIL-{re.sub('[^a-z0-9]+', '-', name.lower())}.png"))
             except OSError:

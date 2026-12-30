@@ -20,7 +20,7 @@ import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.units.MeasureSystem
 import com.mundymorning.touchrecipe.data.*
 import com.mundymorning.touchrecipe.print.*
-import com.mundymorning.touchrecipe.ui.screens.HAS_RECIPE
+import com.mundymorning.touchrecipe.ui.screens.hasRecipeScript
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
@@ -141,9 +141,13 @@ class RealPhoneTest {
 
     @Test fun theBrowserKnowsAPageWithARecipe() {
         fun ld(s: String) = "<html><head><script type=\"application/ld+json\">$s</script></head><body>Hi</body></html>"
-        val yes = listOf(ld("""{"@context":"https://schema.org","@type":"Recipe","name":"Soup"}"""), ld("""{"@graph":[{"@type":"WebPage"},{"@type" : ["Thing", "Recipe"],"name":"Soup"}]}"""), ld("[\n{\"@type\":\n\"Recipe\"}]"), "<html><body itemscope itemtype=\"http://schema.org/Recipe\"><h1 itemprop=\"name\">Soup</h1></body></html>")
-        val no = listOf("<html><body>All about recipes</body></html>", ld("""{"@type":"Article","about":"Recipe"}"""), ld("""{"@type":"RecipeCollectionPage"}"""), ld("not even json"))
-        yes.forEachIndexed { i, h -> assertEquals("page $i has one", "\"yes\"", ask(h, HAS_RECIPE)) }; no.forEachIndexed { i, h -> assertNotEquals("page $i has none", "\"yes\"", ask(h, HAS_RECIPE)) }
+        val both = """"name":"Soup","recipeIngredient":["1 onion"],"recipeInstructions":[{"@type":"HowToStep","text":"Chop."}]"""
+        val yes = listOf(ld("""{"@context":"https://schema.org","@type":"Recipe",$both}"""), ld("""{"@graph":[{"@type":"WebPage"},{"@type" : ["Thing", "Recipe"],$both}]}"""), ld("[\n{\"@type\":\n\"https://schema.org/Recipe\",\"ingredients\": [ \"1 onion\" ],\"recipeInstructions\":\"Chop.\"}]"),
+            "<html><body><div itemscope itemtype=\"http://schema.org/Recipe\"><h1 itemprop=\"name\">Soup</h1><p itemprop=\"recipeIngredient\">1 onion</p><p itemprop=\"recipeInstructions\">Chop.</p></div></body></html>")
+        // half a recipe is none: its words are picked on the page
+        val no = listOf("<html><body>All about recipes</body></html>", ld("""{"@type":"Article","about":"Recipe"}"""), ld("""{"@type":"RecipeCollectionPage",$both}"""), ld("not even json"), ld("""{"@type":"Recipe","name":"Soup"}"""),
+            ld("""{"@type":"Recipe","recipeIngredient":["1 onion"],"recipeInstructions":[]}"""), ld("""{"@type":"Recipe","recipeIngredient":[ ],"recipeInstructions":"Chop."}"""), "<html><body itemscope itemtype=\"http://schema.org/Recipe\"><h1 itemprop=\"name\">Soup</h1></body></html>")
+        val ask = hasRecipeScript(app); yes.forEachIndexed { i, h -> assertEquals("page $i has one", "\"yes\"", ask(h, ask)) }; no.forEachIndexed { i, h -> assertNotEquals("page $i has none", "\"yes\"", ask(h, ask)) }
     }
 
     @Test fun aTimerCountsAndRingsByItself() {

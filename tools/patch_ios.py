@@ -777,13 +777,27 @@ public class TouchRecipeBrowserPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "TouchRecipeBrowser"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openLive", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openLive", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "copiedLink", returnType: CAPPluginReturnPromise)
     ]
+
+    /// Was a web address copied? iOS tells that much without showing the words and without its paste notice; the words are read only when the
+    /// person taps. `change` counts what was copied on this phone, so one address is offered once.
+    @objc func copiedLink(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let board = UIPasteboard.general, change = board.changeCount
+            board.detectPatterns(for: [.probableWebURL]) { result in
+                var link = false
+                if case .success(let found) = result { link = found.contains(.probableWebURL) }
+                DispatchQueue.main.async { call.resolve(["link": link, "change": change]) }
+            }
+        }
+    }
 
     @objc func open(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let host = self.bridge?.viewController else { call.reject("The browser could not be shown."); return }
-            let vc = TRBrowserViewController(startURL: call.getString("url") ?? "", store: call.getBool("store") ?? false)
+            let vc = TRBrowserViewController(startURL: call.getString("url") ?? "", store: call.getBool("store") ?? false, whole: call.getBool("whole") ?? true)
             vc.modalPresentationStyle = .fullScreen
             vc.onFinish = { result in call.resolve(result) }
             host.present(vc, animated: true)
@@ -795,7 +809,7 @@ public class TouchRecipeBrowserPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func openLive(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let host = self.bridge?.viewController else { call.reject("The browser could not be shown."); return }
-            let vc = TRBrowserViewController(startURL: call.getString("url") ?? "", live: true)
+            let vc = TRBrowserViewController(startURL: call.getString("url") ?? "", live: true, whole: call.getBool("whole") ?? true, readIt: call.getBool("readIt") ?? false, note: call.getString("note") ?? "")
             vc.modalPresentationStyle = .fullScreen
             vc.onFinish = { result in call.resolve(result) }
             host.present(vc, animated: true)
@@ -865,7 +879,23 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     private var liveSelected = 0
     private let cream = UIColor(red: 0.98, green: 0.96, blue: 0.9, alpha: 1)
 
-    init(startURL: String, live: Bool = false, store: Bool = false) { self.startURL = startURL; self.live = live; self.store = store; super.init(nibName: nil, bundle: nil) }
+    // most recipe pages carry the whole recipe as data: then one tap brings all of it in
+    private let wholeButton = UIButton(type: .system)
+    private let looksForWhole: Bool
+    private var readIt: Bool               // the person asked for this very page: bring it in as soon as it shows a complete recipe
+    private let note: String               // what to say first, instead of the usual hint
+    private let tools = UIStackView()
+    private let progress = UIProgressView(progressViewStyle: .bar)
+    private var progressObserver: NSKeyValueObservation?
+    private var usual = ""                 // the hint for a page without a recipe of its own
+    private var pageTurn = 0               // counts pages, so an answer about the one before is never used
+    private var foundWhole = false
+    private var reading = false
+
+    init(startURL: String, live: Bool = false, store: Bool = false, whole: Bool = true, readIt: Bool = false, note: String = "") {
+        self.startURL = startURL; self.live = live; self.store = store; self.looksForWhole = whole && !store; self.readIt = readIt; self.note = note
+        super.init(nibName: nil, bundle: nil)
+    }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override var prefersStatusBarHidden: Bool { return false }
 
@@ -944,16 +974,25 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
             status.text = "Tap the box icon and drag a box over the recipe, then choose what it is. Swipe right on words to add them, left to remove."
             bottomButtons = [boxButton, undoButton, redoButton, doneButton]
         }
-        let bottom = UIStackView(arrangedSubviews: bottomButtons); bottom.axis = .horizontal; bottom.spacing = 8; bottom.distribution = .fillEqually
+        usual = status.text ?? ""
+        if !note.isEmpty { status.text = note }
+        let row = UIStackView(arrangedSubviews: bottomButtons); row.axis = .horizontal; row.spacing = 8; row.distribution = .fillEqually
+        style(wholeButton, "Bring it in", filled: true)
+        wholeButton.accessibilityLabel = "Bring in the recipe on this page"
+        wholeButton.addTarget(self, action: #selector(wholeTapped), for: .touchUpInside)
+        let bottom = tools; bottom.addArrangedSubview(row); bottom.axis = .vertical; bottom.spacing = 8       // "Bring it in" joins above the tools when there is something to bring
         bottom.translatesAutoresizingMaskIntoConstraints = false
+        progress.trackTintColor = .clear; progress.progressTintColor = tomato; progress.isHidden = true
+        progress.translatesAutoresizingMaskIntoConstraints = false
         status.translatesAutoresizingMaskIntoConstraints = false
 
-        view.addSubview(top); view.addSubview(webView); view.addSubview(overlay); view.addSubview(status); view.addSubview(bottom)
+        view.addSubview(top); view.addSubview(webView); view.addSubview(overlay); view.addSubview(progress); view.addSubview(status); view.addSubview(bottom)
         let g = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             top.topAnchor.constraint(equalTo: g.topAnchor, constant: 6), top.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 8), top.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -8),
             webView.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 6), webView.leadingAnchor.constraint(equalTo: view.leadingAnchor), webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -6),
+            progress.topAnchor.constraint(equalTo: webView.topAnchor), progress.leadingAnchor.constraint(equalTo: view.leadingAnchor), progress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             overlay.topAnchor.constraint(equalTo: webView.topAnchor), overlay.bottomAnchor.constraint(equalTo: webView.bottomAnchor), overlay.leadingAnchor.constraint(equalTo: webView.leadingAnchor), overlay.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
             status.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 12), status.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -12), status.bottomAnchor.constraint(equalTo: bottom.topAnchor, constant: -6),
             bottom.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 8), bottom.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -8), bottom.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -6)
@@ -962,6 +1001,11 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
         overlay.addGestureRecognizer(pan)
         if live { overlay.isHidden = true }       // the live page draws its own box and colours inside the page
         offsetObserver = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in self?.refreshBox() }
+        progressObserver = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] w, _ in
+            guard let self = self else { return }
+            self.progress.isHidden = !w.isLoading || w.estimatedProgress >= 1
+            self.progress.setProgress(Float(w.estimatedProgress), animated: false)
+        }
 
         // ads and trackers: WebKit's content blocker, compiled once, then the first page loads
         installBlocker { [weak self] in
@@ -1006,7 +1050,49 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { textField.resignFirstResponder(); go(textField.text ?? ""); return true }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { if !urlField.isFirstResponder { urlField.text = webView.url?.absoluteString } }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if !urlField.isFirstResponder { urlField.text = webView.url?.absoluteString }
+        if foundWhole { status.text = usual }
+        pageTurn += 1; foundWhole = false; showWhole()
+    }
+    /// Many pages add their data a moment after they appear, so they are asked three times.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        progress.isHidden = true
+        guard looksForWhole else { return }
+        let turn = pageTurn
+        for wait in [0.0, 1.2, 3.7] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.askForWhole(turn) } }
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        progress.isHidden = true
+        if (error as NSError).code != NSURLErrorCancelled { status.text = "This page didn’t open. Check the address and your connection, then try again." }
+    }
+    private func askForWhole(_ turn: Int) {
+        if finished || foundWhole || turn != pageTurn { return }
+        webView.evaluateJavaScript(trHasRecipeScript, in: nil, in: .defaultClient) { [weak self] result in
+            guard let self = self, turn == self.pageTurn, !self.finished, !self.foundWhole, case .success(let v) = result, (v as? String) == "yes" else { return }
+            self.foundWhole = true; self.showWhole()
+            if self.readIt { self.readIt = false; self.wholeTapped(); return }
+            self.status.text = self.live ? "Recipe found. Bring it in, or swipe right along its words to pick them." : "Recipe found. One tap brings it in, with its picture."
+            UIAccessibility.post(notification: .announcement, argument: "Recipe found")
+        }
+    }
+    /// The offer steps aside while words are being picked or a box is drawn.
+    private func showWhole() {
+        let show = foundWhole && liveSelected == 0 && !boxMode && !capturing
+        if show && wholeButton.superview == nil { tools.insertArrangedSubview(wholeButton, at: 0) }
+        if !show && wholeButton.superview != nil { tools.removeArrangedSubview(wholeButton); wholeButton.removeFromSuperview() }
+    }
+    /// Takes the page as it is open here, so a site that shows itself only to a real browser is read just as well.
+    @objc private func wholeTapped() {
+        if reading || capturing || finished { return }
+        reading = true; wholeButton.isEnabled = false; wholeButton.alpha = 0.6; status.text = "Reading the recipe…"
+        webView.evaluateJavaScript("document.documentElement.outerHTML", in: nil, in: .defaultClient) { [weak self] result in
+            guard let self = self else { return }
+            self.reading = false; self.wholeButton.isEnabled = true; self.wholeButton.alpha = 1
+            guard case .success(let v) = result, let html = v as? String, !html.isEmpty else { self.status.text = "This page couldn’t be read. Tap the box icon and drag a box over the recipe instead."; return }
+            self.finish(["html": html, "url": self.webView.url?.absoluteString ?? "", "title": self.webView.title ?? ""], delete: true)
+        }
+    }
 
     @objc private func backTapped() { if webView.canGoBack { webView.goBack() } }
     @objc private func closeTapped() {
@@ -1050,6 +1136,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
             boxButton.backgroundColor = boxOn ? tomato : cream
             boxButton.tintColor = boxOn ? .white : green; boxButton.setTitleColor(boxOn ? .white : green, for: .normal)
             liveSelected = (m["selected"] as? Int) ?? 0
+            showWhole()
         }
     }
     /// Following a link on the live page starts that page afresh, so ask first when words are selected.
@@ -1065,7 +1152,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     @objc private func boxTapped() {
         if live { liveRun("window.__trLive && window.__trLive.setBox(!window.__trLive.boxMode)"); return }
         if capturing { return }
-        boxMode.toggle()
+        boxMode.toggle(); showWhole()
         overlay.interactive = boxMode
         boxButton.setTitle(boxMode ? "Done" : "Box", for: .normal)
         status.text = boxMode ? (store ? "Drag a box over the product or list. Drag a corner to adjust." : "Drag a box over the whole recipe. The page scrolls as you reach the edge. Drag a corner to adjust.") : (boxPage == nil ? "Tap Box to draw a box." : (store ? "Tap Capture when the box covers it." : "Tap Capture when the box covers the whole recipe."))
@@ -1134,7 +1221,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     @objc private func captureTapped() {
         guard let box = boxPage, !capturing else { return }
         boxMode = false; overlay.interactive = false; boxButton.setTitle("Box", for: .normal)
-        capturing = true; stopRequested = false; shots = []; shotPaths = []
+        capturing = true; stopRequested = false; shots = []; shotPaths = []; showWhole()
         stopButton.isHidden = false; captureButton.isEnabled = false; captureButton.alpha = 0.4; boxButton.isEnabled = false
         status.text = "Capturing… the page will scroll by itself."
         // sticky headers, cookie banners and floating players would repeat in every picture, so they are hidden while capturing
@@ -1144,7 +1231,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
 
     private func endCapture(success: Bool) {
         webView.evaluateJavaScript("(function(){(window.__trHidden||[]).forEach(function(p){p[0].style.visibility=p[1];});window.__trHidden=[];})()", completionHandler: nil)
-        capturing = false; stopButton.isHidden = true; boxButton.isEnabled = true
+        capturing = false; stopButton.isHidden = true; boxButton.isEnabled = true; showWhole()
         captureButton.isEnabled = boxPage != nil; captureButton.alpha = boxPage != nil ? 1 : 0.4
         if success && !shots.isEmpty {
             finish(["files": shots, "url": webView.url?.absoluteString ?? "", "title": webView.title ?? ""], delete: false)
@@ -1198,7 +1285,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     private func finish(_ result: [String: Any], delete: Bool) {
         if finished { return }
         finished = true
-        stopAutoScroll(); offsetObserver = nil
+        stopAutoScroll(); offsetObserver = nil; progressObserver = nil
         if live { webView.configuration.userContentController.removeScriptMessageHandler(forName: "trLive", contentWorld: .defaultClient); liveProxy = nil }
         if delete { for p in shotPaths { try? FileManager.default.removeItem(atPath: p) } }
         let cb = onFinish; onFinish = nil
@@ -1900,6 +1987,9 @@ if "TouchRecipeOcrPlugin" not in src:
     pdf_images = "\n".join(l for l in (ROOT / "tools" / "swift" / "PdfImages.swift").read_text().split("\n") if not l.startswith("import "))
     live_js = live_bundle()
     swift_live = '\n// ===== Live page word selection script (built by tools/livebundle.py from www/js/engine/livesel.js + tools/swift/livepage.js) =====\nlet trLiveScript = #\"\"\"\n' + live_js + '\"\"\"#\n'
+    has_recipe = (ROOT / "app" / "src" / "main" / "assets" / "hasrecipe.js").read_text()
+    assert '"""#' not in has_recipe
+    swift_live += '\n// ===== Does the open page carry a complete recipe as data? (app/src/main/assets/hasrecipe.js, shared with the Android app) =====\nlet trHasRecipeScript = #\"\"\"\n' + has_recipe + '\"\"\"#\n'
     delegate.write_text(src.rstrip() + "\n" + SWIFT + "\n" + pdf_images + "\n" + SWIFT_BROWSER + "\n" + SWIFT_SPEECH + "\n" + swift_live)
 story = APP / "Base.lproj" / "Main.storyboard"
 t = story.read_text()
@@ -1910,5 +2000,6 @@ assert "MainViewController" in story.read_text(), "Main.storyboard was not point
 assert "TouchRecipeOcrPlugin" in delegate.read_text() and "TouchRecipeVideoPlugin" in delegate.read_text() and "TouchRecipeBrowserPlugin" in delegate.read_text() and "touchRecipeExtractPdfImages" in delegate.read_text(), "AppDelegate.swift was not patched"
 assert "TouchRecipeSpeechPlugin" in delegate.read_text() and "NSSpeechRecognitionUsageDescription" in pl_path.read_text(), "the read-aloud / voice control bridge was not installed"
 assert "trLiveScript" in delegate.read_text() and "openLive" in delegate.read_text(), "the live page word selection was not installed"
+assert "let trHasRecipeScript" in delegate.read_text(), "the in-app browser cannot tell whether a page carries a recipe"
 
 print("iOS project patched; AppIcon is opaque RGB 1024x1024; text-recognition bridge installed.")

@@ -31,15 +31,34 @@ button { font-family: inherit; cursor: pointer; }
 @keyframes fadeout { to { opacity: 0 } }
 
 /* ---------- illustrated page ---------- */
-.art-viewport { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
-.art-stage {
+.art-viewport {
   --ts: var(--ts-art, 1);
-  --w: min(calc(100vw - var(--safe-l) - var(--safe-r)), calc((var(--vh) - var(--safe-t) - var(--safe-b)) * 0.449733));
-  --u: calc(var(--w) / 841);
-  position: relative; width: var(--w); height: calc(var(--w) * 1870 / 841); margin: 0 auto; overflow: hidden;
-  top: max(0px, calc((var(--vh) - var(--safe-t) - var(--safe-b) - var(--w) * 1870 / 841) / 2));
+  --under: min(var(--safe-b), 18px);   /* the line at the foot of the screen; a picture may go on below it */
+  --w: min(100vw, calc((var(--vh) - var(--under)) / (var(--to) - var(--from)) * .449733), calc((var(--vh) - var(--safe-t) - var(--under)) / (var(--to) - var(--beside)) * .449733));
+  --h: calc(var(--w) * 1870 / 841); --u: calc(var(--w) / 841); --x: calc((100vw - var(--w)) / 2);
+  --hi: max(calc(-1 * var(--from) * var(--h)), calc(var(--safe-t) - var(--beside) * var(--h))); --lo: calc(var(--vh) - var(--under) - var(--to) * var(--h));
+  --y: clamp(min(var(--hi), var(--lo)), max(0px, calc((var(--vh) - var(--h)) / 2)), max(var(--hi), var(--lo)));
+  position: absolute; inset: 0; overflow: hidden;
 }
-.art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.art-place { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); }
+.art-viewport img { position: absolute; left: 0; width: 100%; pointer-events: none; }
+.art-scene { position: absolute; left: var(--x); top: 0; bottom: 0; width: var(--w); overflow: hidden; }
+.art-scene > .art-img { top: var(--y); height: var(--h); object-fit: fill; }
+.art-over, .art-under { position: absolute; left: 0; right: 0; overflow: hidden; } .art-over img, .art-under img { transform: scaleY(-1); }
+/* its first rows, turned over, are drawn out to the edge of the screen; the last ones at the foot */
+.art-over { top: 0; height: max(0px, calc(var(--y) + 1px)); } .art-over img { bottom: 0; height: calc(100% / var(--edge)); } .art-under { bottom: 0; height: max(0px, calc(var(--vh) - var(--y) - var(--h) + 1px)); } .art-under img { top: 0; height: calc(100% / .0022); }
+.art-viewport > .art-around { display: none; left: -40px; top: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(22px) brightness(.78); }
+.art-viewport.framed > .art-around { display: block; }
+/* narrower than the screen, the picture melts into the scene around it instead of ending at a line */
+.art-viewport.sides > .art-scene { --soft: min(30px, 20%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--soft), #000 calc(100% - var(--soft)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--soft), #000 calc(100% - var(--soft)), transparent); }
+/* the Rolodex: head and foot keep their shape, the card between them takes the height that is left */
+.art-viewport.art-tall { --w: 100vw; --top: max(0px, calc(var(--safe-t) - 6px)); --foot: max(0px, calc(var(--safe-b) - 8px)); --x: 0px; --y: 0px; }
+.art-tall > .art-place { height: 100%; } .art-tall > div:not(.art-place):not(.art-evening) { position: absolute; left: 0; right: 0; overflow: hidden; }
+.art-tall > .art-head { top: var(--top); height: calc(var(--head) * var(--u)); } .art-tall > .art-head img { top: 0; height: calc(1870 * var(--u)); }
+.art-tall > .art-tail { bottom: var(--foot); height: calc(var(--tail) * var(--u)); } .art-tall > .art-tail img { bottom: 0; height: calc(1870 * var(--u)); }
+.art-tall > .art-mid { top: calc(var(--top) + var(--head) * var(--u) - 1px); bottom: calc(var(--foot) + var(--tail) * var(--u) - 1px); } .art-tall > .art-mid img { top: calc(-100% * var(--head) / var(--mid)); height: calc(100% * 1870 / var(--mid)); }
+.art-tall > .art-over { height: calc(var(--top) + 1px); } .art-tall > .art-under { height: calc(var(--foot) + 1px); }
+.art-viewport .art-lit { display: none; } [data-paper='dark'] .art-viewport .art-lit { display: block; filter: brightness(.72); }
 .art-glow, .art-tap, .art-content { position: absolute; inset: 0; }
 .art-glow { pointer-events: none; }
 .art-tap { cursor: pointer; }
@@ -292,10 +311,10 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .cook-top.compact .big-btn { min-height: 44px; }
 
 /* Recipe Collection: scrolling category tab strip over the artwork's blank tabs */
-.cat-tabs { pointer-events: auto; display: flex; overflow-x: auto; overflow-y: hidden; background: #EED6AC; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.cat-tabs { pointer-events: auto; display: flex; gap: 1.5px; overflow-x: auto; overflow-y: hidden; background: #C2A779; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .cat-tabs::-webkit-scrollbar { display: none; }
-.cat-tab { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; border: 0; border-right: 0.5px solid rgba(80,58,30,.2); background: #EED6AC; color: var(--ink); font-family: var(--display); font-weight: 500; white-space: nowrap; cursor: pointer; }
-.cat-tab.on { background: #F6E4C2; font-weight: 700; }
+.cat-tab { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; border: 0; border-radius: calc(var(--u) * 20) calc(var(--u) * 20) 0 0; background: linear-gradient(#EBD8B2, #DBC499); box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 1px 0 0 rgba(255,255,255,.3); color: var(--ink); font-family: var(--display); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.cat-tab.on { background: linear-gradient(#F8ECD6, #F5E7CE); font-weight: 700; }
 
 /* ---------- shopping list ---------- */
 .shop { position: absolute; inset: 0; display: flex; flex-direction: column; background: #5B3F28; padding: var(--safe-t) var(--safe-r) 0 var(--safe-l); color: var(--ink);

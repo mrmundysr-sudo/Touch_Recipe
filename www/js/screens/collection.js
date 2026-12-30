@@ -1,6 +1,6 @@
 // The Rolodex: every recipe as a row to scan. Port of ui/screens/CollectionScreen.kt.
 import { h, minutesLabel, mount } from '../ui/dom.js';
-import { ArtPage, place, dp, sp } from '../ui/art.js';
+import { ArtPage, ROLODEX, dp, sp } from '../ui/art.js';
 import { Routes } from '../ui/nav.js';
 import { backChip, chip, sheet, starsMini } from '../ui/widgets.js';
 import { count, glyph, handwritten, inkLink, painted } from '../ui/parts.js';
@@ -39,11 +39,11 @@ export function collectionScreen(params, ctx, nav) {
   const st = (params.__vm ||= { query: '', category: null, favoritesOnly: false, familyOnly: false, sort: SORT_KEYS.includes(ctx.prefs.sortOrder) ? ctx.prefs.sortOrder : 'RECENT', searchOpen: !!params.search, top: 0 });
   const only = (what = {}) => { Object.assign(st, { category: null, favoritesOnly: false, familyOnly: false }, what); rerender(); };
   const setSort = (s) => { st.sort = s; ctx.prefs.sortOrder = s; rerender(); };
-  const tabLabels = h('div'), list = h('div', { class: 'scroll-y ia', 'data-testid': 'recipe-list', style: 'flex:1;min-height:0', onscroll: () => { st.top = list.scrollTop; } }), searchBox = h('div');
+  const tabLabels = h('div'), list = h('div', { class: 'scroll-y ia', 'data-testid': 'recipe-list', style: 'flex:1;min-height:0;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent)', onscroll: () => { st.top = list.scrollTop; } }), searchBox = h('div');
   const countText = h('div', { class: 'soft', style: 'flex:1', 'aria-live': 'polite' }), order = h('div');
 
   const art = ArtPage(ctx.art, 'collection', {
-    title: 'Recipe Collection', prefs: ctx.prefs, inert: ['tab0', 'tab1', 'tab2', 'tab3', 'tab4'],
+    title: 'Recipe Collection', prefs: ctx.prefs, tall: ROLODEX, edge: 0.029, picture: 'art/pieces/rolodex_blank.webp', inert: ['tab0', 'tab1', 'tab2', 'tab3', 'tab4'],
     onTarget: (id) => {
       switch (id) {
         case 'search': st.searchOpen = !st.searchOpen; if (!st.searchOpen && st.query) { st.query = ''; renderList(); } drawSearch(true); break;
@@ -51,8 +51,8 @@ export function collectionScreen(params, ctx, nav) {
       }
     },
   });
-  const { content, page } = art;
-  const back = backChip(() => nav.backOr(Routes.HUB)); Object.assign(back.style, { position: 'absolute', right: '12px', top: dp(14), pointerEvents: 'auto' });
+  const { content, page, place } = art;
+  const back = backChip(() => nav.backOr(Routes.HUB)); Object.assign(back.style, { position: 'absolute', right: '12px', top: `calc(var(--top) + ${dp(14)})`, pointerEvents: 'auto' });
   const countRow = h('div', { class: 'row-line', style: 'padding:2px 0' }, countText, order);
   const panel = h('div', { class: 'ia shelf', style: `border-radius:${dp(18)};padding:${dp(10)} ${dp(12)}` }, searchBox, countRow, list);
   place(panel, page.region('list'));

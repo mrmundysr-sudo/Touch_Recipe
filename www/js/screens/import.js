@@ -96,18 +96,25 @@ export function importScreen(params, ctx, nav) {
     const job = begins({ type: 'url', url }), status = working(job); status('Looking for recipe data on the page…'); let probe;
     try { probe = await importer.probeUrl(url, status); } catch (e) { console.error('Page check failed', e); probe = { structured: false, draft: null }; }
     if (job.cancelled) return; if (probe.failure?.offline) return setUi({ s: 'failed', message: probe.failure.userMessage, retryable: true, offline: true });
-    if (!probe.structured) { idle(); return liveBrowse(url, probe.draft, job); }
+    if (!probe.structured) { idle(); return liveBrowse(url, probe.draft, job, { readIt: true }); }
     const got = await arrives(probe.draft, url); if (got) lookOver();
   }
   function lookOver() { idle(); nav.go(Routes.REVIEW, {}); tellMoved(vm.moved); vm.moved = null; }
-  async function liveBrowse(url, base, job = begins({ type: 'url', url })) {
-    const ui = { status: working(job), done: (moved) => { idle(); setTimeout(() => tellMoved(moved), 0); }, fail: (message) => setUi({ s: 'failed', message, retryable: false }) };
-    try { await liveImport(ctx, nav, { url, base, ui, job }); }
+  async function liveBrowse(url, base, job = begins({ type: 'url', url }), ask = {}) {
+    const ui = { status: working(job), done: (moved) => { idle(); setTimeout(() => tellMoved(moved), 0); }, fail: (message) => setUi({ s: 'failed', message, retryable: false }), whole: (page) => wholePage(page, job) };
+    try { await liveImport(ctx, nav, { url, base, ui, job, ask, native }); }
     catch (e) { console.error('Live page import failed', e); idle(); say((e && e.userMessage) || 'The page couldn’t be opened. Try again, or write or paste the recipe.'); }
+  }
+  /** "Bring it in" was tapped on a page that is open in the browser here. When its data turns out to be only part of a recipe, the words are picked on the page. */
+  async function wholePage({ html, url }, job = begins({ type: 'url', url })) {
+    let draft = null; try { draft = await importer.fromPage(html, url, working(job)); } catch (e) { console.error('The open page could not be read', e); }
+    if (job.cancelled) return;
+    if (draft?.recipe.title.trim() && draft.recipe.ingredients.some((i) => !i.header) && draft.recipe.directions.some((d) => !d.header)) { const got = await arrives(draft, url); if (got) lookOver(); return; }
+    idle(); return liveBrowse(url, draft, job, { whole: false, note: 'Only part of the recipe is in the page’s data. Swipe right along its words to pick them.' });
   }
   /** The browser in the app: look for a recipe, then bring in what is on the page. */
   async function browseForRecipe(url = '') {
-    try { const cap = await native.open(url); if (cap) openMarkup(nav, browserSource(ctx, cap)); } catch (e) { console.error(e); say('The browser couldn’t be opened.'); }
+    try { const cap = await native.open(url); if (cap?.html) await wholePage(cap); else if (cap) openMarkup(nav, browserSource(ctx, cap)); } catch (e) { console.error(e); say('The browser couldn’t be opened.'); }
   }
   /** A card nobody's reader can make out is kept as a picture and stays in view while its words are typed. */
   async function keepCard(files) {
@@ -219,10 +226,23 @@ export function importScreen(params, ctx, nav) {
     else resultSheet = sheet({ label: 'Your import', tall: false, content: body, onDismiss: () => { resultSheet = null; if (vm.ui.s === 'working') { if (vm.job) vm.job.cancelled = true; } vm.ui = { s: 'idle' }; drawWaiting(); } });
   }
 
+  // ---- a web address copied a moment ago comes first; used or put away, it makes room for what is still to be finished ----
+  const offer = h('div', { class: 'waiting torn', 'data-testid': 'copied-bar', hidden: true }); let copy = null;
+  async function lookForCopy() { const n = await native.copiedLink(); if (!alive) return; copy = n !== null && n !== ctx.prefs.copiedSeen ? n : null; drawWaiting(); }
+  const used = () => { if (copy !== null) ctx.prefs.copiedSeen = copy; copy = null; drawWaiting(); };
+  async function bringCopied() {
+    if (vm.ui.s === 'working') return; const t = await copied(); if (t === null) return say('The phone didn’t allow pasting. You can paste the address yourself.', { action: 'Paste it', onAction: () => urlSheet() });
+    const a = addressIn(importer, t); used(); idle(); if (a) address(a); else urlSheet(t.trim().slice(0, 300));
+  }
+  mount(offer, h('button', { type: 'button', class: 'waiting-main', 'data-testid': 'copied-go', onclick: bringCopied }, glyph('Globe', 25), h('span', { class: 'words' }, h('small', { class: 'hand' }, 'You copied a web address'), h('strong', null, 'Bring in its recipe?')), glyph('Chevron', 21, 'dim')),
+    h('button', { type: 'button', class: 'waiting-away', 'aria-label': 'Don’t offer this address', 'data-testid': 'copied-away', onclick: used }, glyph('Close', 20)));
+  const back = () => { if (!document.hidden) lookForCopy(); }; document.addEventListener('visibilitychange', back); lookForCopy();
+
   // ---- what still waits: one thing opens by itself, with several the page that lists them all is the honest place to land ----
   const waiting = h('button', { type: 'button', class: 'waiting torn', 'data-testid': 'waiting-bar', hidden: true }); let turn = 0;
   async function drawWaiting() {
     const mine = ++turn, kept = await drafts.count(); if (mine !== turn || !alive) return;
+    offer.hidden = copy === null || vm.ui.s === 'done'; if (!offer.hidden) { waiting.hidden = true; return; }
     const e = editor.open, o = e && (hasWords(e.recipe) || !sourceIsEmpty(e.source)) ? e : null, a = session.draft && !editor.isOf(session.draft) ? session.draft : null, others = kept + (a && o ? 1 : 0), more = others ? `and ${others} more unfinished` : '';
     const list = () => nav.go(Routes.UNFINISHED), show = (icon, small, title, note, act) => { waiting.hidden = false; waiting.onclick = () => { if (vm.ui.s === 'working') return; idle(); act(); }; mount(waiting, glyph(icon, 25), h('span', { class: 'words' }, h('small', { class: 'hand' }, small), h('strong', null, title), note ? h('small', { class: 'soft' }, note) : null), glyph('Chevron', 21, 'dim')); };
     if (vm.ui.s === 'done') waiting.hidden = true;
@@ -233,9 +253,9 @@ export function importScreen(params, ctx, nav) {
 
   // ---- the page: the painted kitchen table, or a list when the text is very large ----
   let page;
-  if (big) { page = PaperPage({ title: 'Import Recipe', corner: 'lemon_corner', cornerWidth: 120, testid: 'import', slot: 'page_06', onBack: () => openWay('back') }); page.show(waiting, WAYS.map(([id, icon, title, detail]) => { const row = actionRow(icon, title, detail, () => openWay(id), { testid: `art:${id}`, tone: id === 'url' ? 'warm' : '' }); row.dataset.art = id; return row; })); }
-  else { page = ArtPage(ctx.art, 'import', { title: 'Import Recipe', prefs: ctx.prefs, onTarget: openWay, describe: (t) => (t.id === 'url' ? `${t.label}. The easiest way when the recipe is on a website` : null) }); page.stage.querySelector('.art-evening').before(startHere()); waiting.classList.add('over-art'); page.el.append(waiting); }
+  if (big) { page = PaperPage({ title: 'Import Recipe', corner: 'lemon_corner', cornerWidth: 120, testid: 'import', slot: 'page_06', onBack: () => openWay('back') }); page.show(offer, waiting, WAYS.map(([id, icon, title, detail]) => { const row = actionRow(icon, title, detail, () => openWay(id), { testid: `art:${id}`, tone: id === 'url' ? 'warm' : '' }); row.dataset.art = id; return row; })); }
+  else { page = ArtPage(ctx.art, 'import', { title: 'Import Recipe', safe: [0.008, 0.972], prefs: ctx.prefs, onTarget: openWay, describe: (t) => (t.id === 'url' ? `${t.label}. The easiest way when the recipe is on a website` : null) }); page.dress.append(startHere()); for (const x of [offer, waiting]) { x.classList.add('over-art'); page.el.append(x); } }
   drawWaiting(); const un = drafts.subscribe(drawWaiting);
-  page.destroy = () => { alive = false; turn++; un(); resultSheet?.close(false); resultSheet = null; };
+  page.destroy = () => { alive = false; turn++; un(); document.removeEventListener('visibilitychange', back); resultSheet?.close(false); resultSheet = null; };
   return page;
 }

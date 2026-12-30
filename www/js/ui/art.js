@@ -69,8 +69,23 @@ export const dp = (n) => `calc(var(--u) * ${n})`;
 export const sp = (n) => `calc(var(--u) * ${n} * var(--ts, 1))`;
 
 /**
+ * A picture whose middle takes whatever height is left (the card in the Rolodex): what is above `head` hangs from the top of the screen, what is
+ * below `foot` stands on the bottom, so the artwork reaches every edge without being pulled out of shape. Rows of the 1870-high artwork.
+ */
+export const ROLODEX = { head: 236, foot: 1640 };
+const ALL = 1870;
+const rowOf = ({ head, foot }, y) => (y <= head ? `calc(var(--top) + ${y} * var(--u))` : y >= foot ? `calc(100% - var(--foot) - ${ALL - y} * var(--u))`
+  : `calc(var(--top) + ${head} * var(--u) + ${((y - head) / (foot - head)).toFixed(5)} * (100% - var(--foot) - ${ALL - foot} * var(--u) - var(--top) - ${head} * var(--u)))`);
+const placeTall = (tall, el, r) => { const a = rowOf(tall, r.y * ALL), b = rowOf(tall, (r.y + r.h) * ALL); Object.assign(el.style, { position: 'absolute', left: pct(r.x), width: pct(r.w), top: a, height: `calc(${b} - ${a})` }); return el; };
+
+/**
  * Builds an illustrated page. Returns { el, stage, page, scope, setEnabled, setGlowing, setDescribe, destroy }.
  * opts: { title, onTarget(id), describe(target)->string|null, enabled(id)->bool, glowing:Set, prefs }
+ *   safe [from, to]: the part of the picture's height that has to stay clear of the camera and of the line at the foot of the screen; the rest may
+ *     run under them, so the picture fills the screen. Where it still is narrower, the same scene lies out of focus around it.
+ *   beside: what lies above this row may stand beside the camera, at the left or right (the back button of the drawer).
+ *   edge: how much of its height, from the top, shows nothing but background. Where the screen goes on above the picture, that much is drawn out.
+ *   tall { head, foot } and picture: see ROLODEX.
  */
 export function ArtPage(art, key, opts = {}) {
   // opts.inert: target ids whose artwork stays but whose touches are handled by code-rendered content (e.g. a scrolling tab strip)
@@ -78,12 +93,24 @@ export function ArtPage(art, key, opts = {}) {
   if (opts.inert) page.targets = page.targets.filter((t) => !opts.inert.includes(t.id));
   const prefs = opts.prefs;
   const reduced = () => document.documentElement.dataset.reduced === '1';
-  const el = h('div', { class: 'art-viewport', role: 'region', 'aria-label': opts.title || key, style: `background:${page.bg}` });
-  const stage = h('div', { class: 'art-stage', 'data-page': key });
-  el.append(stage);
-  stage.append(h('img', { class: 'art-img', src: page.clean, alt: '', draggable: 'false' }), h('div', { class: 'art-evening', 'aria-hidden': 'true' }));   // lamp light in the dark themes
+  const { tall = null, safe: [from, to] = [0, 1], beside = from, edge = 0.0105 } = opts, put = tall ? (node, r) => placeTall(tall, node, r) : place;
+  const el = h('div', { class: 'art-viewport' + (tall ? ' art-tall' : ''), role: 'region', 'aria-label': opts.title || key, 'data-page': key });
+  el.style.cssText = `background:${page.bg};--from:${from};--beside:${beside};--to:${to};--edge:${edge};` + (tall ? `--head:${tall.head};--tail:${ALL - tall.foot};--mid:${tall.foot - tall.head}` : '');
+  const picture = (cls = '') => h('img', { class: cls, src: opts.picture ?? page.clean, alt: '', draggable: 'false' }), part = (cls) => h('div', { class: cls }, picture());
+  // behind: the scene out of focus; the picture, its own edge mirrored where the screen goes on; what this page adds to it; lamp light in the dark themes
+  const dress = h('div', { class: 'art-place art-dress', 'aria-hidden': 'true' }), stage = h('div', { class: 'art-place art-stage' });
+  el.append(...(tall ? [part('art-mid'), part('art-head'), part('art-tail'), part('art-over'), part('art-under')] : [picture('art-around'), h('div', { class: 'art-scene' }, part('art-over'), part('art-under'), picture('art-img'))]), dress, h('div', { class: 'art-evening', 'aria-hidden': 'true' }), stage);
+  const fit = () => { const w = el.clientWidth, hh = el.clientHeight, r = { x: stage.offsetLeft, y: stage.offsetTop, w: stage.offsetWidth, h: stage.offsetHeight }; if (!w || tall) return; el.classList.toggle('sides', r.x > 0.6); el.classList.toggle('framed', r.x > 0.6 || r.y > 0.6 || r.y + r.h < hh - 0.6); };
+  const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null; watch?.observe(el);
+  /** The row of the artwork at a height on the stage. */
+  const rowAt = (y) => {
+    if (!tall) return y / stage.clientHeight; const u = stage.clientWidth / 841, head = el.querySelector('.art-head'), tail = el.querySelector('.art-tail'), a = head.offsetTop + head.offsetHeight, b = tail.offsetTop;
+    return (y <= a ? (y - head.offsetTop) / u : y >= b ? tall.foot + (y - b) / u : tall.head + ((y - a) / (b - a)) * (tall.foot - tall.head)) / ALL;
+  };
   const state = { enabled: opts.enabled || (() => true), glowing: opts.glowing || new Set(), describe: opts.describe || (() => null) };
 
+  // on a page that goes dark altogether, the things to touch stay visible
+  if (tall) page.targets.forEach((t) => { if (t.layerUrl) stage.append(put(h('img', { class: 'art-lit', src: t.layerUrl, alt: '', draggable: 'false' }), t.box)); });
   // illumination layer
   const glowEls = new Map();
   const glowLayer = h('div', { class: 'art-glow' });
@@ -91,7 +118,7 @@ export function ArtPage(art, key, opts = {}) {
     if (t.glow === false) return;
     const g = h('div', { class: 'glow ' + (t.layerUrl ? 'glow-cut' : 'glow-box'), 'data-glow': t.id });
     if (t.layerUrl) { g.style.webkitMaskImage = g.style.maskImage = `url(${t.layerUrl})`; }
-    place(g, t.box);
+    put(g, t.box);
     glowEls.set(t.id, g); glowLayer.append(g);
   });
   stage.append(glowLayer);
@@ -106,7 +133,7 @@ export function ArtPage(art, key, opts = {}) {
   const tapLayer = h('div', { class: 'art-tap' });
   tapLayer.addEventListener('click', (e) => {
     const r = stage.getBoundingClientRect();
-    const t = art.resolve(page, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    const t = art.resolve(page, (e.clientX - r.left) / r.width, rowAt(e.clientY - r.top));
     if (t) trigger(t.id);
   });
   stage.append(tapLayer);
@@ -116,7 +143,7 @@ export function ArtPage(art, key, opts = {}) {
   page.targets.forEach((t) => {
     const b = h('button', { class: 'art-target', type: 'button', 'data-art': t.id, 'data-testid': `art:${t.id}`, 'aria-label': state.describe(t) || t.label, title: t.hint,
       onclick: (e) => { if (e.detail === 0 || e.pointerType === '') trigger(t.id); } });
-    place(b, t.hit);
+    put(b, t.hit);
     nodes.set(t.id, b); stage.append(b);
   });
   const refreshLabels = () => page.targets.forEach((t) => { const b = nodes.get(t.id); b.setAttribute('aria-label', state.describe(t) || t.label); b.disabled = !state.enabled(t.id); });
@@ -145,15 +172,17 @@ export function ArtPage(art, key, opts = {}) {
   requestAnimationFrame(() => setTimeout(playIntro, 60));
 
   const scope = {
-    page, stage, content, art, dp, sp, place,
-    region(name) { return place(h('div'), page.region(name)); },
+    page, stage, content, art, dp, sp, place: put,
+    region(name) { return put(h('div'), page.region(name)); },
   };
   return {
-    el, stage, page, scope, content, trigger,
+    el, stage, page, scope, content, trigger, place: put, dress,
     setGlowing(set) { state.glowing = set; glowEls.forEach((g, id) => g.classList.toggle('on', set.has(id))); },
     refreshLabels,
     setEnabled(fn) { state.enabled = fn; refreshLabels(); },
     setDescribe(fn) { state.describe = fn; refreshLabels(); },
     destroy() {},
+    /** Called for every page when it goes, whatever a screen makes of `destroy`. */
+    leave() { watch?.disconnect(); },
   };
 }

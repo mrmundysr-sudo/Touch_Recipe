@@ -57,13 +57,13 @@ class Walk(Phone):
         return " ".join(n.words for n in nodes if n.words and n.box[0] >= l and n.box[1] >= t and n.box[2] <= r and n.box[3] <= b)
 
     def pick_file(self, name):
-        """Android's own file picker: opens Downloads if needed and taps the file, until the picker has gone. It lists files a moment before it takes a tap."""
+        """Android's own file picker: opens Downloads if needed and taps the file, until the picker has gone. It lists files a moment before it takes a tap. Every third try is made the way a screen reader does it."""
         tapped = 0
         for _ in range(20):
             time.sleep(0.8 * SLOW); nodes = self.nodes()
             hit = [n for n in self.find(name, nodes) or self.find("~" + name.rsplit(".", 1)[0], nodes) if "documentsui" in n.get("package", "")]
             if hit and tapped < 6:
-                l, t, r, b = hit[-1].box; self.at((l + r) / 2, (t + b) / 2); tapped += 1; time.sleep(1.2 * SLOW); continue
+                l, t, r, b = hit[-1].box; (self.at if tapped % 3 < 2 else self.press)((l + r) / 2, (t + b) / 2); tapped += 1; time.sleep(1.2 * SLOW); continue
             if tapped and not any("documentsui" in n.get("package", "") for n in nodes):
                 return
             roots = self.find("Show roots", nodes)

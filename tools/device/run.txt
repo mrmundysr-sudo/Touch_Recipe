@@ -1,6 +1,13 @@
 # What .github/workflows/device-walk.yml tries when this file is pushed: a JSON list. "do" is walk or upgrade; each entry has a virtual phone of its own.
 # A walk goes through the "areas" named (see walk.py); first_start brings the sample kitchen onto the phone, so every walk begins with it.
-[{"do": "walk", "api": 36, "areas": "first_start collection recipe"},
- {"do": "walk", "api": 36, "areas": "first_start cooking planning groceries"},
- {"do": "walk", "api": 36, "areas": "first_start bringing_in safekeeping"},
- {"do": "walk", "api": 36, "areas": "first_start sharing printing drawer"}]
+[{"do": "walk", "api": 36, "areas": "first_start collection"},
+ {"do": "walk", "api": 36, "areas": "first_start recipe"},
+ {"do": "walk", "api": 36, "areas": "first_start cooking"},
+ {"do": "walk", "api": 36, "areas": "first_start planning"},
+ {"do": "walk", "api": 36, "areas": "first_start groceries"},
+ {"do": "walk", "api": 36, "areas": "first_start bringing_in"},
+ {"do": "walk", "api": 36, "areas": "first_start safekeeping"},
+ {"do": "walk", "api": 36, "areas": "first_start sharing"},
+ {"do": "walk", "api": 36, "areas": "first_start printing"},
+ {"do": "walk", "api": 36, "areas": "first_start drawer"},
+ {"do": "upgrade", "api": 36}]

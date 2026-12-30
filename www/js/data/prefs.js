@@ -66,6 +66,9 @@ export class Prefs {
   /** Pictures nothing used at the last tidy; those still unused at the next one are removed. */
   get idlePhotos() { try { return JSON.parse(this._str('idle_photos', '[]')); } catch { return []; } }
   set idlePhotos(v) { this._set('idle_photos', JSON.stringify(v)); }
+  /** The number of the last copied web address that was used or put away, so one address is offered once. */
+  get copiedSeen() { return Number(this._str('copied_seen', '-1')); }
+  set copiedSeen(v) { this._set('copied_seen', v); }
   /** How this person signs what they send, if they typed it. */
   get senderName() { return this._str('sender_name', ''); }
   set senderName(v) { this._set('sender_name', String(v ?? '').trim().slice(0, 60)); }

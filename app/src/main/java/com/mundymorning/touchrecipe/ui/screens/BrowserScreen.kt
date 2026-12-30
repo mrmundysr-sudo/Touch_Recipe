@@ -1,6 +1,7 @@
 package com.mundymorning.touchrecipe.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -61,8 +62,8 @@ class LiveBridge(private val onMessage: (String) -> Unit) {
 
 private const val SHIM = "window.webkit=window.webkit||{};window.webkit.messageHandlers=window.webkit.messageHandlers||{};window.webkit.messageHandlers.trLive={postMessage:function(m){try{TouchRecipeLive.post(JSON.stringify(m));}catch(e){}}};\n"
 
-/** Whether the open page carries a complete recipe in its own data, the way most recipe sites do for search engines. Answers "yes" or "". */
-internal const val HAS_RECIPE = """(function(){try{var s=document.querySelectorAll('script[type*="ld+json"]');for(var i=0;i<s.length;i++){if(/"@type"\s*:\s*(\[[^\]]*)?"Recipe"/.test(s[i].textContent))return 'yes';}return document.querySelector('[itemtype*="schema.org/Recipe"]')?'yes':'';}catch(e){return ''}})()"""
+/** The question put to the open page: does it carry a complete recipe in its own data? It answers "yes" or "". The iPhone app asks the same. */
+internal fun hasRecipeScript(context: Context): String = runCatching { context.assets.open("hasrecipe.js").bufferedReader().readText() }.getOrDefault("''")
 
 /** A page's own recipe data is good enough to skip picking the words when both halves of the recipe are there. */
 internal fun ImportDraft.isWhole() = recipe.title.isNotBlank() && recipe.ingredients.any { !it.header } && recipe.directions.any { !it.header }
@@ -90,6 +91,7 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     var whole by remember { mutableStateOf(false) }         // this page carries the recipe as data
     var reading by remember { mutableStateOf(false) }; var tried by remember { mutableStateOf(false) }
     val liveJs = remember { runCatching { context.assets.open("livepage.js").bufferedReader().readText() }.getOrDefault("") }
+    val hasRecipe = remember { hasRecipeScript(context) }
     LaunchedEffect(toast) { if (toast != null) { delay(3500); toast = null } }
     fun useAutomatic() { r.base?.let { c.importSession.draft.value = it }; c.browser.request.value = null; nav.popBackStack() }
 
@@ -142,7 +144,7 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     LaunchedEffect(page) {
         if (page == 0) return@LaunchedEffect
         // many pages add their data a moment after they appear
-        for (wait in listOf(0L, 1200L, 2500L)) { delay(wait); if (whole) break; webView.evaluateJavascript(HAS_RECIPE) { if (it?.contains("yes") == true) whole = true } }
+        for (wait in listOf(0L, 1200L, 2500L)) { delay(wait); if (whole) break; webView.evaluateJavascript(hasRecipe) { if (it?.contains("yes") == true) whole = true } }
     }
     LaunchedEffect(whole) { if (whole && r.readIt && !tried) { tried = true; bringIn(false) } }
     fun finish() {

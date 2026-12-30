@@ -52,6 +52,7 @@ public class Eyes extends Instrumentation {
         switch (a[0]) {
             case "look": return look();
             case "tap": swipe(f(n[0]), f(n[1]), f(n[0]), f(n[1]), 60); return "ok";
+            case "press": return press((int) f(n[0]), (int) f(n[1]));
             case "swipe": swipe(f(n[0]), f(n[1]), f(n[2]), f(n[3]), Integer.parseInt(n[4])); return "ok";
             case "key": key(Integer.parseInt(n[0])); return "ok";
             case "type": type(a[1]); return "ok";
@@ -100,9 +101,28 @@ public class Eyes extends Instrumentation {
         b.append('"');
     }
 
+    /** What a screen reader does: presses the innermost thing at this place that can be pressed. */
+    private String press(int x, int y) {
+        fresh(); best = null; bestSize = Long.MAX_VALUE;
+        for (AccessibilityWindowInfo w : ui.getWindows()) { AccessibilityNodeInfo root = w.getRoot(); if (root != null) pressable(root, x, y, 0); }
+        return best != null && best.performAction(AccessibilityNodeInfo.ACTION_CLICK) ? "ok" : "ERROR nothing to press at " + x + "," + y;
+    }
+    private AccessibilityNodeInfo best;
+    private long bestSize;
+
+    private void pressable(AccessibilityNodeInfo n, int x, int y, int depth) {
+        if (depth > 90) return;
+        Rect r = new Rect(); n.getBoundsInScreen(r); long size = (long) r.width() * r.height();
+        if (n.isVisibleToUser() && r.contains(x, y) && size < bestSize && n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)) { best = n; bestSize = size; }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); if (c != null) pressable(c, x, y, depth + 1); }
+    }
+
+    /** A finger: Android's own file picker takes no notice of a touch that does not say what touched the screen. */
     private void touch(int action, long down, float x, float y) {
-        MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
-        e.setSource(InputDevice.SOURCE_TOUCHSCREEN); ui.injectInputEvent(e, true); e.recycle();
+        MotionEvent.PointerProperties p = new MotionEvent.PointerProperties(); p.id = 0; p.toolType = MotionEvent.TOOL_TYPE_FINGER;
+        MotionEvent.PointerCoords c = new MotionEvent.PointerCoords(); c.x = x; c.y = y; c.pressure = 1; c.size = 1;
+        MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 1, new MotionEvent.PointerProperties[] { p }, new MotionEvent.PointerCoords[] { c }, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        ui.injectInputEvent(e, true); e.recycle();
     }
 
     private void swipe(float x1, float y1, float x2, float y2, int ms) {

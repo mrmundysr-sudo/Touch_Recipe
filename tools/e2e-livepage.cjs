@@ -114,6 +114,15 @@ const ok = (c, m) => { if (c) console.log('  ok  ', m); else { failed++; console
   console.log('result');
   const res = await L(() => window.__trLive.result());
   ok(res.lines.length > 0 && res.title === 'Test Chili' && /live-recipe/.test(res.url), `result lines (${res.lines.length}) with the page title and address`);
+
+  // the question both apps put to the open page (app/src/main/assets/hasrecipe.js): a complete recipe in its data, or not
+  const ask = require('fs').readFileSync(path.resolve(__dirname, '../app/src/main/assets/hasrecipe.js'), 'utf8'), says = async (html) => { await page.setContent(html); return page.evaluate(ask); };
+  const ld = (s) => `<html><head><script type="application/ld+json">${s}</script></head><body>Hi</body></html>`, both = '"name":"Soup","recipeIngredient":["1 onion"],"recipeInstructions":[{"@type":"HowToStep","text":"Chop."}]';
+  const yes = [ld(`{"@context":"https://schema.org","@type":"Recipe",${both}}`), ld(`{"@graph":[{"@type":"WebPage"},{"@type" : ["Thing", "Recipe"],${both}}]}`), ld('[\n{"@type":\n"https://schema.org/Recipe","ingredients": [ "1 onion" ],"recipeInstructions":"Chop."}]'),
+    '<div itemscope itemtype="http://schema.org/Recipe"><h1 itemprop="name">Soup</h1><p itemprop="recipeIngredient">1 onion</p><p itemprop="recipeInstructions">Chop.</p></div>'];
+  const no = ['All about recipes', ld('{"@type":"Article","about":"Recipe"}'), ld(`{"@type":"RecipeCollectionPage",${both}}`), ld('not even json'), ld('{"@type":"Recipe","name":"Soup"}'), ld('{"@type":"Recipe","recipeIngredient":["1 onion"],"recipeInstructions":[]}'),
+    ld('{"@type":"Recipe","recipeIngredient":[ ],"recipeInstructions":"Chop."}'), '<div itemscope itemtype="http://schema.org/Recipe"><h1 itemprop="name">Soup</h1></div>'];
+  for (const [i, h] of yes.entries()) ok((await says(h)) === 'yes', `page ${i} carries a complete recipe`); for (const [i, h] of no.entries()) ok((await says(h)) === '', `page ${i} does not`);
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close();
   console.log(failed ? `\n${failed} FAILED` : '\nall passed'); process.exit(failed ? 1 : 0);

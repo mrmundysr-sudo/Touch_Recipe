@@ -23,7 +23,7 @@ export class Nav {
     this.host.append(wrap);
     this.cur = { wrap, screen };
     if (old) {
-      const drop = () => { try { old.screen.destroy?.(); } catch (e) { console.error(e); } old.wrap.remove(); };
+      const drop = () => { try { old.screen.leave?.(); old.screen.destroy?.(); } catch (e) { console.error(e); } old.wrap.remove(); };
       if (reduced) drop(); else { old.wrap.classList.add('leave'); setTimeout(drop, 170); }
     }
     document.dispatchEvent(new CustomEvent('route', { detail: entry }));

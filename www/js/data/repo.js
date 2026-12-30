@@ -67,13 +67,16 @@ export class Repository {
     /** Set while the last change is not stored yet: { since, tries, full }. */
     this.trouble = null;
   }
-  /** Throws when the library cannot be read. The app must then not go on: an empty library in place of an unreadable one would be saved over it. */
-  async init() {
+  /**
+   * Throws when the library cannot be read. The app must then not go on: an empty library in place of an unreadable one would be saved over it.
+   * @param hold leave a database that is empty just as it is, until it is clear that no copy waits to be put back into it
+   */
+  async init({ hold = false } = {}) {
     const loaded = await this.backend.load();
     /** True when nothing was ever stored here: a first start, or a database that iOS has cleared. */
     this.fresh = !loaded;
     this._kept = new Set(await this.backend.keptIds());
-    if (loaded) this.state = this._normalize(loaded);
+    if (loaded) this.state = this._normalize(loaded); else if (hold) return this;
     if (this.repairIds()) this._changed();
     if (this.migrateEarlierList()) this._changed();
     await this.ensureSeeded();

@@ -205,6 +205,7 @@ export class ImportService {
     console.log('[importer] received type:', t, 'keys:', Object.keys(input || {}));
     switch (t) {
       case 'url': return this.fromUrl(input.url, onStatus);
+      case 'page': return this.fromPage(input.html, input.url, onStatus);
       case 'text': return this.withSource(Text.parse(input.text), { kind: 'TEXT', text: input.text.slice(0, 2_000_000) });
       case 'image': return this.fromImages([input.file], onStatus);
       case 'images-markup':
@@ -262,6 +263,11 @@ export class ImportService {
     }
     if (r.kind === 'blocked') throw new ImportFailure(`${r.message} Open the page in your browser, copy the recipe text, and use Paste or Type Recipe — your original link will be kept if you paste it in the source field.`, { blocked: true });
     throw new ImportFailure(r.message, { retryable: true, offline: !!r.offline });
+  }
+  /** A page as the browser in the app shows it, so one that opens only for a real browser is read just as well. */
+  async fromPage(html, url, onStatus = () => {}) {
+    onStatus('Reading the recipe…'); const draft = Web.extract(html, url);
+    return this.withPhotoCandidates(this.withSource({ ...draft, recipe: { ...draft.recipe, sourceUrl: draft.recipe.sourceUrl ?? url } }, { kind: 'WEB', url, text: pageText(html) }), onStatus);
   }
   /**
    * Paste Recipe URL, step one: does the page carry usable recipe data (schema.org JSON-LD with ingredients and directions)?
