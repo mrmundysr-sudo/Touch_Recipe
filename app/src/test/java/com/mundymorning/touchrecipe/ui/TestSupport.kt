@@ -117,6 +117,11 @@ fun AndroidComposeTestRule<*, ComponentActivity>.systemBack() {
     runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
     waitForIdle()
 }
+/** The phone's back button while a sheet or a dialog lies over the page. */
+fun ComposeContentTestRule.sheetBack() {
+    runOnIdle { (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+    waitForIdle()
+}
 fun ComposeContentTestRule.waitTag(tag: String, ms: Long = 25000) = waitUntil(ms) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 fun ComposeContentTestRule.waitText(text: String, ms: Long = 25000, substring: Boolean = false) {
     try { waitUntil(ms) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } }

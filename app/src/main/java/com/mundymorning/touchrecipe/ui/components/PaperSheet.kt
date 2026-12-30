@@ -80,12 +80,12 @@ fun SheetAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier:
 
 /** A labelled field on paper. The label stays visible while typing, and the whole box is the touch target. */
 @Composable
-fun PaperField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, example: String = "", lines: Int = 1, story: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), error: String? = null, fieldTag: String? = null) {
+fun PaperField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, example: String = "", lines: Int = 1, story: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), error: String? = null, fieldTag: String? = null, maxLines: Int = if (lines == 1) 1 else Int.MAX_VALUE, onDone: (() -> Unit)? = null) {
     val p = paperNow
     Column(modifier.fillMaxWidth()) {
         Text(label, color = p.heading, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp).clearAndSetSemantics { })
         OutlinedTextField(
-            value, onValue, Modifier.fillMaxWidth().semantics { contentDescription = label }.then(if (fieldTag != null) Modifier.testTag(fieldTag) else Modifier), singleLine = lines == 1, minLines = lines, isError = error != null,
+            value, onValue, Modifier.fillMaxWidth().semantics { contentDescription = label }.then(if (fieldTag != null) Modifier.testTag(fieldTag) else Modifier), singleLine = lines == 1, minLines = lines, maxLines = maxLines, keyboardActions = if (onDone == null) androidx.compose.foundation.text.KeyboardActions.Default else androidx.compose.foundation.text.KeyboardActions { onDone() }, isError = error != null,
             placeholder = if (example.isEmpty()) null else ({ Text(example, color = p.soft.copy(alpha = 0.75f), fontFamily = if (story) StoryFont else BodyFont, fontSize = 17.sp) }),
             supportingText = error?.let { { Text(it, fontSize = 14.sp) } }, keyboardOptions = keyboard, shape = RoundedCornerShape(12.dp),
             textStyle = TextStyle(fontFamily = if (story) StoryFont else BodyFont, fontSize = if (story) 18.sp else 17.sp, lineHeight = if (story) 28.sp else 24.sp, color = p.ink),

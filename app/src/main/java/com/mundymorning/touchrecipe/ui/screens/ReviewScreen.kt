@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URI
 
 /** The recipe as it is being written: numbers are still text, and empty lines are allowed. */
@@ -137,7 +138,12 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
         val kept = runCatching {
             // onto the recipe as it is now, so a memory added or an ingredient ticked meanwhile is not undone
             if (editId != null) c.repo.editRecipe(editId) { s.into(it) } ?: c.repo.saveRecipe(s.into(base).copy(id = editId))
-            else c.repo.saveRecipe(s.into(base).let { if (c.repo.getRecipe(it.id) != null) it.copy(id = newId()) else it }).also { if (!source.isEmpty) c.originals.link(it.id, source, emptyList()) }   // the original stays with the recipe
+            else {
+                val r = s.into(base).let { if (c.repo.getRecipe(it.id) != null) it.copy(id = newId()) else it }
+                // The original stays with the recipe, and is put there first: should the phone stop in between, this page still has both and nothing is kept twice.
+                if (!source.isEmpty) withContext(Dispatchers.IO) { check(c.originals.link(r.id, source, emptyList())) }
+                c.repo.saveRecipe(r)
+            }
         }.getOrNull()
         if (kept == null) { closed = false; failed.value = true; flush(); return@launch }
         c.editor.clear(); c.importSession.clear(); saved.value = kept.id
@@ -221,6 +227,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     val rowStyle = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, color = p.ink, fontFamily = com.mundymorning.touchrecipe.ui.theme.BodyFont)
     // the picture the words were read from can stay in view while they are corrected
     val pages = remember(ready) { vm.source.let { src -> if (src.kind != SourceKind.IMAGE && src.kind != SourceKind.PDF && src.kind != SourceKind.TEXT) emptyList() else src.files.indices.mapNotNull { src.best(it) }.filter { n -> c.originals.exists(n) && n.substringAfterLast('.') in listOf("jpg", "jpeg", "png", "webp", "heic") } } }
+    LaunchedEffect(ready) { if (ready && pages.isNotEmpty() && s.title.isBlank() && s.ingredients.none { it.text.isNotBlank() }) peek = true }   // a card kept as a picture: it is what the person types from
     val small = LocalConfiguration.current.screenHeightDp < 720 && WindowInsets.isImeVisible   // a small phone with its keyboard open needs the room
 
     PageFrame(pageTitle, corner = "lemon_corner", cornerWidth = 128.dp,
@@ -253,7 +260,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
                 }
                 TitleField(s.title, s.showErrors && s.title.isBlank(), warn("title")) { v -> vm.edit { it.copy(title = v) } }
                 Row(verticalAlignment = Alignment.Bottom) {
-                    PaperField(s.sourceText, { v -> vm.edit { it.copy(sourceText = v) } }, "Where is it from?", Modifier.weight(1f), "A website, a cookbook, a neighbour", keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), fieldTag = "source-field")
+                    PaperField(s.sourceText, { v -> vm.edit { it.copy(sourceText = v) } }, "Where is it from?", Modifier.weight(1f), "A website, a cookbook, a neighbor", keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), fieldTag = "source-field")
                     WarnBadge("source", warn("source"))
                 }
                 if (family || s.from.isNotBlank()) PaperField(s.from, { v -> vm.edit { it.copy(from = v) } }, "Whose recipe is it?", example = "Grandma Rose", story = true, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), fieldTag = "family-from")

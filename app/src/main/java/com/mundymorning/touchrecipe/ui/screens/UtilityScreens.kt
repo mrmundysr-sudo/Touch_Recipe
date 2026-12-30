@@ -116,7 +116,7 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
 @Composable
 fun CategoriesScreen(c: AppContainer, nav: NavController) {
     UtilityPage("Category Management", { nav.goBackOr("drawer") }) {
-        Text("Pick which categories appear when you organise recipes, and add up to 50 of your own.", style = MaterialTheme.typography.bodyMedium)
+        Text("Pick which categories appear when you organize recipes, and add up to 50 of your own.", style = MaterialTheme.typography.bodyMedium)
         CategoryCatalogContent(c, null, null)
     }
 }

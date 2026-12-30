@@ -69,7 +69,7 @@ class CookAudio(
         const val COOLDOWN_MS = 1000L; const val MAX_WORDS = 40; const val STALL_MS = 3500L; const val QUIET_MS = 1000L; const val PERIODIC_MS = 10_000L
         const val SAMPLE = "Soften the onions for five minutes, then set them aside to cool."
         const val VOICE_INTRO = "Voice control lets you say ‘Recipe’ to give cooking commands such as ‘next step’ or ‘repeat that.’ Touch Recipe listens only while Cook Mode is open and voice control is enabled. You can turn it off at any time."
-        const val NETWORK_NOTE = "If on-device recognition is not available on this phone, Android may send what you say to Google’s speech service to be recognised; the screen shows when that is happening."
+        const val NETWORK_NOTE = "If on-device recognition is not available on this phone, Android may send what you say to Google’s speech service to be recognized; the screen shows when that is happening."
     }
 
     private fun set(f: (AudioState) -> AudioState) { if (!alive) return; state = f(state); onChange() }

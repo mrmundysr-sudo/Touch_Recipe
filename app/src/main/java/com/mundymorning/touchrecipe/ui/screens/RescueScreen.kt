@@ -165,12 +165,16 @@ class RescueViewModel(private val c: AppContainer, private val draftId: String) 
     }
 
     /** Saves the finished recipe. A new import becomes a new recipe; a repair updates the recipe it was opened from. */
-    fun saveRecipe(onDone: (String) -> Unit) {
+    fun saveRecipe(onFailed: () -> Unit, onDone: (String) -> Unit) {
         val d = state.value?.draft ?: return
         viewModelScope.launch {
-            val r = Rescue.cleaned(d.recipe).let { it.copy(rawSource = d.source.text.take(60_000).ifBlank { null }, sourceUrl = it.sourceUrl ?: d.source.url) }
-            val saved = c.repo.saveRecipe(if (d.recipeId != null) r.copy(id = d.recipeId) else r)
-            c.originals.link(saved.id, d.source, d.helpNotes)   // the original and any open questions stay with the recipe
+            val r = Rescue.cleaned(d.recipe).let { it.copy(id = d.recipeId ?: it.id, rawSource = d.source.text.take(60_000).ifBlank { null }, sourceUrl = it.sourceUrl ?: d.source.url) }
+            // The original and any open questions stay with the recipe, and are put there first: until both are safe the unfinished recipe stays as it is.
+            val saved = runCatching {
+                withContext(Dispatchers.IO) { check(c.originals.link(r.id, d.source, d.helpNotes)) }
+                c.repo.saveRecipe(r)
+            }.getOrNull()
+            if (saved == null) { onFailed(); return@launch }
             closed = true; pending.value = null
             c.drafts.delete(d.id)
             onDone(saved.id)
@@ -735,7 +739,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
         if (problems.isNotEmpty()) { scope.launch { snack.say(problems.first()) }; return }
         if (now.draft.recipeId != null && !confirmUpdate) { confirmUpdate = true; return }
         confirmUpdate = false
-        vm.saveRecipe { id -> nav.navigate(Routes.detail(id)) { popUpTo(Routes.HUB) }; scope.launch { snack.say(if (now.draft.recipeId != null) "Recipe updated" else "Saved to your collection") } }
+        vm.saveRecipe({ scope.launch { snack.say("This couldn't be saved. The phone may be out of space. Your work is still here.") } }) { id -> nav.navigate(Routes.detail(id)) { popUpTo(Routes.HUB) }; scope.launch { snack.say(if (now.draft.recipeId != null) "Recipe updated" else "Saved to your collection") } }
     }
 
     Box(Modifier.fillMaxSize().background(Palette.Parchment).semantics { paneTitle = "Recipe Rescue" }) {

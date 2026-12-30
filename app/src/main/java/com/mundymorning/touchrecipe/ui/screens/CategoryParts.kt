@@ -66,7 +66,7 @@ fun CategoryCatalogContent(c: AppContainer, selected: Set<String>?, onSelect: ((
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
         Text("Built-in categories", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Text("Switch on the categories you want to see when organising recipes. Turning one off only hides it; recipes keep their categories.", style = MaterialTheme.typography.bodySmall)
+        Text("Switch on the categories you want to see when organizing recipes. Turning one off only hides it; recipes keep their categories.", style = MaterialTheme.typography.bodySmall)
         CategoryCatalog.groups.forEach { (group, names) ->
             Text(group, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
             names.forEach { n ->

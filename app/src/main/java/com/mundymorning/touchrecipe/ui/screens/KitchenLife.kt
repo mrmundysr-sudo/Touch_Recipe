@@ -202,23 +202,29 @@ fun ArtScope.NameTag(text: String, x: Float, y: Float) {
 /** The slip on the counter. */
 @Composable
 fun CounterSlip(note: CounterNote, running: Repository.CookSession?, onOpen: () -> Unit, onHide: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val p = paperNow; val source = remember { MutableInteractionSource() }
     val left = running?.takeIf { note.kind == CounterNote.Kind.COOKING }?.let { countdownOf(it) }
     val detail = listOfNotNull(note.detail.ifBlank { null }, left?.let { "timer $it" }).joinToString(" · ")
     val icon = when (note.kind) {
         CounterNote.Kind.COOKING -> Glyph.PotFull; CounterNote.Kind.WRITING -> Glyph.Pencil; CounterNote.Kind.CHECKING -> Glyph.Note; CounterNote.Kind.BACKUP -> Glyph.Shield
         CounterNote.Kind.MEAL -> Glyph.ForkKnife; CounterNote.Kind.MEMORY -> Glyph.Quill; CounterNote.Kind.HOLIDAY -> Glyph.Calendar
     }
+    PaperSlip(icon, note.lead, note.title, detail, onOpen, modifier, "counter-note", onHide)
+}
+
+/** A slip of paper with one thing worth knowing. Touching it goes there. */
+@Composable
+fun PaperSlip(icon: androidx.compose.ui.graphics.vector.ImageVector, lead: String, title: String, detail: String, onOpen: () -> Unit, modifier: Modifier = Modifier, tag: String = "slip", onHide: (() -> Unit)? = null) {
+    val p = paperNow; val source = remember { MutableInteractionSource() }
     Box(modifier.widthIn(max = 460.dp).fillMaxWidth().rotate(-0.7f).pressed(source).tornPaper(p.lifted, p.fiber, seed = 4)) {
-        Row(Modifier.fillMaxWidth().clickable(source, null, onClickLabel = "Open", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = "${note.lead}: ${note.title}. $detail" }.testTag("counter-note")
+        Row(Modifier.fillMaxWidth().clickable(source, null, onClickLabel = "Open", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = "$lead: $title. $detail" }.testTag(tag)
             .padding(start = 14.dp, end = if (onHide == null) 14.dp else 46.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Ink(icon, p.accent, 25.dp)
             Column(Modifier.weight(1f).padding(start = 13.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Handwritten(note.lead, size = 18.sp, maxLines = 1)
+                    Handwritten(lead, size = 18.sp, maxLines = 1)
                     if (detail.isNotEmpty()) Text(detail, Modifier.weight(1f).padding(start = 9.dp, top = 2.dp), color = p.soft, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(note.title, Modifier.wholeWords(), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.5.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.wholeWords(), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.5.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (onHide == null) Ink(Glyph.Chevron, p.soft, 20.dp)
         }

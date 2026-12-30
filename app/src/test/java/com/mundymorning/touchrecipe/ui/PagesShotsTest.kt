@@ -120,6 +120,17 @@ abstract class PagesBase(private val tag: String) {
         runBlocking { c.repo.deleteRecipe("tacos") }
     }
 
+    @Test fun arrivingPages() {
+        val c = testContainer(ctx, ocr = FakeOcr("")); c.fill(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); c.go("import", "Import Recipe")
+        for (id in listOf("url", "text", "scan", "share")) { rule.tapArt(id); rule.waitForIdle(); shot("import_$id"); rule.sheetBack() }
+        rule.tapArt("scan"); rule.clickTag("scan-hand"); shot("import_card"); rule.sheetBack()
+        rule.runOnUiThread { c.pendingShare.value = ImportInput.Image(android.net.Uri.fromFile(c.originals.file(c.originals.forRecipe("roast")!!.source.files[0]))) }
+        rule.waitTag("result-keep-card"); shot("import_failed"); rule.clickTag("result-keep-card"); rule.assertPage("Review and save"); rule.waitTag("original-peek"); shot("import_typing")
+        rule.onNodeWithTag("title-field").performTextInput("Rose’s Biscuits"); rule.systemBack(); rule.clickTag("keep-for-later"); rule.assertPage("Import Recipe"); rule.waitTag("waiting-bar"); shot("import_waiting")
+        rule.runOnUiThread { c.pendingShare.value = ImportInput.Text("Summer Peach Cobbler\nServes 8\nIngredients\n6 ripe peaches, sliced\n1 cup sugar\n1 cup flour\n1/2 cup butter\nDirections\n1. Heat the oven to 350°F.\n2. Melt the butter in the dish. Stir the batter and pour it in.\n3. Add the peaches and bake for 45 minutes.") }
+        rule.waitTag("result-continue"); shot("import_found")
+    }
+
     @Test fun writingPages() {
         val c = start(); c.go("detail/roast", "Sunday Pot Roast"); rule.clickTag("detail-more"); shot("recipe_menu")
     }

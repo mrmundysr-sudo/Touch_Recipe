@@ -45,10 +45,10 @@ fun momentText(at: Long): String {
 
 /** A page with a back button, its name in the magazine's lettering, and a list. */
 @Composable
-fun PlainPage(title: String, onBack: () -> Unit, corner: String? = "sage_sprig", cornerWidth: androidx.compose.ui.unit.Dp = 96.dp, bottomBar: (@Composable () -> Unit)? = null, content: @Composable BoxScope.() -> Unit) =
+fun PlainPage(title: String, onBack: () -> Unit, corner: String? = "sage_sprig", cornerWidth: androidx.compose.ui.unit.Dp = 96.dp, bottomBar: (@Composable () -> Unit)? = null, backTag: String = "page-back", content: @Composable BoxScope.() -> Unit) =
     PageFrame(title, corner = corner, cornerWidth = cornerWidth, topBar = {
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 18.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SealButton(Glyph.Back, "Back", onBack, Modifier.testTag("page-back")); Spacer(Modifier.width(13.dp))
+            SealButton(Glyph.Back, "Back", onBack, Modifier.testTag(backTag)); Spacer(Modifier.width(13.dp))
             Text(title, Modifier.weight(1f), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 29.sp, color = paperNow.heading)
         }
     }, bottomBar = bottomBar, content = content)

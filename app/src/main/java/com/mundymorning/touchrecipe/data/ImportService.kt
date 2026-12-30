@@ -158,6 +158,15 @@ class ImportService(
         if (sure) "A picture of the dish was found on the page and set as the cover. You can adjust or change it."
         else "A picture on the page was set as the cover, but it may not be the dish or may be cut badly. Check it, adjust it or remove it.", if (sure) Severity.INFO else Severity.WARNING)
 
+    /**
+     * Keeps pictures of a recipe without reading them. For old handwriting no reader can make out: the card itself is what matters,
+     * and the person types it in while looking at it.
+     */
+    suspend fun keepPictures(uris: List<Uri>): ImportDraft = withContext(Dispatchers.IO) {
+        val kept = uris.map { u -> originals?.copyFromUri(u, "jpg") ?: throw ImportFailure("That picture could not be kept. There may be too little room on this phone, or the picture can't be opened.", retryable = true) }
+        ImportDraft(Recipe(), ImportMethod.MANUAL, Confidence.HIGH, source = OriginalSource(SourceKind.IMAGE, files = kept, capturedAt = now()))
+    }
+
     suspend fun fromImages(uris: List<Uri>, onStatus: (String) -> Unit): ImportDraft {
         val lines = mutableListOf<TextLine>()
         val kept = mutableListOf<String>(); val cleaned = mutableListOf<String>()

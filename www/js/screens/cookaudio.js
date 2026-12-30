@@ -8,7 +8,7 @@ import { createCommandParser, commandLabel } from '../engine/voicecmd.js';
 import { speakable, stripEcho } from '../engine/speakable.js';
 
 export const VOICE_INTRO = 'Voice control lets you say ‘Recipe’ to give cooking commands such as ‘next step’ or ‘repeat that.’ Touch Recipe listens only while Cook Mode is open and voice control is enabled. You can turn it off at any time.';
-const NETWORK_NOTE = 'If on-device recognition is not available on this iPhone, Apple may send what you say to Apple’s speech service to be recognised; the screen shows when that is happening.';
+const NETWORK_NOTE = 'If on-device recognition is not available on this iPhone, Apple may send what you say to Apple’s speech service to be recognized; the screen shows when that is happening.';
 const SAMPLE = 'Soften the onions for five minutes, then set them aside to cool.';
 
 /**

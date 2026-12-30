@@ -264,7 +264,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
             SheetAction(Glyph.Gift, "Send to family", { close(); nav.navigate(Routes.send(r.id)) }, Modifier.testTag("detail-send"), note = "The whole recipe, ready to open in Touch Recipe")
             SheetAction(Glyph.Share, "Share as text", { close(); shareText(context, r.title, RecipeText.format(r, servings)) })
             SheetAction(Glyph.Copies, "Make my own version", { close(); scope.launch { val v = c.repo.saveRecipe(r.asVariation(c.clock())); withContext(Dispatchers.Main.immediate) { nav.navigate(Routes.review(v.id)) } } }, Modifier.testTag("detail-variation"), note = "Change a copy; this one stays as it is")
-            SheetAction(Glyph.Scale, "Measures: ${measures.label.lowercase().replace("us", "US")}", { sheet = DetailSheet.MEASURES }, note = "Show grams and millilitres, or cups")
+            SheetAction(Glyph.Scale, "Measures: ${measures.label.lowercase().replace("us", "US")}", { sheet = DetailSheet.MEASURES }, note = "Show grams and milliliters, or cups")
             SheetAction(Glyph.Eye, "Repair with Recipe Rescue", { close(); openRescue() }, Modifier.testTag("detail-rescue"), note = "Compare with the original, line by line")
             if (versions.isNotEmpty()) SheetAction(Glyph.History, "Earlier versions (${versions.size})", { close(); nav.navigate(Routes.versions(r.id)) }, Modifier.testTag("detail-versions"), note = "Every change is kept and can be undone")
             SheetAction(Glyph.Trash, "Delete recipe", { sheet = DetailSheet.DELETE }, danger = true)
