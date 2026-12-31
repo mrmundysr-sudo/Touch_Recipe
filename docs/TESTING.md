@@ -15,15 +15,14 @@ Run locally: `./gradlew :app:testDebugUnitTest` (set `ROBOLECTRIC_DEPS_DIR` to a
 Opt-in live import check on a machine with internet: `./gradlew :app:testDebugUnitTest -Dtr.live.urls=https://site/recipe1,https://site/recipe2` (prints method, confidence and counts per URL).
 
 ## Not covered by automated tests (do these on a device before release)
-- Real camera capture, ML Kit recognition quality, PDF rendering (the JVM tests use a fake OCR engine and an invalid-PDF failure case).
-- Android share sheet entry from a real browser/TikTok/Instagram, the notification permission dialog, alarm delivery with the screen off, vibration.
+- Pictures from a real camera and real handwriting. (Printed pages, a photographed card and PDFs are read by the real text recognition on virtual phones since 1.6.0.)
+- The share sheet of a real browser, TikTok or Instagram; vibration. (Handing over a picture, a PDF, a text and a link the way another app does it, and the bell with the screen dark, are tried on virtual phones since 1.6.0.)
 - Meal reminders on a phone: permission prompt, delivery with the screen off, after a restart, and tapping one with the app closed.
-- Screen-reader walkthrough (TalkBack), hardware keyboard focus order, real IME behaviour with the art scrolling.
-- Real-site import corpus (sandbox network was restricted; fixtures in `ImporterCorpusTest` stand in for common page shapes).
+- Screen-reader walkthrough (TalkBack, VoiceOver), hardware keyboard focus order.
 - ANR/crash monitoring over a long session, low-end device performance.
 
-## iOS web shell (branch `claude/ios-testflight`)
-`npm test` runs the Node ports of the engine, importer, data/backup and art-sync tests; `node tools/e2e.cjs` drives the UI in a phone-size browser; `.github/workflows/ios-check.yml` builds and launches the generated Xcode project on a macOS runner (unsigned). Real-device checks (camera/Vision quality, notification delivery, TestFlight install) remain manual.
+## iPhone app
+`npm test` runs the engine, importer, data, backup and art-sync tests; `tools/e2e*` drive the pages in a phone-size browser; `.github/workflows/ios-check.yml` builds the generated Xcode project on a macOS runner (unsigned), starts it in the simulator and goes through it. Real-device checks (camera/Vision quality, notification delivery, TestFlight install) remain manual. More in [IOS.md](IOS.md) and below.
 
 ## Importer benchmark and regression tests (2026-11)
 | What | Where | Runs |
@@ -47,29 +46,35 @@ Measured 2026-11-11 (same pages, same scoring, before -> after): complete import
 |---|---|---|
 | Android rules, data and pages | `./gradlew :app:testDebugUnitTest` | Compose's runtime 1.9.5 is used **for the tests only** (`testImplementation`): 1.8.2 loses about 6 percent of the changes that another thread reports (`ui/ChangesFromOtherThreadsTest.kt` provokes it). On a phone everything is reported from the main thread. |
 | iPhone engine and data | `npm test` | |
-| iPhone pages | `NODE_PATH=$(npm root -g) SHOTS=<folder> node tools/e2e*.cjs` (15 files, one at a time) | in a phone-sized Chromium; Chromium is no proof for WebKit, see the tour below |
+| iPhone pages | `NODE_PATH=$(npm root -g) SHOTS=<folder> node tools/e2e….cjs`, `python3 tools/e2e-….py` (15 and 2 files, each by itself) | in a phone-sized Chromium; Chromium is no proof for WebKit, see the tour below |
 | Android 8.0 and 9 | part of the first row (`data/OldPhonesTest.kt` repeats the data tests on both) | on these versions every backup and restore of 1.5.1 fails |
 
-New test classes worth knowing: `SafekeepingTest` (history, merging, restoring, interrupted work), `ShareTest`, `TimerAlarmTest`, `MealRemindersTest`, `PolishTest` (aisles, amounts), `KitchenNotesTest` (slip on the counter, holidays, still lifes), `PaperDetailsTest`, `BringingInTest`, `CookbookFlowsTest`, `DrawerTest`, `RegressionsTest` (faults that were in 1.5.1), `PagesShotsTest` (pictures of every page into `app/build/screens`); on the iPhone side `safekeeping`, `family`, `kitchen`, `paper`, `shopsay`, `awake`, `atwork`, `stepfit`, `import-fixes`.
+New test classes worth knowing: `SafekeepingTest` (history, merging, restoring, interrupted work), `ShareTest`, `TimerAlarmTest`, `MealRemindersTest`, `EditRowsTest`, `SortingTest` (the first guess, see below), `PolishTest` (aisles, amounts), `KitchenNotesTest` (slip on the counter, holidays, still lifes), `PaperDetailsTest`, `BringingInTest`, `CookbookFlowsTest`, `DrawerTest`, `RegressionsTest` (faults that were in 1.5.1), `PagesShotsTest` (pictures of every page into `app/build/screens`); on the iPhone side `reviewcats` (the first guess), `safekeeping`, `family`, `kitchen`, `paper`, `shopsay`, `awake`, `atwork`, `stepfit`, `import-fixes`.
 
-**Shared examples.** Both apps are tested against the same files, so they cannot drift apart: `tests/fixtures/aisles.json` (473 groceries), `scaled.json` (amounts for other servings), `search.json`, `stills.json`, `counter.json` (the slip on the counter), `holidays.json` (336 dates), `web-recipe.html`, `backup/iphone.json`, `backup/odd.json`. `tests/paper.test.mjs` compares colours and icons with the Android sources, `tests/import-fixes.test.mjs` the words for a web address that does not work.
+**Shared examples.** Both apps are tested against the same files, so they cannot drift apart: `tests/fixtures/aisles.json` (473 groceries), `scaled.json` (amounts for other servings), `search.json`, `stills.json`, `counter.json` (the slip on the counter), `holidays.json` (336 dates), `web-recipe.html`, `backup/iphone.json`, `backup/odd.json`, the backups that 1.5.1 itself wrote on both phones (`backup/android-1.5.1.zip` with `android-1.5.1-recipes.json`, `backup/iphone-1.5.1.zip`), and `sorting.json`. `tests/paper.test.mjs` compares colours and icons with the Android sources, `tests/import-fixes.test.mjs` the words for a web address that does not work.
+
+**The first guess** ("Pick the words": which lines of a page are the recipe, and what each of them is) is judged on `sorting.json`: 24 invented recipes in many styles of writing and 26 names that sound like food, a time or a step. Both apps lay them out as pages: narrow and wide columns, with and without headings, as pictures and as pasted text; with an author, an introduction or notes; under a chapter title, a page number or the end of the recipe above; with the next recipe below, which can then be asked for. That makes 5,412 pages, and **every line of every page has to be right**. Whoever changes the rule changes it in `MarkupGuess.kt` and in `recipeguess.js`; the examples hold the two together.
 
 ### On virtual phones
-`tools/device/README.md` describes the walk: a script finds things on the screen, taps, types and swipes like a finger, and takes a picture of every page. `tools/device/run.txt` lists what to try and on which Android; pushing a change of that file to `claude-premium-polish` starts `.github/workflows/device-walk.yml` (22 virtual phones side by side, nothing is published).
+`tools/device/README.md` describes the walk: a script finds things on the screen, taps, types and swipes like a finger, and takes a picture of every page. `tools/device/run.txt` lists what to try and on which Android, one virtual phone for each line (@@PHONES@@ at the end of this pass); pushing a change of that file to `claude-premium-polish` starts `.github/workflows/device-walk.yml`, which publishes nothing.
 
 | Area | What it proves |
 |---|---|
 | `upgrade` | 1.5.1 with 41 recipes, 36 pictures, plan, groceries, a running timer; this version installed over it; everything compared field by field, pictures by checksum |
+| `move` | 1.5.1 and this version side by side: 1.5.1 saves its backup through its own page, this version brings it in and saves one of its own; both files compared value by value and picture by picture |
+| `compare` | the same kitchen in 1.5.1 and in this version, photographed page by page |
+| `measure` | how long both versions take to open, and how much memory they use, taking turns on one phone |
 | `android_backup` | the app is removed and brought back from Android's own backup |
 | `restart`, `bell` | timers after the phone was switched off and on; how punctual the bell is with the app closed, and with the phone in deep sleep, without the exact-alarm permission |
-| `engines` | the rules' and data tests run on the phone itself (regular expressions and SQLite differ from a computer's) and `RealPhoneTest` (text recognition, PDF, printing) |
+| `engines` | the rules' tests run on the phone itself (its text patterns are not a computer's); `RealPhoneTest` (text recognition, PDF, printing) runs after `upgrade` |
+| `scanning` | a photographed card, a PDF with two columns, a PDF that is only a picture, and a text with two recipes, handed over by another app and saved, with the build a family gets: `arm64` and `arm32` are the file for real phones, `x86` is explained in the device readme |
 | `websites` | real recipe pages, fetched by the app from the internet; several sites ask GitHub's computers to prove that a person is reading |
 | `collection` … `drawer`, `sharing`, `printing`, `bringing_in` | every page, in light, dark, at 150 percent text, on tablets upright and sideways |
 
 Lines worth looking for in a log: `ok`/`FAIL`, `ACCESS` (something that can be tapped but has no spoken name or is smaller than 44 dp; things half covered by a message slip or cut off at the edge of a sideways row are false alarms), `BELL`, `MEASURED`, `MEMORY`, `RESULT`.
 
 ### In the iPhone simulator
-`gh workflow run ios-check.yml --ref <branch>` compiles the Swift and runs the tour (`www/js/tour.js`, `tools/iphone/tour.sh`): 10 checks and about 34 pictures.
+`gh workflow run ios-check.yml --ref <branch>` compiles the Swift and runs the tour (`www/js/tour.js`, `tools/iphone/tour.sh`): 12 checks and 36 pictures.
 
 ### Still to be done by hand
 Real camera pictures of real cards, voice control in a real kitchen, receiving a file over Messages and AirDrop, TalkBack and VoiceOver by somebody who uses them, a real printer, and a few weeks of ordinary use.

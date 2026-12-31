@@ -176,6 +176,9 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | C11 | The first sorting of lines on "Pick the words" goes by clearer rules: a line is about time only when it says so, "3-4 lb" and "1.5 cups" are no step numbers, the rest of a wrapped line stays with its beginning, and without headings the first sentence after the ingredients begins the steps | both |
 | C12 | The words of a PDF are taken from where they really stand on the page | iPhone |
 | C13 | Step numbers in a column of their own belong to the words on their line, however close the rows stand | both |
+| C14 | "Pick the words" looks for the name upward from the ingredients, so that a chapter's title, a page number, the end of the recipe above and the next recipe stay out. Who it is from, the words about it, its notes and its last steps are sorted too | both |
+| C15 | When a page holds several recipes, the app says which one it colored and offers "Use the other one" (or "the next one"), also in the menu. It starts that recipe afresh; Undo brings back what was marked before | both |
+| C16 | A 1 that was read as the letter l or as an upright line is put right where an amount must stand ("l cup butter"), also in recipes saved earlier when their amounts are scaled | both |
 
 **D. The family**
 
@@ -287,4 +290,4 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | 2026-12-03 | Owner: the Android app lacked the iPhone's box and swipe-to-select category workspace; build phases 1 to 3 (DEC-022). Report: `docs/knowledge/reports/2026-12-03-android-pick-the-words.md`. |
 | 2026-12-04 | Owner: catch the whole to-do list up in one pass (iPhone Cook Mode split screen, the time-only description fix) and let Android choose several photos. Report: `docs/knowledge/reports/2026-12-04-todo-catch-up.md`. |
 | 2026-12-30 | Owner: a premium polish pass with a free hand on a branch of its own, `claude-premium-polish`, not merged (DEC-029, for review); and, while it ran, the web address first (DEC-028). Report: `docs/knowledge/reports/2026-12-31-premium-polish.md`. |
-| 2026-12-31 | DEC-029 completed: C11 to C13, E9, H10, H11 and I8 added after the second review and the trials with backups that 1.5.1 wrote itself. |
+| 2026-12-31 | DEC-029 completed: C11 to C16, E9, H10, H11 and I8 added after the second review and the trials with backups that 1.5.1 wrote itself. |

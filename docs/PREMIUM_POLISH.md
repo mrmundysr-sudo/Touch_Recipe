@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 54 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 58 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -54,6 +54,10 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | In 1.5.1 | Now |
 |---|---|
 | On "Pick the words" the first sorting had 12 of 100 lines in the wrong place, and 30 of 100 when the text had no headings | None in the 24 test recipes |
+| With an author and an introduction above the ingredients, it found the whole name of the recipe on 4 to 12 of 100 pages | On 98 to nearly 100 of 100, tried with 904 real recipes that a script laid out as pages |
+| On a book's page the title of the chapter, a page number or the recipe next to it was taken for the name or mixed in. The name was right on 8 to 45 of 100 such pages | On 78 to 99 of 100 |
+| With two recipes on a page it colored the first, and on Android it did not say so. What the iPhone app advised for getting the other one did not work | It names the recipe it colored, and "Use the other one" is one tap |
+| A 1 that was read as the letter l joined two ingredients: "2 cups flour l cup butter" | "1 cup butter", in a line of its own |
 | A long pasted line lost words: "softened at room temperature for at least one hour before you start" became "softened at room start" | A line stays one line at every text size |
 | A page or PDF with the step numbers in a column of their own never came out right | Right on all 360 test pages of that kind |
 | iPhone: the words of a PDF were taken from the wrong places, so 1 to 3 of 9 lines were right | 9 of 9 in all four test files, read on a Mac |
