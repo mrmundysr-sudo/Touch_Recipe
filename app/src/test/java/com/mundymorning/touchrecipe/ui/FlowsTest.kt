@@ -269,12 +269,12 @@ class FlowsTest {
         start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
         rule.tapArt("serv_inc"); rule.waitForIdle()
         assertEquals("5", rule.textOf("servings-value"))
-        rule.onNodeWithText("1 1/4 lb spaghetti").assertExists(); rule.onNodeWithText("2 1/2 tbsp olive oil").assertExists()
-        rule.onNodeWithText("3 3/4 cloves garlic, minced").assertExists()
+        rule.onNodeWithText("1¼ lb spaghetti").assertExists(); rule.onNodeWithText("2½ tbsp olive oil").assertExists()
+        rule.onNodeWithText("3¾ cloves garlic, minced").assertExists()
         rule.onNodeWithTag("ingredient-list").performScrollToNode(hasText("salt to taste")); rule.onNodeWithText("salt to taste").assertExists()   // text amounts stay untouched
         rule.onNodeWithTag("ingredient-list").performScrollToIndex(0)
         rule.tapArt("serv_dec"); rule.waitUntil(20000) { rule.textOf("servings-value") == "4" }; rule.tapArt("serv_dec"); rule.waitUntil(20000) { rule.textOf("servings-value") == "3" }
-        rule.waitText("3/4 lb spaghetti")   // 3 servings
+        rule.waitText("¾ lb spaghetti")   // 3 servings
     }
 
     @Test fun heartAndIngredientChecksPersist() {
@@ -317,7 +317,7 @@ class FlowsTest {
         start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
         rule.tapArt("serv_inc"); rule.tapArt("serv_inc")   // 4 -> 6 servings on the recipe page
         rule.tapArt("cook"); rule.waitTag("cook-ingredients"); rule.waitTag("cook-ing:i1")
-        rule.onNodeWithText("1 1/2 lb spaghetti", useUnmergedTree = true).assertExists()   // amounts follow the servings chosen on the recipe
+        rule.onNodeWithText("1½ lb spaghetti", useUnmergedTree = true).assertExists()   // amounts follow the servings chosen on the recipe
         rule.onNodeWithTag("step-list").assertDoesNotExist()                                // the steps are no longer repeated in the lower panel
         rule.clickTag("cook-ing:i1")
         rule.waitUntil(20000) { runBlocking { c.repo.getRecipe("r1") }!!.ingredients.first { it.id == "i1" }.checked }   // ticks are shared with the recipe page
@@ -336,7 +336,7 @@ class FlowsTest {
         start(); runBlocking { c.repo.saveRecipe(Recipe(id = "q", title = "Quick", directions = listOf(Direction("a", "Wait 10 seconds.", timerSeconds = 10)))) }
         rule.tapArt("stove"); rule.waitText("Quick"); rule.onNodeWithText("Quick").performClick(); rule.waitTag("step-number")
         startTimer()
-        clock.now += 11_000; rule.mainClock.advanceTimeBy(800); rule.waitText("Time's up!")
+        clock.now += 11_000; rule.mainClock.advanceTimeBy(800); rule.waitText("Time’s up!")
     }
 
     // ---------- planner & grocery ----------

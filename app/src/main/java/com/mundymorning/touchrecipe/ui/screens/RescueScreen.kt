@@ -246,7 +246,7 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
     var helpFor by remember { mutableStateOf<String?>(null) }
     var photoMenu by remember { mutableStateOf(false) }
     var candidateIndex by rememberSaveable { mutableIntStateOf(0) }
-    val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That photo couldn't be used.") } }, { scope.launch { snack.say(it) } })
+    val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That photo couldn’t be used.") } }, { scope.launch { snack.say(it) } })
     val numbers = remember(r.directions) { var n = 0; r.directions.map { if (it.header) 0 else ++n } }
 
     @Composable fun selectBox(key: String) {
@@ -388,13 +388,13 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
     }
     if (photoMenu) PaperSheet("The recipe’s picture", { photoMenu = false }) {
         val firstImage = s.draft.source.files.firstOrNull { s.draft.source.kind == SourceKind.IMAGE && c.originals.exists(it) }
-        if (firstImage != null) SheetAction(Glyph.Copies, "Use the original photo", { photoMenu = false; scope.launch { c.photos.saveBytes(withContext(Dispatchers.IO) { c.originals.file(firstImage).readBytes() })?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That picture couldn't be used.") } })
+        if (firstImage != null) SheetAction(Glyph.Copies, "Use the original photo", { photoMenu = false; scope.launch { c.photos.saveBytes(withContext(Dispatchers.IO) { c.originals.file(firstImage).readBytes() })?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That picture couldn’t be used.") } })
         SheetAction(Glyph.Picture, "Choose from your photos", { photoMenu = false; pickers.gallery() })
         SheetAction(Glyph.Camera, "Take a photo", { photoMenu = false; pickers.camera() })
         val others = s.draft.imageCandidates
         if (others.size > 1 || (others.size == 1 && r.photo == null)) SheetAction(Glyph.Globe, "Try another picture from the page", { photoMenu = false; scope.launch {
             candidateIndex = (candidateIndex + 1) % others.size
-            c.importer.fetchPhoto(listOf(others[candidateIndex]), s.draft.source.url)?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That picture couldn't be downloaded.")
+            c.importer.fetchPhoto(listOf(others[candidateIndex]), s.draft.source.url)?.let { f -> vm.update { st -> Rescue.setPhoto(st, f) } } ?: snack.say("That picture couldn’t be downloaded.")
         } }, Modifier.testTag("rescue-next-picture"))
         if (r.photo != null) SheetAction(Glyph.Trash, "Take the picture off", { photoMenu = false; vm.update { st -> Rescue.setPhoto(st, null) } }, danger = true)
     }
@@ -451,7 +451,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
         if (problems.isNotEmpty()) { scope.launch { snack.say(problems.first()) }; return }
         if (now.draft.recipeId != null && !confirmUpdate) { confirmUpdate = true; return }
         confirmUpdate = false
-        vm.saveRecipe({ scope.launch { snack.say("This couldn't be saved. The phone may be out of space. Your work is still here.") } }) { id -> nav.navigate(Routes.detail(id)) { popUpTo(Routes.HUB) }; scope.launch { snack.say(if (now.draft.recipeId != null) "Recipe updated" else "Saved to your collection") } }
+        vm.saveRecipe({ scope.launch { snack.say("This couldn’t be saved. The phone may be out of space. Your work is still here.") } }) { id -> nav.navigate(Routes.detail(id)) { popUpTo(Routes.HUB) }; scope.launch { snack.say(if (now.draft.recipeId != null) "Recipe updated" else "Saved to your collection") } }
     }
 
     val p = paperNow; val orig = rememberOriginalState(c, s.draft.source)

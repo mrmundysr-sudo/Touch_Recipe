@@ -99,7 +99,7 @@ export class BackupManager {
   async make(name, { onProgress, mime = 'application/zip' } = {}) {
     const f = new FileMaker(name, mime);
     try { const r = await this.writeTo((b) => f.write(b), { onProgress }); await f.close(); return { ...r, file: f }; }
-    catch (e) { await f.discard(); throw e instanceof BackupException ? e : new BackupException(outOfSpace(e) ? "There isn't enough free space on this iPhone to make the file." : 'The file could not be made. Please try again.'); }
+    catch (e) { await f.discard(); throw e instanceof BackupException ? e : new BackupException(outOfSpace(e) ? "There isn’t enough free space on this iPhone to make the file." : 'The file could not be made. Please try again.'); }
   }
   /** Small backups in one piece. -> { bytes, recipes } */
   async exportZip(files = true) { const parts = []; const r = await this.writeTo(async (b) => { parts.push(b); }, { files }); return { bytes: joined(parts), recipes: r.recipes }; }
@@ -129,7 +129,7 @@ export class BackupManager {
     try {
       for (const [name, e] of u.photos) { onProgress(done++, total); if (!(await this.photos.exists(name))) { await this.photos.backend.putPhoto(name, await blobOf(name, e)); photos++; } }
       if (this.drafts) for (const [name, e] of u.originals) { onProgress(done++, total); if (!(await this.drafts.file(name))) { await this.drafts.backend.putOriginal(name, await blobOf(name, e)); originals++; } }
-    } catch (e) { throw new BackupException(outOfSpace(e) ? "There isn't enough free space on this iPhone for this backup. Your recipes were not changed." : 'This backup is damaged, so your recipes were not changed.'); }
+    } catch (e) { throw new BackupException(outOfSpace(e) ? "There isn’t enough free space on this iPhone for this backup. Your recipes were not changed." : 'This backup is damaged, so your recipes were not changed.'); }
 
     const st = repo.snapshot(), kept = []; let added = 0, updated = 0, unchanged = 0;
     if (mode === 'REPLACE') { st.recipes = {}; st.meals = {}; st.notes = {}; st.menus = []; st.grocery = []; st.cook = {}; st.cookbooks = {}; }

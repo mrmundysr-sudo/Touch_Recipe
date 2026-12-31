@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.core.search.SearchWords
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -116,7 +117,7 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, q
                 all!!.isEmpty() -> EmptyShelf(Modifier.weight(1f), "Your Rolodex is ready", "Found a recipe online? Paste its web address and it writes itself down, photo and all. A photo of an old card, a PDF or your own words work too.", "Add the first recipe", Glyph.Plus, onAction = add)
                 list.isEmpty() -> EmptyShelf(Modifier.weight(1f), "No recipes match", if (want.query.isNotBlank()) "Nothing here mentions “${want.query.trim()}”." else "No recipe is filed here yet.", "Show all recipes", null, below = {
                     // looked for and not found, because it was deleted: then this is the place to say so
-                    val gone = remember(deleted, want.query) { val words = want.query.trim().lowercase().split(' ').filter { it.isNotEmpty() }; if (words.isEmpty()) emptyList() else deleted.filter { k -> words.all { it in k.recipe.searchText } } }
+                    val gone = remember(deleted, want.query) { val words = SearchWords.of(want.query); if (words.isEmpty()) emptyList() else deleted.filter { SearchWords.allIn(it.recipe.searchText, words) } }
                     if (gone.isNotEmpty()) InkLink(if (gone.size == 1) "“${gone[0].recipe.title.ifBlank { "Untitled recipe" }}” is among the recently deleted" else "${gone.size} recently deleted recipes match", { nav.navigate(Routes.DELETED) }, Modifier.padding(top = 10.dp).testTag("open-deleted"), Glyph.Trash)
                 }) { vm.show(Shelving(sort = want.sort)) }
                 else -> ShelfList(c, list, cats, want.sort, wide, foot, Modifier.weight(1f), open, heart, { categoryFor = it.id }) {

@@ -25,6 +25,12 @@ test('real page: a JSON-LD block ending in "};" is still read (complete, high co
   assert.ok(r.directions[1].text.includes('(about 1 cup)')); assert.ok(d.imageCandidates.some((u) => u.endsWith('southern_fried_chicken_1.jpg')));
   assert.ok(r.description.includes('classic Southern Fried Chicken'), 'blank JSON-LD description falls back to the page description');
 });
+/** The page tools/device/walk.py opens on a virtual phone by its web address. */
+test('the test page of our own is read completely', () => {
+  const d = Web.extract(fx('web-recipe.html'), 'https://example.com/chowder'), r = d.recipe;
+  assert.equal(d.confidence, Confidence.HIGH); assert.deepEqual([r.title, r.servings, r.prepMinutes, r.cookMinutes, r.totalMinutes, r.ingredients.length, r.directions.length], ['Harbor Street Fish Chowder', 6, 15, 35, 50, 10, 5]);
+  assert.equal(r.ingredients[8].text, '½ teaspoon smoked paprika'); assert.equal(r.directions[2].timerSeconds, 720); assert.equal(d.imageCandidates.length, 1);
+});
 test('json-ld reader tolerates trailing semicolons, assignments, BOM/CDATA, commas and several objects', () => {
   const one = '{"@type":"Recipe","name":"X","recipeIngredient":["1 egg"],"recipeInstructions":"Cook."}';
   for (const raw of [one + ';', `var data = ${one};`, '\uFEFF' + one, `//<![CDATA[\n${one}\n//]]>`, one.replace('"Cook."}', '"Cook.",}'), `{"@type":"WebPage"}\n${one};`]) {

@@ -238,7 +238,7 @@ class Repository(val db: AppDatabase, private val clock: () -> Long = System::cu
     suspend fun renameCategory(id: String, name: String): CategoryResult {
         val all = db.categories().all()
         val c = all.firstOrNull { it.id == id } ?: return CategoryResult.Rejected("Category not found.")
-        if (c.builtIn) return CategoryResult.Rejected("Built-in categories can't be renamed. Turn them off instead.")
+        if (c.builtIn) return CategoryResult.Rejected("Built-in categories can’t be renamed. Turn them off instead.")
         val v = CategoryRules.validateRename(id, name, all.map { it.toModel() })
         if (v is CategoryResult.Ok) db.categories().upsert(c.copy(name = v.name))
         return v

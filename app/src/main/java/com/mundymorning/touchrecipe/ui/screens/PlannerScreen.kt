@@ -133,7 +133,7 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
                 shopped = c.prefs.shoppedPlan(week.toString())
                 withContext(Dispatchers.Main.immediate) { openShopping(context) }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { snack.say("The grocery list couldn't be updated. Your plan is unchanged.") }
+            catch (e: Exception) { snack.say("The grocery list couldn’t be updated. Your plan is unchanged.") }
         }
     }
     val thisWeek = Planner.weekStart(today, firstDay); val m = month; val large = largeText
@@ -210,11 +210,11 @@ private fun catSays(week: LocalDate, today: LocalDate, days: List<LocalDate>, en
     val tonight = entries.filter { it.date == today.toString() && MealSlot.of(it.slot) == MealSlot.DINNER }
     val dinners = entries.filter { MealSlot.of(it.slot) == MealSlot.DINNER }.distinctBy { it.date }.size
     return when {
-        entries.isEmpty() -> "Let's cook something good this week!"
-        tonight.isNotEmpty() && tonight.all { it.cooked } -> "Mmm! What's left for me?"
+        entries.isEmpty() -> "Let’s cook something good this week!"
+        tonight.isNotEmpty() && tonight.all { it.cooked } -> "Mmm! What’s left for me?"
         tonight.isNotEmpty() -> "Tonight: ${Meals.titleOf(tonight.firstOrNull { it.recipeId.isNotEmpty() } ?: tonight.first(), recipes)}"
         dinners == days.size -> "Every dinner planned. Purrfect!"
-        today in days -> "What's for dinner tonight?"
+        today in days -> "What’s for dinner tonight?"
         week.isAfter(today) -> "${count(dinners, "dinner")} planned so far"
         else -> "That was a good week!"
     }
@@ -319,7 +319,7 @@ private fun StartWithIdeas(hasRecipes: Boolean, onIdeas: () -> Unit, onCopy: () 
     val p = paperNow
     Column(Modifier.fillMaxWidth().tornPaper(p.lifted, p.fiber, seed = 77).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("A week with nothing planned", Modifier.wholeWords().semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 25.sp)
-        Text(if (hasRecipes) "Touch a day to choose its dinner, or let your own recipes fill the week." else "Touch a day to write in what you'll cook. Once you have recipes, they can fill the week for you.", color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)
+        Text(if (hasRecipes) "Touch a day to choose its dinner, or let your own recipes fill the week." else "Touch a day to write in what you’ll cook. Once you have recipes, they can fill the week for you.", color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)
         PaintedButton("Plan it for me", onIdeas, Modifier.fillMaxWidth().testTag("plan-autofill"), Tone.GREEN, Glyph.ForkKnife, fontSize = 17.sp)
         InkLink("Copy last week", onCopy, Modifier.align(Alignment.CenterHorizontally), Glyph.Copies)
     }
@@ -378,7 +378,7 @@ private fun DayPaper(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(DISH_W, DISH_H).drawBehind { drawRoundRect(p.rule.copy(alpha = 0.9f), Offset(1.5.dp.toPx(), 1.5.dp.toPx()), Size(size.width - 3.dp.toPx(), size.height - 3.dp.toPx()), CornerRadius(11.dp.toPx()), style = Stroke(1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))) }, contentAlignment = Alignment.Center) { Ink(Glyph.Plus, p.accent, 26.dp) }
-                    Handwritten(if (asked == MealSlot.SNACK) "A little something?" else "What's for ${asked.label.lowercase()}?", Modifier.weight(1f).padding(horizontal = 12.dp), 25.sp, p.heading)
+                    Handwritten(if (asked == MealSlot.SNACK) "A little something?" else "What’s for ${asked.label.lowercase()}?", Modifier.weight(1f).padding(horizontal = 12.dp), 25.sp, p.heading)
                 }
                 meals.forEach { (slot, dishes) ->
                     if (meals.size > 1 || slot != MealSlot.DINNER) Text(slot.label.uppercase(Locale.getDefault()), Modifier.padding(start = 1.dp).semantics { contentDescription = slot.label }, color = p.accent, fontSize = 12.5.sp, lineHeight = 15.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)

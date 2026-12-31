@@ -50,6 +50,12 @@ export const countText = (line) => {
 
 const clone = (v) => structuredClone(v);
 
+/**
+ * What the app could not place when it was written down, but knows by now, moves to its aisle: a name that was once on the list keeps its row,
+ * and with it "Other", for good. What the shopper has put somewhere stays there.
+ */
+export const placed = (st) => ({ ...st, lines: Object.fromEntries(Object.entries(st.lines ?? {}).map(([k, l]) => [k, l?.aisle !== 'Other' || !l.label || st.learnedAisles?.[k] || st.learnedAisles?.[l.ingredientKey] ? l : { ...l, aisle: N.aisle(N.key(l.label), l.label) }])) });
+
 export class GroceryCore {
   constructor(state = emptyState(), save = () => {}) { this.state = state; this.save = save; this.undoStack = []; }
   get latest() { return this.undoStack.length ? this.undoStack[this.undoStack.length - 1][0] : null; }
@@ -90,7 +96,7 @@ export class GroceryCore {
         const prev = st.lines[target];
         const portion = { id: newId(), source, raw: input.raw, original: input.original ?? input.raw, base: round(input.quantity * UnitSize[input.unit].factor), unit: input.unit, mealOrigin: null };
         const existing = prev && !prev.trashed && !prev.checked ? prev.portions : [];
-        const row = prev ?? Line(target, input.raw, st.learnedAisles[k] ?? N.aisle(k), { ingredientKey: k });
+        const row = prev ?? Line(target, input.raw, st.learnedAisles[k] ?? N.aisle(k, input.raw), { ingredientKey: k });
         st.lines[target] = {
           ...row, checked: false, trashed: false, portions: [...existing, portion], previousBought: null, pantryDebit: 0, have: existing.length ? row.have : {},
           priceScope: prev?.checked || prev?.trashed ? newId() : prev?.priceScope ?? target,
@@ -104,7 +110,7 @@ export class GroceryCore {
     if (!ingredient || !(input.quantity > 0)) return null;
     const k = newId();
     this.update('Add shopping allocation', (st) => {
-      st.lines[k] = Line(k, input.raw, (aisle ?? '').trim().slice(0, 45) || st.learnedAisles[ingredient] || N.aisle(ingredient), {
+      st.lines[k] = Line(k, input.raw, (aisle ?? '').trim().slice(0, 45) || st.learnedAisles[ingredient] || N.aisle(ingredient, input.raw), {
         portions: [{ id: newId(), source, raw: input.raw, original: input.original ?? input.raw, base: round(input.quantity * UnitSize[input.unit].factor), unit: input.unit, mealOrigin: null }],
         ingredientKey: ingredient, storeId, productId,
       });

@@ -64,7 +64,7 @@ export async function processRecording(native, videoPath, { onStatus = () => {},
   const check = () => { if (isCancelled()) throw new RecordingCancelled(); };
   onStatus('Finding the pages in your recording…');
   let ex;
-  try { ex = await native.extract(videoPath); } catch (e) { throw new RecordingFailure("That recording couldn't be read. Try recording again, or import screenshots instead."); }
+  try { ex = await native.extract(videoPath); } catch (e) { throw new RecordingFailure("That recording couldn’t be read. Try recording again, or import screenshots instead."); }
   check();
   const cands = (ex.frames || []).map((f) => ({ ...f }));
   if (!cands.length) throw new RecordingFailure('No pictures could be taken from that recording.');
@@ -80,7 +80,7 @@ export async function processRecording(native, videoPath, { onStatus = () => {},
       const c = chosen[i];
       onStatus(`Reading page ${i + 1} of ${chosen.length}…`);
       let rawRead, claheRead;
-      try { [rawRead, claheRead] = await Promise.all([native.recognize(c.file, 'raw'), native.recognize(c.file, 'clahe')]); } catch (e) { throw new RecordingFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
+      try { [rawRead, claheRead] = await Promise.all([native.recognize(c.file, 'raw'), native.recognize(c.file, 'clahe')]); } catch (e) { throw new RecordingFailure("Text recognition isn’t available right now. You can still use Paste or Type Recipe."); }
       readLog.push({ frame: c.id, raw: true, clahe: true });
       const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
       const merged = mergeReads(raw, clahe);
@@ -116,7 +116,7 @@ export async function processSnapshots(native, snaps, { onStatus = () => {}, isC
       check();
       onStatus(`Reading picture ${i + 1} of ${list.length}…`);
       let rawRead, claheRead;
-      try { [rawRead, claheRead] = await Promise.all([native.recognize(list[i].path, 'raw'), readSecond(native, list[i].path)]); } catch (e) { throw new RecordingFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
+      try { [rawRead, claheRead] = await Promise.all([native.recognize(list[i].path, 'raw'), readSecond(native, list[i].path)]); } catch (e) { throw new RecordingFailure("Text recognition isn’t available right now. You can still use Paste or Type Recipe."); }
       const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
       const merged = mergeReads(raw, clahe);
       frames.push({ id: `f${i}`, t: i, file: list[i].path, uri: native.fileUrl(list[i].path), width: list[i].width || raw.width, height: list[i].height || raw.height, gapBefore: false, lines: merged.lines, mergeStats: merged.stats, reads: { raw, clahe } });

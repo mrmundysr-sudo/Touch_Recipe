@@ -93,7 +93,7 @@ object MealImport {
                 val keep=current.portions.filterNot{it.id==c.id}
                 if(keep.isEmpty()) rows.remove(current.key) else rows[current.key]=current.copy(portions=keep)
             }
-            val dst=rows[dest] ?: Line(dest,c.label,state.learnedAisles[dest] ?: Names.aisle(dest),
+            val dst=rows[dest] ?: Line(dest,c.label,state.learnedAisles[dest] ?: state.learnedAisles[c.key] ?: Names.aisle(c.key,c.label),
                 ingredientKey=Names.key(c.input.raw))
             val portion=Portion(c.id,c.source,c.input.raw,c.input.original,c.input.quantity*c.input.unit.factor,c.input.unit,c.origin)
             rows[dest]=dst.copy(portions=dst.portions.filterNot { it.id==c.id }+portion)

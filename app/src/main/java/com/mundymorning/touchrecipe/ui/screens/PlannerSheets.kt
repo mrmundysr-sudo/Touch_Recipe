@@ -210,7 +210,7 @@ fun PlannerSheets(
                 Action(Glyph.Repeat, "Repeat this week next week", "week-copy-next") { act { copyWeek(c, snack, week, week.plusWeeks(1), "Nothing to copy.") } }
                 Action(Glyph.Book, "Save as a menu", "week-save", "Plan it again any week") { show(PlanSheet.SaveMenu) }
             }
-            Action(Glyph.Bell, "Meal reminders", "week-reminders", "A notification with what's planned") { show(PlanSheet.Reminders) }
+            Action(Glyph.Bell, "Meal reminders", "week-reminders", "A notification with what’s planned") { show(PlanSheet.Reminders) }
             Action(Glyph.Folder, "Use a saved menu", "week-menus") { show(PlanSheet.Menus) }
             Action(Glyph.Share, "Share meal plan", "week-share") { act { shareText(context, "Meal plan", weekText()) } }
             Action(Glyph.Print, "Print meal plan", "week-print", "For the refrigerator door") { close(); nav.navigate(Routes.pages(Paper.WEEK)) }
@@ -383,7 +383,7 @@ private fun AddDishesSheet(c: AppContainer, date: LocalDate, startSlot: MealSlot
                 }
                 if (list.isEmpty()) item {
                     Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (recipes.isEmpty()) "You have no saved recipes yet. Write in what you'll cook, or bring in a recipe first." else "No recipes match.", color = p.ink, fontSize = 16.sp, lineHeight = 23.sp)
+                        Text(if (recipes.isEmpty()) "You have no saved recipes yet. Write in what you’ll cook, or bring in a recipe first." else "No recipes match.", color = p.ink, fontSize = 16.sp, lineHeight = 23.sp)
                         if (recipes.isEmpty()) PaintedButton("Bring in a recipe", onImport, Modifier.fillMaxWidth(), Tone.PAPER, Glyph.Card, fontSize = 17.sp)
                     }
                 }
@@ -474,10 +474,10 @@ private fun RemindersSheet(c: AppContainer, onDismiss: () -> Unit) {
     fun clock(minutes: Int) = android.text.format.DateFormat.getTimeFormat(context).format(
         java.util.Date(LocalDate.now().atTime(minutes / 60, minutes % 60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()))
 
-    SheetColumn("Meal reminders", onDismiss, "A notification with what you've planned. Nothing is sent for an empty meal or one already cooked.") {
+    SheetColumn("Meal reminders", onDismiss, "A notification with what you’ve planned. Nothing is sent for an empty meal or one already cooked.") {
         val p = paperNow
         if (!allowed && times.isNotEmpty()) Column(Modifier.fillMaxWidth().painted(p.butter, seed = 9, strength = 0.35f, pool = 0.03f).padding(14.dp).testTag("reminders-blocked"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row { Ink(Glyph.Warn, p.error, 22.dp); Text("Notifications are off for Touch Recipe, so reminders can't appear.", Modifier.padding(start = 10.dp), color = p.ink, fontSize = 16.sp, lineHeight = 22.sp) }
+            Row { Ink(Glyph.Warn, p.error, 22.dp); Text("Notifications are off for Touch Recipe, so reminders can’t appear.", Modifier.padding(start = 10.dp), color = p.ink, fontSize = 16.sp, lineHeight = 22.sp) }
             PaintedButton("Open notification settings", { runCatching { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) } }, Modifier.fillMaxWidth(), Tone.PAPER, minHeight = 48.dp, fontSize = 16.sp)
         }
         ReminderKind.entries.forEach { kind ->

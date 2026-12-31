@@ -1,6 +1,7 @@
 // Ports of EnginesTest / QuantityTest / NamedTimersTest from the Android app: same cases, same expectations.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as Q from '../www/js/engine/quantity.js';
 import * as G from '../www/js/engine/grocery.js';
 import * as Cat from '../www/js/engine/categories.js';
@@ -9,6 +10,7 @@ import * as P from '../www/js/engine/planner.js';
 import * as Conv from '../www/js/engine/convert.js';
 import { Recipe, Ingredient, GroceryItem } from '../www/js/engine/models.js';
 import { filter, Sort } from '../www/js/engine/search.js';
+import { allIn, plain, wordsOf } from '../www/js/engine/searchwords.js';
 
 const recipe = (id, servings, ...lines) => Recipe({ id, title: `R${id}`, servings, ingredients: lines.map((text) => Ingredient({ text })) });
 
@@ -157,4 +159,18 @@ test('search: every word must match; sort orders', () => {
   assert.deepEqual(filter(rs, cats, '', null, false, Sort.RECENT).map((r) => r.id), ['b', 'a']);
   assert.deepEqual(filter(rs, cats, '', null, false, Sort.QUICKEST).map((r) => r.id), ['b', 'a']);
   assert.deepEqual(filter(rs, cats, '', null, true, Sort.TITLE).map((r) => r.id), ['b']);
+});
+
+/** tests/fixtures/scaled.json is read by both apps (the Android app in QuantityTest). */
+test('scaled amounts are ones a kitchen can measure', () => {
+  const all = JSON.parse(readFileSync('tests/fixtures/scaled.json', 'utf8'));
+  assert.ok(all.length > 20); assert.deepEqual(all.map((e) => Q.scale(e.line, e.factor)), all.map((e) => e.says));
+});
+
+/** tests/fixtures/search.json is read by both apps (the Android app in EnginesTest). */
+test('a search does not care about accents, apostrophes, punctuation or one and many', () => {
+  const all = JSON.parse(readFileSync('tests/fixtures/search.json', 'utf8'));
+  assert.ok(all.length > 25); assert.deepEqual(all.filter((e) => allIn(plain(e.text), wordsOf(e.query)) !== e.finds), []);
+  const r = [Recipe({ id: 'a', title: 'Grandma’s Crème Brûlée', categoryIds: ['c'] }), Recipe({ id: 'b', title: 'Toast' })], cats = [{ id: 'c', name: 'Puddings & Sweets' }];
+  for (const q of ['grandmas creme', "Grandma's", 'pudding brulee', 'sweets & puddings', '']) assert.equal(filter(r, cats, q, null, false, Sort.TITLE).length, q ? 1 : 2, q);
 });

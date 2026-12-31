@@ -8,6 +8,9 @@ import * as S from '../www/js/engine/shop/rules.js';
 import * as B from '../www/js/engine/shop/backup.js';
 import { nameUuid } from '../www/js/engine/shop/md5.js';
 import { Recipe, Ingredient } from '../www/js/engine/models.js';
+import { readFileSync } from 'node:fs';
+import { WORDS } from '../www/js/engine/shop/aislewords.js';
+import { Repository, MemoryBackend } from '../www/js/data/repo.js';
 
 const core = () => new C.GroceryCore();
 const row = (c, name) => { const l = c.live().filter((x) => x.label.toLowerCase().startsWith(name)); assert.equal(l.length, 1, name); return l[0]; };
@@ -112,6 +115,28 @@ test('labels and receipts are read cautiously', () => {
   assert.equal(parsed.length, 2); assert.equal(parsed[0].cents, 249); assert.equal(parsed[0].code, '00036000291452');
   const rows = S.rowsFromPieces([{ text: '2.49', left: 80, right: 100, top: 10, bottom: 20 }, { text: 'EGGS', left: 0, right: 30, top: 11, bottom: 21 }, { text: 'MILK', left: 0, right: 30, top: 40, bottom: 50 }]);
   assert.equal(rows, 'EGGS 2.49\nMILK');
+});
+
+/** The same names, and the same list of words, as the Android app. */
+test('everything has its aisle, the same one in both apps', () => {
+  const said = JSON.parse(readFileSync(new URL('fixtures/aisles.json', import.meta.url), 'utf8'));
+  assert.deepEqual(said.filter(([name, aisle]) => N.aisle(N.key(name), name) !== aisle).map(([name, aisle]) => `${name}: ${N.aisle(N.key(name), name)}, not ${aisle}`), []); assert.ok(said.length > 450);
+  const kotlin = readFileSync(new URL('../app/src/main/java/com/mundymorning/touchrecipe/shop/AisleWords.kt', import.meta.url), 'utf8');
+  assert.equal(WORDS.trim(), kotlin.split('"""')[1].trim(), 'both apps have the same list of words');
+  const seen = new Set(), twice = []; let aisles = [];
+  for (const line of WORDS.trim().split('\n')) { const at = line.startsWith(' ') ? -1 : line.indexOf(':'); if (at > 0) aisles.push(line.slice(0, at)); for (const w of line.slice(at + 1).split(',')) { if (seen.has(N.key(w))) twice.push(w.trim()); seen.add(N.key(w)); } }
+  assert.deepEqual(twice, [], 'nothing stands in two aisles'); assert.ok(aisles.every((a) => N.standardAisles.includes(a)));
+});
+
+test('what was once unknown moves to its aisle, but not away from where the shopper put it', async () => {
+  const c = core(); c.add(N.lines('buttermilk\ncumin\nzorblax\nchuck roast')); c.move(['cumin'], 'Other');
+  const old = { ...c.state, lines: Object.fromEntries(Object.entries(c.state.lines).map(([k, l]) => [k, { ...l, aisle: 'Other' }])) };
+  assert.deepEqual(Object.fromEntries(Object.entries(C.placed(old).lines).map(([k, l]) => [k, l.aisle])), { buttermilk: 'Dairy', cumin: 'Other', zorblax: 'Other', 'chuck roast': 'Meat & seafood' });
+  assert.deepEqual(C.placed({ lines: { x: null, y: { aisle: 'Other' } } }).lines, { x: null, y: { aisle: 'Other' } }, 'an odd line does not stop the kitchen from opening');
+  // undo still works after the kitchen was opened with an older list
+  const backend = new MemoryBackend(); await backend.save({ recipes: {}, shop: { list: old } }, { put: new Map(), del: new Set() });
+  const repo = await new Repository(backend).init(); assert.equal(repo.shopList().state.lines.buttermilk.aisle, 'Dairy');
+  repo.shopList().add(N.lines('milk')); assert.equal(repo.shopList().undo(), true); assert.equal(repo.shopList().state.lines.milk, undefined);
 });
 
 test('a store page selection becomes one product', () => {

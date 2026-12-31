@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.core.search.SearchWords
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -52,7 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun msgOf(e: Throwable) = if (e is BackupException) (e.message ?: "That didn't work. Nothing was changed.") else "That didn't work. Nothing was changed."
+private fun msgOf(e: Throwable) = if (e is BackupException) (e.message ?: "That didn’t work. Nothing was changed.") else "That didn’t work. Nothing was changed."
 private const val MAIL_LIMIT = 20L * 1024 * 1024
 
 /**
@@ -86,7 +87,7 @@ internal fun ChooseRecipes(
     var only by rememberSaveable { mutableStateOf("") }; var find by rememberSaveable { mutableStateOf("") }
     val sorted = remember(recipes) { recipes.sortedBy { it.title.trim().lowercase() } }
     val family = remember(recipes) { recipes.count { it.family?.isEmpty == false } }; val hearts = remember(recipes) { recipes.count { it.favorite } }
-    val shown = sorted.filter { r -> (only != "family" || r.family?.isEmpty == false) && (only != "hearts" || r.favorite) && (find.isBlank() || r.title.contains(find.trim(), true) || r.family?.from.orEmpty().contains(find.trim(), true)) }
+    val shown = remember(sorted, only, find) { val asked = SearchWords.of(find); sorted.filter { r -> (only != "family" || r.family?.isEmpty == false) && (only != "hearts" || r.favorite) && SearchWords.allIn(r.searchText, asked) } }
     PlainPage(title, onBack, corner = "thyme", cornerWidth = 58.dp, bottomBar = {
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             PaintedButton(if (chosen.isEmpty()) "Choose recipes" else "$verb: ${count(chosen.size, "recipe")}", onNext, Modifier.fillMaxWidth().testTag("send-next"), enabled = chosen.isNotEmpty(), trailing = if (chosen.isEmpty()) null else Glyph.Forward)
@@ -96,7 +97,7 @@ internal fun ChooseRecipes(
         LazyColumn(Modifier.fillMaxSize().testTag("send-list"), contentPadding = PaddingValues(bottom = 20.dp)) {
             item {
                 Text(words, Modifier.padding(end = if (largeText) 0.dp else 44.dp), color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)   // clear of the sprig in the corner
-                if (recipes.size > 12) PaperField(find, { find = it }, "Find a recipe or a person", Modifier.padding(top = 10.dp), fieldTag = "send-find")
+                if (recipes.size > 12) PaperField(find, { find = it }, "Title, ingredient, person…", Modifier.padding(top = 10.dp), fieldTag = "send-find")
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (family > 0 || hearts > 0) Chip("All", only == "", { only = "" })
                     if (family > 0) Chip("Family recipes", only == "family", { only = "family" }, Modifier.testTag("send-family"))

@@ -92,7 +92,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     val snack = LocalSnack.current
     val p = paperNow
     var sheet by remember { mutableStateOf<DetailSheet?>(null) }
-    val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { vm.setPhoto(it) } ?: snack.showSnackbar("That photo couldn't be used.") } }, { scope.launch { snack.showSnackbar(it) } })
+    val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { vm.setPhoto(it) } ?: snack.showSnackbar("That photo couldn’t be used.") } }, { scope.launch { snack.showSnackbar(it) } })
 
     val r = recipe
     if (r == null) {
@@ -339,7 +339,8 @@ private fun StoryCard(c: AppContainer, f: FamilyStory, onOpen: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text("The story behind it", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, color = p.heading)
             if (f.story.isNotBlank()) Excerpt(f.story.trim(), 5, TextStyle(fontFamily = StoryFont, fontSize = 16.sp, lineHeight = 23.sp, color = p.ink, lineBreak = CalmLines), Modifier.padding(top = 5.dp))
-            listOf(f.occasion, f.place).filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Handwritten(it, Modifier.padding(top = 5.dp), 21.sp, maxLines = 2) }
+            val facts = listOf(f.occasion, f.place).filter { it.isNotBlank() }
+            if (facts.isNotEmpty()) Handwritten(facts.joinToString(" · "), Modifier.padding(top = 5.dp), 21.sp, maxLines = 2, instead = facts)   // both when there is room, otherwise one of them, whole
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text(if (f.story.length > 180) "Read the story" else "Open", color = p.accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Ink(Glyph.Chevron, p.accent, 17.dp) }
         }
         if (f.photos.isNotEmpty()) PhotoPrint(c.photos, f.photos[0].file, Modifier.padding(start = 14.dp).width(if (largeText) 92.dp else 122.dp), 2.6f, ratio = 0.95f, description = f.photos[0].caption.ifBlank { "Family photo" })
@@ -380,7 +381,7 @@ object RecipeText {
             appendLine(r.title); r.family?.byLine()?.takeIf { it.isNotEmpty() }?.let { appendLine(it) }; if (r.description.isNotBlank()) appendLine(r.description)
             val meta = metaLine(r); if (meta.isNotEmpty()) appendLine(meta)
             appendLine(); appendLine("Ingredients")
-            r.ingredients.forEach { appendLine(if (it.header) "\n${it.text}:" else "• " + Quantities.scale(it.text, f)) }
+            r.ingredients.forEach { appendLine(if (it.header) "\n${it.text}:" else "• " + Quantities.tidyAmounts(Quantities.scale(it.text, f))) }
             appendLine(); appendLine("Directions")
             var n = 0; r.directions.forEach { if (it.header) appendLine("\n${it.text}:") else appendLine("${++n}. ${it.text}") }
             if (r.notes.isNotBlank()) { appendLine(); appendLine("Notes: ${r.notes}") }

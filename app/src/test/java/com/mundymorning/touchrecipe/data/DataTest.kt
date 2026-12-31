@@ -124,7 +124,7 @@ open class DataTest {
         ocr.text = "   "
         try { c.importer.import(ImportInput.Image(fileUri(ctx, "scan2.jpg", jpegBytes()))); fail() } catch (e: ImportFailure) { assertTrue(e.retryable) }
         try { c.importer.import(ImportInput.Pdf(fileUri(ctx, "bad.pdf", "not a pdf".toByteArray()))); fail() } catch (e: ImportFailure) { assertTrue(e.userMessage.contains("PDF")) }
-        try { c.importer.import(ImportInput.File(fileUri(ctx, "x.bin", ByteArray(4)), "application/octet-stream")); fail() } catch (e: ImportFailure) { assertTrue(e.userMessage.contains("isn't supported")) }
+        try { c.importer.import(ImportInput.File(fileUri(ctx, "x.bin", ByteArray(4)), "application/octet-stream")); fail() } catch (e: ImportFailure) { assertTrue(e.userMessage.contains("isn’t supported")) }
         val txt = c.importer.import(ImportInput.File(fileUri(ctx, "r.txt", "Toast\n2 slices bread\nToast them for 2 minutes.".toByteArray()), "text/plain"))
         assertEquals("Toast", txt.recipe.title)
         val html = c.importer.import(ImportInput.File(fileUri(ctx, "r.html", LD_PAGE.toByteArray()), "text/html"))

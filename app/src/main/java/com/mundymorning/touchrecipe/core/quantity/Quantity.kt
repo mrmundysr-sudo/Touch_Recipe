@@ -91,7 +91,7 @@ object Quantities {
         val frac = value - whole
         if (frac < 0.02) return whole.toString()
         if (frac > 0.98) return (whole + 1).toString()
-        if (value < 10) {
+        if (value < 10 || exact(frac)) {
             val eighths = frac * 8
             val nearest = eighths.roundToInt()
             if (abs(eighths - nearest) < 0.16) {
@@ -106,10 +106,14 @@ object Quantities {
             val thirds = frac * 3
             val t = thirds.roundToInt()
             if (abs(thirds - t) < 0.06 && t in 1..2) return if (whole == 0) "$t/3" else "$whole $t/3"
+            if (abs(frac * 6 - 1) < 1e-6) return if (whole == 0) "1/6" else "$whole 1/6"
         }
         val r = (value * 10).roundToInt() / 10.0
         return if (r == floor(r)) r.toInt().toString() else r.toString()
     }
+
+    /** A third, a quarter or a half to the last digit: that is what someone measured, however large the number before it. */
+    private fun exact(part: Double) = quarters.any { abs(it - part) < 1e-9 }
 
     private fun reduce(n: Int, d: Int): Pair<Int, Int> {
         var a = n; var b = d
@@ -123,11 +127,26 @@ object Quantities {
         val q = parseLeading(line) ?: return line
         val lead = line.substring(0, line.length - line.trimStart().length)
         val rest = line.substring(q.endIndex)
-        val scaledLow = q.low * factor
-        val low = format(scaledLow)
-        val scaledTop = (q.high ?: q.low) * factor
-        val text = if (q.high != null) "$low-${format(q.high * factor)}" else low
-        return lead + text + adjustUnitNumber(rest, scaledTop)
+        val low = measured(q.low * factor, rest); val top = q.high?.let { measured(it * factor, rest) }
+        val text = if (top != null && format(top) != format(low)) "${format(low)}-${format(top)}" else format(top ?: low)
+        return lead + text + adjustUnitNumber(rest, top ?: low)
+    }
+
+    private val metric = Regex("""^\s*(g|gr|grams?|ml|milliliters?|millilitres?|kg|kilos?|kilograms?|l|liters?|litres?|dl|cl)\b""", RegexOption.IGNORE_CASE)
+    private val spoons = doubleArrayOf(0.0, 1 / 8.0, 1 / 4.0, 1 / 3.0, 3 / 8.0, 1 / 2.0, 5 / 8.0, 2 / 3.0, 3 / 4.0, 7 / 8.0, 1.0)
+    private val quarters = doubleArrayOf(0.0, 1 / 4.0, 1 / 3.0, 1 / 2.0, 2 / 3.0, 3 / 4.0, 1.0)
+    private val halves = doubleArrayOf(0.0, 1 / 2.0, 1.0)
+
+    /**
+     * An amount as a kitchen can measure it: nobody has a cup for 2.9, but everybody has one for 2 7/8. Small metric amounts are whole numbers.
+     * What would change by much (3/16 teaspoon has no spoon) stays as it is. Both apps use the same examples: tests/fixtures/scaled.json.
+     */
+    private fun measured(value: Double, rest: String): Double {
+        if (value <= 0.0 || value >= 100) return value
+        metric.find(rest)?.let { return if (value >= 10 && it.groupValues[1].lowercase().first() in "gm") value.roundToInt().toDouble() else value }
+        val whole = floor(value); val part = value - whole
+        val near = (if (value < 10) spoons else if (value < 20) quarters else halves).minBy { abs(it - part) }
+        return if (abs(near - part) > value * 0.12) value else whole + near
     }
 
     private val regular = setOf("cup", "tablespoon", "teaspoon", "ounce", "pound", "clove", "can", "slice", "stick", "package", "head", "sprig", "stalk", "jar", "bottle", "piece", "fillet", "bag", "box")

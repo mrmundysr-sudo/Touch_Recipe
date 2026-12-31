@@ -27,6 +27,7 @@ import com.mundymorning.touchrecipe.R
 import com.mundymorning.touchrecipe.TouchRecipeApplication
 import com.mundymorning.touchrecipe.core.planner.Planner
 import com.mundymorning.touchrecipe.data.MotionPref
+import com.mundymorning.touchrecipe.ui.screens.AWAKE_MS
 import com.mundymorning.touchrecipe.ui.art.LocalArt
 import com.mundymorning.touchrecipe.ui.components.LocalSnack
 import com.mundymorning.touchrecipe.ui.components.say
@@ -136,9 +137,17 @@ class ShoppingActivity : ComponentActivity() {
         scope.cancel()
         super.onDestroy()
     }
+    private val letSleep=Runnable { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    private var touchedAt=0L
+    /** As in Cook Mode: a list forgotten on the counter lets the phone sleep an hour after the last touch. */
     private fun keepAwake() {
-        if(prefs.getBoolean("keep_awake",false)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.removeCallbacks(letSleep)
+        if(prefs.getBoolean("keep_awake",false)) { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);window.decorView.postDelayed(letSleep,AWAKE_MS) } else letSleep.run()
+    }
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-touchedAt>20_000) { touchedAt=now;keepAwake() }
     }
 
     // ---- What the page asks for -------------------------------------------------------------

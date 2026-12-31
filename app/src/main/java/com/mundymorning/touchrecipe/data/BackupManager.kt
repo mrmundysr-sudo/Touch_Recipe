@@ -118,7 +118,7 @@ class BackupManager(
         val report = try {
             writeTo(context.contentResolver.openOutputStream(uri, "w") ?: throw BackupException("The backup file could not be created."), true, onProgress)
         } catch (e: BackupException) { discard(uri); throw e
-        } catch (e: IOException) { discard(uri); throw BackupException(if (outOfSpace(e)) "There isn't enough free space there for the backup." else "The backup file could not be written.", e)
+        } catch (e: IOException) { discard(uri); throw BackupException(if (outOfSpace(e)) "There isn’t enough free space there for the backup." else "The backup file could not be written.", e)
         } catch (e: SecurityException) { throw BackupException("The backup file could not be written.") }
         val (read, bytes) = verify(uri)
         if (read != null && (read.recipes != report.recipes || read.photos != report.photos || read.originals != report.originals)) { discard(uri); throw BackupException("The saved file did not match your recipes, so it was not kept.") }
@@ -187,7 +187,7 @@ class BackupManager(
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         dir.listFiles()?.filter { it.lastModified() < clock() - 24 * 3_600_000L }?.forEach { it.delete() }
         val out = File(dir, "My-recipes-${java.time.Instant.ofEpochMilli(clock()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}.${com.mundymorning.touchrecipe.core.share.RecipeShare.EXT}")
-        try { writeTo(out.outputStream(), true, onProgress) } catch (e: IOException) { out.delete(); throw BackupException(if (outOfSpace(e)) "There isn't enough free space on this phone to make the file." else "The file could not be made.", e) }
+        try { writeTo(out.outputStream(), true, onProgress) } catch (e: IOException) { out.delete(); throw BackupException(if (outOfSpace(e)) "There isn’t enough free space on this phone to make the file." else "The file could not be made.", e) }
         verify(Uri.fromFile(out)); out
     }
 
@@ -234,7 +234,7 @@ class BackupManager(
             RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, list.first, photoCount, list.second,
                 added, updated, same, originalCount, file.cookbooks.size, missing, listProblem, file.unread)
         } catch (e: IOException) {
-            throw BackupException(if (outOfSpace(e)) "There isn't enough free space on this phone for this backup. Your recipes were not changed." else "This backup could not be restored. Your recipes were not changed.", e)
+            throw BackupException(if (outOfSpace(e)) "There isn’t enough free space on this phone for this backup. Your recipes were not changed." else "This backup could not be restored. Your recipes were not changed.", e)
         }
     }
 

@@ -1,4 +1,5 @@
 // The Rolodex: every recipe as a row to scan. Port of ui/screens/CollectionScreen.kt.
+import { allIn, wordsOf } from '../engine/searchwords.js';
 import { h, minutesLabel, mount } from '../ui/dom.js';
 import { ArtPage, ROLODEX, dp, sp } from '../ui/art.js';
 import { Routes } from '../ui/nav.js';
@@ -105,8 +106,8 @@ export function collectionScreen(params, ctx, nav) {
   }
   /** Looked for and not found because it was deleted: then this is the place to say so. */
   async function amongDeleted(query) {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return;
-    const hits = (await ctx.repo.deletedRecipes()).filter((k) => { const all = searchText(k.recipe); return words.every((w) => all.includes(w)); });
+    const words = wordsOf(query); if (!words.length) return;
+    const hits = (await ctx.repo.deletedRecipes()).filter((k) => allIn(searchText(k.recipe), words));
     const page = list.querySelector('.empty-page'); if (!hits.length || !page || st.query !== query || page.querySelector('[data-testid=open-deleted]')) return;
     page.append(inkLink(hits.length === 1 ? `“${hits[0].recipe.title.trim() || 'Untitled recipe'}” is among the recently deleted` : `${hits.length} recently deleted recipes match`, () => nav.go(Routes.DELETED), { icon: 'Trash', testid: 'open-deleted' }));
   }

@@ -29,7 +29,7 @@ export function groceryScreen(params, ctx, nav) {
   const core = () => ctx.repo.shopList();
   const dlg = shopDialogs(ctx, nav, db);
   const { selected } = session;
-  let awakeOff = null, voice = null;
+  let lit = null, voice = null;
 
   const el = h('div', { class: 'shop', 'data-testid': 'shop' });
   const header = h('header', { class: 'shop-head' });
@@ -208,7 +208,6 @@ export function groceryScreen(params, ctx, nav) {
     const q = C.quantities(r), partly = Object.keys(r.have).length > 0 && !C.allHave(r);
     const said = sayLine(r.label, r.portions[0]?.original, partly ? C.needed(r) : q.groups), name = up(said.name);
     const details = [said.size, partly && `Have ${amounts(C.atHome(r))} of ${amounts(q.groups)}`,
-      q.incompatible ? 'Units need review' : q.override && 'Mixed units',
       r.staple && 'Staple' + (core().state.dates[r.key] ? ` · last ${dateText(core().state.dates[r.key])}` : '')].filter(Boolean).join('  ·  ');
     const recipes = [...new Set(r.portions.map((p) => p.mealOrigin?.recipeName).filter(Boolean))];
     const product = products.find((p) => p.id === r.productId);
@@ -222,7 +221,7 @@ export function groceryScreen(params, ctx, nav) {
     }
     const info_ = h('button', { class: 'item-info', type: 'button', 'data-testid': `item:${r.key}`, 'aria-label': [[name, said.amount].filter(Boolean).join(', '), details, 'Swipe right to select, left to deselect. Tap for details.'].filter(Boolean).join('. ') },
       h('span', { class: 'item-name' + (dim ? ' done' : '') }, name, said.amount ? h('span', { class: 'item-amount' }, said.amount) : null),
-      details ? h('span', { class: 'item-meta' + (q.override ? ' warn-text' : '') }, details) : null,
+      details ? h('span', { class: 'item-meta' }, details) : null,
       recipes.length ? h('span', { class: 'item-for' }, 'For ' + recipes.slice(0, 2).join(', ') + (recipes.length > 2 ? ` +${recipes.length - 2} more` : '')) : null,
       product ? h('span', { class: 'item-meta' }, productLabel(product)) : null,
       price ? h('span', { class: 'item-for' }, price) : null);
@@ -483,10 +482,10 @@ export function groceryScreen(params, ctx, nav) {
   }
   const scan = (receipt) => import('./shop/scan.js').then((m) => m.openScan(ctx, db, { receipt }));
 
-  function awake() { awakeOff?.(); awakeOff = ctx.repo.shop.keepAwake ? keepAwake(true) : null; }
+  function awake() { lit?.stop(); lit = ctx.repo.shop.keepAwake ? keepAwake() : null; }
 
   const off = ctx.repo.subscribe(render);
   render();
   awake();
-  return { el, destroy() { off(); awakeOff?.(); voice?.stop(); voice?.dispose(); } };
+  return { el, destroy() { off(); lit?.stop(); voice?.stop(); voice?.dispose(); } };
 }

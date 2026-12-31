@@ -50,7 +50,7 @@ object CategoryRules {
 
     fun validateRename(id: String, name: String, existing: List<Category>): CategoryResult {
         val n = clean(name)
-        if (n.isEmpty()) return CategoryResult.Rejected("Category name can't be empty.")
+        if (n.isEmpty()) return CategoryResult.Rejected("Category name can’t be empty.")
         if (n.length > MAX_CATEGORY_NAME) return CategoryResult.Rejected("Category names can be up to $MAX_CATEGORY_NAME characters.")
         val dup = existing.firstOrNull { it.id != id && it.name.equals(n, ignoreCase = true) }
         if (dup != null) return CategoryResult.Rejected("\"${dup.name}\" already exists.")

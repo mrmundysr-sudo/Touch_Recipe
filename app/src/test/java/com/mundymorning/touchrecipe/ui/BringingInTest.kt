@@ -64,7 +64,7 @@ class BringingInTest {
     @Test fun aCardNobodyCanReadIsKeptAndTypedInWhileItStaysInView() {
         start(); ocr.text = ""
         rule.runOnUiThread { c.pendingShare.value = ImportInput.Image(fileUri(ctx, "card.jpg", jpegBytes())) }
-        rule.waitTag("result-keep-card"); rule.waitText("We couldn't import that"); rule.clickTag("result-keep-card")
+        rule.waitTag("result-keep-card"); rule.waitText("We couldn’t import that"); rule.clickTag("result-keep-card")
         rule.assertPage("Review and save"); rule.waitTag("original-peek")
         rule.onNodeWithTag("review-scroll").performScrollToNode(hasTestTag("title-field")); rule.onNodeWithTag("title-field").performTextInput("Rose's Biscuits")
         rule.onNodeWithTag("review-scroll").performScrollToNode(hasTestTag("ing-rows:row:0")); rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("ing-rows:row:0"))).performTextInput("2 cups flour")

@@ -28,7 +28,7 @@ object WebRecipeExtractor {
             val best = ld.maxBy { ingredientLines(it).size * 2 + (if (it["recipeInstructions"] != null) 1 else 0) }
             draft = fromJsonLd(best, doc, pageUrl)
             val distinct = ld.map { clean(it["name"].str()) }.distinct().size
-            if (distinct > 1) draft = draft.copy(warnings = draft.warnings + ImportWarning("recipe", "This page contains $distinct recipes. We imported the most complete one; check that it's the one you wanted.", Severity.INFO))
+            if (distinct > 1) draft = draft.copy(warnings = draft.warnings + ImportWarning("recipe", "This page contains $distinct recipes. We imported the most complete one; check that it’s the one you wanted.", Severity.INFO))
         }
         if (draft == null || draft.recipe.ingredients.isEmpty() && draft.recipe.directions.isEmpty()) {
             val micro = microdata(doc, pageUrl)
@@ -221,8 +221,8 @@ object WebRecipeExtractor {
         val description = Durations.descriptionOrBlank(clean(r["description"].str())).ifEmpty { Durations.descriptionOrBlank(metaDesc) }
         val notes = clean((r["recipeNotes"] ?: r["notes"]).str())
 
-        if (ingredients.isEmpty()) warnings += ImportWarning("ingredients", "The page's recipe data had no ingredients. Please add them.")
-        if (directions.isEmpty()) warnings += ImportWarning("directions", "The page's recipe data had no directions. Please add them.")
+        if (ingredients.isEmpty()) warnings += ImportWarning("ingredients", "The page’s recipe data had no ingredients. Please add them.")
+        if (directions.isEmpty()) warnings += ImportWarning("directions", "The page’s recipe data had no directions. Please add them.")
         if (servings == null) warnings += ImportWarning("servings", "Servings were not given.", Severity.INFO)
         if (prep == null && cook == null && total == null) warnings += ImportWarning("times", "No times were given.", Severity.INFO)
         if (imgs.isEmpty()) warnings += ImportWarning("photo", "No photo was found.", Severity.INFO)
@@ -284,7 +284,7 @@ object WebRecipeExtractor {
             servings = Regex("""\d+""").find(text("recipeYield"))?.value?.toIntOrNull(),
             ingredients = ingredients, directions = steps.map { Direction(text = it, timerSeconds = Durations.timerSeconds(it)) },
         )
-        val w = mutableListOf(ImportWarning("recipe", "Read from the page's embedded recipe markup. Please check each field.", Severity.INFO))
+        val w = mutableListOf(ImportWarning("recipe", "Read from the page’s embedded recipe markup. Please check each field.", Severity.INFO))
         return ImportDraft(recipe, ImportMethod.MICRODATA, if (ingredients.isNotEmpty() && steps.isNotEmpty()) Confidence.MEDIUM else Confidence.LOW, w, ImageCandidates.rank(doc, listOfNotNull(img), pageUrl))
     }
 

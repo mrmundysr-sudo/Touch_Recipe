@@ -51,8 +51,8 @@ import com.mundymorning.touchrecipe.ui.theme.CalmLines
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.EvenLines
 
-/** An ingredient line for the chosen servings and measures. */
-fun shownIngredient(text: String, factor: Double, measures: MeasureSystem) = Measures.line(Quantities.scale(text, factor), measures)
+/** An ingredient line for the chosen servings and measures, its fractions written the way imported recipes have them: "1½ cups". */
+fun shownIngredient(text: String, factor: Double, measures: MeasureSystem) = Quantities.tidyAmounts(Measures.line(Quantities.scale(text, factor), measures))
 
 /** "**1 1/2 cups** flour": the amount stands out, because that is what a cook looks for at arm's length. */
 fun boldAmount(line: String): AnnotatedString = buildAnnotatedString {

@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.core.model
 
+import com.mundymorning.touchrecipe.core.search.SearchWords
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -87,13 +88,15 @@ data class Recipe(
     /** Every file in the photo store this recipe needs. Anything that copies, backs up or tidies photos must use this. */
     val photoFiles: List<String> get() = (listOfNotNull(photo) + directions.mapNotNull { it.image } + family?.photoFiles.orEmpty()).distinct()
     val effectiveTotal: Int? get() = totalMinutes ?: if (prepMinutes != null || cookMinutes != null) (prepMinutes ?: 0) + (cookMinutes ?: 0) else null
-    val searchText: String
-        get() = buildString {
+    /** Everything a search looks at, already [SearchWords.plain]. Worked out once, the first time someone searches. */
+    val searchText: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        SearchWords.plain(buildString {
             append(title).append('\n').append(description).append('\n').append(notes).append('\n')
             append(sourceUrl.orEmpty()).append('\n').append(sourceName.orEmpty()).append('\n').append(cuisine.orEmpty()).append('\n')
             ingredients.forEach { append(it.text).append('\n') }
             family?.let { append(it.searchText).append('\n') }
-        }.lowercase()
+        })
+    }
 }
 
 /** Where an imported recipe came from. */

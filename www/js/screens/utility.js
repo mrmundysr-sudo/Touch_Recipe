@@ -1,5 +1,7 @@
 // The pages in the kitchen drawer: settings, categories, themes, help, about, print and share. Port of ui/screens/SettingsScreens.kt and PrintScreen.kt.
 // Backup & Export is in backup.js, Timer & Tools in tools.js.
+import { searchText } from '../engine/models.js';
+import { allIn, wordsOf } from '../engine/searchwords.js';
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { PaperPage, painted, inkLink, heading, handwritten, sheetOf, glyph, actionRow, artPiece, count } from '../ui/parts.js';
@@ -35,7 +37,7 @@ export function settingsScreen(params, ctx, nav) {
         h('b', { 'aria-hidden': 'true', style: `font-size:${Math.round((22 * t.scale) / now)}px` }, 'Aa'), h('span', null, t.label)))), words('This comes on top of the text size you chose for the whole iPhone.', 'soft small'),
         actionRow('Eye', 'Colors', themeName(pr.theme), () => nav.go(Routes.THEMES), { testid: 'open-themes' }), switchRow('Leaf', 'Less motion', pr.motion === 'REDUCED', (v) => pr.setMotion(v ? 'REDUCED' : 'SYSTEM'), { note: 'Pages change quietly and nothing sways. The iPhone’s own setting for this always counts too.' })),
       group('Around the kitchen', switchRow('Star', 'Light up what can be touched', pr.glowGuide, (v) => pr.setGlowGuide(v), { note: 'The first times you open a page.' }), inkLink('Show the first-time tips again', () => replayTips(ctx), { icon: 'Repeat', testid: 'replay-tips' })),
-      group('While you cook', switchRow('Eye', 'Keep the screen on', pr.keepAwake, (v) => pr.setKeepAwake(v)), switchRow('Bell', 'Vibrate when a timer ends', pr.timerVibrate, (v) => pr.setTimerVibrate(v))),
+      group('While you cook', switchRow('Eye', 'Keep the screen on', pr.keepAwake, (v) => pr.setKeepAwake(v), { note: 'Until it’s left alone for an hour' }), switchRow('Bell', 'Vibrate when a timer ends', pr.timerVibrate, (v) => pr.setTimerVibrate(v))),
       group('Planning', switchRow('Calendar', 'The week starts on Sunday', pr.sundayStart, (v) => { pr.setSundayStart(v); ctx.week.set(Planner.weekStart(ctx.week.value, v ? 0 : 1)); }, { testid: 'sunday-start' })),
       group('Only yours', words('Your recipes, photos, plans and lists are kept on this iPhone. There is no account, there are no ads, and nobody counts what you do. Photos are read on the iPhone itself. The internet is used only when you bring in a web page or look at a store’s website.'),
         words('If you back up this iPhone to iCloud or a computer, Apple’s backup includes them too.', 'soft small'), actionRow('Shield', 'Backup & Export', null, () => nav.go(Routes.BACKUP), { testid: 'open-backup' })),
@@ -124,7 +126,7 @@ export function printScreen(params, ctx, nav) {
   const page = drawerPage('Print & Share', nav, { corner: 'rosemary', cornerWidth: 60 }), vm = (params.__vm ||= { find: '' }), week = () => ctx.week.value, rows = h('div');
   const planText = () => { const to = Planner.addDays(week(), 6); return M.planText(week(), ctx.repo.mealsFor(week(), to), ctx.repo.notes(week(), to), new Map(ctx.repo.recipes().map((r) => [r.id, r]))); };
   const list = () => {
-    const all = ctx.repo.recipes().sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase())), q = vm.find.trim().toLowerCase(), found = all.filter((r) => !q || r.title.toLowerCase().includes(q));
+    const all = ctx.repo.recipes().sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase())), q = vm.find.trim(), asked = wordsOf(q), found = all.filter((r) => allIn(searchText(r), asked));
     mount(rows, found.slice(0, q || all.length <= 8 ? 40 : 6).map((r) => h('button', { type: 'button', class: 'pick-row', 'aria-label': `Print or share ${r.title}`, 'data-testid': 'print-pick', onclick: () => shareText(r.title, recipeText(r, null)) }, recipePicture(ctx, r, { cls: 'thumb' }), h('span', { class: 'words' }, h('strong', null, r.title.trim() || 'Untitled recipe')), glyph('Print', 22, 'dim'))), q && !found.length ? words(`No recipe with “${vm.find.trim()}”.`, 'soft') : null);
   };
   const draw = () => {

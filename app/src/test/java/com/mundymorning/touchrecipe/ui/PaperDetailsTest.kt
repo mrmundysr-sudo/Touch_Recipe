@@ -3,6 +3,10 @@ package com.mundymorning.touchrecipe.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
@@ -55,6 +59,17 @@ class PaperDetailsTest {
             val best = if (l.lineCount == 2) (1 until w.size).minOf { maxOf(wide(0, it), wide(it, w.size)) } else (1 until w.size - 1).minOf { a -> (a + 1 until w.size).minOf { b -> maxOf(wide(0, a), wide(a, b), wide(b, w.size)) } }
             assertTrue("$lines: ${long.max()} instead of $best", long.max() <= best + 32f)
         }
+    }
+
+    /** A recipe forgotten on the counter must not empty the battery overnight. */
+    @Test fun theScreenMaySleepAnHourAfterTheLastUse() {
+        var on by mutableStateOf(true); var touched by mutableIntStateOf(0); lateinit var view: android.view.View
+        rule.setContent { view = androidx.compose.ui.platform.LocalView.current; com.mundymorning.touchrecipe.ui.screens.AwakeWhileUsed(on, touched) }
+        val hour = com.mundymorning.touchrecipe.ui.screens.AWAKE_MS
+        fun after(ms: Long, want: Boolean, why: String) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle(); assertEquals(why, want, view.keepScreenOn) }
+        after(0, true, "on while cooking"); after(hour - 5_000, true, "still on after 59 minutes")
+        touched++; after(hour - 5_000, true, "a touch starts the hour again"); after(6_000, false, "left alone for an hour")
+        touched++; after(100, true, "and on again with the next touch"); on = false; after(100, false, "switched off in the settings")
     }
 
     @Test fun aPreviewEndsAfterAWholeWordAndIsStillReadOutInFull() {

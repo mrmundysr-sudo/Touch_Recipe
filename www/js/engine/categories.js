@@ -35,7 +35,7 @@ export function validateNew(name, existing) {
 
 export function validateRename(id, name, existing) {
   const n = cleanName(name);
-  if (!n) return { ok: false, reason: "Category name can't be empty." };
+  if (!n) return { ok: false, reason: "Category name can’t be empty." };
   if (n.length > MAX_CATEGORY_NAME) return { ok: false, reason: `Category names can be up to ${MAX_CATEGORY_NAME} characters.` };
   const dup = existing.find((c) => c.id !== id && c.name.toLowerCase() === n.toLowerCase());
   if (dup) return { ok: false, reason: `"${dup.name}" already exists.` };

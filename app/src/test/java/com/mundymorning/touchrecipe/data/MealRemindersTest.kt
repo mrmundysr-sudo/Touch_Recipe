@@ -63,6 +63,16 @@ class MealRemindersTest {
         assertTrue(alarms.scheduledAlarms.isEmpty())
     }
 
+    /** Android may be late by three quarters of the time that is left, so the alarm is asked for early; one that comes early is asked for again and says nothing yet. */
+    @Test fun aReminderThatComesEarlyWaitsForItsTime() = runBlocking {
+        app.container.prefs.setReminders(mapOf(ReminderKind.DINNER to 960)); val due = dueAt(16)
+        app.container.repo.addMeals(listOf(MealEntry(day.toString(), title = "Garlic bread")))
+        MealReminders.deliver(app, ReminderKind.DINNER, due, due - 7 * 60_000)
+        assertTrue("nothing is said seven minutes early", posted.isEmpty()); assertEquals("four minutes from then", due - 3 * 60_000, alarms.scheduledAlarms.single().triggerAtMs)
+        MealReminders.deliver(app, ReminderKind.DINNER, due, due - 20_000)
+        assertEquals("Garlic bread", text(posted.single())); assertTrue("the next one is tomorrow's, not a second one in 20 seconds", alarms.scheduledAlarms.single().triggerAtMs > due + 60 * 60_000)
+    }
+
     @Test fun aReminderNamesWhatIsPlannedAndStaysQuietOtherwise() = runBlocking {
         app.container.prefs.setReminders(mapOf(ReminderKind.DINNER to 990, ReminderKind.TOMORROW to 1200))
         MealReminders.deliver(app, ReminderKind.DINNER, dueAt(16), dueAt(16))

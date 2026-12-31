@@ -80,7 +80,7 @@ export function format(value) {
   const frac = value - whole;
   if (frac < 0.02) return String(whole);
   if (frac > 0.98) return String(whole + 1);
-  if (value < 10) {
+  if (value < 10 || exact(frac)) {
     const eighths = frac * 8;
     const nearest = Math.round(eighths);
     if (Math.abs(eighths - nearest) < 0.16) {
@@ -93,6 +93,7 @@ export function format(value) {
     const thirds = frac * 3;
     const t = Math.round(thirds);
     if (Math.abs(thirds - t) < 0.06 && t >= 1 && t <= 2) return whole === 0 ? `${t}/3` : `${whole} ${t}/3`;
+    if (Math.abs(frac * 6 - 1) < 1e-6) return whole === 0 ? '1/6' : `${whole} 1/6`;
   }
   const r = Math.round(value * 10) / 10;
   return r === Math.floor(r) ? String(Math.trunc(r)) : String(r);
@@ -118,11 +119,27 @@ export function scale(line, factor) {
   if (!q) return line;
   const lead = line.slice(0, line.length - line.trimStart().length);
   const rest = line.slice(q.endIndex);
-  const low = format(q.low * factor);
-  const scaledTop = (q.high ?? q.low) * factor;
-  const text = q.high != null ? `${low}-${format(q.high * factor)}` : low;
-  return lead + text + adjustUnitNumber(rest, scaledTop);
+  const low = measured(q.low * factor, rest), top = q.high != null ? measured(q.high * factor, rest) : null;
+  const text = top != null && format(top) !== format(low) ? `${format(low)}-${format(top)}` : format(top ?? low);
+  return lead + text + adjustUnitNumber(rest, top ?? low);
 }
+
+const METRIC = /^\s*(g|gr|grams?|ml|milliliters?|millilitres?|kg|kilos?|kilograms?|l|liters?|litres?|dl|cl)\b/i;
+const SPOONS = [0, 1 / 8, 1 / 4, 1 / 3, 3 / 8, 1 / 2, 5 / 8, 2 / 3, 3 / 4, 7 / 8, 1], QUARTERS = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1], HALVES = [0, 1 / 2, 1];
+/**
+ * An amount as a kitchen can measure it: nobody has a cup for 2.9, but everybody has one for 2 7/8. Small metric amounts are whole numbers.
+ * What would change by much (3/16 teaspoon has no spoon) stays as it is. Both apps use the same examples: tests/fixtures/scaled.json.
+ */
+function measured(value, rest) {
+  if (value <= 0 || value >= 100) return value;
+  const m = METRIC.exec(rest);
+  if (m) return value >= 10 && 'gm'.includes(m[1][0].toLowerCase()) ? Math.round(value) : value;
+  const whole = Math.floor(value), part = value - whole;
+  const near = (value < 10 ? SPOONS : value < 20 ? QUARTERS : HALVES).reduce((a, b) => (Math.abs(b - part) < Math.abs(a - part) ? b : a));
+  return Math.abs(near - part) > value * 0.12 ? value : whole + near;
+}
+/** A third, a quarter or a half to the last digit: that is what someone measured, however large the number before it. */
+const exact = (part) => QUARTERS.some((q) => Math.abs(q - part) < 1e-9);
 
 export function factor(baseServings, targetServings) {
   if (baseServings == null || baseServings <= 0 || targetServings == null || targetServings <= 0) return 1;

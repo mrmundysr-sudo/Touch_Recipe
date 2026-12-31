@@ -20,10 +20,10 @@ import { largestFit, limitsFor, LINE_HEIGHT } from '../engine/stepfit.js';
 export function cookScreen(params, ctx, nav) {
   const id = params.id;
   const clock = () => ctx.clock ? ctx.clock() : Date.now();
-  let ui = null, missing = false, ticker = null, stopAwake = null, alive = true, timeUpShown = false;
+  let ui = null, missing = false, ticker = null, awake = null, alive = true, timeUpShown = false;
 
   const persist = (u) => ctx.repo.saveCookSession({ recipeId: id, stepIndex: u.index, completed: [...u.completed].sort((a, b) => a - b), timer: u.timer, timerStep: u.timerStep, servings: u.servings, finished: u.finished });
-  const update = (f) => { if (!ui) return; ui = f(ui); persist(ui); render(); };
+  const update = (f) => { if (!ui) return; ui = f(ui); awake?.used(); persist(ui); render(); };
   const busy = (u) => T.timerRunning(u.timer) || (T.timerConfigured(u.timer) && u.timer.remainingMs > 0 && u.timer.remainingMs < u.timer.totalMs);
   const carry = (u, to) => (busy(u) ? [u.timer, u.timerStep] : [T.withDuration(u.steps[to].timerSeconds), to]);
 
@@ -263,7 +263,7 @@ export function cookScreen(params, ctx, nav) {
     if (T.timerRunning(u.timer) && rem === 0 && !timeUpShown) {
       const late = now - u.timer.endAtMs; timeUpShown = true; vm.timerFinished(); notifier.cancel(id);
       if (late < 5000) ringBell(ctx.prefs);   // a timer that ended while the app was away has already rung as a notification
-      dialog({ title: "Time's up!", text: `The timer for step ${u.timerStep + 1} has finished.`, confirm: 'Reset timer', cancel: 'OK', onConfirm: () => { timeUpShown = false; vm.reset(); }, onCancel: () => { timeUpShown = false; } });
+      dialog({ title: "Time’s up!", text: `The timer for step ${u.timerStep + 1} has finished.`, confirm: 'Reset timer', cancel: 'OK', onConfirm: () => { timeUpShown = false; vm.reset(); }, onCancel: () => { timeUpShown = false; } });
     }
   }
 
@@ -283,8 +283,8 @@ export function cookScreen(params, ctx, nav) {
     tick();
   })();
   ticker = setInterval(() => { if (alive) tick(); }, 250);
-  stopAwake = ctx.prefs.keepAwake ? keepAwake(true) : null;
+  awake = ctx.prefs.keepAwake ? keepAwake() : null;
   const unRepo = ctx.repo.subscribe(() => { if (alive && art.el.isConnected && ui) drawIngredients(); });
-  art.destroy = () => { alive = false; ro?.disconnect(); document.fonts?.removeEventListener?.('loadingdone', fitStep); document.removeEventListener('route', onRoute); audio.destroy(); clearInterval(ticker); stopAwake && stopAwake(); unRepo(); };
+  art.destroy = () => { alive = false; ro?.disconnect(); document.fonts?.removeEventListener?.('loadingdone', fitStep); document.removeEventListener('route', onRoute); audio.destroy(); clearInterval(ticker); awake?.stop(); unRepo(); };
   return art;
 }

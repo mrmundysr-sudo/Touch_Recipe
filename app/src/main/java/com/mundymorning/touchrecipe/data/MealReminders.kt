@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mundymorning.touchrecipe.MainActivity
@@ -15,6 +14,7 @@ import com.mundymorning.touchrecipe.R
 import com.mundymorning.touchrecipe.TouchRecipeApplication
 import com.mundymorning.touchrecipe.core.planner.ReminderKind
 import com.mundymorning.touchrecipe.core.planner.Reminders
+import com.mundymorning.touchrecipe.core.timer.OnTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -26,14 +26,16 @@ import java.time.ZoneId
 const val MEAL_CHANNEL = "meal_reminders"
 
 /**
- * Daily meal reminders. Like the cooking timer they use inexact, permission-free alarms (so they may be a
- * few minutes late). Each alarm reads the plan when it goes off, so changing the plan needs no rescheduling.
+ * Daily meal reminders. They use inexact, permission-free alarms, asked for early enough to be on time all the same (see [OnTime]).
+ * Each alarm reads the plan when it goes off, so changing the plan needs no rescheduling.
  */
 object MealReminders {
     private const val EXTRA_KIND = "kind"
     private const val EXTRA_DUE = "due"
     /** A reminder delivered later than this (the phone was off) is no longer useful. */
     private const val STALE_MS = 3 * 60 * 60 * 1000L
+    /** Nobody minds a reminder that comes a little early. */
+    private const val SOON_MS = 60_000L
 
     private fun alarm(context: Context, kind: ReminderKind, due: Long): PendingIntent = PendingIntent.getBroadcast(
         context, 7100 + kind.ordinal, Intent(context, MealReminderReceiver::class.java).putExtra(EXTRA_KIND, kind.name).putExtra(EXTRA_DUE, due),
@@ -41,9 +43,11 @@ object MealReminders {
     )
 
     private fun schedule(context: Context, kind: ReminderKind, minutes: Int, now: LocalDateTime) {
-        val due = Reminders.next(now, minutes).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, due, alarm(context, kind, due))
+        fun ms(t: LocalDateTime) = t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        ask(context, kind, ms(Reminders.next(now, minutes)), ms(now))
     }
+    private fun ask(context: Context, kind: ReminderKind, due: Long, now: Long) =
+        context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, OnTime.askAt(now, due), alarm(context, kind, due))
 
     /** Makes the phone's alarms match the reminders that are switched on. Safe to call at any time. */
     fun sync(context: Context, times: Map<ReminderKind, Int>, now: LocalDateTime = LocalDateTime.now()) {
@@ -58,15 +62,13 @@ object MealReminders {
     fun canNotify(context: Context): Boolean {
         ensureChannel(context)
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
-        return Build.VERSION.SDK_INT < 26 || context.getSystemService(NotificationManager::class.java).getNotificationChannel(MEAL_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+        return context.getSystemService(NotificationManager::class.java).getNotificationChannel(MEAL_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val nm = context.getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(MEAL_CHANNEL) == null)
-                nm.createNotificationChannel(NotificationChannel(MEAL_CHANNEL, context.getString(R.string.meal_channel), NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(MEAL_CHANNEL) == null)
+            nm.createNotificationChannel(NotificationChannel(MEAL_CHANNEL, context.getString(R.string.meal_channel), NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     /** Reads the plan and posts the reminder that was due at [due], if there is something to say. */
@@ -75,7 +77,8 @@ object MealReminders {
         val c = app.container
         val times = c.prefs.reminders.value
         val minutes = times[kind] ?: return
-        schedule(context, kind, minutes, LocalDateTime.now())
+        if (due - now > SOON_MS) { ask(context, kind, due, now); return }   // it came early: ask again for the rest
+        schedule(context, kind, minutes, LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(maxOf(now, due)), ZoneId.systemDefault()))
         if (now - due > STALE_MS || !canNotify(context)) return
         val dueDate = java.time.Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate()
         val day: LocalDate = Reminders.about(kind, dueDate)

@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.core.search.SearchWords
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -51,7 +52,7 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
         PaperGroup("A recipe on paper", note = "On letter paper, A4 or a card for the recipe box.", gap = 4.dp) {
             if (recipes.isEmpty()) Words("Save a recipe first. Then you can print it here, or keep it as a PDF.", soft = true)
             if (recipes.size > 8) SearchField(find, { find = it }, "Which recipe?", Modifier.padding(bottom = 6.dp), "print-find")
-            val list = recipes.filter { find.isBlank() || find.trim().lowercase().split(' ').all { w -> w in it.searchText } }.sortedBy { it.title.lowercase() }
+            val list = SearchWords.of(find).let { words -> recipes.filter { SearchWords.allIn(it.searchText, words) } }.sortedBy { it.title.lowercase() }
             list.take(if (find.isBlank() && recipes.size > 8) 6 else 40).forEachIndexed { i, r ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line.copy(alpha = 0.7f)))
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Shows it on paper", role = Role.Button) { nav.navigate(Routes.pages(Paper.RECIPE, r.id)) }.padding(vertical = 7.dp).testTag("print-pick:${r.id}"), verticalAlignment = Alignment.CenterVertically) {

@@ -282,7 +282,7 @@ export function parse(raw, method = ImportMethod.TEXT, sourceUrl = null, titleHi
   const notes = [...(author && sourceUrl ? [`By ${author}`] : []), ...extras, ...sections.note.map((l) => l.replace(bullet, '').trim())].join('\n');
   const intro = pagePrint ? '' : (hint == null ? sections.pre.slice(1) : sections.pre.filter((l) => cleanTitle(l) !== title)).join(' ').trim();
 
-  if (!title) warnings.push(warn('title', "We couldn't tell what this recipe is called. Please add a title."));
+  if (!title) warnings.push(warn('title', "We couldn’t tell what this recipe is called. Please add a title."));
   if (!ingredients.some((i) => !i.header)) warnings.push(warn('ingredients', 'No ingredients were recognized. Check the ingredients list.'));
   if (!directions.some((d) => !d.header)) warnings.push(warn('directions', 'No directions were recognized. Check the directions.'));
   warnings.push(warn('recipe', method === ImportMethod.OCR ? 'Text was read from a photo or file and may contain mistakes. Please check quantities and steps.' : 'Recipe text was interpreted automatically. Please check each field.', Severity.INFO));

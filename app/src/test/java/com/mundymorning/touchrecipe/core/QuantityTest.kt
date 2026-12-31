@@ -60,6 +60,14 @@ class QuantityTest {
     }
 
     /** \\G means something else on a phone, and an open brace that is not escaped cannot even be read there. */
+    /** tests/fixtures/scaled.json is read by both apps (the iPhone app in tests/engine.test.mjs). */
+    @Test fun scaledAmountsAreOnesAKitchenCanMeasure() {
+        val all = kotlinx.serialization.json.Json.parseToJsonElement(javaClass.classLoader!!.getResourceAsStream("scaled.json")!!.readBytes().toString(Charsets.UTF_8)).let { it as kotlinx.serialization.json.JsonArray }
+        fun kotlinx.serialization.json.JsonElement.at(k: String) = ((this as kotlinx.serialization.json.JsonObject)[k] as kotlinx.serialization.json.JsonPrimitive).content
+        val wrong = all.map { Triple("${it.at("line")} × ${it.at("factor")}", it.at("says"), Quantities.scale(it.at("line"), it.at("factor").toDouble())) }.filter { it.second != it.third }
+        assertTrue(all.size > 20); assertEquals(emptyList<Any>(), wrong)
+    }
+
     @Test fun noPatternReadsDifferentlyOnAPhone() {
         val sources = java.io.File("src/main/java"); org.junit.Assume.assumeTrue("only where the repository lies", sources.isDirectory)
         val odd = sources.walk().filter { it.extension == "kt" }.flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if (Regex("""(Regex|toRegex|compile)\(.*\\G""").containsMatchIn(l)) "${f.name}:${i + 1}" else null } }.toList()

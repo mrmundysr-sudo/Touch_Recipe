@@ -1,4 +1,5 @@
 // Port of shop/GroceryCore.kt (Names, UnitSize, Parse): what a typed, pasted or spoken line means.
+export { aisle } from './aislewords.js';
 export const UnitSize = {
   EACH: { label: 'each', basis: 'COUNT', factor: 1, tokens: 'each|count|ct' },
   CUP: { label: 'cup', basis: 'VOLUME', factor: 48, tokens: 'cups?|c' },
@@ -38,25 +39,6 @@ export function key(raw) {
 }
 
 export const standardAisles = ['Produce', 'Bakery', 'Deli', 'Meat & seafood', 'Dairy', 'Frozen', 'Pantry', 'Snacks', 'Beverages', 'Household', 'Personal care', 'Baby & pet', 'Other'];
-const words = (...w) => new RegExp('\\b(?:' + w.join('|') + ')(?:s|es)?\\b');
-// First match wins, so compound names ("peanut butter", "ice cream") come before their parts.
-const aisleRules = [
-  ['Dairy', words('almond milk', 'oat milk', 'soy milk', 'rice milk', 'chocolate milk', 'creamer')],
-  ['Produce', words('green bean', 'snap pea')],
-  ['Frozen', words('frozen', 'ice cream', 'popsicle', 'waffle', 'pizza', 'sorbet', 'ice')],
-  ['Household', words('paper towel', 'toilet paper', 'trash bag', 'garbage bag', 'dish soap', 'detergent', 'bleach', 'sponge', 'foil', 'plastic wrap', 'napkin', 'cleaner', 'battery', 'batteries', 'light bulb', 'zip ?loc', 'sandwich bag', 'dryer sheet', 'fabric softener')],
-  ['Personal care', words('shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'deodorant', 'lotion', 'body wash', 'hand soap', 'soap', 'razor', 'floss', 'mouthwash', 'sunscreen', 'tampon', 'bandage', 'vitamin', 'ibuprofen', 'tylenol', 'medicine', 'q ?tip', 'cotton swab')],
-  ['Baby & pet', words('diaper', 'wipe', 'formula', 'baby food', 'dog food', 'cat food', 'cat litter', 'litter', 'pet food', 'dog treat', 'cat treat')],
-  ['Pantry', words('peanut butter', 'almond butter', 'apple butter', 'coconut milk', 'condensed milk', 'evaporated milk', 'almond flour', 'cream of \\w+', 'tomato sauce', 'tomato paste', 'pasta sauce', 'broth', 'stock', 'soup', 'sauce', 'canned \\w*', 'can', 'jar', 'dried \\w+', 'black pepper', 'peppercorn', 'garlic powder', 'onion powder', 'chili powder', 'seasoning', 'spice', 'vinegar', 'ketchup', 'mustard', 'mayonnaise', 'mayo', 'dressing', 'salsa', 'jam', 'jelly', 'honey', 'syrup', 'bean', 'lentil', 'chickpea', 'cereal', 'oatmeal', 'oat', 'granola', 'flour', 'oil', 'rice', 'pasta', 'spaghetti', 'noodle', 'sugar', 'salt', 'baking soda', 'baking powder', 'yeast', 'vanilla', 'cinnamon', 'tuna', 'mac and cheese')],
-  ['Beverages', words('water', 'juice', 'soda', 'cola', 'coffee', 'tea', 'beer', 'wine', 'lemonade', 'seltzer', 'sparkling', 'kombucha', 'gatorade', 'drink')],
-  ['Snacks', words('chip', 'cracker', 'cookie', 'pretzel', 'popcorn', 'candy', 'chocolate', 'nut', 'almond', 'cashew', 'peanut', 'trail mix', 'granola bar', 'protein bar', 'snack', 'gum')],
-  ['Deli', words('deli', 'salami', 'prosciutto', 'lunch meat', 'rotisserie', 'hummus', 'sliced turkey', 'sliced ham')],
-  ['Dairy', words('egg', 'milk', 'yogurt', 'butter', 'cheese', 'cream', 'half and half', 'margarine', 'cottage cheese', 'cheddar', 'mozzarella', 'parmesan', 'feta', 'creamer')],
-  ['Bakery', words('bread', 'bagel', 'tortilla', 'bun', 'roll', 'muffin', 'croissant', 'cake', 'pie', 'donut', 'doughnut', 'pita', 'naan', 'baguette', 'loaf')],
-  ['Meat & seafood', words('chicken', 'beef', 'pork', 'steak', 'turkey', 'salmon', 'shrimp', 'fish', 'bacon', 'sausage', 'ham', 'lamb', 'crab', 'lobster', 'tilapia', 'cod', 'meatball', 'hot dog', 'ground meat', 'rib', 'wing')],
-  ['Produce', words('apple', 'avocado', 'onion', 'garlic', 'banana', 'tomato', 'tomatoe', 'lettuce', 'potato', 'potatoe', 'lemon', 'lime', 'berry', 'strawberry', 'strawberries', 'blueberry', 'blueberries', 'raspberry', 'raspberries', 'blackberry', 'blackberries', 'cherry', 'cherries', 'broccoli', 'carrot', 'pepper', 'orange', 'spinach', 'cilantro', 'parsley', 'basil', 'ginger', 'celery', 'cucumber', 'zucchini', 'squash', 'mushroom', 'grape', 'melon', 'watermelon', 'cantaloupe', 'pineapple', 'mango', 'peach', 'pear', 'plum', 'kiwi', 'kale', 'cabbage', 'cauliflower', 'corn', 'asparagus', 'green bean', 'salad', 'fruit', 'vegetable', 'herb', 'radish', 'beet', 'eggplant', 'jalapeno', 'shallot', 'leek', 'scallion')],
-];
-export const aisle = (k) => aisleRules.find(([, re]) => re.test(k))?.[0] ?? 'Other';
 
 // ---- typed lines --------------------------------------------------------------------------------------------------
 const numberWords = { a: '1', an: '1', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', dozen: '12' };

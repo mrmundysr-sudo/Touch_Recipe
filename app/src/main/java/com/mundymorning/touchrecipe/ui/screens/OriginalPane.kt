@@ -191,7 +191,7 @@ fun OriginalPane(
                             if (snapshot != null) Chip("Saved copy", savedCopy, { savedCopy = true })
                             if (onReadPage != null) InkLink("Read the recipe from this page", { state.web?.evaluateJavascript("document.documentElement.outerHTML") { v ->
                                 val html = runCatching { (Json.parseToJsonElement(v ?: "\"\"") as? JsonPrimitive)?.content.orEmpty() }.getOrDefault("")
-                                if (html.length < 200) scope.launch { snack.say("The page hasn't finished loading yet.") } else onReadPage(html, state.web?.url ?: source.url)
+                                if (html.length < 200) scope.launch { snack.say("The page hasn’t finished loading yet.") } else onReadPage(html, state.web?.url ?: source.url)
                             } }, Modifier.testTag("orig-read-page"), size = 15.sp)
                         }
                         key(savedCopy) {
@@ -271,7 +271,7 @@ fun OriginalPane(
                 scope.launch {
                     val saved = withContext(Dispatchers.Default) { runCatching { c.originals.saveBytes(com.mundymorning.touchrecipe.data.PageImageTools.jpeg(com.mundymorning.touchrecipe.data.PageImageTools.enhance(com.mundymorning.touchrecipe.data.PageImageTools.warp(photo, q), sharpen)), "jpg") }.getOrNull() }
                     busy = false
-                    if (saved == null) snack.say("That crop couldn't be made. Try moving the corners.") else {
+                    if (saved == null) snack.say("That crop couldn’t be made. Try moving the corners.") else {
                         val list = MutableList(source.files.size) { i -> source.cleaned.getOrNull(i).orEmpty() }
                         val old = list.getOrNull(page).orEmpty(); if (page in list.indices) list[page] = saved
                         onEditSource?.invoke(source.copy(cleaned = list)); showCleaned = true
@@ -283,7 +283,7 @@ fun OriginalPane(
     }
     cropDish?.let { shownPage ->
         CropDialog(shownPage, remember(shownPage) { (com.mundymorning.touchrecipe.data.PageImageTools.findDishPhoto(shownPage) ?: com.mundymorning.touchrecipe.core.image.Region(0.15f, 0.12f, 0.85f, 0.55f)).toQuad() },
-            "Cut out the dish photo", "Drag the corners around the picture of the finished dish. It becomes the recipe's cover; the page itself is not changed.", rectangle = true, offerSharpen = false,
+            "Cut out the dish photo", "Drag the corners around the picture of the finished dish. It becomes the recipe’s cover; the page itself is not changed.", rectangle = true, offerSharpen = false,
             onDismiss = { cropDish = null },
             onApply = { q, _ ->
                 cropDish = null; busy = true
@@ -291,10 +291,10 @@ fun OriginalPane(
                     val bytes = withContext(Dispatchers.Default) { runCatching { com.mundymorning.touchrecipe.data.PageImageTools.jpeg(com.mundymorning.touchrecipe.data.PageImageTools.crop(shownPage, com.mundymorning.touchrecipe.core.image.Region(q.tl.x, q.tl.y, q.br.x, q.br.y)), 92) }.getOrNull() }
                     val cover = bytes?.let { c.photos.saveBytes(it) }
                     busy = false
-                    if (cover == null) snack.say("That picture couldn't be cut out.") else {
+                    if (cover == null) snack.say("That picture couldn’t be cut out.") else {
                         val kept = bytes?.let { b -> c.originals.saveBytes(b, "jpg") }; val old = source.dishPhoto
                         if (kept != null) { onEditSource?.invoke(source.copy(dishPhoto = kept)); if (old != null) c.originals.file(old).delete() }
-                        onCover?.invoke(cover); snack.say("Set as the recipe's cover picture.")
+                        onCover?.invoke(cover); snack.say("Set as the recipe’s cover picture.")
                     }
                 }
             })

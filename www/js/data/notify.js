@@ -23,12 +23,24 @@ export const notifier = {
   async buzz() { try { const hp = plugin('Haptics'); if (hp) { await hp.notification({ type: 'SUCCESS' }); setTimeout(() => hp.notification({ type: 'WARNING' }).catch(() => {}), 500); } else navigator.vibrate?.([400, 200, 400]); } catch { /* ignore */ } },
 };
 
-/** Keeps the screen on while cooking (Screen Wake Lock API, iOS 16.4+). */
-export function keepAwake(on) {
-  let lock = null;
-  const acquire = async () => { try { if (on && navigator.wakeLock && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch { /* ignore */ } };
-  const onVis = () => { if (document.visibilityState === 'visible') acquire(); };
-  document.addEventListener('visibilitychange', onVis);
-  acquire();
-  return () => { document.removeEventListener('visibilitychange', onVis); try { lock?.release(); } catch { /* ignore */ } };
+/** How long the screen stays on when nobody touches the recipe, turns a step or speaks to it. */
+export const AWAKE_MS = 3_600_000;
+/**
+ * Keeps the screen on while someone is cooking (Screen Wake Lock API, iOS 16.4+). A recipe forgotten on the counter must not empty the battery
+ * overnight: an hour after the last touch, or the last call of `used`, the phone may sleep as always. Returns { used, stop }.
+ */
+export function keepAwake({ after = AWAKE_MS } = {}) {
+  let lock = null, asking = false, timer = null, over = false;
+  const release = () => { try { lock?.release()?.catch?.(() => {}); } catch { /* ignore */ } lock = null; };
+  const acquire = async () => {
+    if (over || lock || asking || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    asking = true;
+    try { const l = await navigator.wakeLock.request('screen'); if (over || !timer) l.release(); else { lock = l; l.addEventListener?.('release', () => { if (lock === l) lock = null; }); } } catch { /* ignore */ }
+    asking = false;
+  };
+  const used = () => { if (over) return; clearTimeout(timer); timer = setTimeout(() => { timer = null; release(); }, after); acquire(); };
+  const onVis = () => { if (document.visibilityState === 'visible') used(); };
+  document.addEventListener('visibilitychange', onVis); document.addEventListener('pointerdown', used, true); document.addEventListener('keydown', used, true);
+  used();
+  return { used, stop() { over = true; clearTimeout(timer); timer = null; for (const [e, f, c] of [['visibilitychange', onVis, false], ['pointerdown', used, true], ['keydown', used, true]]) document.removeEventListener(e, f, c); release(); } };
 }

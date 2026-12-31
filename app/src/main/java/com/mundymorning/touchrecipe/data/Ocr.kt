@@ -37,8 +37,8 @@ class MlKitOcr : OcrEngine {
         try {
             recognizer.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { cont.resume(it.textBlocks.joinToString("\n") { b -> b.lines.joinToString("\n") { l -> l.text } }) }
-                .addOnFailureListener { cont.resumeWith(Result.failure(OcrUnavailable("Text recognition isn't available right now."))) }
-        } catch (e: Throwable) { cont.resumeWith(Result.failure(OcrUnavailable("Text recognition isn't available on this device."))) }
+                .addOnFailureListener { cont.resumeWith(Result.failure(OcrUnavailable("Text recognition isn’t available right now."))) }
+        } catch (e: Throwable) { cont.resumeWith(Result.failure(OcrUnavailable("Text recognition isn’t available on this device."))) }
     }
 
     override suspend fun recognizeLines(bitmap: Bitmap, page: Int): List<TextLine> = suspendCancellableCoroutine { cont ->
@@ -53,8 +53,8 @@ class MlKitOcr : OcrEngine {
                     }
                     cont.resume(out)
                 }
-                .addOnFailureListener { cont.resumeWith(Result.failure(OcrUnavailable("Text recognition isn't available right now."))) }
-        } catch (e: Throwable) { cont.resumeWith(Result.failure(OcrUnavailable("Text recognition isn't available on this device."))) }
+                .addOnFailureListener { cont.resumeWith(Result.failure(OcrUnavailable("Text recognition isn’t available right now."))) }
+        } catch (e: Throwable) { cont.resumeWith(Result.failure(OcrUnavailable("Text recognition isn’t available on this device."))) }
     }
 }
 

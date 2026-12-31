@@ -152,7 +152,7 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
             val json = runCatching { Json.parseToJsonElement(raw).jsonPrimitive.contentOrNull }.getOrNull()
             val res = LiveSelection.parse(json)
             val draft = res?.let { LiveSelection.toDraft(it, r.base, c.clock()) }
-            if (draft == null) toast = "Nothing is selected yet. Swipe right along the recipe's words, or use the box tool."
+            if (draft == null) toast = "Nothing is selected yet. Swipe right along the recipe’s words, or use the box tool."
             else { c.importSession.draft.value = draft; c.browser.request.value = null; nav.popBackStack() }
         }
     }

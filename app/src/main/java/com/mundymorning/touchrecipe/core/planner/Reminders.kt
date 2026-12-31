@@ -9,11 +9,11 @@ import java.time.LocalTime
 
 /** The reminders a person can switch on. [TOMORROW] is the evening before, for thawing and prep. */
 enum class ReminderKind(val label: String, val detail: String, val defaultMinutes: Int, val slot: MealSlot?) {
-    BREAKFAST("Breakfast", "What's for breakfast today", 7 * 60 + 30, MealSlot.BREAKFAST),
-    LUNCH("Lunch", "What's for lunch today", 11 * 60 + 30, MealSlot.LUNCH),
-    DINNER("Dinner", "What's for dinner, in time to start cooking", 16 * 60 + 30, MealSlot.DINNER),
+    BREAKFAST("Breakfast", "What’s for breakfast today", 7 * 60 + 30, MealSlot.BREAKFAST),
+    LUNCH("Lunch", "What’s for lunch today", 11 * 60 + 30, MealSlot.LUNCH),
+    DINNER("Dinner", "What’s for dinner, in time to start cooking", 16 * 60 + 30, MealSlot.DINNER),
     SNACK("Snacks", "Planned snacks", 15 * 60, MealSlot.SNACK),
-    TOMORROW("Tomorrow's meals", "The evening before, for thawing and prep", 20 * 60, null),
+    TOMORROW("Tomorrow’s meals", "The evening before, for thawing and prep", 20 * 60, null),
 }
 
 object Reminders {
@@ -47,7 +47,7 @@ object Reminders {
         val dishes = if (kind.slot != null) names(waiting) else
             MealSlot.entries.mapNotNull { s -> waiting.filter { MealSlot.of(it.slot) == s }.takeIf { it.isNotEmpty() }?.let { "${s.label}: ${names(it)}" } }.joinToString("\n")
         val title = when (kind) {
-            ReminderKind.TOMORROW -> "Tomorrow's meals"
+            ReminderKind.TOMORROW -> "Tomorrow’s meals"
             ReminderKind.SNACK -> "Snack time"
             else -> "${kind.label} today"
         }

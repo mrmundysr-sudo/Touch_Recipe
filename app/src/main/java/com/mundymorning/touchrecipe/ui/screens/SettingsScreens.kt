@@ -70,7 +70,7 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
             InkLink("Show the first-time tips again", { c.prefs.resetGlow(); scope.launch { snack.say("The tips will show again the next time you open each page.") } }, Modifier.testTag("replay-tips"), Glyph.Repeat)
         }
         PaperGroup("While you cook") {
-            SwitchRow(Glyph.Eye, "Keep the screen on", awake, { c.prefs.setKeepAwake(it) })
+            SwitchRow(Glyph.Eye, "Keep the screen on", awake, { c.prefs.setKeepAwake(it) }, note = "Until it’s left alone for an hour")
             SwitchRow(Glyph.Speaker, "Volume buttons turn the steps", volume, { c.prefs.setVolumeSteps(it) }, note = "Down for the next step, up for the one before.")
             SwitchRow(Glyph.Bell, "Vibrate when a timer ends", buzz, { c.prefs.setTimerVibrate(it) })
             if (!onTime) SheetAction(Glyph.Timer, "Let timers ring exactly on time", { TimerAlarm.askToRingOnTime(context) }, Modifier.testTag("ring-on-time"), "Android may delay them while the phone is asleep. Turn on “Alarms & reminders” for Touch Recipe.")

@@ -36,13 +36,13 @@ async function defaults() {
 async function readPicture(native, blob, i, { toB64, label, keep, extraViews = true }) {
   let path;
   try { path = (await native.saveImage(await toB64(blob), 'jpg')) || null; } catch { path = null; }
-  if (!path) throw new PagesFailure("That picture couldn't be opened.");
+  if (!path) throw new PagesFailure("That picture couldn’t be opened.");
   keep.push(path);
   // four views of the same picture, read at once: as it is, contrast-enhanced, padded, and enlarged and padded. The first two are required; the
   // others only add votes, so a failure there is ignored.
   const optional = (v) => Promise.resolve().then(() => native.recognize(path, v)).then((r) => (r && Array.isArray(r.lines) ? normalizeRead(r) : null)).catch(() => null);
   let rawRead, claheRead, pad, up2pad;
-  try { [rawRead, claheRead, pad, up2pad] = await Promise.all([native.recognize(path, 'raw'), native.recognize(path, 'clahe'), extraViews ? optional('pad') : null, extraViews ? optional('up2pad') : null]); } catch { throw new PagesFailure("Text recognition isn't available right now. You can still use Paste or Type Recipe."); }
+  try { [rawRead, claheRead, pad, up2pad] = await Promise.all([native.recognize(path, 'raw'), native.recognize(path, 'clahe'), extraViews ? optional('pad') : null, extraViews ? optional('up2pad') : null]); } catch { throw new PagesFailure("Text recognition isn’t available right now. You can still use Paste or Type Recipe."); }
   const raw = normalizeRead(rawRead), clahe = normalizeRead(claheRead);
   const merged = mergeReads(raw, clahe);
   const allReads = [raw, clahe, pad, up2pad].filter(Boolean);

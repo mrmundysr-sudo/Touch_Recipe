@@ -57,11 +57,11 @@ export function ingredients(data, page) {
     return page.lines.map((l) => { if (l.header) return Ingredient({ text: l.text, header: true }); k++; const i = back.get(k); return Ingredient({ text: i != null && squash(s[i]) === squash(l.text) ? s[i] : l.text }); });
   };
   if (trusted && s.length <= 2 && p.length >= 4 && p.filter(ingredientLike).length >= p.length * 0.6) {
-    return outcome(pageList(), [warn('ingredients', `The page's recipe data held only ${s.length} ingredient line${plural(s.length)}, so the ${p.length} shown on the page were used.`, Severity.INFO)], s.filter((_, i) => m[i] < 0), true);
+    return outcome(pageList(), [warn('ingredients', `The page’s recipe data held only ${s.length} ingredient line${plural(s.length)}, so the ${p.length} shown on the page were used.`, Severity.INFO)], s.filter((_, i) => m[i] < 0), true);
   }
-  if (collapsed) return outcome(toIngredients(page), [warn('ingredients', "The page's recipe data ran the ingredients together, so they were read from the page itself.", Severity.INFO)], [], true);
+  if (collapsed) return outcome(toIngredients(page), [warn('ingredients', "The page’s recipe data ran the ingredients together, so they were read from the page itself.", Severity.INFO)], [], true);
   if (trusted && covered >= 0.8 && richer >= Math.max(2, Math.floor(s.length * 0.3))) {
-    return outcome(pageList(), [warn('ingredients', "The page's recipe data left out some amounts, so ingredients were read from the page itself.", Severity.INFO)], [], true);
+    return outcome(pageList(), [warn('ingredients', "The page’s recipe data left out some amounts, so ingredients were read from the page itself.", Severity.INFO)], [], true);
   }
   const extraLike = extra.filter(ingredientLike);
   if (extra.length && covered >= 0.8 && p.length <= s.length * 2 + 3 && (page.trust === Trust.STRONG || (trusted && extraLike.length >= extra.length * 0.6))) {
@@ -90,12 +90,12 @@ export function directions(data, page) {
   const pInS = pt.filter((t) => sSet.has(t)).length / pt.length;   // how much of the page text the data block has
   const trusted = page.trust !== Trust.WEAK;
   if (trusted && Math.floor(s.reduce((n, x) => n + x.length, 0) / s.length) < 45 && pt.length >= st.length * 3 && p.filter(stepLike).length >= 2) {
-    return outcome(toDirections(page), [warn('directions', "The page's recipe data held only step titles, so the full directions were read from the page itself.", Severity.INFO)], s.filter((t) => p.every((x) => similarity(t, x) < 0.6)), true);
+    return outcome(toDirections(page), [warn('directions', "The page’s recipe data held only step titles, so the full directions were read from the page itself.", Severity.INFO)], s.filter((t) => p.every((x) => similarity(t, x) < 0.6)), true);
   }
   if (pInS >= 0.9) {
     // same words; prefer the page only when the data block ran several steps into one
     if (trusted && s.length === 1 && p.length >= 2 && sInP >= 0.9 && pt.length <= st.length * 1.2) {
-      return outcome(toDirections(page), [warn('directions', "The page's recipe data ran the steps together, so they were read from the page itself.", Severity.INFO)], [], true);
+      return outcome(toDirections(page), [warn('directions', "The page’s recipe data ran the steps together, so they were read from the page itself.", Severity.INFO)], [], true);
     }
     return outcome(data);
   }

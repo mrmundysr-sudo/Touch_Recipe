@@ -14,7 +14,7 @@ export function recipeText(r, servings) {
   if (r.description.trim()) out.push(r.description);
   const meta = metaLine(r); if (meta) out.push(meta);
   out.push('', 'Ingredients');
-  r.ingredients.forEach((i) => out.push(i.header ? `\n${i.text}:` : '• ' + Q.scale(i.text, f)));
+  r.ingredients.forEach((i) => out.push(i.header ? `\n${i.text}:` : '• ' + Q.tidyAmounts(Q.scale(i.text, f))));
   out.push('', 'Directions');
   let n = 0; r.directions.forEach((d) => out.push(d.header ? `\n${d.text}:` : `${++n}. ${d.text}`));
   if (r.notes.trim()) out.push('', `Notes: ${r.notes}`);

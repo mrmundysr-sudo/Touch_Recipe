@@ -92,6 +92,17 @@ fun SplashLock(onOpen: () -> Unit) {
 }
 
 /** A switch with its meaning written beside it; the whole row is the touch target. */
+/** How long the screen stays on when nobody touches the recipe, turns a step or speaks to it. */
+const val AWAKE_MS = 3_600_000L
+
+/** The screen stays on while someone is cooking. A recipe forgotten on the counter must not empty the battery overnight: an hour after the last of [uses] the phone may sleep as always. */
+@Composable
+fun AwakeWhileUsed(on: Boolean, vararg uses: Any?) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(view, on, *uses) { view.keepScreenOn = on; if (on) { kotlinx.coroutines.delay(AWAKE_MS); view.keepScreenOn = false } }
+    DisposableEffect(view) { onDispose { view.keepScreenOn = false } }
+}
+
 @Composable
 fun SwitchRow(icon: ImageVector?, label: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, note: String? = null) {
     val p = paperNow
@@ -114,7 +125,7 @@ fun CookComforts(c: AppContainer, voiceOn: Boolean, onVoice: () -> Unit, onVoice
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) onTime = TimerAlarm.canRingOnTime(context) }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     PaperSheet("While you cook", onDismiss) {
-        SwitchRow(Glyph.Eye, "Keep the screen on", awake, { c.prefs.setKeepAwake(it) })
+        SwitchRow(Glyph.Eye, "Keep the screen on", awake, { c.prefs.setKeepAwake(it) }, note = "Until it’s left alone for an hour")
         SwitchRow(Glyph.Speaker, "Volume buttons turn the steps", volume, { c.prefs.setVolumeSteps(it) }, Modifier.testTag("volume-steps"), "Down for the next step, up for the one before. Press with a knuckle when your hands are messy.")
         SwitchRow(Glyph.Mic, "Voice control", voiceOn, { onVoice() }, note = "Say “Recipe, next step”.")
         SwitchRow(Glyph.Bell, "Vibrate when a timer ends", buzz, { c.prefs.setTimerVibrate(it) })

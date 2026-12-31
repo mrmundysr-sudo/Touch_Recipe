@@ -169,8 +169,8 @@ function fromJsonLd(r, doc, pageUrl) {
   const description = descriptionOrBlank(clean(str(r.description))) || descriptionOrBlank(metaDesc);
   const notes = clean(str(r.recipeNotes ?? r.notes));
 
-  if (!ingredients.length) warnings.push(warn('ingredients', "The page's recipe data had no ingredients. Please add them."));
-  if (!directions.length) warnings.push(warn('directions', "The page's recipe data had no directions. Please add them."));
+  if (!ingredients.length) warnings.push(warn('ingredients', "The page’s recipe data had no ingredients. Please add them."));
+  if (!directions.length) warnings.push(warn('directions', "The page’s recipe data had no directions. Please add them."));
   if (servings == null) warnings.push(warn('servings', 'Servings were not given.', Severity.INFO));
   if (prep == null && cook == null && total == null) warnings.push(warn('times', 'No times were given.', Severity.INFO));
   if (!imgs.length) warnings.push(warn('photo', 'No photo was found.', Severity.INFO));
@@ -208,7 +208,7 @@ function microdata(doc, pageUrl) {
     ingredients, directions: steps.map((t) => Direction({ text: t, timerSeconds: timerSeconds(t) })),
   });
   return { recipe, method: ImportMethod.MICRODATA, confidence: ingredients.length && steps.length ? Confidence.MEDIUM : Confidence.LOW,
-    warnings: [warn('recipe', "Read from the page's embedded recipe markup. Please check each field.", Severity.INFO)], imageCandidates: rankImages(doc, img ? [img] : [], pageUrl) };
+    warnings: [warn('recipe', "Read from the page’s embedded recipe markup. Please check each field.", Severity.INFO)], imageCandidates: rankImages(doc, img ? [img] : [], pageUrl) };
 }
 
 // ---------- HTML heuristics ----------
@@ -334,7 +334,7 @@ export function extract(html, pageUrl) {
     const best = ld.reduce((a, b) => (score(b) > score(a) ? b : a));
     draft = fromJsonLd(best, doc, pageUrl);
     const distinct = new Set(ld.map((x) => clean(str(x.name)))).size;
-    if (distinct > 1) draft = { ...draft, warnings: [...draft.warnings, warn('recipe', `This page contains ${distinct} recipes. We imported the most complete one; check that it's the one you wanted.`, Severity.INFO)] };
+    if (distinct > 1) draft = { ...draft, warnings: [...draft.warnings, warn('recipe', `This page contains ${distinct} recipes. We imported the most complete one; check that it’s the one you wanted.`, Severity.INFO)] };
   }
   if (!draft || (!draft.recipe.ingredients.length && !draft.recipe.directions.length)) {
     const micro = microdata(doc, pageUrl);

@@ -40,7 +40,7 @@ fun rememberPhotoPickers(onPicked: (Uri) -> Unit, onError: (String) -> Unit = {}
                     val f = File(dir, "capture-${newId().take(8)}.jpg")
                     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", f)
                     pending = uri; take.launch(uri)
-                } catch (e: Exception) { onError("The camera couldn't be opened. You can choose a photo from your gallery instead.") }
+                } catch (e: Exception) { onError("The camera couldn’t be opened. You can choose a photo from your gallery instead.") }
             } },
         )
     }
@@ -62,7 +62,7 @@ fun rememberPageImagePickers(onGallery: (List<Uri>) -> Unit, onCamera: (Uri) -> 
                     val dir = File(context.cacheDir, "captures").apply { mkdirs() }
                     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", File(dir, "capture-${newId().take(8)}.jpg"))
                     pending = uri; take.launch(uri)
-                } catch (e: Exception) { onError("The camera couldn't be opened. You can choose photos from your gallery instead.") }
+                } catch (e: Exception) { onError("The camera couldn’t be opened. You can choose photos from your gallery instead.") }
             } },
         )
     }

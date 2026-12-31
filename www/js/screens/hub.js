@@ -1,4 +1,5 @@
 // Port of ui/screens/HubScreens.kt: splash, Kitchen Hub (with welcome + cook chooser) and the Junk Drawer.
+import { allIn, wordsOf } from '../engine/searchwords.js';
 import { h, minutesLabel, mount } from '../ui/dom.js';
 import { ArtPage } from '../ui/art.js';
 import { Routes } from '../ui/nav.js';
@@ -30,7 +31,7 @@ function cookChooser(ctx, nav) {
   let find = ''; const rows = h('div', { class: 'sheet-scroll', 'data-testid': 'cook-chooser' });
   return sheet({ label: 'What are we cooking?', tall: usable.length > 4, content: (close) => {
     const draw = () => {
-      const words = find.toLowerCase().split(/\s+/).filter(Boolean), found = usable.filter((r) => words.every((w) => searchText(r).includes(w)));
+      const words = wordsOf(find), found = usable.filter((r) => allIn(searchText(r), words));
       mount(rows, found.map((r) => h('button', { class: 'pick-row', type: 'button', 'data-testid': `cook-pick:${r.id}`, onclick: () => { close(false); nav.go(Routes.COOK, { id: r.id }); } }, h('span', { class: 'thumb' }, recipePicture(ctx, r)),
         h('span', { class: 'words' }, tonight.has(r.id) ? handwritten('Tonight', { tag: 'span' }) : null, h('strong', null, r.title.trim() || 'Untitled recipe'), h('small', null, [minutesLabel(effectiveTotal(r)), count(r.directions.filter((d) => !d.header).length, 'step')].filter(Boolean).join(' · '))), glyph('Chevron', 20, 'dim'))),
         found.length ? null : h('p', { class: 'soft' }, find.trim() ? `Nothing here mentions “${find.trim()}”.` : 'None of your recipes have steps to follow yet.'));
@@ -51,7 +52,7 @@ function welcomeSlip(ctx, nav) {
     line('PotFull', 'The stove', 'starts cooking, one step at a time.'),
     line('Lock', 'Only yours.', 'Everything stays on this phone. No account, no ads.'));
   const wrap = h('div', { class: 'dialog-wrap' }, h('div', { class: 'dialog-backdrop' }), h('div', { class: 'dialog welcome', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to your kitchen' }, words,
-    painted("Let's cook", done, { testid: 'welcome-done', cls: 'wide' }), inkLink('Bring my recipes from another phone', () => { done(); nav.go(Routes.BACKUP); }, { icon: 'Phone', testid: 'welcome-restore' })));
+    painted("Let’s cook", done, { testid: 'welcome-done', cls: 'wide' }), inkLink('Bring my recipes from another phone', () => { done(); nav.go(Routes.BACKUP); }, { icon: 'Phone', testid: 'welcome-restore' })));
   document.querySelector('.overlay-host').append(wrap);
   const more = () => words.classList.toggle('below', words.scrollHeight - words.clientHeight - words.scrollTop > 4);
   words.addEventListener('scroll', more, { passive: true }); requestAnimationFrame(more);

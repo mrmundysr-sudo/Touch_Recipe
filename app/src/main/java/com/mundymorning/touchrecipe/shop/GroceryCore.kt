@@ -51,25 +51,8 @@ object Names {
     /** Also the default store-walk order until the shopper's own order has been learned. */
     val standardAisles = listOf("Produce", "Bakery", "Deli", "Meat & seafood", "Dairy", "Frozen", "Pantry",
         "Snacks", "Beverages", "Household", "Personal care", "Baby & pet", "Other")
-    private fun words(vararg w:String)=Regex("\\b(?:"+w.joinToString("|")+")(?:s|es)?\\b")
-    // First match wins, so compound names ("peanut butter", "ice cream") come before their parts.
-    private val aisleRules = listOf(
-        "Dairy" to words("almond milk","oat milk","soy milk","rice milk","chocolate milk","creamer"),
-        "Produce" to words("green bean","snap pea"),
-        "Frozen" to words("frozen","ice cream","popsicle","waffle","pizza","sorbet","ice"),
-        "Household" to words("paper towel","toilet paper","trash bag","garbage bag","dish soap","detergent","bleach","sponge","foil","plastic wrap","napkin","cleaner","battery","batteries","light bulb","zip ?loc","sandwich bag","dryer sheet","fabric softener"),
-        "Personal care" to words("shampoo","conditioner","toothpaste","toothbrush","deodorant","lotion","body wash","hand soap","soap","razor","floss","mouthwash","sunscreen","tampon","bandage","vitamin","ibuprofen","tylenol","medicine","q ?tip","cotton swab"),
-        "Baby & pet" to words("diaper","wipe","formula","baby food","dog food","cat food","cat litter","litter","pet food","dog treat","cat treat"),
-        "Pantry" to words("peanut butter","almond butter","apple butter","coconut milk","condensed milk","evaporated milk","almond flour","cream of \\w+","tomato sauce","tomato paste","pasta sauce","broth","stock","soup","sauce","canned \\w*","can","jar","dried \\w+","black pepper","peppercorn","garlic powder","onion powder","chili powder","seasoning","spice","vinegar","ketchup","mustard","mayonnaise","mayo","dressing","salsa","jam","jelly","honey","syrup","bean","lentil","chickpea","cereal","oatmeal","oat","granola","flour","oil","rice","pasta","spaghetti","noodle","sugar","salt","baking soda","baking powder","yeast","vanilla","cinnamon","tuna","mac and cheese"),
-        "Beverages" to words("water","juice","soda","cola","coffee","tea","beer","wine","lemonade","seltzer","sparkling","kombucha","gatorade","drink"),
-        "Snacks" to words("chip","cracker","cookie","pretzel","popcorn","candy","chocolate","nut","almond","cashew","peanut","trail mix","granola bar","protein bar","snack","gum"),
-        "Deli" to words("deli","salami","prosciutto","lunch meat","rotisserie","hummus","sliced turkey","sliced ham"),
-        "Dairy" to words("egg","milk","yogurt","butter","cheese","cream","half and half","margarine","cottage cheese","cheddar","mozzarella","parmesan","feta","creamer"),
-        "Bakery" to words("bread","bagel","tortilla","bun","roll","muffin","croissant","cake","pie","donut","doughnut","pita","naan","baguette","loaf"),
-        "Meat & seafood" to words("chicken","beef","pork","steak","turkey","salmon","shrimp","fish","bacon","sausage","ham","lamb","crab","lobster","tilapia","cod","meatball","hot dog","ground meat","rib","wing"),
-        "Produce" to words("apple","avocado","onion","garlic","banana","tomato","tomatoe","lettuce","potato","potatoe","lemon","lime","berry","strawberry","strawberries","blueberry","blueberries","raspberry","raspberries","blackberry","blackberries","cherry","cherries","broccoli","carrot","pepper","orange","spinach","cilantro","parsley","basil","ginger","celery","cucumber","zucchini","squash","mushroom","grape","melon","watermelon","cantaloupe","pineapple","mango","peach","pear","plum","kiwi","kale","cabbage","cauliflower","corn","asparagus","green bean","salad","fruit","vegetable","herb","radish","beet","eggplant","jalapeno","shallot","leek","scallion"),
-    )
-    fun aisle(key: String) = aisleRules.firstOrNull { it.second.containsMatchIn(key) }?.first ?: "Other"
+    /** See [AisleWords]. */
+    fun aisle(key: String, written: String = key) = AisleWords.aisle(key, written)
 }
 data class Input(val raw: String, val quantity: BigDecimal, val unit: UnitSize, val original: String = raw)
 object Parse {
@@ -146,6 +129,11 @@ data class GroceryState(val lines: Map<String, Line> = emptyMap(), val dates: Ma
                         val learnedAisles: Map<String, String> = emptyMap(), val aisleRank: Map<String, Long> = emptyMap(),
                         val codes: Map<String,CodeLink> = emptyMap(), val receipts: List<ReceiptObservation> = emptyList(),
                         val pantry: Map<String,BigDecimal> = emptyMap())
+/**
+ * What the app could not place when it was written down, but knows by now, moves to its aisle: a name that was once on the list keeps its row,
+ * and with it "Other", for good. What the shopper has put somewhere stays there.
+ */
+fun GroceryState.placed() = copy(lines=lines.mapValues { (k,l) -> if(l.aisle!="Other"||k in learnedAisles||l.ingredientKey in learnedAisles) l else l.copy(aisle=Names.aisle(Names.key(l.label),l.label)) })
 data class Total(val amount: BigDecimal, val unit: UnitSize)
 data class Quanta(val groups: List<Total>, val override: Boolean, val incompatible: Boolean) {
     fun display() = groups.joinToString(" + ") { "${it.amount.pretty()} ${it.unit.label}" }
@@ -205,7 +193,7 @@ class GroceryCore(initial: GroceryState = GroceryState(), private val save: (Gro
             val prev=rows[previousKey]
             val p = Portion(UUID.randomUUID().toString(),source,input.raw,input.original,input.quantity*input.unit.factor,input.unit)
             val existing = if(prev?.trashed == false && !prev.checked) prev.portions else emptyList()
-            rows[previousKey] = (prev ?: Line(previousKey,input.raw,state.learnedAisles[key] ?: Names.aisle(key),ingredientKey=key))
+            rows[previousKey] = (prev ?: Line(previousKey,input.raw,state.learnedAisles[key] ?: Names.aisle(key,input.raw),ingredientKey=key))
                 .copy(checked=false,trashed=false,portions=existing+p,previousBought=null,pantryDebit=BigDecimal.ZERO,
                     have=if(existing.isEmpty())emptyMap() else prev?.have.orEmpty(),
                     priceScope=if(prev?.checked==true||prev?.trashed==true)UUID.randomUUID().toString() else prev?.priceScope ?: previousKey)
@@ -217,7 +205,7 @@ class GroceryCore(initial: GroceryState = GroceryState(), private val save: (Gro
         require(ingredient.isNotBlank() && input.quantity>BigDecimal.ZERO && input.quantity<=bd("1000000"))
         val key=UUID.randomUUID().toString()
         val portion=Portion(UUID.randomUUID().toString(),source,input.raw,input.original,input.quantity*input.unit.factor,input.unit)
-        val line=Line(key,input.raw,aisle?.trim()?.take(45)?.ifBlank{null} ?: state.learnedAisles[ingredient] ?: Names.aisle(ingredient),portions=listOf(portion),
+        val line=Line(key,input.raw,aisle?.trim()?.take(45)?.ifBlank{null} ?: state.learnedAisles[ingredient] ?: Names.aisle(ingredient,input.raw),portions=listOf(portion),
             ingredientKey=ingredient,storeId=storeId,productId=productId)
         change("Add shopping allocation",state.copy(lines=state.lines+(key to line)))
         return key

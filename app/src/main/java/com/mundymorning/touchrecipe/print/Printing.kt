@@ -89,7 +89,7 @@ private class PaperAdapter(private val context: Context, private val title: Stri
         if (next == sheet && leaves.isNotEmpty()) { done.onLayoutFinished(info(), false); return }
         val job = scope.launch {
             try { val set = withContext(Dispatchers.Default) { make(next) }; leaves = set; sheet = next; if (set.isEmpty()) done.onLayoutFailed("There is nothing to print.") else done.onLayoutFinished(info(), true) }
-            catch (e: CancellationException) { done.onLayoutCancelled(); throw e } catch (e: Exception) { done.onLayoutFailed("These pages couldn't be made.") }
+            catch (e: CancellationException) { done.onLayoutCancelled(); throw e } catch (e: Exception) { done.onLayoutFailed("These pages couldn’t be made.") }
         }
         cancel?.setOnCancelListener { job.cancel() }
     }
@@ -103,7 +103,7 @@ private class PaperAdapter(private val context: Context, private val title: Stri
                 Printing.write(context, leaves, title, file)
                 withContext(Dispatchers.IO) { ParcelFileDescriptor.AutoCloseOutputStream(to).use { out -> file.inputStream().use { it.copyTo(out) } } }
                 done.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-            } catch (e: CancellationException) { done.onWriteCancelled(); throw e } catch (e: Exception) { done.onWriteFailed("These pages couldn't be written.") } finally { file.delete() }
+            } catch (e: CancellationException) { done.onWriteCancelled(); throw e } catch (e: Exception) { done.onWriteFailed("These pages couldn’t be written.") } finally { file.delete() }
         }
         cancel?.setOnCancelListener { job.cancel() }
     }

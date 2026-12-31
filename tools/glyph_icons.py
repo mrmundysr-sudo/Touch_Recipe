@@ -13,7 +13,7 @@ GLYPHS = ROOT / "app/src/main/java/com/mundymorning/touchrecipe/ui/art/Glyphs.kt
 OUT = ROOT / "app/src/main/res/drawable"
 WEB = ROOT / "www/js/ui/glyphs.js"
 ICONS = {"add": "Plus", "book": "Book", "cart": "Basket", "check": "Check", "close": "Close", "coupon": "Ticket", "edit": "Pencil", "left": "ChevronLeft", "right": "Chevron", "list": "Rows",
-         "mic": "Mic", "more": "MoreVertical", "receipt": "Receipt", "scan": "Scan", "share": "Share", "store": "Shop", "torch": "Torch", "trash": "Trash", "undo": "Undo", "home": "Home", "sign": "Signpost", "star": "Star", "coin": "Coin", "clock": "History", "minus": "Minus", "calendar": "Calendar"}
+         "more": "MoreVertical", "receipt": "Receipt", "scan": "Scan", "share": "Share", "store": "Shop", "torch": "Torch", "trash": "Trash", "undo": "Undo", "home": "Home", "sign": "Signpost", "star": "Star", "coin": "Coin", "clock": "History", "minus": "Minus", "calendar": "Calendar"}
 
 
 def dot(x, y, r):

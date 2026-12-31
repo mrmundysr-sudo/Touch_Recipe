@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Rolodex in one colour, for phones that colour their icons after the wallpaper (themed icons). Only its shape counts. Phones show the middle 72 of the 108, cut to their own form. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="55.1" android:pivotY="56" android:scaleX="0.74" android:scaleY="0.74" android:translateX="-1.1" android:translateY="-2">
+        <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M39,37V33.6A2.6,2.6 0 0 1 41.6,31H52V29.4A2.4,2.4 0 0 1 54.4,27H61.6A2.4,2.4 0 0 1 64,29.4V31.4A2.6,2.6 0 0 1 65,33.6V37Z" />
+        <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M37.8,39.6H66.2A2.8,2.8 0 0 1 69,42.4V47.8A0.6,0.6 0 0 1 68.4,48.4H35.6A0.6,0.6 0 0 1 35,47.8V42.4A2.8,2.8 0 0 1 37.8,39.6ZM42.4,44.6H43.4A1.2,1.2 0 0 1 44.6,45.8V48.4A0.01,0.01 0 0 1 44.59,48.41H41.21A0.01,0.01 0 0 1 41.2,48.4V45.8A1.2,1.2 0 0 1 42.4,44.6ZM60.6,44.6H61.6A1.2,1.2 0 0 1 62.8,45.8V48.4A0.01,0.01 0 0 1 62.79,48.41H59.41A0.01,0.01 0 0 1 59.4,48.4V45.8A1.2,1.2 0 0 1 60.6,44.6Z" />
+        <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M34.7,51H69.3A3.2,3.2 0 0 1 72.5,54.2V73.4A3.2,3.2 0 0 1 69.3,76.6H34.7A3.2,3.2 0 0 1 31.5,73.4V54.2A3.2,3.2 0 0 1 34.7,51ZM41.21,50.99H44.59A0.01,0.01 0 0 1 44.6,51.0V53.8A1.2,1.2 0 0 1 43.4,55H42.4A1.2,1.2 0 0 1 41.2,53.8V51.0A0.01,0.01 0 0 1 41.21,50.99ZM59.41,50.99H62.79A0.01,0.01 0 0 1 62.8,51.0V53.8A1.2,1.2 0 0 1 61.6,55H60.6A1.2,1.2 0 0 1 59.4,53.8V51.0A0.01,0.01 0 0 1 59.41,50.99ZM52.00,71.27C49.69,69.29 45.07,66.12 45.07,62.69C45.07,58.73 50.15,57.94 52.00,62.16C53.85,57.94 58.93,58.73 58.93,62.69C58.93,66.12 54.31,69.29 52.00,71.27Z" />
+        <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M22,85A2.5,2.5 0 0 1 19.8,82.6V58A4.4,4.4 0 0 1 28.6,58V79.4H75.4V58A4.4,4.4 0 0 1 84.2,58V82.6A2.5,2.5 0 0 1 82,85Z" />
+        <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M88.3,60.4H88.3A2.1,2.1 0 0 1 90.4,62.5V69.5A2.1,2.1 0 0 1 88.3,71.6H88.3A2.1,2.1 0 0 1 86.2,69.5V62.5A2.1,2.1 0 0 1 88.3,60.4Z" />
+    </group>
+</vector>

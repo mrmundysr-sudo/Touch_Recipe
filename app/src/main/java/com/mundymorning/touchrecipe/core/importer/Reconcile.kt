@@ -61,10 +61,10 @@ object Reconcile {
         fun pageList(): List<Ingredient> { val back = HashMap<Int, Int>(); m.forEachIndexed { i, j -> if (j >= 0) back[j] = i }; var k = -1
             return page.lines.map { l -> if (l.header) Ingredient(text = l.text, header = true) else { k++; val i = back[k]; Ingredient(text = if (i != null && squash(s[i]) == squash(l.text)) s[i] else l.text) } } }
         if (trusted && s.size <= 2 && p.size >= 4 && p.count { PageScan.ingredientLike(it) } >= p.size * 0.6)
-            return Outcome(pageList(), listOf(ImportWarning("ingredients", "The page's recipe data held only ${s.size} ingredient line${if (s.size == 1) "" else "s"}, so the ${p.size} shown on the page were used.", Severity.INFO)), s.filterIndexed { i, _ -> m[i] < 0 }, true)
-        if (collapsed) return Outcome(page.toIngredients(), listOf(ImportWarning("ingredients", "The page's recipe data ran the ingredients together, so they were read from the page itself.", Severity.INFO)), emptyList(), true)
+            return Outcome(pageList(), listOf(ImportWarning("ingredients", "The page’s recipe data held only ${s.size} ingredient line${if (s.size == 1) "" else "s"}, so the ${p.size} shown on the page were used.", Severity.INFO)), s.filterIndexed { i, _ -> m[i] < 0 }, true)
+        if (collapsed) return Outcome(page.toIngredients(), listOf(ImportWarning("ingredients", "The page’s recipe data ran the ingredients together, so they were read from the page itself.", Severity.INFO)), emptyList(), true)
         if (trusted && covered >= 0.8 && richer >= maxOf(2, (s.size * 0.3).toInt()))
-            return Outcome(pageList(), listOf(ImportWarning("ingredients", "The page's recipe data left out some amounts, so ingredients were read from the page itself.", Severity.INFO)), emptyList(), true)
+            return Outcome(pageList(), listOf(ImportWarning("ingredients", "The page’s recipe data left out some amounts, so ingredients were read from the page itself.", Severity.INFO)), emptyList(), true)
         val extraLike = extra.filter { PageScan.ingredientLike(it) }
         if (extra.isNotEmpty() && covered >= 0.8 && p.size <= s.size * 2 + 3 && (page.trust == PageScan.Trust.STRONG || (trusted && extraLike.size >= extra.size * 0.6)))
             return Outcome(pageList(), listOf(ImportWarning("ingredients", "The page shows ${p.size} ingredient lines but its recipe data had ${s.size}; the fuller list from the page was used.", Severity.INFO)), emptyList(), true)
@@ -92,11 +92,11 @@ object Reconcile {
         val pInS = pt.count { it in sSet }.toDouble() / pt.size   // how much of the page text the data block has
         val trusted = page.trust != PageScan.Trust.WEAK
         if (trusted && s.sumOf { it.length } / s.size < 45 && pt.size >= st.size * 3 && p.count { PageScan.stepLike(it) } >= 2)
-            return Outcome(page.toDirections(), listOf(ImportWarning("directions", "The page's recipe data held only step titles, so the full directions were read from the page itself.", Severity.INFO)), s.filter { t -> p.none { similarity(t, it) >= 0.6 } }, true)
+            return Outcome(page.toDirections(), listOf(ImportWarning("directions", "The page’s recipe data held only step titles, so the full directions were read from the page itself.", Severity.INFO)), s.filter { t -> p.none { similarity(t, it) >= 0.6 } }, true)
         if (pInS >= 0.9) {
             // same words; prefer the page only when the data block ran several steps into one
             if (trusted && s.size == 1 && p.size >= 2 && sInP >= 0.9 && pt.size <= st.size * 1.2)
-                return Outcome(page.toDirections(), listOf(ImportWarning("directions", "The page's recipe data ran the steps together, so they were read from the page itself.", Severity.INFO)), emptyList(), true)
+                return Outcome(page.toDirections(), listOf(ImportWarning("directions", "The page’s recipe data ran the steps together, so they were read from the page itself.", Severity.INFO)), emptyList(), true)
             return Outcome(data, emptyList(), emptyList(), false)
         }
         if (trusted && sInP >= 0.85 && pt.size >= st.size * 1.1 && pt.size <= st.size * 2.5)

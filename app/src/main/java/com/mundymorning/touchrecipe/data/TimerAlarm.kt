@@ -12,11 +12,14 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.mundymorning.touchrecipe.MainActivity
 import com.mundymorning.touchrecipe.R
+import com.mundymorning.touchrecipe.core.timer.OnTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -71,11 +74,25 @@ object TimerAlarm {
         if (Build.VERSION.SDK_INT >= 31) runCatching { context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    private fun set(context: Context, t: RunningTimer) {
+    private fun set(context: Context, t: RunningTimer, now: Long = System.currentTimeMillis()) {
         val am = manager(context); val pi = alarm(context, t.key)
-        // an "alarm clock" alarm is the only kind a sleeping phone never puts off; without permission the closest thing is an inexact one
+        // an "alarm clock" alarm is the only kind a sleeping phone never puts off; without permission it is asked for early, see OnTime
         val exact = canRingOnTime(context) && runCatching { am.setAlarmClock(AlarmManager.AlarmClockInfo(t.endAt, open(context, t)), pi) }.isSuccess
-        if (!exact) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.endAt, pi)
+        if (!exact) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, OnTime.askAt(now, t.endAt), pi)
+    }
+
+    /**
+     * The alarm is here. If it came early, it is set again for what is left. The last seconds are waited for, together with any other timer that
+     * ends in them, because Android holds back the next alarm until this one is dealt with. [hold] keeps the phone awake until the function it
+     * returns is called.
+     */
+    internal fun arrived(context: Context, key: String, now: Long = System.currentTimeMillis(), hold: () -> () -> Unit) {
+        val t = running(context).firstOrNull { it.key == key } ?: return
+        if (t.endAt - now > OnTime.WAIT) { set(context, t, now); return }
+        if (t.endAt <= now) { ring(context, key); return }
+        val soon = running(context).filter { it.endAt <= now + OnTime.WAIT }; val done = hold(); val main = Handler(Looper.getMainLooper())
+        soon.forEach { s -> main.postDelayed({ if (running(context).any { it.key == s.key && it.endAt == s.endAt }) ring(context, s.key) }, maxOf(0, s.endAt - now)) }
+        main.postDelayed({ done() }, soon.maxOf { it.endAt } - now)
     }
 
     /** After a restart, an update, a clock change, or a new permission: set every running timer again, and ring those that ended meanwhile. */
@@ -117,7 +134,7 @@ object TimerAlarm {
 }
 
 class TimerReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) { intent.getStringExtra("key")?.let { TimerAlarm.ring(context, it) } }
+    override fun onReceive(context: Context, intent: Intent) { intent.getStringExtra("key")?.let { key -> TimerAlarm.arrived(context, key) { val awake = goAsync(); { awake?.finish() } } } }
 }
 
 /** The bell for a timer that ends while its page is open. It rings for up to a minute, or until someone answers it. */

@@ -44,7 +44,7 @@ const parts = (env, g, onProgress = () => {}) => { const total = g.pics.length +
 export async function makeShare(env, ids, options = {}) {
   const g = await gather(env, ids, options), f = new FileMaker(shareName(g.recipes, options.book), 'application/octet-stream');
   try { await writeZip(parts(env, g, options.onProgress), (b) => f.write(b)); await f.close(); return { file: f, count: g.recipes.length, pictures: g.pics.length + g.pages.length }; }
-  catch (e) { await f.discard(); throw e instanceof BackupException ? e : new BackupException(outOfSpace(e) ? "There isn't enough free space on this iPhone to make the file." : 'The file could not be made. Please try again.'); }
+  catch (e) { await f.discard(); throw e instanceof BackupException ? e : new BackupException(outOfSpace(e) ? "There isn’t enough free space on this iPhone to make the file." : 'The file could not be made. Please try again.'); }
 }
 /** The same in memory. -> { bytes, count, name } */
 export async function buildShare(env, ids, options = {}) { const g = await gather(env, ids, options), out = []; await writeZip(parts(env, g), async (b) => { out.push(b); }); return { bytes: joined(out), count: g.recipes.length, name: shareName(g.recipes, options.book) }; }
@@ -118,7 +118,7 @@ export async function importShared({ repo, photos, drafts = null }, parsed, choi
   try {
     pics = await adopt([...wanted.flatMap(photoFiles), parsed.book?.cover], parsed.photos, (n) => photos.blob(n), (n, b) => photos.backend.putPhoto(n, b));
     pages = await adopt(cards.flatMap((o) => allFiles(o.source)), parsed.originals, (n) => drafts?.file(n), (n, b) => drafts.backend.putOriginal(n, b));
-  } catch (e) { throw new BackupException(outOfSpace(e) ? "There isn't enough free space on this iPhone for these recipes. Nothing was changed." : BAD); }
+  } catch (e) { throw new BackupException(outOfSpace(e) ? "There isn’t enough free space on this iPhone for these recipes. Nothing was changed." : BAD); }
   const here = new Set(await photos.all()), pic = (n) => pics.get(n) ?? (here.has(n) ? n : null);
 
   const added = [], replaced = [], became = new Map(), saved = []; let copied = 0;

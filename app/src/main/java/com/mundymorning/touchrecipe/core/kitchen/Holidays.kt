@@ -12,14 +12,14 @@ import java.time.temporal.TemporalAdjusters
  * ("Christmas Eve at Grandma's"), so there is nothing to fill in and no list to keep.
  */
 enum class Holiday(val label: String, private val words: List<String>) {
-    NEW_YEAR("New Year's Day", listOf("new year")),
-    VALENTINE("Valentine's Day", listOf("valentine")),
-    ST_PATRICK("St. Patrick's Day", listOf("patrick's", "patricks", "patrick’s")),
+    NEW_YEAR("New Year’s Day", listOf("new year")),
+    VALENTINE("Valentine’s Day", listOf("valentine")),
+    ST_PATRICK("St. Patrick’s Day", listOf("patrick's", "patricks", "patrick’s")),
     EASTER("Easter", listOf("easter")),
     PASSOVER("Passover", listOf("passover", "pesach", "seder")),
     EID("Eid", listOf("eid", "ramadan")),
-    MOTHER("Mother's Day", listOf("mother's day", "mothers day", "mother’s day", "mothering sunday")),
-    FATHER("Father's Day", listOf("father's day", "fathers day", "father’s day")),
+    MOTHER("Mother’s Day", listOf("mother's day", "mothers day", "mother’s day", "mothering sunday")),
+    FATHER("Father’s Day", listOf("father's day", "fathers day", "father’s day")),
     FOURTH("the Fourth of July", listOf("fourth of july", "4th of july", "independence day", "july 4")),
     ROSH_HASHANAH("Rosh Hashanah", listOf("rosh hashanah", "jewish new year")),
     HALLOWEEN("Halloween", listOf("halloween")),

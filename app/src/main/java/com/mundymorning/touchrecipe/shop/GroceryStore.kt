@@ -119,7 +119,7 @@ object GrocerySession {
     @Synchronized fun open(context:Context):GroceryCore {
         core?.let {return it}
         val store=GroceryStore(context.applicationContext)
-        return try { GroceryCore(store.load(),store::store).also { db=store;core=it } }
+        return try { GroceryCore(store.load().placed(),store::store).also { db=store;core=it } }
         catch(e:Exception) {store.close();throw e}
     }
     @Synchronized fun close() {core=null;db?.close();db=null}

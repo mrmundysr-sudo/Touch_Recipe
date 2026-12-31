@@ -30,6 +30,13 @@ class ImportFixesTest {
         assertTrue("blank JSON-LD description falls back to the page description", r.description.contains("classic Southern Fried Chicken"))
     }
 
+    /** The page tools/device/walk.py opens on a virtual phone by its web address. */
+    @Test fun theTestPageOfOurOwnIsReadCompletely() {
+        val d = WebRecipeExtractor.extract(javaClass.classLoader!!.getResourceAsStream("web-recipe.html")!!.readBytes().decodeToString(), "https://example.com/chowder"); val r = d.recipe
+        assertEquals(Confidence.HIGH, d.confidence); assertEquals(listOf("Harbor Street Fish Chowder", 6, 15, 35, 50, 10, 5), listOf(r.title, r.servings, r.prepMinutes, r.cookMinutes, r.totalMinutes, r.ingredients.size, r.directions.size))
+        assertEquals("½ teaspoon smoked paprika", r.ingredients[8].text); assertEquals(720, r.directions[2].timerSeconds); assertEquals(1, d.imageCandidates.size)
+    }
+
     @Test fun jsonLdReaderToleratesSemicolonsAssignmentsBomCommasAndSeveralObjects() {
         val one = """{"@type":"Recipe","name":"X","recipeIngredient":["1 egg"],"recipeInstructions":"Cook."}"""
         listOf("$one;", "var data = $one;", "\uFEFF$one", "//<![CDATA[\n$one\n//]]>", one.replace("\"Cook.\"}", "\"Cook.\",}"), "{\"@type\":\"WebPage\"}\n$one;").forEach { raw ->

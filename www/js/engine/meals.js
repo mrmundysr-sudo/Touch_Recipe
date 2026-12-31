@@ -106,11 +106,11 @@ export function monthGrid(iso, first) {
 
 // ---- reminders ----------------------------------------------------------------------------------------------------
 export const ReminderKind = {
-  BREAKFAST: { label: 'Breakfast', detail: "What's for breakfast today", defaultMinutes: 450, slot: 'BREAKFAST' },
-  LUNCH: { label: 'Lunch', detail: "What's for lunch today", defaultMinutes: 690, slot: 'LUNCH' },
-  DINNER: { label: 'Dinner', detail: "What's for dinner, in time to start cooking", defaultMinutes: 990, slot: 'DINNER' },
+  BREAKFAST: { label: 'Breakfast', detail: "What’s for breakfast today", defaultMinutes: 450, slot: 'BREAKFAST' },
+  LUNCH: { label: 'Lunch', detail: "What’s for lunch today", defaultMinutes: 690, slot: 'LUNCH' },
+  DINNER: { label: 'Dinner', detail: "What’s for dinner, in time to start cooking", defaultMinutes: 990, slot: 'DINNER' },
   SNACK: { label: 'Snacks', detail: 'Planned snacks', defaultMinutes: 900, slot: 'SNACK' },
-  TOMORROW: { label: "Tomorrow's meals", detail: 'The evening before, for thawing and prep', defaultMinutes: 1200, slot: null },
+  TOMORROW: { label: "Tomorrow’s meals", detail: 'The evening before, for thawing and prep', defaultMinutes: 1200, slot: null },
 };
 export const REMINDERS = Object.keys(ReminderKind);
 export const encodeReminders = (times) => REMINDERS.filter((k) => times[k] != null).map((k) => `${k}=${times[k]}`).join(',');
@@ -130,7 +130,7 @@ export function reminderMessage(kind, entries, note, recipes) {
   if (!waiting.length) return null;
   const names = (list) => list.map((e) => titleOf(e, recipes) + (e.leftover ? ' (leftovers)' : '')).join(', ');
   const dishes = slot != null ? names(waiting) : SLOTS.map((s) => [s, waiting.filter((e) => slotOf(e.slot) === s)]).filter(([, l]) => l.length).map(([s, l]) => `${MealSlot[s]}: ${names(l)}`).join('\n');
-  const title = kind === 'TOMORROW' ? "Tomorrow's meals" : kind === 'SNACK' ? 'Snack time' : `${ReminderKind[kind].label} today`;
+  const title = kind === 'TOMORROW' ? "Tomorrow’s meals" : kind === 'SNACK' ? 'Snack time' : `${ReminderKind[kind].label} today`;
   return { title, text: dishes + (note?.trim() ? `\nNote: ${note}` : '') };
 }
 /**

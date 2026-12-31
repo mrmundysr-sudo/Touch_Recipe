@@ -87,7 +87,7 @@ class Sharing(private val context: Context, private val repo: Repository, privat
                     z.closeEntry()
                 }
             }
-        } catch (e: IOException) { out.delete(); throw BackupException(if (BackupManager.outOfSpace(e)) "There isn't enough free space on this phone to make the file." else "The file could not be made.", e) }
+        } catch (e: IOException) { out.delete(); throw BackupException(if (BackupManager.outOfSpace(e)) "There isn’t enough free space on this phone to make the file." else "The file could not be made.", e) }
         onProgress(total, total)
         ShareFile(out, recipes.size, total)
     }

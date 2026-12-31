@@ -16,6 +16,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.EvenLines
 import com.mundymorning.touchrecipe.ui.theme.HandFont
@@ -167,13 +169,13 @@ fun ArtButton(
 }
 
 /** Numbers that stand on the line, all one height. The display face's own figures dip below it, which reads well in a title and badly across a kitchen. */
-val LiningFigures = TextStyle(fontFeatureSettings = "lnum")
+val LiningFigures = TextStyle(fontFamily = BodyFont, fontFeatureSettings = "lnum")
 
 /** A heading in the magazine's display face. The words take all the room they need; a leaf and a brass rule fill what is left of the line. */
 @Composable
 fun SectionHeading(text: String, modifier: Modifier = Modifier, size: TextUnit = 25.sp, sprig: Boolean = true, action: (@Composable () -> Unit)? = null) {
     val p = paperNow; val leaf = if (sprig) rememberPiece("leaf") else null
-    var end by remember(text) { mutableStateOf(Float.NaN) }
+    var end by remember(text) { mutableFloatStateOf(Float.NaN) }
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).drawBehind {
             if (end.isNaN()) return@drawBehind
@@ -262,24 +264,24 @@ fun List<String>.asFacts(): String = joinToString("\u00A0· ") { it.replace(' ',
 
 /** A line in the family's own handwriting. */
 @Composable
-fun Handwritten(text: String, modifier: Modifier = Modifier, size: TextUnit = 24.sp, color: Color? = null, align: TextAlign? = null, maxLines: Int = Int.MAX_VALUE) {
+fun Handwritten(text: String, modifier: Modifier = Modifier, size: TextUnit = 24.sp, color: Color? = null, align: TextAlign? = null, maxLines: Int = Int.MAX_VALUE, instead: List<String> = emptyList()) {
     val style = TextStyle(color = color ?: paperNow.accent, fontFamily = HandFont, fontSize = size, lineHeight = size * 1.08f, textAlign = align ?: TextAlign.Unspecified, lineBreak = EvenLines)
-    if (maxLines == Int.MAX_VALUE) Text(text, modifier, style = style) else Excerpt(text, maxLines, style, modifier)
+    if (maxLines == Int.MAX_VALUE) Text(text, modifier, style = style) else Excerpt(text, maxLines, style, modifier, instead)
 }
 
 /** What to try when something is too long, a word less each time: "Brown the beef well…", "Brown the beef…". */
 internal fun shorter(text: String): Sequence<String> = generateSequence(text.trimEnd()) { it.substringBeforeLast(' ', "").trimEnd() }.drop(1).takeWhile { it.isNotEmpty() }
     .map { it.trimEnd(',', ';', ':', '·', '-', '–', '—', ' ') + "…" }
 
-/** The beginning of something longer. It ends after a whole word, never in the middle of one; a screen reader still reads all of it. */
+/** The beginning of something longer, or the first of [instead] that fits whole. It ends after a whole word, never in the middle of one; a screen reader still reads all of it. */
 @Composable
-fun Excerpt(text: String, lines: Int, style: TextStyle, modifier: Modifier = Modifier) {
+fun Excerpt(text: String, lines: Int, style: TextStyle, modifier: Modifier = Modifier, instead: List<String> = emptyList()) {
     val measurer = rememberTextMeasurer(8); val full = LocalTextStyle.current.merge(style); var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
     Layout(modifier.semantics { this.text = AnnotatedString(text) }.drawBehind { laid?.let { drawText(it) } }) { _, c ->
         val room = Constraints(minWidth = c.minWidth, maxWidth = c.maxWidth); fun set(t: String, s: TextStyle = full) = measurer.measure(t, s, maxLines = lines, constraints = room)
         val all = set(text, full.copy(lineBreak = LineBreak.Simple))
         val r = if (!all.hasVisualOverflow) set(text)
-        else shorter(text.take(all.getLineEnd(lines - 1, visibleEnd = true))).map { set(it, full.copy(lineBreak = LineBreak.Simple)) }.firstOrNull { !it.hasVisualOverflow } ?: all
+        else instead.firstNotNullOfOrNull { t -> set(t).takeIf { !it.hasVisualOverflow } } ?: shorter(text.take(all.getLineEnd(lines - 1, visibleEnd = true))).map { set(it, full.copy(lineBreak = LineBreak.Simple)) }.firstOrNull { !it.hasVisualOverflow } ?: all
         laid = r; layout(r.size.width, r.size.height) { }
     }
 }

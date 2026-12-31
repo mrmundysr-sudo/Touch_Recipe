@@ -1,10 +1,10 @@
 package com.mundymorning.touchrecipe.core
 
-import java.io.File
 import com.mundymorning.touchrecipe.core.backup.*
 import com.mundymorning.touchrecipe.core.categories.*
 import com.mundymorning.touchrecipe.core.grocery.*
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.core.search.*
 import com.mundymorning.touchrecipe.core.planner.Planner
 import com.mundymorning.touchrecipe.core.timer.CookTimer
 import org.junit.Assert.*
@@ -73,8 +73,20 @@ class EnginesTest {
     }
 
     /** Another version of the app, or a hand, may have written a value this one can't read. The other recipes, and the rest of the same recipe, must still arrive. The iPhone app reads the same file in tests/safekeeping.test.mjs. */
+    /** tests/fixtures/search.json is read by both apps (the iPhone app in tests/engine.test.mjs). */
+    @Test fun aSearchDoesNotCareAboutAccentsApostrophesOrOneAndMany() {
+        val all = kotlinx.serialization.json.Json.parseToJsonElement(shared("search.json").readBytes().toString(Charsets.UTF_8)) as kotlinx.serialization.json.JsonArray
+        fun kotlinx.serialization.json.JsonElement.at(k: String) = ((this as kotlinx.serialization.json.JsonObject)[k] as kotlinx.serialization.json.JsonPrimitive).content
+        assertTrue(all.size > 25); assertEquals(emptyList<kotlinx.serialization.json.JsonElement>(), all.filter { SearchWords.allIn(SearchWords.plain(it.at("text")), SearchWords.of(it.at("query"))) != it.at("finds").toBoolean() })
+        val r = listOf(Recipe(id = "a", title = "Grandma’s Crème Brûlée", categoryIds = listOf("c")), Recipe(id = "b", title = "Toast")); val cats = listOf(Category("c", "Puddings & Sweets", "Meals", true, true, 0))
+        for (q in listOf("grandmas creme", "Grandma's", "pudding brulee", "sweets & puddings", "")) assertEquals(q, if (q.isEmpty()) 2 else 1, RecipeSearch.filter(r, cats, q, null, false, Sort.TITLE).size)
+    }
+
+    /** Files both apps are tested with; as resources, so that these tests also run on a phone. */
+    private fun shared(name: String) = javaClass.classLoader!!.getResourceAsStream(name)!!
+
     @Test fun oneUnreadableThingDoesNotCostTheRest() {
-        val f = BackupCodec.decode(listOf("../tests/fixtures/backup/odd.json", "tests/fixtures/backup/odd.json").map(::File).first { it.isFile }.readText())
+        val f = BackupCodec.decode(shared("backup/odd.json").readBytes().toString(Charsets.UTF_8))
         assertEquals(listOf("Whole", "", "Part", "Numbers as words"), f.recipes.map { it.title }); val b = f.recipes[2]
         assertEquals("a line keeps its words when only its tick is odd", listOf("flour", "sugar"), b.ingredients.map { it.text }); assertFalse(b.ingredients[0].checked)
         assertEquals("Mum's", b.notes); assertEquals("Stir", b.directions.single().text); assertNull(b.directions.single().timerSeconds); assertNull(b.servings)
@@ -88,7 +100,7 @@ class EnginesTest {
 
     /** Written by the iPhone app's own code (tests/safekeeping.test.mjs). It has to be read strictly, with nothing left out. */
     @Test fun aBackupFromAnIphone() {
-        val file = listOf("../tests/fixtures/backup/iphone.json", "tests/fixtures/backup/iphone.json").map(::File).first { it.isFile }; val f = file.inputStream().use(BackupCodec::read)
+        val f = shared("backup/iphone.json").use(BackupCodec::read)
         assertEquals(setOf("Molasses Cookies", "Tomato Soup"), f.recipes.map { it.title }.toSet()); val rose = f.recipes.first { it.id == "rose" }; assertEquals(5, rose.rating); assertTrue(rose.favorite)
         assertEquals("Ben ate nine.", rose.family!!.memories.single().text); assertEquals("step.jpg", rose.directions.single().image); assertEquals("rose", f.recipes.first { it.id == "soup" }.variationOf)
         assertEquals("The Rose Table", f.cookbooks.single().title); assertEquals("Church at five", f.dayNotes.single().text); assertEquals(12, f.mealPlan.single().servings); assertEquals(SourceKind.IMAGE, f.originals.single().source.kind)

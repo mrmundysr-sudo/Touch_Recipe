@@ -193,7 +193,10 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
         if (!c.prefs.voiceIntroSeen) voiceIntro = true else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    DisposableEffect(keepAwake) { view.keepScreenOn = keepAwake; onDispose { view.keepScreenOn = false } }
+    var touched by remember { mutableLongStateOf(0L) }
+    fun used() { val now = android.os.SystemClock.elapsedRealtime(); if (now - touched > 20_000) touched = now }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { used(); onPauseOrDispose { } }
+    AwakeWhileUsed(keepAwake, touched, u?.index, au.commands, au.speech)
     fun advance() { if (vm.next()) finishSheet = true }
     // the volume buttons turn the steps, for anyone with dough on their fingers; while a step is read aloud they change the volume as usual
     DisposableEffect(volumeSteps, au.speech == "speaking") {
@@ -340,7 +343,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
                                 Row(Modifier.padding(top = 3.dp)) {
                                     Text("•", color = p.accent, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp))
                                     // a shared amount is never split by guesswork: it says where the rest goes
-                                    Text(boldAmount(shownIngredient(live.text, factor, measures) + if (n.alsoIn.isEmpty()) "" else "  (in all; also step ${n.alsoIn.take(3).joinToString(", ")})"), color = p.ink, fontSize = 18.sp, lineHeight = 24.sp)
+                                    Text(boldAmount(shownIngredient(live.text, factor, measures) + if (n.alsoIn.isEmpty()) "" else " (in all; also step ${n.alsoIn.take(3).joinToString(", ")})"), color = p.ink, fontSize = 18.sp, lineHeight = 24.sp)
                                 }
                             }
                             BrassRule(Modifier.padding(vertical = 8.dp))
@@ -359,7 +362,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
         }
     } }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); used() } } }) {
         PageFrame("Cook Mode: ${u.recipe.title}", corner = "blossom_corner".takeIf { !largeText }, cornerWidth = if (compact) 110.dp else 138.dp, maxWidth = 1200.dp, topBar = {
             CookTopBar(u, compact, onBack = { nav.goBackOr(Routes.detail(id)) }, onLock = { locked = true }, onMore = { comforts = true })
         }) {
@@ -392,7 +395,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
     }
     rang.lastOrNull()?.let { step ->
         fun quiet() { KitchenBell.stop(); rang = rang - step }
-        AlertDialog(onDismissRequest = { quiet() }, icon = { ArtPiece("brass_clock", Modifier.width(120.dp)) }, title = { Text("Time's up!") }, text = { Text("The timer for step ${step + 1} has finished.\n\n“${u.steps.getOrNull(step)?.text.orEmpty().let { if (it.length > 110) it.take(107).trimEnd() + "…" else it }}”") },
+        AlertDialog(onDismissRequest = { quiet() }, icon = { ArtPiece("brass_clock", Modifier.width(120.dp)) }, title = { Text("Time’s up!") }, text = { Text("The timer for step ${step + 1} has finished.\n\n“${u.steps.getOrNull(step)?.text.orEmpty().let { if (it.length > 110) it.take(107).trimEnd() + "…" else it }}”") },
             confirmButton = { TextButton({ quiet(); vm.reset(step) }, Modifier.testTag("timer-ok")) { Text("OK") } },
             dismissButton = { TextButton({ quiet(); setAlarm(step, vm.more(step, 60)) }, Modifier.testTag("timer-more")) { Text("1 more minute") } })
     }
@@ -509,7 +512,7 @@ private fun TimerRow(u: CookUi, now: () -> Long, compact: Boolean, onPress: (Int
 private fun buzz(context: Context) {
     runCatching {
         val v = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 200, 600), -1)) else v.vibrate(longArrayOf(0, 400, 200, 400), -1)
+        v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 200, 600), -1))
     }
 }
 

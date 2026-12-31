@@ -96,7 +96,7 @@ private fun RowField(row: EditRow, label: String, hint: String, invalid: Boolean
                 .semantics { contentDescription = label },
             textStyle = if (row.header) style.copy(fontWeight = FontWeight.Bold, color = p.heading) else style, cursorBrush = SolidColor(p.accent),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
-            decorationBox = { inner -> Box { if (row.text.isEmpty()) Text(if (invalid) "$hint (can't be empty)" else hint, style = style, color = if (invalid) MaterialTheme.colorScheme.error else p.soft.copy(alpha = 0.8f)); inner() } },
+            decorationBox = { inner -> Box { if (row.text.isEmpty()) Text(if (invalid) "$hint (can’t be empty)" else hint, style = style, color = if (invalid) MaterialTheme.colorScheme.error else p.soft.copy(alpha = 0.8f)); inner() } },
         )
     }
 }

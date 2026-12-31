@@ -266,7 +266,7 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                 }
                 ToolIcon(Ic.PAGE, "Remove this page", "markup-delete", targetFi != null) {
                     val fi = targetFi ?: return@ToolIcon
-                    if (res.view.frames.size <= 1) say("That's the only page.") else { boxMode = false; vm.act(MAction.DeleteFrame(fi)); say("Page removed. Undo brings it back.") }
+                    if (res.view.frames.size <= 1) say("That’s the only page.") else { boxMode = false; vm.act(MAction.DeleteFrame(fi)); say("Page removed. Undo brings it back.") }
                 }
                 Spacer(Modifier.weight(1f))
                 ToolIcon(Ic.UNDO, "Undo", "markup-undo", vm.actions.isNotEmpty()) { vm.undo() }

@@ -81,7 +81,8 @@ internal class Ui(val a:Activity) {
     /** A painted button: tomato for the one main action, paper with a brass edge for the others. */
     fun button(value:String,primary:Boolean=false,icon:Int=0,onClick:()->Unit):TextView {
         val color=if(primary)onMain else heading
-        return object:TextView(a) { override fun setEnabled(on:Boolean) { super.setEnabled(on);alpha=if(on)1f else 0.45f } }.apply {
+        @android.annotation.SuppressLint("AppCompatCustomView")   // the app does without AppCompat; there is nothing for it to add here
+        val view=object:TextView(a) { override fun setEnabled(on:Boolean) { super.setEnabled(on);alpha=if(on)1f else 0.45f } }.apply {
             text=value;textSize=16f;setTextColor(color);face(600)
             gravity=Gravity.CENTER;isFocusable=true;isClickable=true;minHeight=dp(50);minimumWidth=dp(50)
             setPadding(dp(14),dp(9),dp(14),dp(9))
@@ -90,6 +91,7 @@ internal class Ui(val a:Activity) {
             if(icon!=0) { setCompoundDrawablesRelativeWithIntrinsicBounds(sized(icon,color,20),null,null,null);compoundDrawablePadding=dp(8) }
             isButton();setOnClickListener{onClick()}
         }
+        return view
     }
     private fun sized(res:Int,tint:Int,size:Int)=a.getDrawable(res)!!.mutate().apply{setTint(tint);setBounds(0,0,dp(size),dp(size))}.let{d->object:InsetDrawable(d,0){override fun getIntrinsicWidth()=dp(size);override fun getIntrinsicHeight()=dp(size)}}
     /** A round control on a paper seal, as on every other page. */

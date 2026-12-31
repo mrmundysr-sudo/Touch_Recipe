@@ -66,7 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 const val MARKUP_WAIT = "Opening the page so you can pick the words…"
-const val BROWSER_WAIT = "Opening the page in the browser so you can pick the recipe's words…"
+const val BROWSER_WAIT = "Opening the page in the browser so you can pick the recipe’s words…"
 
 sealed interface ImportUi {
     data object Idle : ImportUi
@@ -425,14 +425,14 @@ private fun ResultSheet(c: AppContainer, ui: ImportUi, onCancel: () -> Unit, onR
                     PaintedButton("Cancel", onCancel, Modifier.fillMaxWidth(), Tone.PAPER)
                 }
                 is ImportUi.Failed -> {
-                    SectionHeading(if (ui.offline) "You seem to be offline" else if (ui.blocked) "This page wouldn't open for us" else "We couldn't import that", size = 22.sp)
+                    SectionHeading(if (ui.offline) "You seem to be offline" else if (ui.blocked) "This page wouldn’t open for us" else "We couldn’t import that", size = 22.sp)
                     Text(ui.message, Modifier.testTag("import-error"), color = p.ink, fontSize = 17.sp, lineHeight = 23.sp)
                     Text("Nothing was saved, and your other recipes are untouched.", color = p.soft, fontSize = 15.sp, lineHeight = 21.sp)
                     if (ui.retryable) PaintedButton("Try again", onRetry, Modifier.fillMaxWidth(), icon = Glyph.Repeat)
                     // a card is worth keeping even when nothing can read it
                     if (onKeepCard != null) PaintedButton("Keep the picture and type it in", onKeepCard, Modifier.fillMaxWidth().testTag("result-keep-card"), if (ui.retryable) Tone.PAPER else Tone.MAIN, Glyph.Quill)
                     // the page can still be opened on screen and read from there, the way a browser shows it
-                    if (onOpenPage != null && !ui.offline) PaintedButton("Open the page here and pick the recipe's words", onOpenPage, Modifier.fillMaxWidth().testTag("result-open-page"), Tone.PAPER, Glyph.Globe)
+                    if (onOpenPage != null && !ui.offline) PaintedButton("Open the page here and pick the recipe’s words", onOpenPage, Modifier.fillMaxWidth().testTag("result-open-page"), Tone.PAPER, Glyph.Globe)
                     PaintedButton("Paste or type the recipe instead", onPasteInstead, Modifier.fillMaxWidth(), if (ui.retryable || onKeepCard != null) Tone.PAPER else Tone.MAIN)
                     if (onAddress != null) WebsiteTip("Is it on a website? Try its web address.", onAddress)
                     InkLink("Close", onClose, Modifier.align(Alignment.CenterHorizontally), color = p.heading)
@@ -460,7 +460,7 @@ private fun ColumnScope.Found(c: AppContainer, d: ImportDraft, onContinue: () ->
         }
     }
     Text(when (d.confidence) {
-        Confidence.HIGH -> "This came from the page's own recipe data, but nothing is read perfectly. Please give it a quick look."
+        Confidence.HIGH -> "This came from the page’s own recipe data, but nothing is read perfectly. Please give it a quick look."
         Confidence.MEDIUM -> "Some parts were worked out from the layout. Please check the details before saving."
         Confidence.LOW -> "This was guessed from the words alone, so mistakes are likely. Everything can be changed on the next page."
     }, color = p.ink, fontSize = 16.sp, lineHeight = 22.sp)

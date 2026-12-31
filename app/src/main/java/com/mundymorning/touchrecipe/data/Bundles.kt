@@ -81,7 +81,7 @@ internal object Bundles {
         } catch (e: BackupException) { dir.deleteRecursively(); throw e
         } catch (e: IOException) {
             dir.deleteRecursively()
-            throw BackupException(if (BackupManager.outOfSpace(e)) "There isn't enough free space on this phone to open the file. Nothing was changed." else broken, e)
+            throw BackupException(if (BackupManager.outOfSpace(e)) "There isn’t enough free space on this phone to open the file. Nothing was changed." else broken, e)
         }
     }
 }

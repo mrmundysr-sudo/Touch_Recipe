@@ -204,7 +204,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     var family by remember { mutableStateOf(false) }
     var newRow by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState(); var detailsAt by remember { mutableFloatStateOf(0f) }
-    val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { f -> vm.edit { it.copy(photo = f) } } ?: snack.showSnackbar("That photo couldn't be used.") } }, { scope.launch { snack.showSnackbar(it) } })
+    val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { f -> vm.edit { it.copy(photo = f) } } ?: snack.showSnackbar("That photo couldn’t be used.") } }, { scope.launch { snack.showSnackbar(it) } })
 
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) { val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) vm.flush() }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
@@ -329,7 +329,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     if (photoMenu) PaperSheet("Recipe photo", { photoMenu = false }) {
         SheetAction(Glyph.Picture, "Choose from gallery", { photoMenu = false; pickers.gallery() })
         SheetAction(Glyph.Camera, "Take a photo", { photoMenu = false; pickers.camera() })
-        if (s.candidates.size > 1) SheetAction(Glyph.Globe, "Try another picture from the page", { photoMenu = false; scope.launch { if (!vm.nextCandidate()) snack.showSnackbar("That picture couldn't be downloaded.") } })
+        if (s.candidates.size > 1) SheetAction(Glyph.Globe, "Try another picture from the page", { photoMenu = false; scope.launch { if (!vm.nextCandidate()) snack.showSnackbar("That picture couldn’t be downloaded.") } })
         if (s.photo != null) SheetAction(Glyph.Trash, "Remove photo", { val was = s.photo; photoMenu = false; vm.edit { it.copy(photo = null) }; scope.launch { snack.undoable("Photo removed") { vm.edit { it.copy(photo = was) } } } })
     }
     if (asking) {

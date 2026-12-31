@@ -35,6 +35,7 @@ import com.mundymorning.touchrecipe.data.TimerAlarm
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
+import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import kotlinx.coroutines.delay
 
@@ -109,8 +110,8 @@ private fun TimerCard(t: NamedTimer, now: Long, onName: () -> Unit, onChange: (C
                     Text(t.name, Modifier.weight(1f, false), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, maxLines = 2)
                     Ink(Glyph.Pencil, p.soft, 16.dp, Modifier.padding(start = 6.dp))
                 }
-                Text(if (done) "Time’s up!" else CookTimer.format(left), Modifier.wholeWords(true).semantics { contentDescription = if (done) "${t.name}: time's up" else "${t.name}: ${CookTimer.format(left)} left" },
-                    color = if (done) p.accent else p.ink, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 46.sp, style = TextStyle(fontFeatureSettings = "tnum, lnum"))
+                Text(if (done) "Time’s up!" else CookTimer.format(left), Modifier.wholeWords(true).semantics { contentDescription = if (done) "${t.name}: time’s up" else "${t.name}: ${CookTimer.format(left)} left" },
+                    color = if (done) p.accent else p.ink, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 46.sp, style = TextStyle(fontFamily = BodyFont, fontFeatureSettings = "tnum, lnum"))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {

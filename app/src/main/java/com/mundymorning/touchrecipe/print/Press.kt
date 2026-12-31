@@ -159,6 +159,7 @@ internal class Words(
     keep: Boolean = false, private val align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, private val whole: Boolean = false, private val mark: ((Canvas) -> Unit)? = null,
 ) : Part(before, keep) {
     private val room = max(1, ((width - indent) * Pen.FINE).toInt())
+    @android.annotation.SuppressLint("WrongConstant")   // the same number under its older name: the newer one only exists since Android 10
     private fun set(room: Int): StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, pen.paint, room).setAlignment(align).setIncludePad(false)
         .setLineSpacing((leading - pen.drop - pen.rise) * Pen.FINE, 1f).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
     val layout: StaticLayout = set(room).let { if (whole && it.lineCount in 2..4) even(it) else it }

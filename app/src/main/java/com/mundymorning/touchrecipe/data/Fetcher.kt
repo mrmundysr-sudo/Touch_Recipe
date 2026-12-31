@@ -66,7 +66,7 @@ class HttpPageFetcher : PageFetcher {
         } catch (e: java.net.SocketTimeoutException) { FetchOutcome.Failure("The site took too long to answer.", offline = true)
         } catch (e: javax.net.ssl.SSLException) { FetchOutcome.Failure("A secure connection to the site could not be made.")
         } catch (e: java.io.IOException) { FetchOutcome.Failure("The page could not be loaded: ${e.message ?: "network error"}.", offline = true)
-        } catch (e: IllegalArgumentException) { FetchOutcome.Failure(e.message ?: "That doesn't look like a web link.")
+        } catch (e: IllegalArgumentException) { FetchOutcome.Failure(e.message ?: "That doesn’t look like a web link.")
         } catch (e: Exception) { FetchOutcome.Failure("The page could not be loaded.") }
     }
 

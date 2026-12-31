@@ -20,7 +20,7 @@ const plain = '<html><head><title>Smoky Chili</title></head><body><h1>Smoky Chil
   });
   await page.route(/^https:\/\/([a-z]+\.)?example(\.com)?\//, (r) => r.fulfill({ status: 404, body: '' }));   // invented addresses never leave this machine
   await page.goto(`http://localhost:${srv.address().port}/`); await page.waitForFunction(() => window.__app); await page.waitForFunction(() => window.__app.nav.current?.name === 'hub', null, { timeout: 15000 });
-  await page.getByText("Let's cook").click(); await page.waitForTimeout(400);
+  await page.getByText("Let’s cook").click(); await page.waitForTimeout(400);
   const setPage = (html) => page.evaluate((h) => { window.__app.ctx.importer.fetcher.fetchPage = async (u) => ({ kind: 'page', body: h, finalUrl: u }); }, html);
   const openUrlSheet = async () => { await page.evaluate(() => window.__app.nav.go('import')); await page.waitForTimeout(600); await page.evaluate(() => document.querySelector('[data-art="url"]').dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }))); await page.waitForSelector('[data-testid=url-field]'); };
   const route = () => page.evaluate(() => window.__app.nav.current?.name);

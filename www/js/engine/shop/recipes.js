@@ -83,7 +83,7 @@ function applyContributions(st, input) {
       const kept = current.portions.filter((p) => p.id !== c.id);
       if (kept.length) rows[current.key] = { ...current, portions: kept }; else delete rows[current.key];
     }
-    const dst = rows[dest] ?? Line(dest, c.label, st.learnedAisles[dest] ?? N.aisle(dest), { ingredientKey: ingredient });
+    const dst = rows[dest] ?? Line(dest, c.label, st.learnedAisles[dest] ?? st.learnedAisles[c.key] ?? N.aisle(c.key, c.label), { ingredientKey: ingredient });
     const portion = { id: c.id, source: c.source, raw: c.input.raw, original: c.input.original, base: round(c.input.quantity * UnitSize[c.input.unit].factor), unit: c.input.unit, mealOrigin: c.origin };
     rows[dest] = { ...dst, portions: [...dst.portions.filter((p) => p.id !== c.id), portion] };
   }

@@ -68,7 +68,7 @@ class AutoBackup(private val context: Context, private val backup: BackupManager
         try {
             val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
             val name = "Touch Recipe backup ${Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()}.zip"
-            made = DocumentsContract.createDocument(resolver, parent, "application/zip", name) ?: throw BackupException("The folder can't be used any more.")
+            made = DocumentsContract.createDocument(resolver, parent, "application/zip", name) ?: throw BackupException("The folder can’t be used any more.")
             prefs.setAutoBackup(s.copy(writing = made.toString()))
             backup.save(made)
             val files = (listOf(AutoBackupFile(made.toString(), name, now)) + s.files).sortedByDescending { it.at }
@@ -77,7 +77,7 @@ class AutoBackup(private val context: Context, private val backup: BackupManager
             true
         } catch (e: Exception) {
             made?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
-            prefs.setAutoBackup(s.copy(writing = null, problem = (e as? BackupException)?.message ?: "The folder “${s.folderName}” can't be used any more. Choose it again, or pick another."))
+            prefs.setAutoBackup(s.copy(writing = null, problem = (e as? BackupException)?.message ?: "The folder “${s.folderName}” can’t be used any more. Choose it again, or pick another."))
             false
         }
     } }

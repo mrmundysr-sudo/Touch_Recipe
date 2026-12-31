@@ -47,11 +47,11 @@ export function recordingEntrySheet(ctx, nav, { native = new RecordingNative() }
       h('li', null, 'Stop the recording, come back here and choose it.'));
     const go = async () => {
       close(false);
-      try { const path = await native.pickVideo(); if (path) nav.go(Routes.RECORDING, { videoPath: path }); } catch { say("That recording couldn't be opened."); }
+      try { const path = await native.pickVideo(); if (path) nav.go(Routes.RECORDING, { videoPath: path }); } catch { say("That recording couldn’t be opened."); }
     };
     return h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'Import a screen recording'),
       h('p', { class: 'sheet-note' }, 'Record the recipe as you scroll it. Touch Recipe turns the recording into one recipe. It all happens on this phone.'),
-      steps, h('p', { class: 'sheet-note' }, "Keep the original recording in Photos if you'd like to refer to it later."),
+      steps, h('p', { class: 'sheet-note' }, "Keep the original recording in Photos if you’d like to refer to it later."),
       bigButton('Choose a recording', go, { testid: 'rec-choose' }), textButton('Not now', () => close()));
   } });
 }
@@ -279,7 +279,7 @@ export function recordingScreen(params, ctx, nav) {
   function deleteTarget() {
     const lf = targetFrame(); if (!lf) return;
     if (boxMode) setBox(false);
-    if (res.view.frames.length <= 1) { say("That's the only page."); return; }
+    if (res.view.frames.length <= 1) { say("That’s the only page."); return; }
     const n = res.view.frames.findIndex((F) => F.fi === lf.fi) + 1;
     push({ type: 'deleteFrame', fi: lf.fi }); say(`Page ${n} deleted. Undo brings it back.`, { ms: 4000 });
   }
@@ -384,7 +384,7 @@ export function recordingScreen(params, ctx, nav) {
     sheet({ label: 'More', content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'More'),
       h('p', { class: 'sheet-note' }, 'Drag to the right along words to add them to the recipe. Drag to the left to take them out. Scroll up and down as usual. The box tool draws one box; then choose what it holds (Title, Notes, Time, Ingredients or Steps) by swiping the label, and tap it to accept. Words you add afterwards take the category you chose last. The eraser clears the page most in view, and the page icon deletes it. Only coloured words become the recipe.'),
       model ? bigButton('Type text onto this page', () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'add'); }, { primary: false, testid: 'rec-more-type' }) : null,
-      model ? bigButton("Retype this page's text", () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'replace'); }, { primary: false, testid: 'rec-more-retype' }) : null,
+      model ? bigButton("Retype this page’s text", () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'replace'); }, { primary: false, testid: 'rec-more-retype' }) : null,
       model && model.frames[0] && model.frames[0].reads ? bigButton('Share a reading report (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reading report', readingReport(model.frames, { label: 'picture' })); if (!ok) say('Sharing is not available here.'); }, { primary: false, testid: 'rec-more-report' }) : null,
       model && model.frames[0] && model.frames[0].reads ? bigButton('Share the raw reads (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reads', JSON.stringify(evaluationBundle(model.frames, null))); if (!ok) say('Sharing is not available here.'); }, { primary: false }) : null,
       textButton('Close', () => close())) });
@@ -423,7 +423,7 @@ export function recordingScreen(params, ctx, nav) {
       await cleanup();
       nav.go(Routes.RESCUE, {}, { replace: true }); if (got.moved) say(`“${got.moved}” is kept under Unfinished recipes.`);
     } catch (e) {
-      console.error('Recording finish failed', e); finished = false; busyHide(); say((e && e.userMessage) || (e && e.message) || "That didn't work. Nothing was lost; try again.");
+      console.error('Recording finish failed', e); finished = false; busyHide(); say((e && e.userMessage) || (e && e.message) || "That didn’t work. Nothing was lost; try again.");
     }
   }
 
@@ -437,7 +437,7 @@ export function recordingScreen(params, ctx, nav) {
   const busyHide = () => { busy.style.display = 'none'; };
   const busyMsg = (m) => { const p = busy.querySelector('[data-testid=rec-status]'); if (p) p.textContent = m; };
   function failed(msg) {
-    mount(busy, h('div', { class: 'rec-busy-card', 'aria-live': 'polite' }, h('h2', { class: 'sheet-title' }, params.build ? "We couldn't open that" : "We couldn't use that recording"), h('p', { 'data-testid': 'rec-error' }, msg),
+    mount(busy, h('div', { class: 'rec-busy-card', 'aria-live': 'polite' }, h('h2', { class: 'sheet-title' }, params.build ? "We couldn’t open that" : "We couldn’t use that recording"), h('p', { 'data-testid': 'rec-error' }, msg),
       h('p', { class: 'sheet-note' }, params.build ? 'Nothing was saved. Paste or Type Recipe also works.' : 'Nothing was saved. Screenshots or Paste or Type Recipe also work.'), bigButton('Back to Import', () => { nav.backOr(Routes.IMPORT); })));
     busy.style.display = '';
   }
@@ -457,7 +457,7 @@ export function recordingScreen(params, ctx, nav) {
     } catch (e) {
       if (!alive || e instanceof RecordingCancelled || (e && e.name === 'PagesCancelled')) return;
       if (params.videoPath) await native.cleanup([params.videoPath]);
-      failed((e && e.userMessage) || (params.build ? "That couldn't be opened. Try again, or use Paste or Type Recipe." : "That recording couldn't be read. Try recording again, or import screenshots instead."));
+      failed((e && e.userMessage) || (params.build ? "That couldn’t be opened. Try again, or use Paste or Type Recipe." : "That recording couldn’t be read. Try recording again, or import screenshots instead."));
     }
   }
   const screen = { el, destroy() { alive = false; cancelled = true; cancelAnimationFrame(raf); if (!finished) cleanup(); } };

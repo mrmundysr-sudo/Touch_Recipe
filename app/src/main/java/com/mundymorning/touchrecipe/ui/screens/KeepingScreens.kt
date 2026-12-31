@@ -160,7 +160,7 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
             if (l.size > 1) item { InkLink("Remove all ${l.size} for good", { forget = l }, icon = Glyph.Trash, color = p.error) }
         }
     }
-    open?.let { k -> PaperSheet(k.title.ifBlank { "Untitled recipe" }, { open = null }) { PaintedButton("Bring back", { open = null; back(k) }, Modifier.fillMaxWidth(), Tone.GREEN, Glyph.Undo); RecipeGlance(k.recipe, c) } }
+    open?.let { k -> PaperSheet(k.title.ifBlank { "Untitled recipe" }, { open = null }) { PaintedButton("Bring back", { open = null; back(k) }, Modifier.fillMaxWidth().testTag("bring-back-now"), Tone.GREEN, Glyph.Undo); RecipeGlance(k.recipe, c) } }
     forget?.let { l ->
         ConfirmDialog(if (l.size == 1) "Remove “${l[0].title}” for good?" else "Remove ${l.size} recipes for good?", "The recipe, its story, its photos and the original card are deleted from this phone. This can’t be undone.".let { if (l.size == 1) it else it.replace("The recipe, its story, its photos and the original card are", "The recipes, their stories, their photos and the original cards are") },
             "Remove for good", destructive = true, onDismiss = { forget = null }, onConfirm = { forget = null; scope.launch { withContext(Dispatchers.IO) { c.housekeeping.removeForGood(l.map { it.id }) }; snack.say(if (l.size == 1) "Removed for good." else "${l.size} recipes removed for good.") } })

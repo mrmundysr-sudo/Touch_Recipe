@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import com.mundymorning.touchrecipe.core.search.SearchWords
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -235,7 +236,7 @@ private fun Welcome(onDone: () -> Unit, onRestore: () -> Unit) = Dialog({}, Dial
         WelcomeLine(Glyph.Lock, "Only yours.", "Everything stays on this phone. No account, no ads.")
       }
         Box(Modifier.fillMaxWidth().height(1.5.dp).background(p.rule.copy(alpha = if (words.canScrollForward) 0.7f else 0f)))
-        PaintedButton("Let's cook", onDone, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("welcome-done"))
+        PaintedButton("Let’s cook", onDone, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("welcome-done"))
         InkLink("Bring my recipes from another phone", onRestore, Modifier.testTag("welcome-restore"), Glyph.Phone, size = 15.sp)
     }
 }
@@ -254,11 +255,12 @@ private fun WelcomeLine(icon: ImageVector, what: String, does: String) {
 /** "Stove → Cook Mode or active recipe": with nothing in progress, pick what to cook. Tonight's dishes come first. */
 @Composable
 fun CookChooser(c: AppContainer, recipes: List<Recipe>, tonight: Set<String>, onDismiss: () -> Unit, onImport: () -> Unit, onPick: (String) -> Unit) =
-    PaperSheet("What are we cooking?", onDismiss, if (recipes.isEmpty()) "You don't have any recipes yet. Bring one in first, then come back to the stove." else null, scroll = false) {
+    PaperSheet("What are we cooking?", onDismiss, if (recipes.isEmpty()) "You don’t have any recipes yet. Bring one in first, then come back to the stove." else null, scroll = false) {
         val p = paperNow; var query by remember { mutableStateOf("") }
         if (recipes.isEmpty()) { PaintedButton("Bring in a recipe", onImport, Modifier.fillMaxWidth()); return@PaperSheet }
         val all = remember(recipes, query) {
-            recipes.filter { r -> r.directions.any { !it.header } && (query.isBlank() || query.trim().lowercase().split(' ').all { it in r.searchText }) }
+            val words = SearchWords.of(query)
+            recipes.filter { r -> r.directions.any { !it.header } && SearchWords.allIn(r.searchText, words) }
                 .sortedWith(compareByDescending<Recipe> { it.id in tonight }.thenByDescending { it.favorite }.thenBy { it.title.lowercase() })
         }
         if (recipes.size > 8) SearchField(query, { query = it }, "Title, ingredient, person…", tag = "cook-search")

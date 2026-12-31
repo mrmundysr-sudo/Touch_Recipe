@@ -8,7 +8,7 @@ import { Kept, KEEP_VERSIONS, sameContent, keepingWhatOnlyIHave, mark } from '..
 import * as Cat from '../engine/categories.js';
 import * as M from '../engine/meals.js';
 import { addDays, fromIso } from '../engine/planner.js';
-import { GroceryCore, emptyState as emptyList } from '../engine/shop/core.js';
+import { GroceryCore, emptyState as emptyList, placed } from '../engine/shop/core.js';
 import { emptyPlanner } from '../engine/shop/backup.js';
 import * as Recipes from '../engine/shop/recipes.js';
 
@@ -104,7 +104,7 @@ export class Repository {
     st.meals = Object.fromEntries(Object.values(st.meals).map(M.withId).map((m) => [m.id, m]));
     st.cookbooks = Object.fromEntries((Array.isArray(st.cookbooks) ? st.cookbooks : Object.values(st.cookbooks ?? {})).filter((b) => b?.id).map((b) => [b.id, b]));
     const shop = { ...emptyShop(), ...st.shop };
-    shop.list = { ...emptyList(), ...shop.list };
+    shop.list = placed({ ...emptyList(), ...shop.list });
     shop.planner = { ...emptyPlanner(), ...shop.planner };
     st.shop = shop; st.version = 2; delete st.aisles;
     return st;
@@ -271,7 +271,7 @@ export class Repository {
     const all = this.state.categories;
     const c = all.find((x) => x.id === id);
     if (!c) return { ok: false, reason: 'Category not found.' };
-    if (c.builtIn) return { ok: false, reason: "Built-in categories can't be renamed. Turn them off instead." };
+    if (c.builtIn) return { ok: false, reason: "Built-in categories can’t be renamed. Turn them off instead." };
     const v = Cat.validateRename(id, name, all);
     if (v.ok) { c.name = v.name; this._changed(); }
     return v;

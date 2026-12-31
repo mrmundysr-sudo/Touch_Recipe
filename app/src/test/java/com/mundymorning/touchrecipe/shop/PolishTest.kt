@@ -33,6 +33,18 @@ class PolishTest {
             assertEquals(k,v,Names.aisle(Names.key(k)))
         }
     }
+    /** The same names, and the same list of words, as the iPhone app. */
+    @Test fun everythingHasItsAisle() {
+        val said=kotlinx.serialization.json.Json.decodeFromString<List<List<String>>>(javaClass.classLoader!!.getResourceAsStream("aisles.json")!!.use{it.readBytes().decodeToString()})
+        assertTrue(said.size>450)
+        assertEquals(emptyList<String>(),said.mapNotNull{(name,aisle)->Names.aisle(Names.key(name),name).takeIf{it!=aisle}?.let{"$name: $it, not $aisle"}})
+    }
+    @Test fun whatWasOnceUnknownMovesToItsAisleButNotAwayFromTheShoppersOwn() {
+        val c=GroceryCore();c.add(Parse.lines("buttermilk\ncumin\nzorblax\nchuck roast"))
+        c.move(setOf("cumin"),"Other")
+        val old=c.state.copy(lines=c.state.lines.mapValues{(_,l)->l.copy(aisle="Other")})
+        assertEquals(mapOf("buttermilk" to "Dairy","cumin" to "Other","zorblax" to "Other","chuck roast" to "Meat & seafood"),old.placed().lines.mapValues{it.value.aisle})
+    }
     @Test fun renameMovesTheRowSoLaterAddsMerge() {
         val c=GroceryCore();c.add(Parse.lines("2 chese"))
         assertTrue(c.rename("chese","cheese"))

@@ -63,8 +63,8 @@ abstract class PagesBase(private val tag: String) {
             for (d in listOf(1, 5, 9, 14, 20, 26)) c.repo.addMeal(today.withDayOfMonth(d), c.repo.getRecipe("soup")!!, 4)
             com.mundymorning.touchrecipe.shop.RecipeShopping.add(c.shoppingList(), c.repo.getRecipe("roast")!!, 6, null)
         }
-        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.waitText("Let's cook"); shot("welcome")
-        rule.onNodeWithText("Let's cook").performClick(); rule.waitTag("counter-note"); shot("home")
+        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.waitText("Let’s cook"); shot("welcome")
+        rule.onNodeWithText("Let’s cook").performClick(); rule.waitTag("counter-note"); shot("home")
         rule.mainClock.autoAdvance = false; rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.55f, height * 0.60f)) }
         repeat(40) { rule.mainClock.advanceTimeBy(32); org.robolectric.shadows.ShadowLooper.idleMainLooper() }; shot("home_names"); rule.mainClock.autoAdvance = true; rule.mainClock.advanceTimeBy(8000)
         rule.tapArt("stove"); rule.waitText("What are we cooking?"); rule.waitTag("cook-pick:roast"); shot("home_stove"); rule.clickTag("cook-pick:roast"); rule.waitTag("step-number"); rule.tapArt("next"); rule.systemBack()

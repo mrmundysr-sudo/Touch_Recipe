@@ -61,13 +61,13 @@ export class VisionOcr {
   get available() { return !!plugin('TouchRecipeOcr'); }
   async recognizeImage(blob) {
     const p = plugin('TouchRecipeOcr');
-    if (!p) throw new OcrUnavailable("Text recognition isn't available on this device.");
-    try { return (await p.recognizeImage({ image: await blobToB64(blob) })).text || ''; } catch { throw new OcrUnavailable("Text recognition isn't available right now."); }
+    if (!p) throw new OcrUnavailable("Text recognition isn’t available on this device.");
+    try { return (await p.recognizeImage({ image: await blobToB64(blob) })).text || ''; } catch { throw new OcrUnavailable("Text recognition isn’t available right now."); }
   }
   /** forceOcr: skip the PDF's text layer and read the rendered pages instead (the layer can be damaged by web-font ligatures). */
   async recognizePdf(blob, { forceOcr = false } = {}) {
     const p = plugin('TouchRecipeOcr');
-    if (!p) throw new OcrUnavailable("Text recognition isn't available on this device.");
+    if (!p) throw new OcrUnavailable("Text recognition isn’t available on this device.");
     try { const r = await p.recognizePdf({ pdf: await blobToB64(blob), maxPages: 6, forceOcr }); return { ...pdfText(r), pages: r.pages || 0 }; } catch { throw new OcrUnavailable("That PDF could not be read."); }
   }
   async extractPdfImages(blob) {
@@ -237,7 +237,7 @@ export class ImportService {
   }
   async fromUrl(raw, onStatus) {
     const url = this.normalizeUrl(raw);
-    if (!url) throw new ImportFailure("That doesn't look like a web link. Check the address and try again.");
+    if (!url) throw new ImportFailure("That doesn’t look like a web link. Check the address and try again.");
     let host = ''; try { host = new URL(url).hostname.toLowerCase(); } catch { /* ignore */ }
     const social = socialHosts.some((s) => host === s || host.endsWith('.' + s));
     onStatus(`Contacting ${host.replace(/^www\./, '')}…`);
@@ -254,12 +254,12 @@ export class ImportService {
           const t = Text.parse(og, ImportMethod.SOCIAL_CAPTION, r.finalUrl);
           if (t.recipe.ingredients.length || t.recipe.directions.length || social) {
             draft = { ...t, recipe: { ...t.recipe, sourceUrl: r.finalUrl, sourceName: host.replace(/^www\./, ''), title: t.recipe.title.trim() ? t.recipe.title : draft.recipe.title },
-              warnings: [warn('recipe', 'Social platforms rarely share full recipes. We used the post\'s public caption; the rest may need to be typed in or pasted.', Severity.WARNING), ...t.warnings.filter((w) => w.severity !== Severity.INFO)],
+              warnings: [warn('recipe', 'Social platforms rarely share full recipes. We used the post’s public caption; the rest may need to be typed in or pasted.', Severity.WARNING), ...t.warnings.filter((w) => w.severity !== Severity.INFO)],
               imageCandidates: draft.imageCandidates, confidence: Confidence.LOW };
           }
         }
       }
-      if (/just a moment/i.test(r.body) && !draft.recipe.ingredients.length) throw new ImportFailure('This site asked for a browser check, so the recipe couldn\'t be read. Open the page in your browser, copy the recipe text, and use Paste or Type Recipe.', { blocked: true });
+      if (/just a moment/i.test(r.body) && !draft.recipe.ingredients.length) throw new ImportFailure('This site asked for a browser check, so the recipe couldn’t be read. Open the page in your browser, copy the recipe text, and use Paste or Type Recipe.', { blocked: true });
       return this.withPhotoCandidates(this.withSource({ ...draft, recipe: { ...draft.recipe, sourceUrl: draft.recipe.sourceUrl ?? r.finalUrl } }, { kind: 'WEB', url: r.finalUrl, text: pageText(r.body) }), onStatus);
     }
     if (r.kind === 'blocked') throw new ImportFailure(`${r.message} Open the page in your browser, copy the recipe text, and use Paste or Type Recipe — your original link will be kept if you paste it in the source field.`, { blocked: true });
@@ -301,7 +301,7 @@ export class ImportService {
     for (let k = 0; k < list.length; k += 3) {
       const batch = await Promise.all(list.slice(k, k + 3).map(async (url, j) => {
         const order = k + j, blob = await this.fetcher.fetchBytes(url); if (!blob) return null;
-        const a = await analyzeImage(blob); return a ? { id: `web:${order}`, label: order ? `Picture ${order + 1} from the page` : "The page's main picture", source: 'web', order, blob, ...a } : null;
+        const a = await analyzeImage(blob); return a ? { id: `web:${order}`, label: order ? `Picture ${order + 1} from the page` : "The page’s main picture", source: 'web', order, blob, ...a } : null;
       }));
       found.push(...batch.filter(Boolean));
     }
@@ -477,6 +477,6 @@ export class ImportService {
     if (f.file.size > 5_000_000) throw new ImportFailure('That file is too large.');
     if (mime.includes('html') || name.endsWith('.html') || name.endsWith('.htm')) { const html = await f.file.text(); return this.withSource(Web.extract(html, null), { kind: 'WEB', text: pageText(html) }); }
     if (mime.startsWith('text/') || name.endsWith('.txt') || name.endsWith('.md')) { const t = await f.file.text(); return this.withSource(Text.parse(t), { kind: 'TEXT', text: t.slice(0, 2_000_000) }); }
-    throw new ImportFailure("This file type isn't supported yet. Supported: PDF, images, text and web pages.");
+    throw new ImportFailure("This file type isn’t supported yet. Supported: PDF, images, text and web pages.");
   }
 }

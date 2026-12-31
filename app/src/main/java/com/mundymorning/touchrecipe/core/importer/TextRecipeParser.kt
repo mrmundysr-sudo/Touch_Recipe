@@ -237,7 +237,7 @@ object TextRecipeParser {
             val starts = PictureGuess.recipeStarts(nonEmpty, ::kindOf)
             if (starts.size >= 2) warnings += ImportWarning("recipe", "This picture may hold more than one recipe (${starts.take(4).joinToString(", ") { "“${nonEmpty[it]}”" }}). Check that the title, ingredients and directions all belong to one recipe; the original picture is kept.")
         }
-        if (title.isEmpty()) warnings += ImportWarning("title", "We couldn't tell what this recipe is called. Please add a title.")
+        if (title.isEmpty()) warnings += ImportWarning("title", "We couldn’t tell what this recipe is called. Please add a title.")
         if (ingredients.none { !it.header }) warnings += ImportWarning("ingredients", "No ingredients were recognized. Check the ingredients list.")
         if (directions.none { !it.header }) warnings += ImportWarning("directions", "No directions were recognized. Check the directions.")
         warnings += ImportWarning("recipe", if (method == ImportMethod.OCR) "Text was read from a photo or file and may contain mistakes. Please check quantities and steps." else "Recipe text was interpreted automatically. Please check each field.", Severity.INFO)

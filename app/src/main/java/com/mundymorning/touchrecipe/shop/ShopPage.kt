@@ -92,7 +92,6 @@ internal object ShopPages {
         val notes = ArrayList<RowNote>(4)
         if (said.size.isNotEmpty()) notes += RowNote(said.size, NoteTone.SOFT)
         if (partly) notes += RowNote("Have " + amounts(r.atHome()) + " of " + amounts(q.groups), NoteTone.SOFT)
-        if (q.incompatible) notes += RowNote("Units need review", NoteTone.WARN) else if (q.override) notes += RowNote("Mixed units", NoteTone.WARN)
         val recipes = r.portions.mapNotNull { it.mealOrigin?.recipeName }.distinct()
         if (recipes.isNotEmpty()) notes += RowNote("For " + recipes.take(2).joinToString(", ") + (if (recipes.size > 2) " +${recipes.size - 2} more" else ""), NoteTone.RECIPE)
         products.find { it.id == r.productId }?.let { p -> notes += RowNote(listOfNotNull(p.name, p.brand, p.size).distinct().joinToString(" · "), NoteTone.SOFT) }

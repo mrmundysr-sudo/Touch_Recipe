@@ -79,7 +79,7 @@ class ImportService(
     }
 
     suspend fun fromUrl(raw: String, onStatus: (String) -> Unit): ImportDraft {
-        val url = normalizeUrl(raw) ?: throw ImportFailure("That doesn't look like a web link. Check the address and try again.")
+        val url = normalizeUrl(raw) ?: throw ImportFailure("That doesn’t look like a web link. Check the address and try again.")
         val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
         val social = socialHosts.any { host == it || host.endsWith(".$it") }
         onStatus("Contacting ${host.removePrefix("www.")}…")
@@ -98,13 +98,13 @@ class ImportService(
                         if (t.recipe.ingredients.isNotEmpty() || t.recipe.directions.isNotEmpty() || social) {
                             draft = t.copy(
                                 recipe = t.recipe.copy(sourceUrl = r.finalUrl, sourceName = host.removePrefix("www."), title = t.recipe.title.ifBlank { draft.recipe.title }),
-                                warnings = listOf(ImportWarning("recipe", "Social platforms rarely share full recipes. We used the post's public caption; the rest may need to be typed in or pasted.", Severity.WARNING)) + t.warnings.filter { it.severity != Severity.INFO },
+                                warnings = listOf(ImportWarning("recipe", "Social platforms rarely share full recipes. We used the post’s public caption; the rest may need to be typed in or pasted.", Severity.WARNING)) + t.warnings.filter { it.severity != Severity.INFO },
                                 imageCandidates = draft.imageCandidates, confidence = Confidence.LOW)
                         }
                     }
                 }
                 if (r.body.contains("Just a moment", true) && draft.recipe.ingredients.isEmpty())
-                    throw ImportFailure("This site asked for a browser check, so the recipe couldn't be read. Open the page in your browser, copy the recipe text, and use Paste or Type Recipe.", blocked = true)
+                    throw ImportFailure("This site asked for a browser check, so the recipe couldn’t be read. Open the page in your browser, copy the recipe text, and use Paste or Type Recipe.", blocked = true)
                 val snapshot = originals?.saveText(r.body, "html")
                 val source = OriginalSource(SourceKind.WEB, r.finalUrl, listOfNotNull(snapshot), com.mundymorning.touchrecipe.core.rescue.Rescue.pageText(r.body), now())
                 return draft.copy(recipe = draft.recipe.copy(sourceUrl = draft.recipe.sourceUrl ?: r.finalUrl), source = source)
@@ -174,7 +174,7 @@ class ImportService(
      * and the person types it in while looking at it.
      */
     suspend fun keepPictures(uris: List<Uri>): ImportDraft = withContext(Dispatchers.IO) {
-        val kept = uris.map { u -> originals?.copyFromUri(u, "jpg") ?: throw ImportFailure("That picture could not be kept. There may be too little room on this phone, or the picture can't be opened.", retryable = true) }
+        val kept = uris.map { u -> originals?.copyFromUri(u, "jpg") ?: throw ImportFailure("That picture could not be kept. There may be too little room on this phone, or the picture can’t be opened.", retryable = true) }
         ImportDraft(Recipe(), ImportMethod.MANUAL, Confidence.HIGH, source = OriginalSource(SourceKind.IMAGE, files = kept, capturedAt = now()))
     }
 
@@ -215,7 +215,7 @@ class ImportService(
         try {
             val layer = withContext(Dispatchers.IO) { readTextLayer(file) }
             val pageCount = layer?.pages?.size ?: PdfPages.pageCount(file)
-            if (pageCount == 0) throw ImportFailure(if (layer?.locked == true) "That PDF is password protected, so it can't be read. Open it in a PDF app and use Print or Share to make an unlocked copy, or use Paste or Type Recipe."
+            if (pageCount == 0) throw ImportFailure(if (layer?.locked == true) "That PDF is password protected, so it can’t be read. Open it in a PDF app and use Print or Share to make an unlocked copy, or use Paste or Type Recipe."
                 else "That PDF could not be opened. It may be damaged or password protected.")
             val lines = mutableListOf<TextLine>()
             val notes = mutableListOf<ImportWarning>()
@@ -332,7 +332,7 @@ class ImportService(
                 WebRecipeExtractor.extract(text, null).copy(source = OriginalSource(SourceKind.WEB, null, listOfNotNull(originals?.saveText(text, "html")), com.mundymorning.touchrecipe.core.rescue.Rescue.pageText(text), now()))
             }
             mime.startsWith("text/") || name.endsWith(".txt") || name.endsWith(".md") -> readText(f.uri).let { t -> TextRecipeParser.parse(t).copy(source = OriginalSource(SourceKind.TEXT, text = t, capturedAt = now())) }
-            else -> throw ImportFailure("This file type isn't supported yet. Supported: PDF, images, text and web pages.")
+            else -> throw ImportFailure("This file type isn’t supported yet. Supported: PDF, images, text and web pages.")
         }
     }
 

@@ -1,5 +1,6 @@
 // Touch Recipe to Touch Recipe (docs/SHARE_APP_TO_APP_PLAN.md). Sending: choose, look at the parcel, one file through the share sheet. Receiving: who it is
 // from, their words, and a clear choice for every recipe. Nothing is saved until the person taps the button. Port of ui/screens/SharingUi.kt.
+import { allIn, wordsOf } from '../engine/searchwords.js';
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { PaperPage, painted, inkLink, handwritten, sheetOf, paperBox, glyph, count } from '../ui/parts.js';
@@ -11,7 +12,7 @@ import { BackupException, blobOf, notRead } from '../data/backup.js';
 import { fetchFile } from '../data/files.js';
 import { makeShare, parseShare, importShared, classify, untouchedIn, weigh, SHARE_EXT } from '../data/share.js';
 import { plugin } from '../data/native.js';
-import { familyIsEmpty } from '../engine/models.js';
+import { familyIsEmpty, searchText } from '../engine/models.js';
 import { fromLine } from '../engine/heritage.js';
 
 const msgOf = (e) => (e instanceof BackupException ? e.message : 'That didn’t work. Nothing was changed.');
@@ -32,7 +33,7 @@ export function sendScreen(params, ctx, nav) {
     if (!all.length) { page.setBar(); page.show(emptyPage('Nothing to send yet', 'Save a recipe first. Then you can send it to anyone in the family who has Touch Recipe.')); return; }
     const family = all.some((r) => !familyIsEmpty(r.family)), hearts = all.some((r) => r.favorite);
     const list = () => {
-      const q = vm.find.trim().toLowerCase(), shown = all.filter((r) => (vm.only !== 'family' || !familyIsEmpty(r.family)) && (vm.only !== 'hearts' || r.favorite) && (!q || r.title.toLowerCase().includes(q) || (r.family?.from ?? '').toLowerCase().includes(q))), every = shown.length > 0 && shown.every((r) => vm.chosen.includes(r.id));
+      const asked = wordsOf(vm.find), shown = all.filter((r) => (vm.only !== 'family' || !familyIsEmpty(r.family)) && (vm.only !== 'hearts' || r.favorite) && allIn(searchText(r), asked)), every = shown.length > 0 && shown.every((r) => vm.chosen.includes(r.id));
       const pick = (id) => { vm.chosen = vm.chosen.includes(id) ? vm.chosen.filter((x) => x !== id) : [...vm.chosen, id]; };
       mount(chips, family || hearts ? chip('All', !vm.only, () => { vm.only = ''; list(); }) : null, family ? chip('Family recipes', vm.only === 'family', () => { vm.only = 'family'; list(); }, { 'data-testid': 'send-family' }) : null, hearts ? chip('Favorites', vm.only === 'hearts', () => { vm.only = 'hearts'; list(); }) : null,
         inkLink(every ? 'Choose none of these' : `Choose all ${shown.length}`, () => { const ids = shown.map((r) => r.id); vm.chosen = every ? vm.chosen.filter((x) => !ids.includes(x)) : [...new Set([...vm.chosen, ...ids])]; list(); }, { testid: 'send-all' }));
@@ -40,7 +41,7 @@ export function sendScreen(params, ctx, nav) {
         row.addEventListener('click', () => { pick(r.id); const on = vm.chosen.includes(r.id); row.setAttribute('aria-checked', String(on)); row.firstElementChild.classList.toggle('on', on); bar(); }); return row; }) : h('p', { class: 'soft' }, 'No recipe here matches that.')); bar();
     };
     const bar = () => page.setBar(painted(vm.chosen.length ? `Next: ${count(vm.chosen.length, 'recipe')}` : 'Choose recipes', () => { vm.choosing = false; draw(); }, { disabled: !vm.chosen.length, testid: 'send-next', icon: vm.chosen.length ? 'Forward' : null }));
-    page.show(h('p', { class: 'soft small beside-corner' }, 'They arrive just as they are here, with their photos and stories. Yours stay as they are.'), all.length > 12 ? field('Find a recipe or a person', vm.find, (x) => { vm.find = x; list(); }, { testid: 'send-find' }) : null, chips, rows); list();
+    page.show(h('p', { class: 'soft small beside-corner' }, 'They arrive just as they are here, with their photos and stories. Yours stay as they are.'), all.length > 12 ? field('Title, ingredient, person…', vm.find, (x) => { vm.find = x; list(); }, { testid: 'send-find' }) : null, chips, rows); list();
   }
 
   /** The parcel: what is inside, who it is from, a few words, and one button. */

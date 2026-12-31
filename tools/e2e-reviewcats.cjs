@@ -13,7 +13,7 @@ const TEXT = ['Smoky Weeknight Chili', 'Prep Time: 15 minutes Cook Time: 45 minu
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => true, convertFileSrc: (u) => u, Plugins: { TouchRecipeVideo: { saveImage: async () => ({ path: '/tmp/x.jpg' }), deleteFiles: async () => ({ deleted: 0 }) } } }; });
   await page.goto(`http://localhost:${srv.address().port}/`); await page.waitForFunction(() => window.__app?.nav.current?.name === 'hub', null, { timeout: 15000 });
-  await page.getByText("Let's cook").click(); await page.waitForTimeout(400);
+  await page.getByText("Let’s cook").click(); await page.waitForTimeout(400);
   await page.evaluate(() => window.__app.nav.go('import')); await page.waitForTimeout(600);
   await page.evaluate(() => document.querySelector('[data-art="text"]').dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true })));
   await page.waitForSelector('[data-testid=text-field]'); await page.fill('[data-testid=text-field]', TEXT); await page.locator('[data-testid=text-import]').click();
