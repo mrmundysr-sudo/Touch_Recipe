@@ -1,5 +1,15 @@
 {
- "about": "Invented recipes in many styles of writing. Both apps sort their lines, whole and wrapped at 42 letters, with and without headings: tests/reviewcats.test.mjs and SortingTest.kt.",
+ "about": "Invented recipes in many styles of writing. Both apps sort their lines, whole and wrapped at 42 letters, with and without headings, and find each of them on a page with what can stand around it: tests/reviewcats.test.mjs and SortingTest.kt.",
+ "widths": [28, 36, 48, 64], "nameWidths": [16, 30],
+ "around": [
+  {"above": [], "below": []},
+  {"above": ["By Rose Miller"], "below": []},
+  {"above": ["A classic with crisp edges and a soft middle."], "below": ["Submitted by Rose Miller"]},
+  {"above": ["This is the dish everybody asks for when the whole family comes together. It is easy to make and tastes even better the next day."], "below": ["Notes", "Keeps in the refrigerator for 3 days."]},
+  {"above": ["By Rose Miller", "This is the dish everybody asks for when the whole family comes together. It is easy to make and tastes even better the next day."], "below": []},
+  {"above": ["Recipe from Aunt May", "A classic with crisp edges and a soft middle."], "below": ["Cook's Notes", "It freezes well. Grandma always made two and gave one to the neighbors."]},
+  {"above": ["We had this every Sunday after church, and nobody was ever late.", "– Grandma Rose"], "below": ["Variations", "Try it with rosemary."]}
+ ],
  "recipes": [
   {"title": "Aunt Carol's Potato Salad", "times": ["Serves 8"], "ingredients": ["5 lbs. potatoes", "6 eggs, hard boiled", "1 c. mayonnaise", "2 T. mustard", "1/2 c. sweet relish", "salt & pepper", "paprika for the top"], "steps": ["Boil potatoes till tender.", "Peel and cube while warm.", "Mix mayo, mustard and relish.", "Fold in eggs and potatoes.", "Chill overnight.", "Serve cold."]},
   {"title": "Three-Bean Chili", "times": ["Makes 10 cups", "Cook: 45 min"], "ingredients": ["1.5 lb ground beef", "1 (15 oz) can black beans, drained", "2-3 jalapeños, chopped", "1-2 tbsp chili powder", "One 28-ounce can tomatoes", "Sour cream, for serving"], "steps": ["1. Cook the beef until no longer pink.", "2. Add the onion and cook 5 minutes more.", "3. Stir in everything else.", "4. Cook uncovered for 45 minutes.", "5. Serve with sour cream."]},

@@ -2,6 +2,7 @@ package com.mundymorning.touchrecipe.core
 
 import com.mundymorning.touchrecipe.core.markup.MarkupGuess
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -12,8 +13,11 @@ import org.junit.Test
 class SortingTest {
     private fun wrapped(t: String, n: Int) = t.split(' ').fold(ArrayList<String>()) { out, w -> val l = out.lastOrNull(); if (l != null && l.length + 1 + w.length <= n) out[out.lastIndex] = "$l $w" else out += w; out }
 
+    private val shared = Json.parseToJsonElement(javaClass.classLoader!!.getResourceAsStream("sorting.json")!!.use { it.readBytes().decodeToString() }).jsonObject
+    private val recipes = shared.getValue("recipes").jsonArray.map { it.jsonObject }
+    private fun JsonObject.texts(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.content }
+
     @Test fun everyLineOfRecipesInManyStylesGoesWhereItBelongs() {
-        val recipes = Json.parseToJsonElement(javaClass.classLoader!!.getResourceAsStream("sorting.json")!!.use { it.readBytes().decodeToString() }).jsonObject.getValue("recipes").jsonArray.map { it.jsonObject }
         assertEquals(24, recipes.size); val wrong = ArrayList<String>()
         for (r in recipes) for (width in listOf(999, 42)) for (heads in listOf(true, false)) {
             fun all(key: String) = r.getValue(key).jsonArray.map { it.jsonPrimitive.content }
@@ -25,6 +29,25 @@ class SortingTest {
             lines.forEachIndexed { i, (t, want) -> if (got[i] != want) wrong += "$title ($width${if (heads) "" else ", no headings"}): “$t” is $want, not ${got[i]}" }
         }
         assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** The same recipes on pages of a cookbook (the name in large letters, narrow and wide columns) and as pasted text, with what can stand around them. */
+    @Test fun theFirstGuessKeepsTheWholeRecipeAndWhatIsWrittenAroundIt() {
+        val wrong = ArrayList<String>(); var pages = 0
+        val sizes = listOf(0 to 0) + shared.texts("widths").flatMap { w -> shared.texts("nameWidths").map { w.toInt() to it.toInt() } }
+        for (r in recipes) for (around in shared.getValue("around").jsonArray.map { it.jsonObject }) for (heads in listOf(true, false)) for ((width, nameWidth) in sizes) {
+            val rows = ArrayList<Pair<String, String>>(); val title = r.getValue("title").jsonPrimitive.content
+            fun add(list: List<String>, cat: String, n: Int = 0) = list.forEach { t -> (if (n > 0) wrapped(t, n) else listOf(t)).forEach { rows += it to cat } }
+            add(listOf(title), "title", nameWidth); val name = rows.size
+            add(around.texts("above"), "notes", width); add(r.texts("times"), "time", width); if (heads) add(listOf("Ingredients"), "ingredients"); add(r.texts("ingredients"), "ingredients", width)
+            if (heads) add(listOf("Directions"), "steps"); add(r.texts("steps").mapIndexed { i, t -> if (heads) "${i + 1}. $t" else t }, "steps", width); add(around.texts("below"), "notes", width)
+            var y = 0.06; val lines = rows.mapIndexed { i, (text, _) -> val h = if (width > 0 && i < name) 0.026 else 0.014; MarkupGuess.GLine("l$i", text, y, h).also { y += h * 1.45 } }
+            val (ids, _) = MarkupGuess.guessRecipe(lines, written = width == 0); pages++
+            val kept = lines.filter { it.id in ids }; val cats = MarkupGuess.catsForLines(kept.map { it.text }, kept.map { if (width > 0) it.h else 0.0 })
+            val got = kept.indices.associate { kept[it].id to cats[it] }
+            rows.forEachIndexed { i, (text, want) -> if (got["l$i"] != want) wrong += "$title ($width/$nameWidth${if (heads) "" else ", no headings"}): “$text” is $want, not ${got["l$i"] ?: "left out"}" }
+        }
+        assertEquals(3024, pages); assertEquals("${wrong.size} lines", emptyList<String>(), wrong.take(12))
     }
 
     @Test fun whatLooksLikeATimeAStepNumberOrATitleAndIsNone() {

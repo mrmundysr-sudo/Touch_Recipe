@@ -24,7 +24,7 @@
 import { splitWords, levenshtein } from './readmerge.js';
 import { findOverlap } from './framejoin.js';
 import { resolve as resolveCats } from './livesel.js';
-import { catsForLines } from './recipeguess.js';
+import { catsForLines, letterSize } from './recipeguess.js';
 
 const SEAM_GAP = 26;
 const MAX_REPEAT_WORDS = 30;
@@ -271,7 +271,7 @@ export function resolve(doc, actions, width) {
   const guessed = [];
   for (const F of view.frames) for (const l of F.lines) if (l.bubbled && !l.hidden) guessed.push(l);
   const whole = wholeLines(guessed);
-  const guessCats = catsForLines(whole.map((rows) => rows.map((l) => l.text).join(' ')));
+  const guessCats = catsForLines(whole.map((rows) => rows.map((l) => l.text).join(' ')), whole.map((rows) => (rows[0].of == null ? letterSize(rows[0]) : 0)));
   const initial = new Map();
   whole.forEach((rows, i) => { for (const l of rows) for (const w of l.words) if (!w.dim) for (const k of withLinks([w.id])) initial.set(k, guessCats[i]); });
   // the person's actions, in the shape the category rules read (ids filtered to words that are on screen, join words kept together)

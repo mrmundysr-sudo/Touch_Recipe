@@ -36,6 +36,7 @@ function guessText(doc) {
     const had = lines[lines.length - 1];
     if (had && l.of === of) { had.text += ` ${l.text}`; had.rows.push(l); continue; }
     if (had) rows += Math.ceil(had.text.length / 46);
+    if (had && l.of > of + 1) lines.push({ text: '', page: had.page, box: had.box, rows: [] });   // an empty line stood here
     lines.push({ text: l.text, page: Math.floor(rows / 26), box: { ...l.box, y: 0.05 + (rows % 26) * 0.034, h: 0.026 }, rows: [l] }); of = l.of;
   }
   const pages = [...new Set(lines.map((l) => l.page))].map((n) => ({ lines: lines.filter((l) => l.page === n) }));

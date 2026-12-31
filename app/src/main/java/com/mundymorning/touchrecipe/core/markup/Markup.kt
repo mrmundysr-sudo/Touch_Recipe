@@ -198,7 +198,7 @@ object Markup {
         val lay = layout(view, width)
         // the app's guess is where the person starts: it is already kept, and already sorted into categories
         val guessed = wholeLines(view.frames.flatMap { f -> f.lines.filter { it.bubbled } })
-        val guessCats = MarkupGuess.catsForLines(guessed.map { rows -> rows.joinToString(" ") { it.text } })
+        val guessCats = MarkupGuess.catsForLines(guessed.map { rows -> rows.joinToString(" ") { it.text } }, guessed.map { rows -> if (rows[0].of < 0) rows[0].box.h.toDouble() else 0.0 })
         val initial = LinkedHashMap<String, String>()
         guessed.forEachIndexed { i, rows -> for (l in rows) for (w in l.words) initial[w.id] = guessCats[i] }
         val steps = ArrayList<MAction>()

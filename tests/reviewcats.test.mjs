@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { mergeReads } from '../www/js/engine/readmerge.js';
 import { resolve, assembleLines, linesOfIds, wordLook } from '../www/js/engine/recstate.js';
 import { plainDocument } from '../www/js/data/pages.js';
-import { catsForLines, guessBoxCategory, lineKind } from '../www/js/engine/recipeguess.js';
+import { catsForLines, guessBoxCategory, guessRecipe, lineKind } from '../www/js/engine/recipeguess.js';
 import { linesToText, resolve as resolveCats } from '../www/js/engine/livesel.js';
 import * as Text from '../www/js/engine/textparser.js';
 
@@ -28,7 +28,7 @@ test('first sort: headings set the section, the first short line is the title, m
 });
 
 /** Twenty-four invented recipes in many styles, as they come from a pasted text and from a narrow photo, with and without headings. (Kotlin: SortingTest) */
-const SORTING = JSON.parse(readFileSync(new URL('./fixtures/sorting.json', import.meta.url))).recipes;
+const SORTED = JSON.parse(readFileSync(new URL('./fixtures/sorting.json', import.meta.url))), SORTING = SORTED.recipes;
 const wrapped = (t, n) => t.split(' ').reduce((out, w) => { const l = out[out.length - 1]; if (out.length && `${l} ${w}`.length <= n) out[out.length - 1] = `${l} ${w}`; else out.push(w); return out; }, []);
 test('first sort: every line of recipes in many styles goes where it belongs', () => {
   assert.equal(SORTING.length, 24); const wrong = [];
@@ -38,6 +38,21 @@ test('first sort: every line of recipes in many styles goes where it belongs', (
     const got = catsForLines(lines.map(([t]) => t)); lines.forEach(([t, want], i) => { if (got[i] !== want) wrong.push(`${r.title} (${width}${heads ? '' : ', no headings'}): “${t}” is ${want}, not ${got[i]}`); });
   }
   assert.deepEqual(wrong, []);
+});
+/** The same recipes on pages of a cookbook (the name in large letters, narrow and wide columns) and as pasted text, with what can stand around them. */
+test('first guess: the whole recipe is kept and sorted, with its name, who it is from, the words about it and its notes', () => {
+  const wrong = []; let pages = 0;
+  for (const r of SORTING) for (const { above, below } of SORTED.around) for (const heads of [true, false]) for (const [width, nameWidth] of [[0, 0], ...SORTED.widths.flatMap((w) => SORTED.nameWidths.map((n) => [w, n]))]) {
+    const rows = [], add = (list, cat, n) => list.forEach((t) => (n ? wrapped(t, n) : [t]).forEach((l) => rows.push([l, cat])));
+    add([r.title], 'title', nameWidth); const name = rows.length;
+    add(above, 'notes', width); add(r.times, 'time', width); if (heads) add(['Ingredients'], 'ingredients'); add(r.ingredients, 'ingredients', width);
+    if (heads) add(['Directions'], 'steps'); add(r.steps.map((t, i) => (heads ? `${i + 1}. ${t}` : t)), 'steps', width); add(below, 'notes', width);
+    let y = 0.06; const lines = rows.map(([text], i) => { const h = width && i < name ? 0.026 : 0.014, line = { id: `l${i}`, text, box: { x: 0.1, y, w: 0.6, h }, words: [] }; y += h * 1.45; return line; });
+    guessRecipe({ frames: [{ lines }], noOverlap: true }, { written: !width }); pages++;
+    const kept = lines.filter((l) => l.bubbled), cats = catsForLines(kept.map((l) => l.text), kept.map((l) => (width ? l.box.h : 0)));
+    rows.forEach(([text, want], i) => { const got = lines[i].bubbled ? cats[kept.indexOf(lines[i])] : 'left out'; if (got !== want) wrong.push(`${r.title} (${width || 'pasted'}/${nameWidth}${heads ? '' : ', no headings'}, ${above.length}+${below.length}): “${text}” is ${want}, not ${got}`); });
+  }
+  assert.equal(pages, 3024); assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} lines`);
 });
 test('first sort: what looks like a time, a step number or a title and is none', () => {
   const kinds = { step: ['Cook the rice for 15 minutes.', 'Prep the vegetables the night before.', '1. Mix', '2) Fold in the berries', '3 - Bake', 'Step 4: Cool on a rack', 'Cream butter and sugar until light.'],
