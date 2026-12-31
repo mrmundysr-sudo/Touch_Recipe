@@ -5,12 +5,47 @@ name: Reader probe
 
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: What to read
+        type: choice
+        options: [pages, pdf]
+        default: pages
 
 permissions:
   contents: read
 
 jobs:
+  # PDFs with a text layer, read with the app's own code: columns and rows, as written by a program, by a Mac and by a browser.
+  pdf:
+    if: inputs.what == 'pdf'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build the probe from the app's reading code
+        run: |
+          mkdir -p "$RUNNER_TEMP/pdf"
+          python3 -I tools/ocr_probe/build_pdf_probe.py "$RUNNER_TEMP/pdf/pdfprobe.swift"
+          swiftc "$RUNNER_TEMP/pdf/pdfprobe.swift" -o "$RUNNER_TEMP/pdf/pdfprobe"
+      - name: Read the PDFs and compare with the truth
+        run: |
+          cd "$RUNNER_TEMP/pdf"
+          node "$GITHUB_WORKSPACE/tools/ocr_probe/judge_pdf.mjs" make "$PWD"
+          ./pdfprobe make mac.pdf
+          for f in browser browser2; do "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="$PWD/$f.pdf" "file://$PWD/$f.html" 2>/dev/null || echo "no $f.pdf"; done
+          bad=0
+          for f in *.pdf; do
+            ./pdfprobe "$f" facts > "${f%.pdf}.txt"; grep '^FACT' "${f%.pdf}.txt" | head -190
+            node "$GITHUB_WORKSPACE/tools/ocr_probe/judge_pdf.mjs" "${f%.pdf}.txt" "${f%.pdf}" || bad=1
+          done
+          exit $bad
+
   probe:
+    if: inputs.what != 'pdf'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
