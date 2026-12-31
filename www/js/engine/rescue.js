@@ -29,7 +29,9 @@ export const openName = (recipe) => `open-${recipe.id}`;
 export const draftFromImport = (d, photoFile = null) => newDraft({ id: openName(d.recipe), recipe: photoFile && !d.recipe.photo ? { ...d.recipe, photo: photoFile } : d.recipe, source: d.source || emptySource(), imageCandidates: d.imageCandidates || [], findings: validate(d).warnings.filter((w) => w.severity !== 'INFO').map((w) => w.message), helpNotes: d.helpNotes || [] });
 /** What the import check found, in words. Older drafts hold more than the words. */
 export const findings = (d) => (d.findings || []).filter((f) => f?.severity !== 'INFO').map((f) => (typeof f === 'string' ? f : f?.message)).filter(Boolean);
-export const state = (draft) => ({ draft, selecting: false, selection: [] });
+/** What an unfinished recipe lacks (one from a backup, or written by an older version) is filled in, so the page always opens. */
+const complete = (d) => ({ ...d, source: { ...emptySource(), ...d.source }, helpNotes: d.helpNotes ?? [], findings: d.findings ?? [], imageCandidates: d.imageCandidates ?? [], undo: d.undo ?? [], redo: d.redo ?? [] });
+export const state = (draft) => ({ draft: complete(draft), selecting: false, selection: [] });
 export const recipeOf = (s) => s.draft.recipe;
 export const canUndo = (s) => s.draft.undo.length > 0;
 export const canRedo = (s) => s.draft.redo.length > 0;

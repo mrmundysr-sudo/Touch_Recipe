@@ -66,7 +66,7 @@ export function couponsScreen(params, ctx, nav) {
   }
   async function brightness() {
     const p = plugin('TouchRecipeOcr');
-    if (!p?.setBrightness) { say('Turn up the screen brightness in Control Centre.'); return; }
+    if (!p?.setBrightness) { say('Turn up the screen brightness in Control Center.'); return; }
     if (bright != null) { await p.setBrightness({ value: bright }); bright = null; } else { bright = (await p.setBrightness({ value: 1 }))?.previous ?? 0.6; }
     render();
   }

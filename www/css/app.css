@@ -88,6 +88,7 @@ html[data-reduced='1'] .glow.flash { animation-duration: 250ms; }
 .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .back-chip { width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid var(--brass); background: rgba(251, 244, 230, .95); color: var(--ink); font-size: calc(24px * var(--ts)); font-weight: 700; }
 .icon-btn { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: calc(24px * var(--ts)); font-weight: 700; color: var(--tomato); }
+.icon-btn:disabled { opacity: .32; }
 .big-btn { min-height: 52px; padding: 0 20px; border-radius: 14px; font-size: calc(16px * var(--ts)); font-weight: 600; border: 1.5px solid transparent; } .big-btn.wide { width: 100%; }
 .big-btn.primary { background: var(--tomato); color: #fff; }
 .big-btn.outline { background: transparent; color: var(--primary); border-color: var(--outline); }
@@ -99,7 +100,9 @@ html[data-reduced='1'] .glow.flash { animation-duration: 250ms; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .snack-host { position: fixed; left: 0; right: 0; top: calc(var(--safe-t) + 68px); display: flex; justify-content: center; z-index: 50; pointer-events: none; }
-.snack { pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: min(92vw, 520px); background: #2A2118; color: #F6EBD6; border-radius: 12px; padding: 12px 16px; font-size: calc(15px * var(--ts)); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: fadein .18s ease both; }
+.snack-host.low { top: auto; bottom: calc(var(--safe-b) + 168px); }
+.snack-host.low .snack:not(:has(button)) { pointer-events: none; }  /* a finger that starts here still moves the page beneath */
+.snack { pointer-events: auto; touch-action: none; display: flex; align-items: center; gap: 12px; max-width: min(92vw, 520px); background: #2A2118; color: #F6EBD6; border-radius: 12px; padding: 12px 16px; font-size: calc(15px * var(--ts)); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: fadein .18s ease both; }
 .snack-action { background: transparent; border: 0; color: #FFB68A; font-weight: 700; font-size: calc(15px * var(--ts)); min-height: 36px; padding: 0 6px; }
 .sheet-snack { display: flex; justify-content: center; min-height: 0; }
 

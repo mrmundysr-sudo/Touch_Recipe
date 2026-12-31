@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -45,6 +47,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.R
 import com.mundymorning.touchrecipe.core.importer.TextLine
 import com.mundymorning.touchrecipe.core.importer.TextRecipeParser
 import com.mundymorning.touchrecipe.core.markup.*
@@ -68,7 +71,7 @@ sealed interface MarkupState {
 }
 
 /** The word-by-word review of a picture, a PDF or pasted text: the page, the app's first guess, and the person's swipes and boxes on top. */
-class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft) : ViewModel() {
+class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft, private val look: Lettering) : ViewModel() {
     val state = androidx.compose.runtime.mutableStateOf<MarkupState>(MarkupState.Loading("Opening the pages…"))
     var actions by mutableStateOf(listOf<MAction>()); private set
     var redo by mutableStateOf(listOf<MAction>()); private set
@@ -106,7 +109,7 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft) : Vie
         val src = draft.source
         return try {
             when (src.kind) {
-                SourceKind.TEXT -> MarkupState.Ready(MarkupDocs.fromText(src.text), emptyMap())
+                SourceKind.TEXT -> MarkupState.Ready(MarkupDocs.fromText(src.text, letters = look.size, measure = look.measure), emptyMap())
                 SourceKind.IMAGE -> {
                     val pages = ArrayList<MarkupDocs.PageIn>(); val bmps = HashMap<String, Bitmap>()
                     src.files.indices.forEach { i ->
@@ -157,9 +160,9 @@ internal enum class Ic { BACK, BOX, ERASE, PAGE, UNDO, REDO, MORE }
 
 /** The small vector icons of the tool row (drawn here, so they stay crisp at any size and need no extra library). */
 @Composable
-internal fun ToolIcon(ic: Ic, label: String, tag: String, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) {
+internal fun ToolIcon(ic: Ic, label: String, tag: String, enabled: Boolean = true, on: Boolean = false, touch: androidx.compose.ui.unit.Dp = 48.dp, onClick: () -> Unit) {
     val paper = paperNow; val fg = if (on) paper.onButton else paper.heading
-    Box(Modifier.size(48.dp).clip(CircleShape).background(if (on) paper.button else Color.Transparent).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+    Box(Modifier.size(touch).clip(CircleShape).background(if (on) paper.button else Color.Transparent).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; if (ic == Ic.BOX) stateDescription = if (on) "On" else "Off" }.testTag(tag).alpha(if (enabled) 1f else 0.3f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(26.dp)) {
             val sw = 2.2.dp.toPx(); val st = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
@@ -188,11 +191,11 @@ fun MarkupScreen(c: AppContainer, nav: NavController) {
     val hadRequest = remember { c.markup.request.value != null }
     // finishing clears the request and pops this page itself; only a page opened with nothing waiting (after the app was restarted) leaves on its own
     if (d == null) { if (!hadRequest) LaunchedEffect(Unit) { nav.goBackOr(Routes.IMPORT) }; return }
-    val vm = vmOf("markup-${d.recipe.id}") { MarkupViewModel(c, d) }
+    val base = LocalDensity.current; val context = LocalContext.current; val wide = LocalConfiguration.current.screenWidthDp
+    val vm = vmOf("markup-${d.recipe.id}") { MarkupViewModel(c, d, lettering(context, base.fontScale, wide)) }
     val st = vm.state.value
     var leave by remember { mutableStateOf(false) }
     fun useAutomatic() { c.importSession.draft.value = d; c.markup.request.value = null; nav.popBackStack() }
-    val base = LocalDensity.current
     // the tools keep one size however large the phone's text setting is: this is a drawing surface, not a page of reading
     CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density, 1f)) {
         Box(Modifier.fillMaxSize().paper(paperNow.page).statusBarsPadding().navigationBarsPadding()) {
@@ -232,7 +235,9 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(3500); toast = null } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = constraints.maxWidth.toFloat()
+        // a pasted page is read like a page of a book: on a tablet it keeps a book's width
+        val narrow = maxWidth < 352.dp
+        val w = constraints.maxWidth.toFloat().let { if (st.doc.pages.all { p -> p.isText }) min(it, with(density) { BOOK_PAGE.dp.toPx() }) else it }
         val res = remember(st, vm.actions, preview, w) { Markup.resolve(st.doc, vm.actions + listOfNotNull(preview), w) }
         val resNow by rememberUpdatedState(res)
         val boxModeNow by rememberUpdatedState(boxMode)
@@ -240,7 +245,7 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
         val frames = res.layout.frames
         val target = frames.maxByOrNull { f -> max(0f, min(f.top + f.height, scroll.value + viewport) - max(f.top, scroll.value.toFloat())) - abs((f.top + f.height / 2) - centre) * 0.0001f }
         val targetFi = target?.fi
-        val paint = remember { Paint().apply { isAntiAlias = true; isFakeBoldText = true } }
+        val context = LocalContext.current; val paint = remember { pagePen(context) }
         val endShown = scroll.value + viewport >= res.layout.height - 4f
 
         fun markAction(pts: List<Pt>): MAction {
@@ -257,25 +262,26 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
         fun finishNow() { if (res.keptWords == 0) say("Nothing is selected yet. Drag to the right along the recipe words, or use the box tool.") else onDone(res) }
 
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                ToolIcon(Ic.BACK, "Back", "markup-back", onClick = onLeave)
-                ToolIcon(Ic.BOX, "Box tool", "markup-box", on = boxMode) { boxMode = !boxMode; trail = emptyList(); if (boxMode) { vm.pickerBox = null; say("Draw a box around the words you want.") } }
-                ToolIcon(Ic.ERASE, "Clear everything picked on this page", "markup-erase", targetFi != null) {
+            val tool = if (narrow) 44.dp else 48.dp   // seven of them stand beside each other, on the narrowest phones too
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = if (narrow) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ToolIcon(Ic.BACK, "Back", "markup-back", touch = tool, onClick = onLeave)
+                ToolIcon(Ic.BOX, "Box tool", "markup-box", on = boxMode, touch = tool) { boxMode = !boxMode; trail = emptyList(); if (boxMode) { vm.pickerBox = null; say("Draw a box around the words you want.") } }
+                ToolIcon(Ic.ERASE, "Clear everything picked on this page", "markup-erase", targetFi != null, touch = tool) {
                     val fi = targetFi ?: return@ToolIcon
                     if (res.view.words.values.any { it.fi == fi && res.kept(it.id) }) { boxMode = false; vm.act(MAction.EraseFrame(fi)) } else say("Nothing is picked on this page.")
                 }
-                ToolIcon(Ic.PAGE, "Remove this page", "markup-delete", targetFi != null) {
+                ToolIcon(Ic.PAGE, "Remove this page", "markup-delete", targetFi != null, touch = tool) {
                     val fi = targetFi ?: return@ToolIcon
                     if (res.view.frames.size <= 1) say("That’s the only page.") else { boxMode = false; vm.act(MAction.DeleteFrame(fi)); say("Page removed. Undo brings it back.") }
                 }
                 Spacer(Modifier.weight(1f))
-                ToolIcon(Ic.UNDO, "Undo", "markup-undo", vm.actions.isNotEmpty()) { vm.undo() }
-                ToolIcon(Ic.REDO, "Redo", "markup-redo", vm.redo.isNotEmpty()) { vm.redoIt() }
-                ToolIcon(Ic.MORE, "More", "markup-more") { more = true }
+                ToolIcon(Ic.UNDO, "Undo", "markup-undo", vm.actions.isNotEmpty(), touch = tool) { vm.undo() }
+                ToolIcon(Ic.REDO, "Redo", "markup-redo", vm.redo.isNotEmpty(), touch = tool) { vm.redoIt() }
+                ToolIcon(Ic.MORE, "More", "markup-more", touch = tool) { more = true }
             }
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewport = it.height.toFloat() }) {
                 Column(Modifier.fillMaxSize().verticalScroll(scroll, enabled = !boxMode)) {
-                    Box(Modifier.fillMaxWidth().height(with(density) { res.layout.height.toDp() }).testTag("markup-pages")
+                    Box(Modifier.align(Alignment.CenterHorizontally).width(with(density) { w.toDp() }).height(with(density) { res.layout.height.toDp() }).testTag("markup-pages")
                         .pointerInput(boxMode) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -323,7 +329,7 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                                         val a = res.layout.wordPx[l.words[i].id]; val b = res.layout.wordPx[l.words[j].id]
                                         if (a != null && b != null) {
                                             val lr = res.layout.linePx[l.id] ?: a
-                                            drawRoundRect(Color(Cats.of(cat).color), Offset(a.x - 4f, lr.y - 3f), Size(b.x + b.w - a.x + 8f, lr.h + 6f), CornerRadius(7f))
+                                            drawRoundRect(Color(Cats.of(cat).color), Offset(a.x - 4f, lr.y - 3f), Size(b.x + b.w - a.x + 8f, lr.h + 6f), CornerRadius(max(7f, lr.h * 0.2f)))
                                             for (k in i..j) res.layout.wordPx[l.words[k].id]?.let { r -> drawWord(native, paint, l.words[k].text, r, android.graphics.Color.WHITE) }
                                         }
                                         i = j + 1
@@ -344,6 +350,8 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                             }
                         }
                     }
+                    // room below the last row, so that it can be moved out from under the button, the label and the message
+                    Spacer(Modifier.height(200.dp))
                 }
                 // the thin scroll bar on the right edge: drag it to move through the pages
                 if (res.layout.height > viewport) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(22.dp).alpha(if (boxMode) 0.35f else 1f)
@@ -401,6 +409,17 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
             }, Modifier.fillMaxWidth(), Tone.GREEN, enabled = typed.isNotBlank())
         }
     }
+}
+
+/** The letters of these pages: the same face as everywhere in the app. */
+private fun pagePen(context: android.content.Context) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+    typeface = runCatching { context.resources.getFont(R.font.source_sans_3) }.getOrNull() ?: android.graphics.Typeface.SANS_SERIF; fontVariationSettings = "'wght' 600"
+}
+private const val BOOK_PAGE = 640
+/** The letters of a pasted page follow the text size, like everything else a person reads. ([wide] and the 15 are dp; the page is counted in thousandths of its width.) */
+private fun lettering(context: android.content.Context, scale: Float, wide: Int): Lettering {
+    val pen = pagePen(context).apply { textSize = 100f }
+    return Lettering((15f * min(scale, 1.9f) / min(wide, BOOK_PAGE) * 1000f).coerceIn(34f, 90f)) { pen.measureText(it) / 100f }
 }
 
 private fun drawWord(canvas: android.graphics.Canvas, paint: Paint, text: String, r: PxRect, color: Int) {

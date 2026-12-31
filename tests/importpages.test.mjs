@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeReads } from '../www/js/engine/readmerge.js';
-import { resolve, assemble } from '../www/js/engine/recstate.js';
+import { resolve, assemble, assembleLines } from '../www/js/engine/recstate.js';
+import { linesToText } from '../www/js/engine/livesel.js';
 import { plainDocument, layoutTextPages, buildTextDoc, buildPhotoDoc, buildPdfDoc, rowsForPage, rowsForText, PagesFailure } from '../www/js/data/pages.js';
 
 const H = 0.02;
@@ -90,6 +91,49 @@ test('a link with no recipe data shows the page text and lets the guess decide',
 test('pasted text with nothing recipe-like starts all blue', () => {
   const m = buildTextDoc(rowsForText('hello there\nfriendly note'), { guess: true, measure, render: () => 'data:' });
   assert.equal(assemble(resolve(m.doc, [], W)), 'hello there\nfriendly note');
+});
+const COFFEE_CAKE = `Grandma's Coffee Cake
+Prep time: 20 minutes
+Ingredients
+2 1/2 cups all-purpose flour, spooned into the cup and leveled with the back of a knife
+1 cup brown sugar, packed, or half brown and half white if that is what you have in the house
+3/4 cup unsalted butter, softened at room temperature for at least one hour before you start
+2 eggs
+Directions
+Cream the butter with both sugars until it is light and fluffy, about 5 minutes. Scrape down the sides of the bowl.
+Add the eggs one at a time and beat well after each one.
+Bake at 350 degrees for 45 minutes until a toothpick comes out clean.`;
+const lettersOf = (size) => (s) => s.length * size * 0.5;
+test('a pasted line that takes several rows comes back as the line it was, at every size of letters', () => {
+  const came = [28, 34, 46, 60, 84].map((letters) => {
+    const m = buildTextDoc(rowsForText(COFFEE_CAKE), { guess: true, letters, measure: lettersOf(letters), render: () => 'data:' });
+    for (const f of m.doc.frames) for (const l of f.lines) assert.ok(l.box.x + l.box.w <= 1.001 && l.box.y + l.box.h <= 1.001);
+    return linesToText(assembleLines(resolve(m.doc, [], W)));
+  });
+  assert.equal(new Set(came).size, 1, "the answer doesn't depend on the size of the letters");
+  for (const line of COFFEE_CAKE.split('\n')) assert.ok(came[0].split('\n').includes(line), `missing: ${line}\nin:\n${came[0]}`);
+});
+test('a pasted text that goes on on the next page loses no word that stands on both sides of the cut', () => {
+  const rows = ['Salt Bread', 'Ingredients', ...Array.from({ length: 23 }, (_, i) => `${i + 1} cups flour`), '1 teaspoon salt', 'salt for the top', 'Directions', 'Mix everything and bake for 40 minutes.'];
+  const m = buildTextDoc(rowsForText(rows.join('\n')), { guess: true, measure, render: () => 'data:' });
+  assert.ok(m.doc.frames.length > 1); assert.equal(m.doc.frames[1].lines[0].text, 'salt for the top');
+  assert.ok(assembleLines(resolve(m.doc, [], W)).some((l) => l.text === 'salt for the top'));
+});
+test('a name with a few sentences below it is the title and its introduction', () => {
+  const got = (text) => assembleLines(resolve(buildTextDoc(rowsForText(text), { guess: true, measure, render: () => 'data:' }).doc, [], W));
+  const soup = got('Tomato Soup\nThis soup reminds me of rainy days at the lake.\nServes 4\nIngredients\n2 cups stock\n3 tomatoes\nDirections\nSimmer everything for 20 minutes.');
+  assert.deepEqual(soup.slice(0, 3), [{ cat: 'title', text: 'Tomato Soup' }, { cat: 'notes', text: 'This soup reminds me of rainy days at the lake.' }, { cat: 'time', text: 'Serves 4' }]);
+  const essay = got(`Our Summer at the Lake\n${Array.from({ length: 9 }, (_, i) => `On day ${i + 1} we walked along the shore and talked about what we would cook in the evening.`).join('\n')}\nServes 4\nIngredients\n2 cups stock\n3 tomatoes`);
+  assert.ok(essay.every((l) => !/^On day|^Our Summer/.test(l.text)));
+});
+test('words typed onto a pasted page stand below its last row, and the page grows', () => {
+  const m = buildTextDoc(rowsForText(COFFEE_CAKE), { guess: true, letters: 80, measure: lettersOf(80), render: () => 'data:' });
+  const r = resolve(m.doc, [{ type: 'typed', id: 'x1', fi: 0, y: 0.1, text: '1 teaspoon cinnamon, or a little more if the children like it\n1 pinch salt', replace: [] }], W);
+  const rows = r.view.frames[0].lines.map((l) => r.layout.linePx.get(l.id));
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].y + rows[i - 1].h <= rows[i].y + 0.01, 'no row lies on another');
+  assert.ok(rows[rows.length - 1].y + rows[rows.length - 1].h <= r.layout.frames[0].height); assert.ok(r.layout.frames[0].fullHeight < r.layout.frames[0].height, 'the picture keeps its own height');
+  const text = assembleLines(r).map((l) => l.text);
+  assert.ok(text.includes('1 teaspoon cinnamon, or a little more if the children like it') && text.includes('1 pinch salt'));
 });
 test('empty text is refused', () => { assert.throws(() => buildTextDoc(rowsForText('  \n '), { measure, render: () => '' }), PagesFailure); });
 

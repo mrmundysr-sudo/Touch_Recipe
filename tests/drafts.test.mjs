@@ -38,3 +38,10 @@ test('import: text import keeps the pasted text as the original', async () => {
   const d = await imp.import({ type: 'text', text: 'Pancakes\nIngredients\n2 cups flour\nMethod\nMix.' });
   assert.equal(d.source.kind, 'TEXT'); assert.ok(d.source.text.includes('2 cups flour')); assert.equal(d.source.capturedAt, 5);
 });
+
+test('an unfinished recipe from a backup or an older version that lacks a list opens all the same', () => {
+  const st = R.state({ id: 'old', recipe: Recipe({ title: 'Lemon Bars', ingredients: [], directions: [] }), source: { kind: 'IMAGE', files: ['card.jpg'] } });
+  assert.equal(R.canUndo(st), false); assert.equal(R.canRedo(st), false); assert.deepEqual(R.findings(st.draft), []); assert.equal(R.openQuestions(st.draft), 0);
+  assert.deepEqual(st.draft.source.files, ['card.jpg']); assert.equal(R.sourceIsEmpty(st.draft.source), false);
+  assert.equal(R.canUndo(R.setTitle(st, "Rose's Lemon Bars")), true);
+});

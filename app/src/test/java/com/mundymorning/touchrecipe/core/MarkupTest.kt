@@ -1,7 +1,9 @@
 package com.mundymorning.touchrecipe.core
 
 import com.mundymorning.touchrecipe.core.importer.TextLine
+import com.mundymorning.touchrecipe.core.importer.TextRecipeParser
 import com.mundymorning.touchrecipe.core.markup.*
+import com.mundymorning.touchrecipe.core.model.ImportMethod
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -77,6 +79,55 @@ Thanks for visiting our blog"""
         val moved = Markup.resolve(d, listOf(MAction.MovePage(0, 1)), W); assertEquals(1, moved.view.frames[0].fi); assertEquals(0, moved.view.frames[1].fi)
         val del = Markup.resolve(d, listOf(MAction.DeleteFrame(0)), W); assertEquals(d.pages.size - 1, del.view.frames.size)
         val res = Markup.resolve(doc(), listOf(MAction.EraseFrame(0)), W); assertEquals(0, res.keptWords)
+    }
+
+    private val longLines = """Grandma's Coffee Cake
+Prep time: 20 minutes
+Ingredients
+2 1/2 cups all-purpose flour, spooned into the cup and leveled with the back of a knife
+1 cup brown sugar, packed, or half brown and half white if that is what you have in the house
+3/4 cup unsalted butter, softened at room temperature for at least one hour before you start
+2 eggs
+Directions
+Cream the butter with both sugars until it is light and fluffy, about 5 minutes. Scrape down the sides of the bowl.
+Add the eggs one at a time and beat well after each one.
+Bake at 350 degrees for 45 minutes until a toothpick comes out clean."""
+
+    @Test fun aPastedLineThatTakesSeveralRowsComesBackAsTheLineItWasAtEverySizeOfLetters() {
+        val came = listOf(28f, 34f, 46f, 60f, 90f).map { size ->
+            val d = MarkupDocs.fromText(longLines, letters = size); val res = Markup.resolve(d, emptyList(), W)
+            for (p in d.pages) for (l in p.lines) { assertTrue(l.box.x >= 0 && l.box.x + l.box.w <= 1.0001f && l.box.y >= 0 && l.box.y + l.box.h <= 1.0001f); assertTrue(l.words.zipWithNext().all { (a, b) -> a.box.x + a.box.w <= b.box.x + 0.0001f }) }
+            Markup.linesToText(Markup.assembleLines(res))
+        }
+        assertEquals("the answer doesn't depend on the size of the letters", 1, came.distinct().size)
+        for (line in longLines.lines()) assertTrue("missing: $line\nin:\n${came[0]}", came[0].lines().contains(line))
+        // before, "Bake at 350 degrees for 45 minutes until a toothpick" lost its last three words and "one." became a line of its own
+        assertEquals(listOf("2 1/2 cups all-purpose flour", "1 cup brown sugar", "3/4 cup unsalted butter", "2 eggs"), TextRecipeParser.parse(came[0], ImportMethod.TEXT).recipe.ingredients.map { it.text.substringBefore(",") })
+    }
+
+    @Test fun aNameWithAFewSentencesBelowItIsTheTitleAndItsIntroduction() {
+        fun got(text: String) = Markup.assembleLines(Markup.resolve(MarkupDocs.fromText(text), emptyList(), W)).map { it.cat to it.text }
+        val soup = got("Tomato Soup\nThis soup reminds me of rainy days at the lake.\nServes 4\nIngredients\n2 cups stock\n3 tomatoes\nDirections\nSimmer everything for 20 minutes.")
+        assertEquals("title" to "Tomato Soup", soup[0]); assertEquals("notes" to "This soup reminds me of rainy days at the lake.", soup[1]); assertEquals("time" to "Serves 4", soup[2])
+        // a whole essay above the recipe is not an introduction
+        val essay = got("Our Summer at the Lake\n" + (1..9).joinToString("\n") { "On day $it we walked along the shore and talked about what we would cook in the evening." } + "\nServes 4\nIngredients\n2 cups stock\n3 tomatoes")
+        assertTrue("$essay", essay.none { it.second.startsWith("On day") || it.second.startsWith("Our Summer") })
+    }
+
+    @Test fun aWordLetGoInTheMiddleOfALineDoesNotCutTheLineInTwo() {
+        val base = Markup.resolve(doc(), emptyList(), W); val sugar = base.view.lines.values.first { it.text == "1 cup sugar" }
+        val r = Markup.resolve(doc(), listOf(MAction.Mark(emptyList(), "remove", ids = listOf(sugar.words[1].id))), W)
+        assertTrue(Markup.assembleLines(r).any { it.text == "1 sugar" })
+    }
+
+    @Test fun wordsTypedOntoAPastedPageStandBelowItsLastRow() {
+        val d = MarkupDocs.fromText(longLines, letters = 80f); val pages = d.pages.size
+        val r = Markup.resolve(d, listOf(MAction.Typed(0, "x1", "1 teaspoon cinnamon, or a little more if the children like it\n1 pinch salt", 0.1f), MAction.Typed(0, "x2", "Dust with sugar", 0.1f)), W)
+        assertEquals(pages, r.view.frames.size)
+        val rows = r.view.frames[0].lines.map { r.layout.linePx[it.id]!! }
+        assertTrue("no row lies on another", rows.zipWithNext().all { (a, b) -> a.y + a.h <= b.y }); assertTrue("all of it is on the page", rows.last().let { it.y + it.h } <= r.layout.frames[0].height)
+        val text = Markup.assembleLines(r).map { it.text }
+        assertTrue("$text", text.contains("1 teaspoon cinnamon, or a little more if the children like it") && text.contains("1 pinch salt") && text.contains("Dust with sugar"))
     }
 
     @Test fun textTypedOntoAPageIsKeptAndCanReplaceALine() {

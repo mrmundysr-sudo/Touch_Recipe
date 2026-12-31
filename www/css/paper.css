@@ -138,7 +138,7 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 /* ---------- the pages that were plain before ---------- */
 .plain-bar h1, .sp-title { color: var(--p-heading); }
 .plain-body h2 { font-size: calc(21px * var(--ts)); margin: 22px 0 6px; }
-.sp-line { border-color: var(--p-line); background: color-mix(in srgb, var(--p-lifted) 75%, transparent); }
+.sp-line { border-color: var(--p-line); background: color-mix(in srgb, var(--p-lifted) 75%, transparent); color: var(--p-ink); }
 .sp-bar { background: var(--p-page); }
 .sp-mini { color: var(--p-green-ink); }
 .field { border-color: color-mix(in srgb, var(--p-rule) 70%, transparent); background: var(--p-lifted); color: var(--p-ink); min-height: 54px; font-size: max(16px, calc(16px * var(--ts))); }

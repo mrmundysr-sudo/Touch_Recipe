@@ -66,9 +66,9 @@ export function lineKind(text) {
  * Recipe lines cluster: the biggest cluster of heading/ingredient/step lines (positives no more than `gap` lines apart) becomes the
  * recipe. The lines between its ends are bubbled (junk lines excluded); one short title-like line just above it is bubbled too.
  */
-export function guessRecipe(doc, { gap = 4 } = {}) {
-  const lines = [];
-  for (const f of doc.frames) for (const l of f.lines) if (!l.hidden) lines.push(l);
+export function guessRecipe(doc, { gap = 4, written = false } = {}) {
+  const lines = [], pageOf = [];
+  doc.frames.forEach((f, n) => { for (const l of f.lines) if (!l.hidden) { lines.push(l); pageOf.push(n); } });
   const kinds = lines.map((l) => (isDeviceChrome(l.text, l.box) ? 'junk' : lineKind(l.text)));
   // where each recipe on the picture starts: a title-like line that is followed by its details (times, a credit and then ingredients, an Ingredients heading, or a run of ingredients)
   const next = (i, n) => { const out = []; for (let j = i + 1; j < lines.length && out.length < n; j++) if (kinds[j] !== 'blank' && kinds[j] !== 'junk') out.push(j); return out; };
@@ -90,9 +90,11 @@ export function guessRecipe(doc, { gap = 4 } = {}) {
   }
   for (const l of lines) l.bubbled = false;
   // with several recipes on the picture the first one is the guess; the others are left for the person to box
-  const lo = starts.length ? starts[0] : 0, hi = starts.length >= 2 ? starts[1] : lines.length;   // lines above the first title are the end of an earlier recipe
-  const pos = [];
-  kinds.forEach((k, i) => { if (i >= lo && i < hi && (k === 'heading' || k === 'ingredient' || k === 'step' || k === 'meta')) pos.push(i); });
+  let lo = starts.length ? starts[0] : 0, hi = starts.length >= 2 ? starts[1] : lines.length;   // lines above the first title are the end of an earlier recipe
+  const told = () => { const out = []; kinds.forEach((k, i) => { if (i >= lo && i < hi && (k === 'heading' || k === 'ingredient' || k === 'step' || k === 'meta')) out.push(i); }); return out; };
+  let pos = told();
+  // pages of a cookbook often look like several recipes (side notes, a how-to page): when the first one's lines hold nothing, look at everything
+  if (!pos.length && doc.noOverlap) { lo = 0; hi = lines.length; pos = told(); }
   const extra = { recipes: Math.max(1, starts.length), starts: starts.map((i) => ({ index: i, title: String(lines[i].text || '').trim() })) };
   if (!pos.length) return { first: -1, last: -1, count: 0, ...extra };
   const clusters = [[pos[0]]];
@@ -103,7 +105,9 @@ export function guessRecipe(doc, { gap = 4 } = {}) {
     if (between <= gap) c.push(pos[p]); else clusters.push([pos[p]]);
   }
   const best = clusters.reduce((a, b) => (b.length > a.length ? b : a), clusters[0]);
-  let first = best[0]; let last = best[best.length - 1];
+  // photos of several pages (a recipe over two pages of a cookbook, the steps on the later one): every real cluster counts, not only the biggest
+  const many = doc.noOverlap && new Set(pageOf).size > 1 ? clusters.filter((c) => c !== best && c.length >= Math.max(3, best.length / 3)) : [];
+  let first = many.length && many[0][0] < best[0] ? many[0][0] : best[0]; let last = best[best.length - 1];
   // a closing sentence that does not start with a cooking verb ("Once it is completely cooked, yummy lobster is ready to serve.") is still the last step
   if (kinds[last] === 'step') for (let j = last + 1; j < hi && j <= last + 2 && kinds[j] === 'other'; j++) { const t = String(lines[j].text || '').trim(); if (t.length >= 25 && /[.!?]$/.test(t)) last = j; else break; }
   // the title just above (and a credit line under it) come with the recipe
@@ -112,10 +116,19 @@ export function guessRecipe(doc, { gap = 4 } = {}) {
   if (a1 >= 0 && kinds[a1] === 'other' && titleLike(lines[a1].text)) {
     const a2 = prev(a1);
     first = (a2 >= 0 && kinds[a2] === 'other' && titleLike(lines[a2].text) && looksLikeCredit(lines[a1].text)) ? a2 : a1;
+  } else if (written && a1 >= 0) {
+    // "Tomato Soup", then "This soup reminds me of rainy days at the lake.", then "Serves 4": the way families pass recipes on
+    let j = a1, said = 0, sentences = 0;
+    while (j >= 0 && kinds[j] === 'other' && !titleLike(lines[j].text) && sentences < 3 && said + lines[j].text.length <= 500) { said += lines[j].text.length; sentences++; j = prev(j); }
+    if (j >= 0 && kinds[j] === 'other' && titleLike(lines[j].text)) first = j;
   }
   let count = 0;
-  for (let i = first; i <= last; i++) if (kinds[i] !== 'junk' && kinds[i] !== 'blank') { lines[i].bubbled = true; count++; }
-  return { first, last, count, ...extra };
+  const mark = (from, to) => { for (let i = from; i <= to; i++) if (kinds[i] !== 'junk' && kinds[i] !== 'blank' && !lines[i].bubbled) { lines[i].bubbled = true; count++; } };
+  const head = many.length && many[0][0] < best[0] ? many[0] : best;                    // what is above the first cluster belongs to it
+  mark(first, head === best ? last : head[head.length - 1]);
+  if (head !== best) mark(best[0], last);
+  for (const c of many) if (c !== head) mark(c[0], c[c.length - 1]);
+  return { first, last: Math.max(last, ...many.map((c) => c[c.length - 1])), count, ...extra };
 }
 
 // ---------------------------------------------------------------------------------------------------- categories

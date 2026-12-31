@@ -1,5 +1,5 @@
 #!/bin/bash
-# What the virtual phone in .github/workflows/device-walk.yml does. $1: walk | upgrade | measure | engines; after walk: the areas to go through. The files are in ./built.
+# What the virtual phone in .github/workflows/device-walk.yml does. $1: walk | upgrade | compare | measure | engines; after walk: the areas to go through. The files are in ./built.
 # MODE changes the phone first: dark, large (Android's text at 150 percent), tablet, tablet-wide (lying on its side).
 set -u
 export ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}; P=com.mundymorning.touchrecipe
@@ -39,6 +39,15 @@ engines)                                                                        
         timeout 600 adb shell am instrument -w -e package $P.$part $P.debug.test/androidx.test.runner.AndroidJUnitRunner > engines.txt; grep -E "^(OK|FAILURES|Tests run|[0-9]+\) )" engines.txt; grep -A3 -E "^[0-9]+\) " engines.txt | cut -c1-300 | head -60
         grep -q '^OK (' engines.txt || ok=1
     done ;;
+compare)                                                                                                                      # the same kitchen in 1.5.1 and in this version, photographed page by page
+    adb install -r -g built/eyes.apk; python3 tools/device/kitchen.py kitchen.touchrecipe; rm -rf shots; mkdir -p shots
+    adb install -r -g built/old.apk || exit 1; adb install -r -g built/old-test.apk || exit 1; adb push kitchen.touchrecipe /data/local/tmp/; adb shell run-as $P.debug mkdir -p cache; adb shell run-as $P.debug cp /data/local/tmp/kitchen.touchrecipe cache/
+    adb shell am instrument -w -e class $P.Kitchen151 $P.debug.test/androidx.test.runner.AndroidJUnitRunner | tee moved.txt | tail -12 | cut -c1-400; grep -q '^OK (' moved.txt || ok=1; adb logcat -d -s KITCHEN151 | tail -1
+    timeout 700 python3 tools/device/compare.py $P.debug shots before || ok=1
+    adb uninstall $P.debug.test; adb uninstall $P.debug; adb install -r built/app-preview.apk || exit 1
+    timeout 300 python3 tools/device/walk.py $P.preview moving first_start --kitchen kitchen.touchrecipe --fresh || ok=1
+    timeout 700 python3 tools/device/compare.py $P.preview shots after || ok=1
+    python3 tools/device/pictures.py print shots 1800 84 ;;
 measure)
     adb install -r built/old-release.apk || exit 1; adb install -r built/app-preview.apk || exit 1
     timeout 1200 python3 tools/device/measure.py $P $P.preview; ok=$?; ls -l built/old-release.apk built/app-preview.apk ;;

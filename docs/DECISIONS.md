@@ -131,6 +131,114 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 - **Implemented as (Android, `claude-premium-polish`):** a handwritten slip "On a website? Start here" on the envelope of the import page (drawn by the app, the artwork is unchanged and no other object moved); one button that pastes and brings in at once; when a web address was copied within the last half hour, a slip on the kitchen counter and on the import page offers to bring in its recipe (only Android's label of the clipboard is looked at until the person taps); an address pasted as text opens its page; quiet tips where a website recipe is being scanned or pasted; and the in-app browser brings in a page's whole recipe with one tap when the page carries it as data. Welcome, the empty collection and Help say so too.
 - **Also:** as on the iPhone since 2026-12-01, a page with complete recipe data opens "Review and save" directly. Nothing is saved by itself.
 
+### DEC-029 — The premium polish pass (1.6.0), for the owner's review
+- **Status:** built on `claude-premium-polish`, **proposed**. The owner gave a free hand for this pass (assignment of 2026-12-30) and decides on it after testing with the family. Nothing here is merged.
+- **How to use this list:** every point has a number, so single points can be accepted or turned down ("not C4"). Points marked **changes DEC-0NN** go beyond an earlier decision. Where a point has a switch, it says so.
+- The reasons, pictures and test results are in `docs/PREMIUM_POLISH.md`.
+
+**A. Look**
+
+| No. | What is new | Where |
+|---|---|---|
+| A1 | Every page without a painted scene lies on the paper of the kitchen: torn or brass-edged cards, seals, handwriting for the family's own words, pen-drawn icons instead of Material's and instead of emoji. All corner decorations and still lifes are cut from the owner's own paintings. On the iPhone, Recipe Rescue, the planner and the grocery pages keep their earlier layout in the new colours and icons | both |
+| A2 | In the dark theme the kitchen, the import page and the drawer are shown in the evening, by lamp light, instead of as a bright picture on a dark phone. Clock and navigation icons follow the page | both |
+| A3 | Recipes without a photo show one of the owner's still lifes, chosen by the recipe's words, instead of a letter on green. The painting with raw meat is never used | both |
+| A4 | Name tags appear with the first-visit glow, and again when somebody taps on nothing; Settings can keep them on ("Name tags on everything", off). The glow also plays on pages drawn by code and on the planner. **Changes DEC-016 and DEC-024** | both |
+| A5 | The opening picture stays 0.9 s the first time and about 0.6 s afterwards | both |
+| A6 | At very large text the drawer becomes a list, because painted labels cannot grow; Cook Mode keeps only the controls that are needed | both |
+| A7 | On wide Android tablets a recipe lies open like a cookbook: ingredients on the left page, steps on the right. The iPhone app stays iPhone-only and upright, as the owner set it | Android |
+| A8 | A one-colour app icon for Android's themed icons (1.5.1's was a shapeless blob) | Android |
+| A9 | Messages lie on a slip of paper that a flick takes away | both |
+
+**B. The kitchen lives**
+
+| No. | What is new | Where |
+|---|---|---|
+| B1 | The calendar on the wall shows the real month, with today and the planned days; the Rolodex shows one of the family's own dishes; the bag carries a tag with what is still to buy; the pot steams while something is on the stove | both |
+| B2 | A family photo hangs on the fridge, another one each day, or one that was pinned there. Switch: "A family photo on the fridge" (on) | both |
+| B3 | A slip lies on the counter when there is something worth saying: what is on the stove, a copied web address, a recipe that is not saved yet, an import to look over, recipes that are in no backup, today's meal, a memory of this day, a holiday for which the family has a recipe. One at a time, and it can be put away | both (Android also: the family cookbook) |
+| B4 | A first welcome that asks one thing: start fresh, or move in from another phone | both |
+
+**C. Bringing recipes in**
+
+| No. | What is new | Where |
+|---|---|---|
+| C1 | The web address comes first (DEC-028), without making another way smaller | both |
+| C2 | "Bring it in": when the page open in the app's browser carries a whole recipe, one tap is enough. A page that opens only in a real browser is brought in from there by itself | both |
+| C3 | A website that first checks whether a person is reading is explained and waited for, never worked around. A website that turns the app away with any other answer but "no such page" opens in the app's own browser. A wrong address is said in plain words and can be mended | both |
+| C4 | A blank card to write a recipe by hand, and a way to keep a photographed card as it is, without reading it | both |
+| C5 | An import that was not looked over yet waits under Unfinished recipes; leaving never loses it. What is being written is saved as it is typed | both |
+| C6 | "Pick the words" for pasted text: the letters follow the text size, a long line stays one line, a name with a short introduction is recognized, messages stand at the lower edge | both |
+| C7 | Recipe Rescue: the sending buttons in the bottom bar, the picture tools on one slip | Android |
+| C8 | The app is offered for files of unknown kind, because mail and file apps often hand a recipe over that way; it looks into the file and says so if it is something else | Android |
+| C9 | Long introductions of websites are folded to five lines with "Read more" | both |
+| C10 | In the app's browser the phone's navigation line steps aside only while words can be picked, because Android's Back gesture takes the page's edges otherwise. Leaving with picked words asks first | Android |
+
+**D. The family**
+
+| No. | What is new | Where |
+|---|---|---|
+| D1 | A family page behind every recipe: from whom, since when, from where, for which occasion, the story, old photos with captions, dated memories. Ordinary recipes show none of it until somebody adds something | both |
+| D2 | A variation keeps a link to the recipe it came from | both |
+| D3 | The original (photo of the card, web page text, PDF) shows on the recipe page, can be read beside the lines while writing, and is part of every backup | both |
+| D4 | Sending: one or many recipes, or a whole cookbook, with photos, story and original. **Extends DEC-021:** "Replace mine" is preselected only when the copy here was never changed; it still needs a tap, the old version is kept, and Undo is offered | both (cookbooks can be made on Android only) |
+
+**E. Cooking**
+
+| No. | What is new | Where |
+|---|---|---|
+| E1 | The amounts a step needs stand beside the step | both |
+| E2 | Several timers at once; they survive a restart, ring on time without the exact-alarm permission (measured), and have the kitchen bell. The rule is in `core/timer/OnTime.kt`: ask Android early, then wait the last seconds awake. Meal reminders use the same rule. **Replaces the "may be late" notes of DEC-025** | Android (one timer on the iPhone) |
+| E3 | A lock against splashes; steps can be turned with the volume buttons (off) | Android |
+| E4 | Coming back to a recipe opens the step where the cook left off, with the servings that were chosen; the recipe page shows those servings too | both |
+| E5 | The screen stays on while cooking, but no longer than an hour after the last touch | both |
+| E6 | Amounts for other servings are rounded to what a kitchen can measure; cloves, sprigs, slices and the like become whole from three upwards | both |
+| E7 | Metric or US instead of the amounts as written, for looking only; the recipe is never rewritten | Android |
+| E8 | A timer rings on its own page only while that page can be seen; everywhere else by a notification that stays until it is answered. Without the permission for notifications the bell alone sounds | Android |
+
+**F. Planning and shopping**
+
+| No. | What is new | Where |
+|---|---|---|
+| F1 | The planner lists every day with its dishes on paper; everything it could do is still there | Android |
+| F2 | The grocery list after the owner's own painted aisle cards. "Clear checked" is back; each line has buttons for what was hidden behind swipes; a ticked line waits a second before it moves; the order of the aisles can be changed. The mottos of the aisles that have no painting are mine | Android |
+| F3 | Groceries are sorted with a shared list of about 1,200 words (1.5.1 put 156 of 473 test groceries into a wrong aisle, now none) | both |
+| F4 | Amounts are said the way people say them ("2 cups", "½ cup"), and "2 cloves garlic" written by hand joins the garlic of a recipe. The notes "Mixed units" and "Units need review" are gone | both |
+
+**G. On paper**
+
+| No. | What is new | Where |
+|---|---|---|
+| G1 | Recipes, the week and the grocery list are set as real pages (Letter, A4, recipe card), with photos, embedded print typefaces and a preview, instead of plain text. A printed page can be imported again | Android |
+| G2 | A family cookbook: chapters, order, cover, dedication; to print, save or send. It is the base for the later print edition. Whether recipes that came from websites may go into a book that is sold has to be settled then | Android |
+| G3 | The last page of a printed cookbook carries the small line “Set at the kitchen table with Touch Recipe”. Printed recipes can be signed “From the kitchen of …”; that line is empty until somebody writes a name | Android |
+
+**H. Nothing gets lost**
+
+| No. | What is new | Where |
+|---|---|---|
+| H1 | Deleted recipes stay under Recently deleted until somebody removes them for good; the search names a deleted recipe that would have matched | both |
+| H2 | Every recipe keeps up to 30 earlier versions | both |
+| H3 | Backups hold everything (family pages, originals, earlier versions, unfinished recipes, cookbooks, the shopping list) and are read back once before the app calls them done. A damaged backup is read piece by piece, and the app says what could not be read | both |
+| H4 | Restoring never replaces silently: it says first what is new, the same or different, and it keeps a safety copy of what was there | both |
+| H5 | Safety copies made by the app itself: before a restore, before "Delete everything" (can be declined there) and after an update. On the iPhone also once a day, and a second copy as files outside the web view's database | both |
+| H6 | A folder of the owner's choice can receive a backup every day, only when something changed (off until a folder is chosen; the chooser starts at Documents) | Android |
+| H7 | Android's own backup is prepared so that a new phone gets the recipes with their pictures back | Android |
+| H8 | "Delete everything" also forgets the websites visited in the app | both |
+| H9 | A restored library counts as backed up on the day of that backup | both |
+
+**I. Privacy, stores and building**
+
+| No. | What is new | Where |
+|---|---|---|
+| I1 | The usage figures that Google's ML Kit sends are switched off (`AndroidManifest.xml`; a test guards it). It keeps the promise of DEC-014. Google names no official switch, so this is a decision to confirm; the alternative is to leave it on and declare it in the store and the privacy policy | Android |
+| I2 | A privacy policy inside both apps, from one text. The owner must also publish it at a web address; its contact is the address on the store page | both |
+| I3 | Oldest iPhone system 16.4 (the project said 14.0, but parts of the app need 16.4) | iPhone |
+| I4 | Android target 36, as Play requires; build tools and one library raised for it | Android |
+| I5 | A third kind of build, `preview`: small and fast like a release, installs beside the app as "Recipe Preview" with its own data, for the family test. Never for the store | Android |
+| I6 | Version 1.6.0 in both apps | both |
+| I7 | A search that ignores accents, apostrophes, "&"/"and", one and many | both |
+
 ## Open questions
 | ID | Question | Status |
 |---|---|---|
@@ -138,7 +246,7 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | Q-002 | Is a built-in recipe browser needed in addition to Share, URL entry and paste? | Open |
 | Q-003 | How should unsupported/partial imports recover and what parser sources are feasible? | Open |
 | Q-004 | Which destinations/screens and navigation model are needed? | Answered by DEC-014/015 (owner review pending) |
-| Q-005 | Local-only, optional cloud sync, household sharing, and backup/export model? | Local-only + backup/export implemented; sync/sharing still open |
+| Q-005 | Local-only, optional cloud sync, household sharing, and backup/export model? | Local-only with backups and sending by file (recipes, collections, cookbooks) between Android and iPhone is built. A library that keeps itself in step between several phones does not exist; what it would take is in `docs/PREMIUM_POLISH.md` |
 | Q-006 | Monetization/free limits? | Open |
 | Q-007 | Exact artwork sizes, slice format, names, density variants and screen safe areas? | Answered in `docs/ART_WIRING.md`; density variants still open |
 
@@ -171,3 +279,4 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | 2026-12-02 | Owner: bring Android up to the iPhone app as far as possible, in one pass (DEC-021). Report: `docs/knowledge/reports/2026-12-02-android-parity.md`. |
 | 2026-12-03 | Owner: the Android app lacked the iPhone's box and swipe-to-select category workspace; build phases 1 to 3 (DEC-022). Report: `docs/knowledge/reports/2026-12-03-android-pick-the-words.md`. |
 | 2026-12-04 | Owner: catch the whole to-do list up in one pass (iPhone Cook Mode split screen, the time-only description fix) and let Android choose several photos. Report: `docs/knowledge/reports/2026-12-04-todo-catch-up.md`. |
+| 2026-12-30 | Owner: a premium polish pass with a free hand on a branch of its own, `claude-premium-polish`, not merged (DEC-029, for review); and, while it ran, the web address first (DEC-028). Report: `docs/knowledge/reports/2026-12-31-premium-polish.md`. |

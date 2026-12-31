@@ -1,6 +1,6 @@
 // Port of ui/screens/RescueScreen.kt: fix a bad import by sending the right text to the right place, never guessing.
 // Two tabs on a phone: Recipe (the editable result) and Original (what was captured). Every edit can be undone.
-import { h, mount } from '../ui/dom.js';
+import { h, mount, minutesLabel } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { ScrollPage, Section } from '../ui/page.js';
 import { tidyAmounts } from '../engine/quantity.js';
@@ -9,7 +9,7 @@ import * as R from '../engine/rescue.js';
 import { Recipe, newId } from '../engine/models.js';
 import { pickFile } from '../ui/shared.js';
 import { cropSheet } from './crop.js';
-import { glyph } from '../ui/parts.js';
+import { glyph, painted } from '../ui/parts.js';
 
 export function askText({ title, hint = '', initial = '', multiline = false, ok = 'Save', note = null, onOk }) {
   sheet({ label: title, tall: multiline, content: (close) => {
@@ -48,7 +48,7 @@ export function rescueScreen(params, ctx, nav) {
     askText({ title: 'Smart Paste', hint: 'Paste anything: a whole recipe or part of one', multiline: true, ok: 'Preview', note: 'You will see what goes where before anything is added. Nothing already in the recipe is overwritten.',
       onOk: (t) => {
         const p = R.planSmartPaste(t);
-        if (p.isEmpty) { say('Nothing recognisable in that text. Try adding it line by line instead.'); return; }
+        if (p.isEmpty) { say('Nothing recognizable in that text. Try adding it line by line instead.'); return; }
         dialog({ title: 'Add this?', confirm: 'Add', cancel: 'Cancel', content: h('div', null,
           p.title.trim() ? h('p', null, `Title: ${p.title}`) : null, h('p', null, `${p.ingredients.filter((i) => !i.header).length} ingredients, ${p.directions.filter((d) => !d.header).length} steps`),
           p.servings != null ? h('p', null, `Servings: ${p.servings}`) : null, p.leftover.length ? h('p', { class: 'sheet-note' }, `${p.leftover.length} lines could not be placed and will be left out.`) : null),
@@ -199,10 +199,10 @@ export function rescueScreen(params, ctx, nav) {
     const r = recipe(); const out = [];
     const finds = R.findings(st.draft);
     if (finds.length) out.push(Section('Check these', ...finds.slice(0, 6).map((f) => h('div', { class: 'sp-warn' }, f))));
-    out.push(Section('', h('div', { style: 'position:relative' }, r.photo ? photoImg(ctx.photos, r.photo, { cls: 'sp-photo', alt: 'Recipe photo' }) : h('div', { class: 'sp-photo', style: 'display:flex;align-items:center;justify-content:center;color:#6a5a40' }, 'No photo yet'),
-      h('div', { style: 'margin-top:8px' }, bigButton(r.photo ? 'Change photo' : 'Add photo', photoMenu, { primary: false, testid: 'rescue-photo' })))));
+    out.push(Section('', r.photo ? photoImg(ctx.photos, r.photo, { cls: 'sp-photo', alt: 'Recipe photo' }) : null,
+      painted(r.photo ? 'Change picture' : 'Add a picture', photoMenu, { tone: 'paper', icon: 'Picture', testid: 'rescue-photo' })));
     out.push(Section('Details', fieldRow('Title', r.title, 'title'), fieldRow('Servings', r.servings ?? '', 'servings'),
-      fieldRow('Times', [r.prepMinutes != null ? `prep ${r.prepMinutes}` : '', r.cookMinutes != null ? `cook ${r.cookMinutes}` : '', r.totalMinutes != null ? `total ${r.totalMinutes}` : ''].filter(Boolean).join(' · '), 'time'),
+      fieldRow('Times', [['Prep', r.prepMinutes], ['Cook', r.cookMinutes], ['Total', r.totalMinutes]].filter(([, m]) => m != null).map(([n, m]) => `${n} ${minutesLabel(m)}`).join(', '), 'time'),
       fieldRow('Notes', r.notes, 'notes')));
     const ingN = r.ingredients.length, dirN = r.directions.length;
     out.push(Section(`Ingredients (${r.ingredients.filter((i) => !i.header).length})`, ...(ingN ? r.ingredients.map((i, k) => lineRow(i, 'ing', k, ingN)) : [h('div', { class: 'sp-warn' }, 'No ingredients yet. Use Add, or send lines from the Original tab.')]),
@@ -242,7 +242,7 @@ export function rescueScreen(params, ctx, nav) {
     if ((src.kind === 'PDF') && src.files?.[0]) out.push(Section('', textButton('Open the PDF', async () => { const b = await drafts.file(src.files[0]); if (b) window.open(URL.createObjectURL(b), '_blank'); })));
     originalLines = R.sourceLines(src);
     if (originalLines.length) {
-      out.push(Section('Text (tap lines, then send them where they belong)', ...originalLines.map((l, i) => h('div', { class: `sp-line${originalSel.has(i) ? ' selected' : ''}`, 'data-testid': 'orig-line' },
+      out.push(Section('Its words', h('p', { class: 'sheet-note' }, 'Tap lines, then send them where they belong.'), ...originalLines.map((l, i) => h('div', { class: `sp-line${originalSel.has(i) ? ' selected' : ''}`, 'data-testid': 'orig-line' },
         h('div', { class: 'sp-text', role: 'checkbox', 'aria-checked': String(originalSel.has(i)), tabindex: '0', onclick: () => { originalSel.has(i) ? originalSel.delete(i) : originalSel.add(i); render(); } }, l)))));
       out.push(h('div', { class: 'sp-bar' }, bigButton(`Send ${originalSel.size || ''} selected…`.replace('  ', ' '), () => sendMenu([...originalSel].sort((a, b) => a - b).map((i) => originalLines[i])), { disabled: !originalSel.size, testid: 'send-selected' }),
         bigButton('Select all', () => { originalLines.forEach((_, i) => originalSel.add(i)); render(); }, { primary: false })));

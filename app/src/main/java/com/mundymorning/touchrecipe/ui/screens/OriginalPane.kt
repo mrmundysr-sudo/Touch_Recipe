@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -128,6 +130,19 @@ private fun AppContainer.hasVisual(source: OriginalSource) = source.files.any { 
 private fun FloatingSlip(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
     Row(modifier.shadow(4.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(paperNow.card).border(1.dp, paperNow.rule.copy(alpha = 0.7f), RoundedCornerShape(24.dp)), verticalAlignment = Alignment.CenterVertically, content = content)
 
+/** A heading with its choices beside it. Without room for both it stands above them ([above]) or steps aside: next to the recipe the picture needs the height, and the choices speak for themselves. */
+@Composable
+private fun HeadBeside(title: String, above: Boolean, choices: @Composable RowScope.() -> Unit) = Layout({
+    Text(title, Modifier.semantics { heading() }, style = paneHead)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = choices)
+}, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) { (head, row), room ->
+    val loose = room.copy(minWidth = 0, minHeight = 0); val r = row.measure(loose); val left = room.maxWidth - r.width - 8.dp.roundToPx(); val beside = head.maxIntrinsicWidth(Constraints.Infinity) <= left
+    val h = if (beside) head.measure(loose.copy(maxWidth = left)) else if (above) head.measure(loose) else null; val high = h?.height ?: 0
+    layout(room.maxWidth, if (beside) maxOf(high, r.height) else high + r.height) {
+        h?.place(0, if (beside) (maxOf(high, r.height) - high) / 2 else 0); r.place(if (h == null || !beside) 0 else room.maxWidth - r.width, if (beside) (maxOf(high, r.height) - r.height) / 2 else high)
+    }
+}
+
 /**
  * Shows the original: the page, PDF or photo itself, and the text read from it as lines that can be picked when [picking] is on.
  * The picture gets the whole pane; what can be done with it sits on small slips over its lower edge.
@@ -155,8 +170,7 @@ fun OriginalPane(
 
     val p = paperNow
     Column(modifier.paper(p.card)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (picking) "The original" else when (source.kind) { SourceKind.WEB -> "As it was on the web"; SourceKind.PDF -> "The PDF it came from"; SourceKind.IMAGE -> if (source.files.size > 1) "The original pages" else "The original"; else -> "The words it came from" }, Modifier.weight(1f).semantics { heading() }, style = paneHead)
+        HeadBeside(if (picking) "The original" else when (source.kind) { SourceKind.WEB -> "As it was on the web"; SourceKind.PDF -> "The PDF it came from"; SourceKind.IMAGE -> if (source.files.size > 1) "The original pages" else "The original"; else -> "The words it came from" }, above = !picking) {
             if (hasVisual) Chip(when (source.kind) { SourceKind.WEB -> "Page"; SourceKind.PDF -> "PDF"; else -> "Picture" }, state.tab == 0, { state.tab = 0 }, Modifier.testTag("orig-tab-visual"))
             Chip("Text", state.tab == 1, { state.tab = 1 }, Modifier.testTag("orig-tab-text"))
         }
@@ -226,11 +240,12 @@ fun OriginalPane(
                         else withContext(Dispatchers.IO) { ImageLoader.decode(context, Uri.fromFile(c.originals.file(name)), 2400) }
                     }
                     val shown = bmp; val canEdit = onEditSource != null && !pdf; val canCut = onCover != null && !pdf
-                    Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); hint = false } }) {
+                    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); hint = false } }) {
+                        val roomy = maxHeight > 170.dp * LocalDensity.current.fontScale          // on a small page the hint would lie over the very words that are to be read
                         if (shown != null) ZoomableImage(shown, helpNotes.filter { !it.resolved && it.x != null && it.page == page }, Modifier.fillMaxSize().testTag("orig-image"), onAskAbout?.let { ask -> { x: Float, y: Float -> ask(page, x, y) } })
                         else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (name == null) "The picture is no longer stored. The text read from it is under Text." else "Opening the original…", Modifier.padding(16.dp), style = fieldText) }
                         Column(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (hint && shown != null) {
+                        if (hint && roomy && shown != null) {
                             LaunchedEffect(Unit) { kotlinx.coroutines.delay(7000); hint = false }
                             FloatingSlip { Text(if (onAskAbout != null) "Pinch to look closer, hold to leave a question" else "Pinch to look closer", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = fieldText.copy(fontSize = 15.sp, lineHeight = 19.sp)) }
                         }
@@ -364,7 +379,7 @@ fun OriginalScreen(c: AppContainer, nav: NavController, recipeId: String) {
     PageFrame("Original", topBar = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SealButton(Glyph.Back, "Back", { nav.goBackOr(Routes.detail(recipeId)) }, Modifier.testTag("original-back"))
-            Text(name?.title ?: "The original", Modifier.weight(1f).padding(horizontal = 13.dp).wholeWords(), style = paneHead.copy(fontSize = 23.sp, lineHeight = 27.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name?.title ?: "The original", Modifier.weight(1f).padding(horizontal = 13.dp).wholeWords(), style = paneHead.copy(fontSize = 23.sp, lineHeight = 27.sp), maxLines = if (largeText) 4 else 2, overflow = TextOverflow.Ellipsis)
             if (o != null && o.source.allFiles.isNotEmpty()) SealButton(Glyph.Trash, "Remove the stored copy", { confirm = true }, Modifier.testTag("original-remove"), tint = p.soft)
         }
     }) {

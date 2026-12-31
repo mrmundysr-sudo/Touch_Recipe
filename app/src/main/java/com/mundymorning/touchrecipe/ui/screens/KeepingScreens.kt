@@ -220,7 +220,7 @@ private fun Begun(c: AppContainer, r: Recipe, state: String, at: String?, asks: 
             if (card != null) OriginalThumb(c, card, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp))) else DishPicture(c, photo, r.title, r.categoryIds, r.id, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp)), 300)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
-                RecipeName(r.title, 18.sp, 23.sp, 2)
+                RecipeName(r.title, 18.sp, 23.sp, if (largeText) 4 else 2)
                 Text(if (lines + steps == 0) "No ingredients or steps yet" else if (steps == 0) "${count(lines, "ingredient")}, no steps yet" else if (lines == 0) "${count(steps, "step")}, no ingredients yet" else "${count(lines, "ingredient")}, ${count(steps, "step")}", color = p.ink, fontSize = 15.sp, lineHeight = 20.sp)
                 listOfNotNull(state.ifBlank { null }, at).forEach { Text(it, color = p.soft, fontSize = 14.sp, lineHeight = 19.sp) }
                 if (asks != null) Text(asks, color = p.accent, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)

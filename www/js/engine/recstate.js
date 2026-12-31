@@ -85,15 +85,34 @@ export function typedLines(t, frame) {
     return { id: `${frame.id}.${t.id}.${k}`, text, conf: 1, box, words: splitWords({ text, box }), source: 'typed', agreed: true, alt: null, flag: null, bubbled: true };
   });
 }
+/** A pasted page with the words somebody typed onto it below its last row: the page grows, nothing is written over anything. */
+function grown(f, typed, fi) {
+  if (!f.letters || !typed || !typed.length) return f;
+  const step = f.letters * 1.62, room = 0.904 * f.width, gap = 0.25 * f.letters; let of = 1e6 * (fi + 1);
+  const rows = typed.flatMap((t) => {
+    const mine = [];
+    for (const line of String(t.text || '').split(/\n+/).map((r) => r.trim()).filter(Boolean)) {
+      let row = [], x = 0; const put = () => { if (row.length) mine.push({ words: row, of }); row = []; x = 0; };
+      for (const w of line.split(/\s+/)) { const wide = Math.min(room, f.measure ? f.measure(w) : w.length * 0.5 * f.letters); if (row.length && x + wide > room) put(); row.push({ text: w, x, wide }); x += wide + gap; }
+      put(); of += 1;
+    }
+    return mine.map((r, k) => ({ ...r, id: `${f.id}.${t.id}.${k}` }));
+  });
+  const height = f.height + rows.length * step, k = f.height / height, moved = (b) => ({ ...b, y: b.y * k, h: b.h * k }), pad = 0.048 * f.width;
+  return { ...f, height, pictured: f.height, lines: [...f.lines.map((l) => ({ ...l, box: moved(l.box), words: l.words.map((w) => ({ ...w, box: moved(w.box) })) })), ...rows.map((r, i) => {
+    const y = (f.height - pad + i * step) / height, h = (step * 0.8) / height, words = r.words.map((w) => ({ text: w.text, box: { x: (pad + w.x) / f.width, y, w: w.wide / f.width, h } })), end = words[words.length - 1].box;
+    return { id: r.id, text: r.words.map((w) => w.text).join(' '), of: r.of, conf: 1, box: { x: pad / f.width, y, w: end.x + end.w - pad / f.width, h }, words, source: 'typed', agreed: true, alt: null, flag: null, bubbled: true };
+  })] };
+}
 export function buildView(doc, structural) {
   const key = JSON.stringify([[...structural.choices.entries()], [...structural.deleted], structural.order, [...structural.typed.entries()], [...structural.replaced]]);
   const hit = viewCache.get(doc); if (hit && hit.key === key) return hit.view;
 
   const words = new Map(), lines = new Map();
   const order = structural.order && structural.order.length ? structural.order : doc.frames.map((_, i) => i);
-  const frames = order.map((fi) => ({ f: doc.frames[fi], fi })).filter(({ fi }) => !structural.deleted.has(fi)).map(({ f, fi }) => {
+  const frames = order.map((fi) => ({ f: grown(doc.frames[fi], structural.typed.get(fi), fi), fi })).filter(({ fi }) => !structural.deleted.has(fi)).map(({ f, fi }) => {
     const base = f.lines.map((l) => ({ l, typed: false }));
-    for (const t of structural.typed.get(fi) || []) {
+    if (!f.letters) for (const t of structural.typed.get(fi) || []) {
       typedLines(t, f).forEach((tl) => {
         let at = base.length; for (let i = 0; i < base.length; i++) if (base[i].l.box.y > tl.box.y) { at = i; break; }
         base.splice(at, 0, { l: tl, typed: true });
@@ -101,13 +120,13 @@ export function buildView(doc, structural) {
     }
     const ls = base.map(({ l, typed }, li) => {
       const cl = applyChoice(l, structural.choices.get(l.id));
-      const line = { id: l.id, fi, li, text: cl.text, box: cl.box, conf: cl.conf, source: cl.source, agreed: cl.agreed, alt: cl.alt, flag: cl.flag ? { ...cl.flag } : null, resolvedBy: l.resolvedBy || null, bubbled: !!l.bubbled, hidden: structural.replaced.has(l.id), typed, words: [] };
+      const line = { id: l.id, fi, li, of: l.of ?? null, text: cl.text, box: cl.box, conf: cl.conf, source: cl.source, agreed: cl.agreed, alt: cl.alt, flag: cl.flag ? { ...cl.flag } : null, resolvedBy: l.resolvedBy || null, bubbled: !!l.bubbled, hidden: structural.replaced.has(l.id), typed: typed || l.source === 'typed', words: [] };
       line.words = cl.words.map((w, wi) => ({ id: `${l.id}.${wi}`, text: w.text, box: w.box, lineId: l.id, fi, li, wi, dim: false, anchor: false, link: null }));
       for (const w of line.words) words.set(w.id, w);
       lines.set(line.id, line);
       return line;
     });
-    return { fi, id: f.id, uri: f.uri, t: f.t, width: f.width, height: f.height, lines: ls, cropTop: 0, cropBottom: 1 };
+    return { fi, id: f.id, uri: f.uri, t: f.t, width: f.width, height: f.height, pictured: f.pictured ?? f.height, letters: f.letters ?? null, lines: ls, cropTop: 0, cropBottom: 1 };
   });
 
   const seams = [];
@@ -153,7 +172,7 @@ export function layoutView(view, W) {
   for (const F of view.frames) {
     const full = W * (F.height / F.width);
     const h = Math.max(1, (F.cropBottom - F.cropTop) * full);
-    frames.push({ fi: F.fi, top: y, height: h, fullHeight: full, cropTop: F.cropTop * full });
+    frames.push({ fi: F.fi, top: y, height: h, fullHeight: W * (F.pictured / F.width), cropTop: F.cropTop * full });
     const rect = (b) => ({ x: b.x * W, y: y + (b.y - F.cropTop) * full, w: b.w * W, h: b.h * full });
     for (const l of F.lines) { if (l.hidden) continue; linePx.set(l.id, rect(l.box)); for (const w of l.words) wordPx.set(w.id, rect(w.box)); }
     y += h + SEAM_GAP;
@@ -251,9 +270,10 @@ export function resolve(doc, actions, width) {
   // the app's guess is where the person starts: it is already kept, and already sorted into categories
   const guessed = [];
   for (const F of view.frames) for (const l of F.lines) if (l.bubbled && !l.hidden) guessed.push(l);
-  const guessCats = catsForLines(guessed.map((l) => l.text));
+  const whole = wholeLines(guessed);
+  const guessCats = catsForLines(whole.map((rows) => rows.map((l) => l.text).join(' ')));
   const initial = new Map();
-  guessed.forEach((l, i) => { for (const w of l.words) if (!w.dim) for (const k of withLinks([w.id])) initial.set(k, guessCats[i]); });
+  whole.forEach((rows, i) => { for (const l of rows) for (const w of l.words) if (!w.dim) for (const k of withLinks([w.id])) initial.set(k, guessCats[i]); });
   // the person's actions, in the shape the category rules read (ids filtered to words that are on screen, join words kept together)
   const steps = [];
   for (const a of actions) {
@@ -283,13 +303,19 @@ export function resolve(doc, actions, width) {
   return res;
 }
 
+/** Rows that are one line of a pasted text stand together; every other row stands by itself. */
+function wholeLines(rows) {
+  const out = [];
+  for (const l of rows) { const last = out[out.length - 1]; if (last && l.of != null && last[last.length - 1].of === l.of) last.push(l); else out.push([l]); }
+  return out;
+}
+
 /** The lines the given words sit on, as [{ text, h }] in reading order (what the category guess for a box reads). */
 export function linesOfIds(res, ids) {
   const want = new Set(ids), out = [];
-  for (const F of res.view.frames) for (const l of F.lines) {
-    if (l.hidden) continue;
-    const ws = l.words.filter((w) => want.has(w.id)); if (!ws.length) continue;
-    out.push({ text: ws.map((w) => w.text).join(' '), h: l.box.h });
+  for (const rows of wholeLines(res.view.frames.flatMap((F) => F.lines.filter((l) => !l.hidden)))) {
+    const ws = rows.flatMap((l) => l.words.filter((w) => want.has(w.id))); if (!ws.length) continue;
+    out.push({ text: ws.map((w) => w.text).join(' '), h: rows[0].box.h });
   }
   return out;
 }
@@ -345,14 +371,14 @@ function stitchAll(res) {
         sawKept = true;
         if (seen.has(w.id) || (w.link && seen.has(w.link))) return; // a join word is written once
         seen.add(w.id);
-        const t = { text: w.text, norm: norm(w.text), id: w.id, ln: l.id, cat: res.state.get(w.id).cat, mid: first && l.words.slice(0, wi).some((x) => !x.dim), gap: false, cont: false };
+        const t = { text: w.text, norm: norm(w.text), id: w.id, ln: l.of != null ? `#${l.of}` : l.id, cat: res.state.get(w.id).cat, mid: first && l.words.slice(0, wi).some((x) => !x.dim), gap: false, cont: false };
         if (first) { t.gap = skipped && acc.length + T.length > 0; skipped = false; first = false; }
         T.push(t);
       });
       if (first && !sawKept && l.words.some((w) => !w.dim)) skipped = true; // a line with words, none of them blue
     }
     const had = T.length; // blue words this page had before its repeats were dropped
-    if (prev && prevCount && T.length) {
+    if (prev && prevCount && T.length && !F.letters) { // (a pasted text runs on from page to page: nothing in it is there twice)
       const key = `${prev.fi}-${F.fi}`;
       const d = decideStitch(acc, T, res.seamModes.get(key));
       stitches.set(key, d.info);

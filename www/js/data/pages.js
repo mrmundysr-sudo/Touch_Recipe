@@ -23,8 +23,26 @@ export function plainDocument(frames) {
   return { frames: fs, seams, noOverlap: true };
 }
 
-/** The first guess for pictures: the recipe-looking lines are blue. A page with nothing recognisable starts with nothing blue. */
+/** The first guess for pictures: the recipe-looking lines are blue. A page with nothing recognizable starts with nothing blue. */
 export function guessPages(doc) { return guessRecipe(doc); }
+
+/**
+ * The first guess for pasted text. A line that takes several rows is judged as the one line it is; its place is that of a plain page of 26 rows
+ * of 46 letters, so the answer doesn't depend on how large the letters are.
+ */
+function guessText(doc) {
+  const lines = []; let of = null, rows = 0;
+  for (const f of doc.frames) for (const l of f.lines) {
+    const had = lines[lines.length - 1];
+    if (had && l.of === of) { had.text += ` ${l.text}`; had.rows.push(l); continue; }
+    if (had) rows += Math.ceil(had.text.length / 46);
+    lines.push({ text: l.text, page: Math.floor(rows / 26), box: { ...l.box, y: 0.05 + (rows % 26) * 0.034, h: 0.026 }, rows: [l] }); of = l.of;
+  }
+  const pages = [...new Set(lines.map((l) => l.page))].map((n) => ({ lines: lines.filter((l) => l.page === n) }));
+  const g = guessRecipe({ frames: pages, noOverlap: true }, { written: true });
+  for (const l of lines) for (const r of l.rows) r.bubbled = !!l.bubbled;
+  return g;
+}
 
 // ------------------------------------------------------------------------------------------------------------ pictures
 async function defaults() {
@@ -104,28 +122,32 @@ export async function buildPdfDoc(native, pdf, { maxPages = 12, ...opts } = {}) 
 }
 
 // ------------------------------------------------------------------------------------------------------------ text pages
+/** The letters of a text page when nobody says otherwise, in thousandths of the page's width. */
+export const LETTERS = 46;
+const face = (letters) => `${letters}px "Source Sans 3", -apple-system, system-ui, sans-serif`;
 /**
- * Lays rows of text out as pages. `rows` is [{ text, blue? }] (an empty text is a gap). Long rows wrap into several lines.
+ * Lays rows of text out as pages. `rows` is [{ text, blue? }] (an empty text is a gap). Long rows wrap into several lines, which remember
+ * which row they are part of (`of`): together they are still one ingredient or one step.
  * @param measure (text) => width in the same units as `width` (the canvas measures; tests pass a fixed-width function)
  */
-export function layoutTextPages(rows, { measure, width = 1000, pad = 48, lineH = 46, perPage = 34 } = {}) {
+export function layoutTextPages(rows, { measure, width = 1000, pad = 48, letters = LETTERS, lineH = Math.round(letters * 1.62), perPage = 26 } = {}) {
   const inner = width - pad * 2;
   const vis = []; // visual lines: { text, words:[{text,x,w}], blue, gap }
-  for (const r of rows) {
+  for (const [of, r] of rows.entries()) {
     const text = String(r.text || '').replace(/\s+/g, ' ').trim();
     if (!text) { vis.push({ gap: true }); continue; }
     let cur = [];
-    const flush = () => { if (!cur.length) return; vis.push({ text: cur.map((w) => w.text).join(' '), words: cur, blue: !!r.blue }); cur = []; };
+    const flush = () => { if (!cur.length) return; vis.push({ text: cur.map((w) => w.text).join(' '), words: cur, blue: !!r.blue, of }); cur = []; };
     let x = 0;
     for (const t of text.split(' ')) {
-      const w = measure(t), sp = measure(' ');
+      const w = Math.min(inner, measure(t)), sp = measure(' ');
       if (cur.length && x + w > inner) { flush(); x = 0; }
       cur.push({ text: t, x, w }); x += w + sp;
     }
     flush();
   }
   const pages = []; let page = null, y = 0, n = 0;
-  const open = () => { page = { width, lines: [], height: 0 }; pages.push(page); y = pad; n = 0; };
+  const open = () => { page = { width, letters, lines: [], height: 0 }; pages.push(page); y = pad; n = 0; };
   for (const v of vis) {
     if (!page || n >= perPage) { if (v.gap) continue; open(); }
     if (v.gap) { y += lineH * 0.5; continue; }
@@ -135,36 +157,38 @@ export function layoutTextPages(rows, { measure, width = 1000, pad = 48, lineH =
     const last = p.lines[p.lines.length - 1];
     p.height = Math.max(width * 0.5, (last ? last.y + lineH : pad) + pad);
     p.lines = p.lines.map((l) => {
-      const box = { x: (pad + l.words[0].x) / width, y: l.y / p.height, w: (l.words[l.words.length - 1].x + l.words[l.words.length - 1].w - l.words[0].x) / width, h: (lineH * 0.7) / p.height };
-      return { text: l.text, conf: 1, box, blue: l.blue, source: 'text', agreed: true, alt: null, flag: null, words: l.words.map((w) => ({ text: w.text, box: { x: (pad + w.x) / width, y: box.y, w: w.w / width, h: box.h } })) };
+      const box = { x: (pad + l.words[0].x) / width, y: l.y / p.height, w: (l.words[l.words.length - 1].x + l.words[l.words.length - 1].w - l.words[0].x) / width, h: (lineH * 0.8) / p.height };
+      return { text: l.text, of: l.of, conf: 1, box, blue: l.blue, source: 'text', agreed: true, alt: null, flag: null, words: l.words.map((w) => ({ text: w.text, box: { x: (pad + w.x) / width, y: box.y, w: w.w / width, h: box.h } })) };
     });
   }
   return pages;
 }
 
 /** Draws one laid-out text page; returns a data URL the review shows as the page picture. Browser only. */
-export function renderTextPage(page, { font = '30px -apple-system, system-ui, sans-serif' } = {}) {
+export function renderTextPage(page, { font = face(page.letters || LETTERS) } = {}) {
   const c = document.createElement('canvas'); c.width = page.width; c.height = Math.round(page.height);
   const g = c.getContext('2d'); g.fillStyle = '#fffdf8'; g.fillRect(0, 0, c.width, c.height);
   g.font = font; g.fillStyle = '#2b2b2b'; g.textBaseline = 'alphabetic';
-  for (const l of page.lines) for (const w of l.words) g.fillText(w.text, w.box.x * page.width, (l.box.y + l.box.h * 0.82) * page.height);
+  for (const l of page.lines) for (const w of l.words) g.fillText(w.text, w.box.x * page.width, (l.box.y + l.box.h * 0.742) * page.height, w.box.w * page.width);
   return c.toDataURL('image/jpeg', 0.88);
 }
-export const canvasMeasure = (font = '30px -apple-system, system-ui, sans-serif') => { const g = document.createElement('canvas').getContext('2d'); g.font = font; return (t) => g.measureText(t).width; };
+/** Waits until the page's own letters are there (a word measured in other letters would not fit its place), but never long. */
+export const lettersReady = async (letters = LETTERS) => { try { await Promise.race([document.fonts.load(face(letters)), new Promise((r) => setTimeout(r, 1500))]); } catch { /* the phone's own letters do it too */ } };
+export const canvasMeasure = (letters = LETTERS, font = face(letters)) => { const g = document.createElement('canvas').getContext('2d'); g.font = font; return (t) => g.measureText(t).width; };
 
 /**
  * Text (a link's recipe, pasted or typed text) as a document of pages.
  * @param rows [{ text, blue? }]; when `guess` is true the app's recipe guess decides what is blue, otherwise `blue` does
  */
-export function buildTextDoc(rows, { guess = true, measure, render = renderTextPage, maxPages = 14 } = {}) {
-  const pages = layoutTextPages(rows, { measure }).slice(0, maxPages);
+export function buildTextDoc(rows, { guess = true, measure, render = renderTextPage, maxPages = 40, letters = LETTERS } = {}) {
+  const pages = layoutTextPages(rows, { measure, letters }).slice(0, maxPages);
   if (!pages.length) throw new PagesFailure('There was no text to show.');
-  const frames = pages.map((p, i) => ({ id: `f${i}`, t: i, file: null, uri: render(p), width: p.width, height: Math.round(p.height), gapBefore: true,
-    lines: p.lines.map((l) => ({ text: l.text, conf: 1, box: l.box, words: l.words, source: 'text', agreed: true, alt: null, flag: null, bubbled: !!l.blue })), reads: null, mergeStats: {} }));
+  const frames = pages.map((p, i) => ({ id: `f${i}`, t: i, file: null, uri: render(p), width: p.width, height: Math.round(p.height), letters, measure, gapBefore: true,
+    lines: p.lines.map((l) => ({ text: l.text, of: l.of, conf: 1, box: l.box, words: l.words, source: 'text', agreed: true, alt: null, flag: null, bubbled: !!l.blue })), reads: null, mergeStats: {} }));
   const doc = plainDocument(frames);
   let g = null;
   if (guess) {
-    g = guessPages(doc);
+    g = guessText(doc);
     if (!g.count) for (const f of doc.frames) for (const l of f.lines) l.bubbled = true; // nothing looked like a recipe: start with it all
   }
   return { doc, frames: doc.frames, temp: { files: [], video: null, dir: null }, stats: { chosen: frames.length, guess: g }, originals: [] };

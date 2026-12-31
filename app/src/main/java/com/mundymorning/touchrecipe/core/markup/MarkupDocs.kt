@@ -2,6 +2,7 @@ package com.mundymorning.touchrecipe.core.markup
 
 import com.mundymorning.touchrecipe.core.importer.LayoutReader
 import com.mundymorning.touchrecipe.core.importer.TextLine
+import kotlin.math.roundToInt
 
 /** Builds the document the word-by-word review shows, and sets the app's first guess (which lines start out kept). Pure logic. */
 object MarkupDocs {
@@ -27,39 +28,83 @@ object MarkupDocs {
     /** Sets `bubbled` on the lines the app thinks are the recipe. */
     fun withGuess(doc: MDoc, guess: Boolean = true): MDoc {
         if (!guess) return doc
-        val flat = doc.pages.flatMapIndexed { pi, p -> p.lines.map { l -> MarkupGuess.GLine(l.id, l.text, l.box.y.toDouble(), l.box.h.toDouble(), pi) } }
-        val (ids, _) = MarkupGuess.guessRecipe(flat)
-        return MDoc(doc.pages.map { p -> MPage(p.id, p.width, p.height, p.lines.map { it.copy(bubbled = it.id in ids) }, p.isText) })
+        val (flat, lineOf) = asWritten(doc)
+        val (ids, _) = MarkupGuess.guessRecipe(flat, written = doc.pages.all { it.isText })
+        return MDoc(doc.pages.map { p -> p.copy(lines = p.lines.map { it.copy(bubbled = lineOf[it.id] in ids) }) })
+    }
+
+    /**
+     * The lines as somebody wrote them, for the guess, and which of them each row belongs to. A pasted line that takes several rows is judged as
+     * the one line it is; its place is that of a plain page of [ROWS] rows of [CHARS] letters, so the answer doesn't depend on how large the letters are.
+     */
+    private fun asWritten(doc: MDoc): Pair<List<MarkupGuess.GLine>, Map<String, String>> {
+        val flat = ArrayList<MarkupGuess.GLine>(); val lineOf = HashMap<String, String>(); var of = -1; var rows = 0
+        doc.pages.forEachIndexed { pi, p ->
+            for (l in p.lines) {
+                if (l.of < 0) { flat.add(MarkupGuess.GLine(l.id, l.text, l.box.y.toDouble(), l.box.h.toDouble(), pi)); lineOf[l.id] = l.id; of = -1; continue }
+                if (l.of == of) { val had = flat.last(); flat[flat.lastIndex] = MarkupGuess.GLine(had.id, had.text + " " + l.text, had.y, had.h, had.page) }
+                else { if (of >= 0) rows += (flat.last().text.length + CHARS - 1) / CHARS; flat.add(MarkupGuess.GLine(l.id, l.text, 0.05 + (rows % ROWS) * 0.034, 0.026, rows / ROWS)); of = l.of }
+                lineOf[l.id] = flat.last().id
+            }
+        }
+        return flat to lineOf
     }
 
     /** How many recipes the app saw on these pages (for a "this picture may hold more than one recipe" note). */
-    fun recipeCount(doc: MDoc): Int = MarkupGuess.guessRecipe(doc.pages.flatMap { p -> p.lines.map { l -> MarkupGuess.GLine(l.id, l.text, l.box.y.toDouble(), l.box.h.toDouble()) } }).second
+    fun recipeCount(doc: MDoc): Int = MarkupGuess.guessRecipe(asWritten(doc).first).second
 
     private fun max1(v: Int) = if (v < 1) 1 else v
 
     // ------------------------------------------------------------------------------------------------ typed or pasted text
-    const val TEXT_W = 1000; const val TEXT_H = 1400
-    private const val PAD = 0.06f; private const val LINE_H = 0.026f; private const val STEP_Y = 0.034f; private const val CHARS = 46
+    const val TEXT_W = 1000
+    private const val PAD = 60f                                    // free edge of a page, in thousandths of its width
+    private const val STEP = 1.62f; private const val BOX = 1.28f  // from row to row, and the height of a row's words, in letter sizes
+    private const val ROWS = 26; private const val CHARS = 46
+    private val blank = Regex("""\s+""")
 
-    /** Lays pasted text out as text pages: one row per line (long lines wrap), 40 rows to a page, each word given a box along its row. */
-    fun fromText(text: String, guess: Boolean = true, maxPages: Int = 14): MDoc {
-        val rows = ArrayList<String>()
-        for (raw in text.lines()) {
-            val t = raw.trim(); if (t.isEmpty()) continue
-            val words = t.split(Regex("""\s+""")); var cur = StringBuilder()
-            for (w in words) { if (cur.isNotEmpty() && cur.length + 1 + w.length > CHARS) { rows.add(cur.toString()); cur = StringBuilder() }; if (cur.isNotEmpty()) cur.append(' '); cur.append(w) }
-            if (cur.isNotEmpty()) rows.add(cur.toString())
+    private class Row(val of: Int, val words: List<Triple<String, Float, Float>>) // a word, where it begins, how wide it is
+
+    /** One line of text in as many rows as it needs. */
+    private fun rowsOf(line: String, of: Int, look: Lettering): List<Row> {
+        val room = TEXT_W - 2 * PAD; val gap = look.measure(" ") * look.size
+        val out = ArrayList<Row>(); var row = ArrayList<Triple<String, Float, Float>>(); var x = 0f
+        for (w in line.trim().split(blank).filter { it.isNotEmpty() }) {
+            val wide = (look.measure(w) * look.size).coerceIn(1f, room)
+            if (row.isNotEmpty() && x + wide > room) { out.add(Row(of, row)); row = ArrayList(); x = 0f }
+            row.add(Triple(w, x, wide)); x += wide + gap
         }
-        val perPage = 26
-        val pages = rows.chunked(perPage).take(maxPages).mapIndexed { pi, chunk ->
-            val id = "t$pi"
-            val lines = chunk.mapIndexed { li, row ->
-                val lid = "$id.l$li"; val wFrac = (0.88f * row.length / CHARS).coerceIn(0.05f, 0.88f)
-                val box = NBox(PAD, 0.05f + li * STEP_Y, wFrac, LINE_H)
-                MLine(lid, row, box, Markup.splitWords(lid, row, box))
-            }
-            MPage(id, TEXT_W, TEXT_H, lines, isText = true)
+        if (row.isNotEmpty()) out.add(Row(of, row))
+        return out
+    }
+
+    private fun lineAt(id: String, row: Row, top: Float, high: Float, look: Lettering, bubbled: Boolean = false): MLine {
+        val y = (top + look.size * (STEP - BOX) / 2) / high; val h = look.size * BOX / high
+        val words = row.words.mapIndexed { k, (w, x, wide) -> MWord("$id.$k", w, NBox((PAD + x) / TEXT_W, y, wide / TEXT_W, h)) }
+        return MLine(id, row.words.joinToString(" ") { it.first }, NBox(PAD / TEXT_W, y, words.last().box.let { it.x + it.w } - PAD / TEXT_W, h), words, bubbled, row.of)
+    }
+
+    /**
+     * Lays pasted text out as text pages, [ROWS] rows to a page. A long line takes several rows, which remember that they are one line.
+     * [letters] is the size of the letters in thousandths of the page's width; [measure] says how wide a word is at a size of 1.
+     */
+    fun fromText(text: String, guess: Boolean = true, maxPages: Int = 40, letters: Float = 46f, measure: (String) -> Float = { it.length * 0.5f }): MDoc {
+        val look = Lettering(letters, measure)
+        val rows = text.lines().filter { it.isNotBlank() }.flatMapIndexed { of, line -> rowsOf(line, of, look) }
+        val pages = rows.chunked(ROWS).take(maxPages).mapIndexed { pi, chunk ->
+            val high = (2 * PAD + chunk.size * STEP * letters).roundToInt()
+            MPage("t$pi", TEXT_W, high, chunk.mapIndexed { li, row -> lineAt("t$pi.l$li", row, PAD + li * STEP * letters, high.toFloat(), look) }, look)
         }
         return withGuess(MDoc(pages), guess)
     }
+
+    /** A pasted page with the words somebody typed onto it below its last row: the page grows, nothing is written over anything. */
+    fun grown(page: MPage, typed: List<MAction.Typed>, fi: Int): MPage {
+        val look = page.letters ?: return page; var of = TYPED * (fi + 1)
+        val rows = typed.flatMap { t -> t.text.lines().filter { it.isNotBlank() }.flatMap { line -> rowsOf(line, of++, look) }.mapIndexed { k, row -> "${page.id}.${t.id}.$k" to row } }
+        val step = STEP * look.size; val high = (page.height + rows.size * step).roundToInt(); val k = page.height.toFloat() / high
+        fun NBox.kept() = copy(y = y * k, h = h * k)
+        val had = page.lines.map { l -> l.copy(box = l.box.kept(), words = l.words.map { it.copy(box = it.box.kept()) }) }
+        return page.copy(height = high, lines = had + rows.mapIndexed { i, (id, row) -> lineAt(id, row, page.height - PAD + i * step, high.toFloat(), look, bubbled = true) })
+    }
+    private const val TYPED = 1_000_000
 }

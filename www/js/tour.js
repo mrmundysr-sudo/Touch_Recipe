@@ -4,10 +4,22 @@
 import { plugin } from './data/native.js';
 import { BackupManager } from './data/backup.js';
 import { BrowserNative } from './data/browser.js';
+import { renderPdfPage } from './data/importer.js';
 import { Routes } from './ui/nav.js';
 import * as Planner from './engine/planner.js';
 
 const DIR = 'DOCUMENTS', SITE = 'http://127.0.0.1:8123/recipe.html', sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A PDF with two columns whose words lie in the file row by row across both, as many programs write them: only their places tell the columns apart. */
+export function twoColumnPdf() {
+  const left = ['Ingredients', '2 cups flour', '1/2 cup butter', '3 eggs', '1 cup sugar', 'Juice of 2 lemons'], right = ['Directions', '1. Heat the oven to 350 F.', '2. Press the crust into a pan.', '3. Bake for 25 minutes.'];
+  const put = (t, x, y, size = 12) => `BT /F1 ${size} Tf ${x} ${y} Td (${t}) Tj ET`, rows = [put('Lemon Bars', 60, 720, 24)];
+  left.forEach((t, i) => { rows.push(put(t, 60, 670 - i * 24)); if (right[i]) rows.push(put(right[i], 330, 670 - i * 24)); });
+  const words = rows.join('\n'), parts = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${words.length} >>\nstream\n${words}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'];
+  let out = '%PDF-1.4\n'; const at = parts.map((p, i) => { const here = out.length; out += `${i + 1} 0 obj\n${p}\nendobj\n`; return here; }), table = out.length;
+  return `${out}xref\n0 6\n0000000000 65535 f \n${at.map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+}
 
 export async function runTour({ ctx, nav }) {
   const fs = plugin('Filesystem'), at = (f) => ({ path: `tour/${f}`, directory: DIR });
@@ -54,6 +66,11 @@ export async function runTour({ ctx, nav }) {
     },
     async dark() {
       for (const [name, route, params] of [['kitchen', Routes.HUB], ['rolodex', Routes.COLLECTION], ['recipe', Routes.DETAIL, { id: 'roast' }], ['cook', Routes.COOK, { id: 'roast' }], ['import', Routes.IMPORT], ['planner', Routes.PLANNER], ['groceries', Routes.GROCERY], ['drawer', Routes.DRAWER]]) await show(`dark-${name}`, route, params);
+      await check('A PDF with two columns is read in the right order', async () => {
+        const d = await ctx.importer.fromPdf(new Blob([twoColumnPdf()], { type: 'application/pdf' }), () => {}), i = d.recipe.ingredients.map((x) => x.text), t = d.recipe.directions.map((x) => x.text);
+        must(d.recipe.title === 'Lemon Bars' && i.length === 5 && t.length === 3 && /oven/.test(t[0]), `${d.recipe.title} // ${i.join(' | ')} // ${t.join(' | ')}`); const p = await renderPdfPage(new Blob([twoColumnPdf()], { type: 'application/pdf' }), 0); must(p?.size > 5000, 'no picture of the page');
+        return `${i.length} ingredients, ${t.length} steps, and the page as a picture`;
+      });
       await check('A printed page is read from a photograph', async () => {
         const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 1500 }), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1200, 1500); g.fillStyle = '#111';
         ['Lemon Bars', '', 'Serves 8', '', 'Ingredients', '2 cups flour', '1/2 cup butter', '3 eggs', '1 cup sugar', '', 'Directions', '1. Heat the oven to 350 F.', '2. Press the crust into a pan.', '3. Bake for 25 minutes.'].forEach((t, i) => { g.font = `${i ? 44 : 72}px Georgia`; g.fillText(t, 90, 130 + i * 92); });

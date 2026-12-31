@@ -13,7 +13,7 @@
 import { NO_ROOM } from '../data/atwork.js';
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
-import { bigButton, textButton, sheet, confirmDialog, say, iconBtn, backChip } from '../ui/widgets.js';
+import { bigButton, textButton, sheet, confirmDialog, say as sayAbove, iconBtn, backChip } from '../ui/widgets.js';
 import { RecordingNative, processRecording, RecordingCancelled, RecordingFailure, evaluationBundle } from '../data/recording.js';
 import { readingReport } from '../engine/readreport.js';
 import { resolve, finalize, wordLook, assembleLines, linesOfIds, strokeJson, signals, swipeMode } from '../engine/recstate.js';
@@ -57,6 +57,9 @@ export function recordingEntrySheet(ctx, nav, { native = new RecordingNative() }
 }
 
 // ------------------------------------------------------------------------------------------------------------ screen
+/** Reading and picking start at the first line of a page, so what this page has to say stands at the lower edge. */
+const say = (message, more) => sayAbove(message, { low: true, ...more });
+
 export function recordingScreen(params, ctx, nav) {
   const native = params.native || new RecordingNative();
   let alive = true, cancelled = false, finished = false;
@@ -114,7 +117,7 @@ export function recordingScreen(params, ctx, nav) {
         lineEls.set(l.id, { line: l, fr, lf, lr, runs: [], sig: null });
         for (const w of l.words) {
           const wr = lay.wordPx.get(w.id); if (!wr) continue;
-          const span = h('span', null, w.text); span.style.fontSize = `${Math.max(8, wr.h * 0.8)}px`;
+          const span = h('span', null, w.text); span.style.fontSize = `${Math.max(8, wr.h * (F.letters ? 0.77 : 0.8))}px`;
           const we = h('div', { class: 'rec-w', 'data-w': w.id, style: { left: `${wr.x}px`, top: `${wr.y - lf.top}px`, width: `${wr.w}px`, height: `${wr.h}px` } }, span);
           fr.append(we); wordEls.set(w.id, { el: we, span, word: w, line: l, wr });
         }
@@ -161,7 +164,7 @@ export function recordingScreen(params, ctx, nav) {
     shown = r;
     for (const [id, o] of wordEls) {
       const look = wordLook(r, o.word);
-      const cls = `rec-w k-${look.kind}${look.cat ? ` c-${look.cat}` : ''}${look.anchor ? ' anchor' : ''}`;
+      const cls = `rec-w k-${look.kind}${look.cat ? ` c-${look.cat}` : ''}${look.anchor ? ' anchor' : ''}${o.line.typed ? ' typed' : ''}`;
       if (lastCls.get(id) !== cls) { o.el.className = cls; lastCls.set(id, cls); }
     }
     paintRuns(r);
@@ -382,7 +385,7 @@ export function recordingScreen(params, ctx, nav) {
   // ---- menus, leaving, finishing
   function moreSheet() {
     sheet({ label: 'More', content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'More'),
-      h('p', { class: 'sheet-note' }, 'Drag to the right along words to add them to the recipe. Drag to the left to take them out. Scroll up and down as usual. The box tool draws one box; then choose what it holds (Title, Notes, Time, Ingredients or Steps) by swiping the label, and tap it to accept. Words you add afterwards take the category you chose last. The eraser clears the page most in view, and the page icon deletes it. Only coloured words become the recipe.'),
+      h('p', { class: 'sheet-note' }, 'Drag to the right along words to add them to the recipe. Drag to the left to take them out. Scroll up and down as usual. The box tool draws one box; then choose what it holds (Title, Notes, Time, Ingredients or Steps) by swiping the label, and tap it to accept. Words you add afterwards take the category you chose last. The eraser clears the page most in view, and the page icon deletes it. Only colored words become the recipe.'),
       model ? bigButton('Type text onto this page', () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'add'); }, { primary: false, testid: 'rec-more-type' }) : null,
       model ? bigButton("Retype this page’s text", () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'replace'); }, { primary: false, testid: 'rec-more-retype' }) : null,
       model && model.frames[0] && model.frames[0].reads ? bigButton('Share a reading report (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reading report', readingReport(model.frames, { label: 'picture' })); if (!ok) say('Sharing is not available here.'); }, { primary: false, testid: 'rec-more-report' }) : null,
@@ -421,7 +424,7 @@ export function recordingScreen(params, ctx, nav) {
       const got = await ctx.importSession.receive({ ...draft, helpNotes: notes }, ctx.photos);
       if (!got) throw new Error(NO_ROOM);
       await cleanup();
-      nav.go(Routes.RESCUE, {}, { replace: true }); if (got.moved) say(`“${got.moved}” is kept under Unfinished recipes.`);
+      nav.go(Routes.RESCUE, {}, { replace: true }); if (got.moved) sayAbove(`“${got.moved}” is kept under Unfinished recipes.`);
     } catch (e) {
       console.error('Recording finish failed', e); finished = false; busyHide(); say((e && e.userMessage) || (e && e.message) || "That didn’t work. Nothing was lost; try again.");
     }
@@ -447,13 +450,16 @@ export function recordingScreen(params, ctx, nav) {
   async function start() {
     busyShow(params.startMessage || 'Starting…');
     try {
-      const o = { onStatus: (m) => { if (alive) busyMsg(m); }, isCancelled: () => cancelled || !alive };
+      measure();
+      // the letters of a pasted page follow the text size like everything else a person reads (counted in thousandths of the page's width)
+      const ts = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ts')) || 1;
+      const o = { onStatus: (m) => { if (alive) busyMsg(m); }, isCancelled: () => cancelled || !alive, letters: Math.round(Math.min(84, Math.max(34, (14.5 * ts * 1000) / W))) };
       const out = params.build ? await params.build(o) : await processRecording(native, params.videoPath, o);
       if (!alive) { await native.cleanup([...(out.temp.files || []), out.temp.video]); return; }
       model = out; model.stats = out.stats; measure(); rerender(); busyHide();
       const g = out.stats && out.stats.guess;
-      if (g && g.recipes > 1) say(`This picture seems to hold ${g.recipes} recipes. The first one, ${g.starts[0].title ? `“${g.starts[0].title}”` : 'at the top'}, is coloured. Draw a box over another to use it instead.`, { ms: 10000 });
-      else say('Coloured words become your recipe. Tap the box icon to say what a group of words is; drag right to add words, left to remove them.', { ms: 8000 });
+      if (g && g.recipes > 1) say(`This picture seems to hold ${g.recipes} recipes. The first one, ${g.starts[0].title ? `“${g.starts[0].title}”` : 'at the top'}, is colored. Draw a box over another to use it instead.`, { ms: 10000 });
+      else say('Colored words become your recipe. Swipe right on a line to add words, left to remove them.', { ms: 8000 });
     } catch (e) {
       if (!alive || e instanceof RecordingCancelled || (e && e.name === 'PagesCancelled')) return;
       if (params.videoPath) await native.cleanup([params.videoPath]);

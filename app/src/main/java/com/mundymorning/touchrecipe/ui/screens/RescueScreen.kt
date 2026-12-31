@@ -163,7 +163,7 @@ class RescueViewModel(private val c: AppContainer, private val draftId: String) 
 private fun Context.findActivity(): Activity? { var x: Context? = this; while (x is ContextWrapper) { if (x is Activity) return x; x = x.baseContext }; return null }
 
 internal val fieldText: TextStyle @Composable get() = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 23.sp, color = paperNow.ink)
-internal val paneHead: TextStyle @Composable get() = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp, color = paperNow.heading)
+internal val paneHead: TextStyle @Composable get() = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp, color = paperNow.heading, fontFeatureSettings = "lnum")
 
 /** A text field that hands its text over when it is left or when Done is pressed: one edit, one undo step.
  *  With [onSplit] an Enter key splits the line at the cursor; with [onJoin] Backspace at the very start joins the line onto the one above.
@@ -265,7 +265,7 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
     LazyColumn(modifier.testTag("rescue-editor"), state = list, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item(key = "head") {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Your recipe", Modifier.weight(1f).semantics { heading() }, style = paneHead)
+                Text("Your recipe", Modifier.weight(1f).wholeWords().semantics { heading() }, style = paneHead)
                 if (!s.selecting) InkLink("Select lines", { vm.update { x -> Rescue.startSelecting(x) } }, Modifier.testTag("rescue-select"), Glyph.Check, hint = "Lets you remove or replace several lines at once", size = 15.sp)
             }
         }
@@ -288,7 +288,7 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 selectBox(Rescue.PHOTO)
                 if (r.photo != null) PhotoImage(c.photos, r.photo, Modifier.size(96.dp, 72.dp).clip(RoundedCornerShape(10.dp)), r.title, description = "Recipe picture")
-                SmallButton(if (r.photo == null) "Add a picture" else "Change picture", { photoMenu = true }, tag = "rescue-photo")
+                PaintedButton(if (r.photo == null) "Add a picture" else "Change picture", { photoMenu = true }, Modifier.testTag("rescue-photo"), Tone.PAPER, Glyph.Picture, minHeight = 48.dp, fontSize = 15.sp)
             }
         }
         item(key = "meta") {
@@ -303,7 +303,7 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
         }
         item(key = "ing-head") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ingredients (${r.ingredients.count { !it.header }})", Modifier.weight(1f).semantics { heading() }, style = paneHead)
+                Text("Ingredients (${r.ingredients.count { !it.header }})", Modifier.weight(1f).wholeWords().semantics { heading() }, style = paneHead)
                 InkLink("Add line", { vm.update { st -> Rescue.edit(st) { x -> x.copy(ingredients = x.ingredients + Ingredient(text = "")) } } }, Modifier.testTag("rescue-add-ingredient"), Glyph.Plus, size = 15.sp)
             }
         }
@@ -319,7 +319,7 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
         }
         item(key = "dir-head") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Steps (${r.directions.count { !it.header }})", Modifier.weight(1f).semantics { heading() }, style = paneHead)
+                Text("Steps (${r.directions.count { !it.header }})", Modifier.weight(1f).wholeWords().semantics { heading() }, style = paneHead)
                 InkLink("Add step", { vm.update { st -> Rescue.edit(st) { x -> x.copy(directions = x.directions + Direction(text = "")) } } }, Modifier.testTag("rescue-add-step"), Glyph.Plus, size = 15.sp)
             }
         }
@@ -497,19 +497,19 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
                 Column(Modifier.fillMaxWidth().shadow(8.dp, ambientColor = Color(0x553A2A14), spotColor = Color(0x553A2A14)).paper(p.card).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s.selecting) {
                         // every selection action stays on screen at any width: nothing hides off the edge
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmallButton("All ingredients", { vm.update { x -> Rescue.selectAllIngredients(x) } }, Modifier.weight(1.5f), tag = "rescue-all-ingredients")
-                            SmallButton("All steps", { vm.update { x -> Rescue.selectAllSteps(x) } }, Modifier.weight(1f), tag = "rescue-all-steps")
-                            SmallButton("Done", { vm.update { x -> Rescue.cancelSelection(x) } }, Modifier.weight(0.75f), tag = "rescue-cancel-selection")
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallButton("All ingredients", { vm.update { x -> Rescue.selectAllIngredients(x) } }, Modifier.weight(1.5f).fillMaxHeight(), tag = "rescue-all-ingredients")
+                            SmallButton("All steps", { vm.update { x -> Rescue.selectAllSteps(x) } }, Modifier.weight(1f).fillMaxHeight(), tag = "rescue-all-steps")
+                            SmallButton("Done", { vm.update { x -> Rescue.cancelSelection(x) } }, Modifier.weight(0.75f).fillMaxHeight(), tag = "rescue-cancel-selection")
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmallButton("Remove (${s.selection.size})", { vm.update { x -> Rescue.removeSelected(x) }; scope.launch { snack.undoable("Removed") { vm.update { x -> Rescue.undo(x) } } } }, Modifier.weight(1f), tag = "rescue-remove-selected", enabled = s.selection.isNotEmpty(), strong = s.selection.isNotEmpty())
-                            SmallButton("Replace…", { replaceOpen = true }, Modifier.weight(1f), tag = "rescue-replace-selected", enabled = s.selection.any { k -> !k.startsWith("f:") })
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallButton("Remove (${s.selection.size})", { vm.update { x -> Rescue.removeSelected(x) }; scope.launch { snack.undoable("Removed") { vm.update { x -> Rescue.undo(x) } } } }, Modifier.weight(1f).fillMaxHeight(), tag = "rescue-remove-selected", enabled = s.selection.isNotEmpty(), strong = s.selection.isNotEmpty())
+                            SmallButton("Replace…", { replaceOpen = true }, Modifier.weight(1f).fillMaxHeight(), tag = "rescue-replace-selected", enabled = s.selection.any { k -> !k.startsWith("f:") })
                         }
                     } else if (sending || (orig.tab == 0 && s.draft.source.kind == SourceKind.WEB)) TransferBar(s.draft.source, orig) { target, text -> vm.transfer(target, text) }
-                    if (!s.selecting && !sending) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PaintedButton("Later", { leave(); scope.launch { snack.say("Kept in Unfinished recipes") } }, Modifier.weight(0.8f).testTag("rescue-later"), Tone.PAPER, Glyph.Clock, hint = "Keeps it with the unfinished recipes", minHeight = 50.dp, fontSize = 17.sp)
-                        PaintedButton(if (s.draft.recipeId != null) "Update recipe" else "Save recipe", { save() }, Modifier.weight(1.2f).testTag("rescue-save"), Tone.MAIN, minHeight = 50.dp, fontSize = 17.sp)
+                    if (!s.selecting && !sending) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PaintedButton("Later", { leave(); scope.launch { snack.say("Kept in Unfinished recipes") } }, Modifier.weight(0.8f).fillMaxHeight().testTag("rescue-later"), Tone.PAPER, Glyph.Clock, hint = "Keeps it with the unfinished recipes", minHeight = 50.dp, fontSize = 17.sp)
+                        PaintedButton(if (s.draft.recipeId != null) "Update recipe" else "Save recipe", { save() }, Modifier.weight(1.2f).fillMaxHeight().testTag("rescue-save"), Tone.MAIN, minHeight = 50.dp, fontSize = 17.sp)
                     }
                 }
             }

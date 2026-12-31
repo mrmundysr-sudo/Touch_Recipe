@@ -22,7 +22,7 @@ const assert = require('assert');
   await page.waitForSelector('[data-testid="dir-line"]'); await page.waitForTimeout(500);
   const steps = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="dir-line"]')].map((l) => (l.querySelector('textarea') ? l.querySelector('textarea').value : l.querySelector('.sp-linetext').textContent)));
   const n0 = (await steps()).length;
-  const body = tid('dir-body').first(); await body.scrollIntoViewIfNeeded(); const box = await body.boundingBox(); console.log('box', JSON.stringify(box), await page.evaluate(() => { const l=[...document.querySelectorAll('[data-testid=dir-line]')]; return l.length + ' lines, route ' + window.__app.nav.current.name; })); await page.screenshot({ path: '/tmp/e2e-edit/pre.png' });
+  const body = tid('dir-body').first(); await body.evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.waitForTimeout(150); const box = await body.boundingBox(); console.log('box', JSON.stringify(box), await page.evaluate(() => { const l=[...document.querySelectorAll('[data-testid=dir-line]')]; return l.length + ' lines, route ' + window.__app.nav.current.name; })); await page.screenshot({ path: '/tmp/e2e-edit/pre.png' });
 
   // tapping inside the text puts the cursor there (not at the start, not at the end)
   await page.mouse.click(box.x + box.width * 0.5, box.y + 8); await page.waitForTimeout(200);
@@ -76,6 +76,14 @@ const assert = require('assert');
   // the line menu is still there
   await tid('dir-line').first().locator('[data-testid=line-menu]').click(); await page.waitForTimeout(250);
   assert.ok(await page.locator('.sheet').getByText('Delete line').count() > 0); ok('the ⋯ button still opens the line menu');
+
+  // the message with Undo follows the finger: a nudge brings it back, a flick takes it away, and the line stays deleted
+  await page.locator('.sheet').getByText('Delete line').click(); await page.waitForTimeout(400);
+  const slip = tid('snack'); assert.ok((await slip.innerText()).includes('Line deleted')); const left = await steps(); assert.equal(left.length, n1 - 1);
+  const pull = async (dx, dy) => { const b = await slip.boundingBox(); await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + 40 + dx, b.y + b.height / 2 + dy, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(120); };
+  await pull(20, -6); assert.equal(await slip.count(), 1, 'a nudge leaves the message');
+  await pull(0, -44); assert.equal(await slip.count(), 0, 'a flick takes the message away'); assert.deepEqual(await steps(), left); ok('a flick takes a message away and changes nothing else');
+  await tid('rescue-undo').click(); await page.waitForTimeout(250); assert.equal((await steps()).length, n1); ok('Undo at the top still brings the line back');
   assert.deepEqual(errors, [], 'no console errors: ' + errors.join('\n'));
   await browser.close(); srv.close(); console.log('rescue edit e2e passed');
 })().catch((e) => { console.error('FAILED', e); process.exit(1); });

@@ -46,9 +46,10 @@ object MarkupGuess {
     /**
      * Which lines are the recipe (the app's guess, kept at the start): the biggest cluster of heading / ingredient / step lines (no more than
      * [gap] lines apart), a title just above it and a credit line under that title. Phone furniture is left out; with several recipes on the
-     * picture the first is the guess. Returns the ids of the lines to start kept, in reading order, plus how many recipes were seen.
+     * picture the first is the guess. [written]: these are the lines of a pasted text, not rows of a picture, so a name with a few sentences
+     * below it is a title and its introduction. Returns the ids of the lines to start kept, in reading order, plus how many recipes were seen.
      */
-    fun guessRecipe(lines: List<GLine>, gap: Int = 4): Pair<Set<String>, Int> {
+    fun guessRecipe(lines: List<GLine>, gap: Int = 4, written: Boolean = false): Pair<Set<String>, Int> {
         val kinds = lines.map { if (PictureGuess.isDeviceChrome(it.text, it.y, it.y + it.h)) "junk" else lineKind(it.text) }.toMutableList()
         val starts = PictureGuess.recipeStartsFromKinds(lines.map { it.text }, kinds)
         for (i in lines.indices) if (Regex("""^\W*nutrition(al)?\s+(facts|information|info)\b""", I).containsMatchIn(lines[i].text)) {
@@ -83,6 +84,11 @@ object MarkupGuess {
                 if (a1 >= 0 && kinds[a1] == "other" && PictureGuess.titleLike(lines[a1].text)) {
                     val a2 = prev(a1)
                     first = if (a2 >= 0 && kinds[a2] == "other" && PictureGuess.titleLike(lines[a2].text) && PictureGuess.looksLikeCredit(lines[a1].text)) a2 else a1
+                } else if (written && a1 >= 0) {
+                    // "Tomato Soup", then "This soup reminds me of rainy days at the lake.", then "Serves 4": the way families pass recipes on
+                    var j = a1; var said = 0; var told = 0
+                    while (j >= 0 && kinds[j] == "other" && !PictureGuess.titleLike(lines[j].text) && told < 3 && said + lines[j].text.length <= 500) { said += lines[j].text.length; told++; j = prev(j) }
+                    if (j >= 0 && kinds[j] == "other" && PictureGuess.titleLike(lines[j].text)) first = j
                 }
             }
             for (i in first..last) if (kinds[i] != "junk" && kinds[i] != "blank") out.add(lines[i].id)

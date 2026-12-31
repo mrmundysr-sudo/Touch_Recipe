@@ -2,7 +2,7 @@
 // Photos, PDFs, links, pasted text and handwriting all end the same way: the parser places the blue text, originals are kept for pictures
 // and PDFs, and a link keeps its address and the page's own details.
 import { RecordingNative, processSnapshots } from '../data/recording.js';
-import { buildPhotoDoc, buildPdfDoc, buildTextDoc, rowsForPage, rowsForText, canvasMeasure, PagesFailure } from '../data/pages.js';
+import { buildPhotoDoc, buildPdfDoc, buildTextDoc, rowsForPage, rowsForText, canvasMeasure, lettersReady, PagesFailure } from '../data/pages.js';
 import { ImportFailure } from '../data/importer.js';
 import { Routes } from '../ui/nav.js';
 
@@ -28,7 +28,8 @@ export function webSource(ctx, getDraft, { native = new RecordingNative(), measu
       base = await getDraft(o.onStatus);
       o.onStatus('Laying out the page…');
       const { rows, structured } = rowsForPage(base.recipe, base.source && base.source.text);
-      const out = buildTextDoc(rows, { guess: !structured, measure: measure || canvasMeasure() });
+      await lettersReady(o.letters);
+      const out = buildTextDoc(rows, { guess: !structured, letters: o.letters, measure: measure || canvasMeasure(o.letters) });
       return out;
     },
     finishDraft: (text, { markup, onStatus }) => ctx.importer.fromMarkup(text, { kind: 'WEB', url: (base.source && base.source.url) || base.recipe.sourceUrl || null, pageText: base.source && base.source.text, base, markup }, onStatus) };
@@ -37,7 +38,7 @@ export const urlSource = (ctx, url, opts) => webSource(ctx, (onStatus) => ctx.im
 /** `card`: the photo of a handwritten card the text was typed from (by an assistant the person used); it is kept and shown beside the lines. */
 export function textSource(ctx, text, { native = new RecordingNative(), measure = null, card = null } = {}) {
   return { ...common(ctx, native), startMessage: 'Laying out your text…',
-    build: async () => buildTextDoc(rowsForText(text), { guess: true, measure: measure || canvasMeasure() }),
+    build: async ({ letters } = {}) => { await lettersReady(letters); return buildTextDoc(rowsForText(text), { guess: true, letters, measure: measure || canvasMeasure(letters) }); },
     finishDraft: (t, { markup, onStatus }) => ctx.importer.fromMarkup(t, { kind: 'TEXT', markup, ...(card ? { card } : {}) }, onStatus) };
 }
 /** The in-app browser's pictures of the boxed recipe: read like a recording; the page address and title travel with the draft. */

@@ -13,9 +13,12 @@ import kotlin.math.min
  */
 data class NBox(val x: Float, val y: Float, val w: Float, val h: Float)          // fractions of the page (0..1)
 data class MWord(val id: String, val text: String, val box: NBox)
-data class MLine(val id: String, val text: String, val box: NBox, val words: List<MWord>, val bubbled: Boolean = false)
+/** One row of words on a page. [of] says which line of a pasted text the row belongs to (a long line takes several rows); -1 on a picture, where every row stands for itself. */
+data class MLine(val id: String, val text: String, val box: NBox, val words: List<MWord>, val bubbled: Boolean = false, val of: Int = -1)
+/** How the letters of a typed or pasted page are set: [size] in thousandths of the page's width, and how wide a word is at a size of 1. */
+class Lettering(val size: Float, val measure: (String) -> Float)
 /** One page: a picture (a photo or a rendered PDF page) or a laid-out text page. [width]/[height] are its pixel size (only their ratio matters). */
-data class MPage(val id: String, val width: Int, val height: Int, val lines: List<MLine>, val isText: Boolean = false)
+data class MPage(val id: String, val width: Int, val height: Int, val lines: List<MLine>, val letters: Lettering? = null) { val isText get() = letters != null }
 data class MDoc(val pages: List<MPage>)
 
 data class Pt(val x: Float, val y: Float)
@@ -36,7 +39,7 @@ sealed interface MAction {
 }
 
 class VWord(val id: String, val text: String, val box: NBox, val lineId: String, val fi: Int)
-class VLine(val id: String, val fi: Int, val text: String, val box: NBox, val words: List<VWord>, val bubbled: Boolean)
+class VLine(val id: String, val fi: Int, val text: String, val box: NBox, val words: List<VWord>, val bubbled: Boolean, val of: Int = -1)
 class VFrame(val fi: Int, val page: MPage, val lines: List<VLine>)
 class View(val frames: List<VFrame>, val words: Map<String, VWord>, val lines: Map<String, VLine>)
 class FrameLayout(val fi: Int, val top: Float, val height: Float)
@@ -82,11 +85,13 @@ object Markup {
     private fun buildView(doc: MDoc, s: Structural): View {
         val words = HashMap<String, VWord>(); val lines = LinkedHashMap<String, VLine>()
         val frames = s.order.filter { it !in s.deleted }.map { fi ->
-            val page = doc.pages[fi]
-            val base = page.lines.map { it }.toMutableList()
-            for (t in s.typed[fi].orEmpty()) for (tl in typedLines(t, page)) { var at = base.size; for (i in base.indices) if (base[i].box.y > tl.box.y) { at = i; break }; base.add(at, tl) }
+            val added = s.typed[fi].orEmpty()
+            // on a pasted page the typed words follow the last row and the page grows; on a picture they are laid over it
+            val page = doc.pages[fi].let { if (it.isText && added.isNotEmpty()) MarkupDocs.grown(it, added, fi) else it }
+            val base = page.lines.toMutableList()
+            if (!page.isText) for (t in added) for (tl in typedLines(t, page)) { var at = base.size; for (i in base.indices) if (base[i].box.y > tl.box.y) { at = i; break }; base.add(at, tl) }
             val ls = base.filter { it.id !in s.replaced }.map { l ->
-                val vl = VLine(l.id, fi, l.text, l.box, l.words.map { w -> VWord(w.id, w.text, w.box, l.id, fi).also { words[it.id] = it } }, l.bubbled)
+                val vl = VLine(l.id, fi, l.text, l.box, l.words.map { w -> VWord(w.id, w.text, w.box, l.id, fi).also { words[it.id] = it } }, l.bubbled, l.of)
                 lines[vl.id] = vl; vl
             }
             VFrame(fi, page, ls)
@@ -192,10 +197,10 @@ object Markup {
         val view = buildView(doc, s)
         val lay = layout(view, width)
         // the app's guess is where the person starts: it is already kept, and already sorted into categories
-        val guessed = view.frames.flatMap { f -> f.lines.filter { it.bubbled } }
-        val guessCats = MarkupGuess.catsForLines(guessed.map { it.text })
+        val guessed = wholeLines(view.frames.flatMap { f -> f.lines.filter { it.bubbled } })
+        val guessCats = MarkupGuess.catsForLines(guessed.map { rows -> rows.joinToString(" ") { it.text } })
         val initial = LinkedHashMap<String, String>()
-        guessed.forEachIndexed { i, l -> for (w in l.words) initial[w.id] = guessCats[i] }
+        guessed.forEachIndexed { i, rows -> for (l in rows) for (w in l.words) initial[w.id] = guessCats[i] }
         val steps = ArrayList<MAction>()
         for (a in actions) when (a) {
             is MAction.Mark -> { val ids = (a.ids ?: hitWords(a.path, view, lay)).filter { view.words.containsKey(it) }; if (ids.isNotEmpty()) steps.add(a.copy(ids = ids, mode = if (a.mode == "remove") "remove" else "add")) }
@@ -211,21 +216,31 @@ object Markup {
         return Resolved(view, lay, r.cats, r.active, r.chosen, kept, if (heights.isEmpty()) 0f else heights[heights.size / 2], steps)
     }
 
+    /** Rows that are one line of a pasted text stand together; every other row stands by itself. */
+    private fun wholeLines(rows: List<VLine>): List<List<VLine>> {
+        val out = ArrayList<MutableList<VLine>>()
+        for (l in rows) { val last = out.lastOrNull(); if (last != null && l.of >= 0 && last.last().of == l.of) last.add(l) else out.add(mutableListOf(l)) }
+        return out
+    }
+
     /** The lines the given words sit on, as (text, line height) in reading order: what the category guess for a box reads. */
     fun linesOfIds(res: Resolved, ids: Collection<String>): List<MarkupGuess.BLine> {
         val want = ids.toSet(); val out = ArrayList<MarkupGuess.BLine>()
-        for (f in res.view.frames) for (l in f.lines) { val ws = l.words.filter { it.id in want }; if (ws.isNotEmpty()) out.add(MarkupGuess.BLine(ws.joinToString(" ") { it.text }, l.box.h.toDouble())) }
+        for (rows in wholeLines(res.view.frames.flatMap { it.lines })) { val ws = rows.flatMap { it.words }.filter { it.id in want }; if (ws.isNotEmpty()) out.add(MarkupGuess.BLine(ws.joinToString(" ") { it.text }, rows[0].box.h.toDouble())) }
         return out
     }
 
     // ------------------------------------------------------------------------------------------------ the result
-    /** The kept words as lines of one category each, in reading order (pages in the order shown). */
+    /**
+     * The kept words as lines of one category each, in reading order (pages in the order shown). A pasted line that took several rows
+     * comes back as the one line it was, and a word let go in the middle of a line doesn't cut the line in two.
+     */
     fun assembleLines(res: Resolved): List<CatLine> {
         val out = ArrayList<CatLine>()
-        for (f in res.view.frames) for (l in f.lines) {
-            var cat: String? = null; var cur = ArrayList<String>()
-            fun flush() { if (cat != null && cur.isNotEmpty()) out.add(CatLine(cat!!, cur.joinToString(" "))); cur = ArrayList() }
-            for (w in l.words) { val c = res.cats[w.id]; if (c == null) { flush(); cat = null; continue }; if (c != cat) { flush(); cat = c }; cur.add(w.text) }
+        for (rows in wholeLines(res.view.frames.flatMap { it.lines })) {
+            var cat: String? = null; val cur = ArrayList<String>()
+            fun flush() { cat?.let { if (cur.isNotEmpty()) out.add(CatLine(it, cur.joinToString(" "))) }; cur.clear() }
+            for (l in rows) for (w in l.words) { val c = res.cats[w.id] ?: continue; if (c != cat) { flush(); cat = c }; cur.add(w.text) }
             flush()
         }
         return out

@@ -26,7 +26,7 @@ export function assess(c) {
   const aspect = w / h;
   if (aspect > BANNER_WIDE || aspect < BANNER_TALL) return { rejected: 'banner', note: 'Looks like a banner or an advert (a wide or tall strip)' };
   if (c.hasMask) return { rejected: 'mask', note: 'Has a see-through mask: looks like an advert or a logo' };
-  if (c.stats && (c.stats.flat > 0.85 || (c.stats.sat < 0.04 && c.stats.flat > 0.6))) return { rejected: 'flat', note: 'Mostly one colour: looks like a graphic' };
+  if (c.stats && (c.stats.flat > 0.85 || (c.stats.sat < 0.04 && c.stats.flat > 0.6))) return { rejected: 'flat', note: 'Mostly one color: looks like a graphic' };
   return { rejected: null, note: '' };
 }
 /** Higher is more likely the finished dish: bigger, more colourful, named first by the page or found as the photo on a recipe page. */

@@ -6,13 +6,24 @@ import { h, mount } from './dom.js';
 let snackHost = null;
 export function initSnack(root) { snackHost = h('div', { class: 'snack-host', 'aria-live': 'polite' }); root.append(snackHost); }
 let snackTimer = null;
-export function say(message, { action = null, onAction = null, ms = 3800 } = {}) {
+/** The slip follows the finger, and a flick in any direction takes it away. */
+function flicked(el, away) {
+  let from = null; const rest = () => { from = null; el.style.transform = ''; el.style.opacity = ''; };
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; from = [e.clientX, e.clientY]; try { el.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } });
+  el.addEventListener('pointermove', (e) => { if (!from) return; const x = e.clientX - from[0], y = e.clientY - from[1]; el.style.transform = `translate(${x}px, ${y}px)`; el.style.opacity = String(1 - Math.min(0.8, Math.max(Math.abs(x), Math.abs(y)) / 260)); });
+  el.addEventListener('pointerup', (e) => { if (!from) return; const far = Math.abs(e.clientX - from[0]) > 56 || Math.abs(e.clientY - from[1]) > 28; rest(); if (far) away(); });
+  el.addEventListener('pointercancel', rest);
+  return el;
+}
+/** `low`: at the lower edge, for a page that is read and worked on from its first line. */
+export function say(message, { action = null, onAction = null, ms = 3800, low = false } = {}) {
   if (!snackHost) return;
-  clearTimeout(snackTimer);
-  mount(snackHost, h('div', { class: 'snack', role: 'status', 'data-testid': 'snack' },
+  clearTimeout(snackTimer); snackHost.classList.toggle('low', low);
+  const away = () => { clearTimeout(snackTimer); mount(snackHost); };
+  mount(snackHost, flicked(h('div', { class: 'snack', role: 'status', 'data-testid': 'snack' },
     h('span', { class: 'snack-text' }, message),
-    action ? h('button', { class: 'snack-action', type: 'button', onclick: () => { clearTimeout(snackTimer); mount(snackHost); onAction && onAction(); } }, action) : null));
-  snackTimer = setTimeout(() => mount(snackHost), ms);
+    action ? h('button', { class: 'snack-action', type: 'button', onclick: () => { away(); onAction && onAction(); } }, action) : null), away));
+  snackTimer = setTimeout(away, ms);
 }
 export const undoable = (message, onUndo) => say(message, { action: 'Undo', onAction: onUndo, ms: 6500 });
 
