@@ -28,7 +28,7 @@ object LiveSelection {
     fun toDraft(r: LiveResult, base: ImportDraft?, now: Long): ImportDraft? {
         val text = Markup.linesToText(r.lines); if (text.isBlank()) return null
         val url = r.url.takeIf { it.isNotBlank() } ?: base?.recipe?.sourceUrl
-        val made = TextRecipeParser.parse(text, ImportMethod.HTML, url)
+        val made = TextRecipeParser.parse(text, ImportMethod.HTML, url).withTidyAmounts()
         val same = base != null && host(url).isNotEmpty() && host(url) == host(base.recipe.sourceUrl ?: base.source.url)
         val recipe = made.recipe.copy(sourceUrl = url ?: made.recipe.sourceUrl, sourceName = host(url).ifEmpty { null } ?: made.recipe.sourceName,
             title = made.recipe.title.ifBlank { base?.recipe?.title.takeIf { same }.orEmpty().ifBlank { r.title } })

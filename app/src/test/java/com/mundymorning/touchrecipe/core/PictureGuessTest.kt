@@ -11,6 +11,17 @@ class PictureGuessTest {
         assertEquals("1 cup sugar", Quantities.fixMisreadOne("I cup sugar")); assertEquals("1 cup sugar", Quantities.tidyAmounts("l cup sugar"))
         assertEquals("- 1 tablespoon salt", Quantities.fixMisreadOne("- | tablespoon salt")); assertEquals("1½ cups milk", Quantities.tidyAmounts("I ½ cups milk").replace("1 ½", "1½"))
         assertEquals("I love this soup", Quantities.fixMisreadOne("I love this soup")); assertEquals("1 egg", Quantities.fixMisreadOne("l egg"))
+        assertEquals("1/2 cup milk", Quantities.fixMisreadOne("l/2 cup milk")); assertEquals("1-2 tbsp honey", Quantities.fixMisreadOne("I-2 tbsp honey")); assertEquals("1 onion, chopped", Quantities.fixMisreadOne("l onion, chopped"))
+        assertEquals("1 cup butter", Quantities.fixMisreadOne("| cup butter")); assertEquals("1 1/2 cups sugar", Quantities.fixMisreadOne("| 1/2 cups sugar")); assertEquals("10 oz chocolate", Quantities.fixMisreadOne("lO oz chocolate"))
+        for (x in listOf("| 1/2 cup sugar", "| ½ tsp salt", "| 2 cups flour", "l2 oz penne", "lo mein noodles", "I onion", "I like it sweet", "low-fat milk")) assertEquals("a frame, or nothing that is sure", x, Quantities.fixMisreadOne(x))
+    }
+
+    /** The same ingredients as tests/tidyamounts.test.mjs. */
+    @Test fun anIngredientThatBeginsWithAMisreadOneIsAnIngredientOfItsOwnAndKeepsItsAmount() {
+        val read = listOf("3 cups flour", "l cup butter", "| cup milk", "l/2 tsp salt", "I½ cups sugar", "| 1/2 cup nuts", "l onion", "l2 oz chocolate", "l0 oz cream", "2 eggs,", "beaten")
+        val draft = TextRecipeParser.parse("Pound Cake\nIngredients\n${read.joinToString("\n")}\nDirections\nMix everything and bake for an hour.", ImportMethod.OCR)
+        assertEquals(listOf("3 cups flour", "1 cup butter", "1 cup milk", "1/2 tsp salt", "1½ cups sugar", "1/2 cup nuts", "1 onion", "l2 oz chocolate", "10 oz cream", "2 eggs, beaten"), draft.recipe.ingredients.map { it.text })
+        assertEquals("½ tsp salt", draft.withTidyAmounts().recipe.ingredients[3].text)
     }
 
     @Test fun phoneFurnitureIsRecognisedOnlyWhereItBelongs() {

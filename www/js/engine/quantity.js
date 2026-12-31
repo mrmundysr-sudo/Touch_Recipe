@@ -47,7 +47,7 @@ function number(s, start) {
 }
 
 export function parseLeading(line) {
-  const s = line.trimStart();
+  const s = fixMisreadOne(line).trimStart();   // recipes saved before the repair can still say "l cup": that is one cup, and two for twice as many people
   const offset = line.length - s.length;
   const first = number(s, 0);
   if (!first) return null;
@@ -169,9 +169,12 @@ export function decimalToFraction(v) {
 }
 
 const MISREAD_ONE_UNITS = 'cups?|tablespoons?|teaspoons?|tbsp|tbs|tsp|pounds?|lbs?|lb|ounces?|oz|cloves?|cans?|sticks?|pinch(?:es)?|dash(?:es)?|large|medium|small|slices?|packages?|pkgs?|quarts?|pints?|gallons?|grams?|kg|ml|liters?|litres?|heads?|bunch(?:es)?|stalks?|sprigs?|whole|egg|eggs';
-const MISREAD_ONE = new RegExp(`^(\\s*[-–•*·]?\\s*)[Il|!](?=\\s+(?:${MISREAD_ONE_UNITS})\\b|\\s*[¼½¾⅐-⅞]|\\s+\\d+/\\d+)`, 'i');
-/** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. */
-export function fixMisreadOne(text) { return String(text ?? '').replace(MISREAD_ONE, (m, lead) => `${lead}1`); }
+// an upright line before a fraction is more often the frame around the ingredients: only "| 1/2 cups" (cups, not cup) says one and a half
+const MISREAD_ONE = new RegExp(`^(\\s*[-–•*·]?\\s*)(?:[Il](?=\\s+(?:${MISREAD_ONE_UNITS})\\b|\\s*[¼½¾⅐-⅞]|\\s+\\d+/\\d+|\\s?[/⁄]\\s?\\d|\\s?[-–]\\s?\\d)|[|!](?=\\s+(?:${MISREAD_ONE_UNITS})\\b|\\s*(?:[¼½¾⅐-⅞]|\\d+/\\d+)\\s+(?:cups|tablespoons|teaspoons|pounds|ounces|sticks|cans|quarts|pints)\\b))`, 'i');
+const LONE_L = /^(\s*[-–•*·]?\s*)l(?=\s+\p{L})/u;   // "l onion": no word is a small l
+const TEN = /^(\s*[-–•*·]?\s*)[Il|][0O](?=\s)/;      // "l0 oz"; but "l2 oz" can be twelve, or a frame before a two, and stays for the person to see
+/** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. The line stays as long as it was. */
+export function fixMisreadOne(text) { return String(text ?? '').replace(MISREAD_ONE, (m, lead) => `${lead}1`).replace(LONE_L, (m, lead) => `${lead}1`).replace(TEN, (m, lead) => `${lead}10`); }
 
 export function tidyAmounts(text) {
   let s = fixMisreadOne(String(text ?? '').replace(/(?<=\d)\s?[⁄∕]\s?(?=\d)/g, '/'));

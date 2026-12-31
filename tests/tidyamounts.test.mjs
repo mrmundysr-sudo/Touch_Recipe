@@ -30,6 +30,7 @@ test('the quantity reader still understands the tidied text', () => {
 test('decimalToFraction', () => { assert.equal(decimalToFraction(1 / 3), '⅓'); assert.equal(decimalToFraction(0.37), '⅜'); assert.equal(decimalToFraction(0.4), null); assert.equal(decimalToFraction(2.9999), '3'); });
 
 import { fixMisreadOne } from '../www/js/engine/quantity.js';
+import { parse } from '../www/js/engine/textparser.js';
 test('a scanned 1 read as the letter I, l or | is put right only before a unit or a fraction', () => {
   assert.equal(fixMisreadOne('I teaspoon baking powder'), '1 teaspoon baking powder');
   assert.equal(fixMisreadOne('l cup thick applesauce'), '1 cup thick applesauce');
@@ -37,5 +38,15 @@ test('a scanned 1 read as the letter I, l or | is put right only before a unit o
   assert.equal(fixMisreadOne('I ½ cups sugar'), '1 ½ cups sugar'); assert.equal(fixMisreadOne('I 1/2 cups sugar'), '1 1/2 cups sugar');
   assert.equal(fixMisreadOne('- I large onion, diced'), '- 1 large onion, diced');
   assert.equal(t('I teaspoon salt'), '1 teaspoon salt'); assert.equal(t('I ½ cups sugar'), '1½ cups sugar');
+  assert.equal(fixMisreadOne('l/2 cup milk'), '1/2 cup milk'); assert.equal(fixMisreadOne('I-2 tbsp honey'), '1-2 tbsp honey'); assert.equal(fixMisreadOne('l onion, chopped'), '1 onion, chopped');
+  assert.equal(fixMisreadOne('| cup butter'), '1 cup butter'); assert.equal(fixMisreadOne('| 1/2 cups sugar'), '1 1/2 cups sugar'); assert.equal(fixMisreadOne('lO oz chocolate'), '10 oz chocolate');
+  for (const x of ['| 1/2 cup sugar', '| ½ tsp salt', '| 2 cups flour', 'l2 oz penne', 'lo mein noodles', 'I onion', 'I like it sweet', 'low-fat milk']) assert.equal(fixMisreadOne(x), x, `${x}: a frame, or nothing that is sure`);
   for (const x of ['I used two eggs', 'Icing (see below)', 'Lemon juice', 'lime wedges', 'I', '1 teaspoon baking powder', 'Required salt', 'Ice cubes']) assert.equal(fixMisreadOne(x), x, x);
+});
+
+/** The same ingredients as PictureGuessTest.kt. */
+test('an ingredient that begins with a misread 1 is an ingredient of its own, and keeps its amount', () => {
+  const read = ['3 cups flour', 'l cup butter', '| cup milk', 'l/2 tsp salt', 'I½ cups sugar', '| 1/2 cup nuts', 'l onion', 'l2 oz chocolate', 'l0 oz cream', '2 eggs,', 'beaten'];
+  const got = parse(`Pound Cake\nIngredients\n${read.join('\n')}\nDirections\nMix everything and bake for an hour.`, 'ocr').recipe.ingredients.map((i) => i.text);
+  assert.deepEqual(got, ['3 cups flour', '1 cup butter', '1 cup milk', '1/2 tsp salt', '1½ cups sugar', '1/2 cup nuts', '1 onion', 'l2 oz chocolate', '10 oz cream', '2 eggs, beaten']);
 });

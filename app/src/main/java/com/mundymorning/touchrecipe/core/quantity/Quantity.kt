@@ -65,7 +65,7 @@ object Quantities {
     }
 
     fun parseLeading(line: String): LeadingQuantity? {
-        val s = line.trimStart()
+        val s = fixMisreadOne(line).trimStart()   // recipes saved before the repair can still say "l cup": that is one cup, and two for twice as many people
         val offset = line.length - s.length
         val first = number(s, 0) ?: return null
         var low = first.first
@@ -196,9 +196,12 @@ object Quantities {
     /** Only amounts are touched: a decimal must start the line, sit in a range or sit before a unit, so temperatures (350.5°), pan sizes (9 x 13),
      *  dates and times are left alone. Running it twice changes nothing more. */
     private val misreadOneUnits = "cups?|tablespoons?|teaspoons?|tbsp|tbs|tsp|pounds?|lbs?|lb|ounces?|oz|cloves?|cans?|sticks?|pinch(?:es)?|dash(?:es)?|large|medium|small|slices?|packages?|pkgs?|quarts?|pints?|gallons?|grams?|kg|ml|liters?|litres?|heads?|bunch(?:es)?|stalks?|sprigs?|whole|egg|eggs"
-    private val misreadOne = Regex("""^(\s*[-–•*·]?\s*)[Il|!](?=\s+(?:$misreadOneUnits)\b|\s*[¼½¾⅐-⅞]|\s+\d+/\d+)""", RegexOption.IGNORE_CASE)
-    /** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. */
-    fun fixMisreadOne(text: String): String = misreadOne.replace(text) { m -> m.groupValues[1] + "1" }
+    // an upright line before a fraction is more often the frame around the ingredients: only "| 1/2 cups" (cups, not cup) says one and a half
+    private val misreadOne = Regex("""^(\s*[-–•*·]?\s*)(?:[Il](?=\s+(?:$misreadOneUnits)\b|\s*[¼½¾⅐-⅞]|\s+\d+/\d+|\s?[/⁄]\s?\d|\s?[-–]\s?\d)|[|!](?=\s+(?:$misreadOneUnits)\b|\s*(?:[¼½¾⅐-⅞]|\d+/\d+)\s+(?:cups|tablespoons|teaspoons|pounds|ounces|sticks|cans|quarts|pints)\b))""", RegexOption.IGNORE_CASE)
+    private val loneL = Regex("""^(\s*[-–•*·]?\s*)l(?=\s+\p{L})""")   // "l onion": no word is a small l
+    private val ten = Regex("""^(\s*[-–•*·]?\s*)[Il|][0O](?=\s)""")            // "l0 oz"; but "l2 oz" can be twelve, or a frame before a two, and stays for the person to see
+    /** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. The line stays as long as it was. */
+    fun fixMisreadOne(text: String): String = ten.replace(loneL.replace(misreadOne.replace(text) { m -> m.groupValues[1] + "1" }) { m -> m.groupValues[1] + "1" }) { m -> m.groupValues[1] + "10" }
 
     private val otherSlash = Regex("""(?<=\d)\s?[⁄∕]\s?(?=\d)""")
 

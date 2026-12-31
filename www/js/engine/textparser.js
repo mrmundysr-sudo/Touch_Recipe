@@ -269,17 +269,17 @@ export function parse(raw, method = ImportMethod.TEXT, sourceUrl = null, titleHi
   const titleLine = sections.pre.find((l) => l.length < 120);
   const title = hint ? cleanTitle(hint) : titleLine !== undefined ? cleanTitle(titleLine) : '';
   const ingredients = [];
-  for (const l of sections.ing.flatMap(apartFromHeading)) {
-    const t = l.replace(bullet, '').trim();
+  for (const read of sections.ing.flatMap(apartFromHeading)) {
+    const l = fixMisreadOne(read), t = l.replace(bullet, '').trim();   // first of all: "l cup butter" would seem to be the rest of the line above, and "| cup" would lose its 1
     if (!t) continue;
     // a wrapped line ("1 cup butter," / "softened") continues the ingredient above it
     const prevIng = ingredients[ingredients.length - 1];
     const part = namesAPart(t, { capitals: !!prevIng && prevIng.text === prevIng.text.toUpperCase(), open: !!prevIng && !prevIng.header && prevIng.text.endsWith(',') });
-    if (!part && prevIng && !prevIng.header && !bullet.test(l) && !qtyStart.test(t) && (/\p{Ll}/u.test(t[0]) && t[0] === t[0].toLowerCase() || t[0] === '(' || prevIng.text.endsWith(',') || prevIng.text.endsWith(' and') || prevIng.text.endsWith(' or')) && t.length < 80 && !t.endsWith(':')) {
+    if (!part && prevIng && !prevIng.header && !bullet.test(l) && !qtyStart.test(t) && !/^[Il]\d/.test(t) && (/\p{Ll}/u.test(t[0]) && t[0] === t[0].toLowerCase() || t[0] === '(' || prevIng.text.endsWith(',') || prevIng.text.endsWith(' and') || prevIng.text.endsWith(' or')) && t.length < 80 && !t.endsWith(':')) {
       ingredients[ingredients.length - 1] = { ...prevIng, text: `${prevIng.text} ${t}` }; continue;
     }
     const isHeader = part || t.endsWith(':') || (t.length < 40 && /^for /i.test(t) && t.split(' ').length <= 4 && !/[\d,]/.test(t)) || (t.length < 40 && t === t.toUpperCase() && [...t].some(isLetter) && !qtyStart.test(t));
-    ingredients.push(Ingredient({ text: isHeader ? trimSet(t, [':']).trim() : fixMisreadOne(t), header: isHeader }));
+    ingredients.push(Ingredient({ text: isHeader ? trimSet(t, [':']).trim() : t, header: isHeader }));
   }
   const stepLines = mergeWrapped(sections.dir.filter((l) => !LONE_STEP_LABEL.test(l)).map((l) => ({ text: l.replace(bullet, '').replace(stepNum, '').trim(), mark: bullet.test(l) || stepNum.test(l) })).filter((x) => x.text));
   const capitals = stepLines.filter((t) => t === t.toUpperCase()).length * 2 > stepLines.length;

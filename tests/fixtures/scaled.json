@@ -29,6 +29,10 @@
  {"line": "1-2 tbsp honey", "factor": 1.01, "says": "1-2 tbsp honey"},
  {"line": "150 crackers", "factor": 1.5, "says": "225 crackers"},
  {"line": "salt to taste", "factor": 3, "says": "salt to taste"},
+ {"line": "l cup butter", "factor": 2, "says": "2 cups butter"},
+ {"line": "I 1/2 tsp. salt", "factor": 2, "says": "3 tsp. salt"},
+ {"line": "l onion, chopped", "factor": 3, "says": "3 onion, chopped"},
+ {"line": "l0 oz noodles", "factor": 2, "says": "20 oz noodles"},
  {"line": "2x4 board", "factor": 2, "says": "2x4 board"},
  {"line": "½ cup sugar", "factor": 1.5, "says": "3/4 cup sugar"}
 ]

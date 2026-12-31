@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.core.model
 
+import com.mundymorning.touchrecipe.core.quantity.Quantities
 import com.mundymorning.touchrecipe.core.search.SearchWords
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -152,6 +153,8 @@ data class ImportDraft(
     val suggestedPhoto: String? = null,
 ) {
     fun hasWarning(field: String) = warnings.any { it.field == field }
+    /** With the amounts written as the app writes them (0.33333334 cup -> ⅓ cup, 1 1/2 -> 1½). New imports only: saved recipes are never touched. */
+    fun withTidyAmounts() = copy(recipe = recipe.copy(ingredients = recipe.ingredients.map { if (it.header) it else it.copy(text = Quantities.tidyAmounts(it.text)) }))
 }
 
 @Serializable

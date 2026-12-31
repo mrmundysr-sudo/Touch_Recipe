@@ -13,6 +13,7 @@ object TextRecipeParser {
     // any leading marks (bullets, tick boxes, circled numbers, private-use glyphs) that are not text, a digit, a fraction or a bracket
     private val bullet = Regex("""^[^\p{L}\p{Nd}(\[¼½¾⅓⅔⅛⅜⅝⅞]+""")
     private val stepNum = Regex("""^\s*(?:step\s*)?\d{1,2}\s*[.):\-]\s+""", RegexOption.IGNORE_CASE)
+    private val almostAmount = Regex("""^[Il]\d""")   // "l2 oz"
     private val qtyStart = Regex("""^\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞]|a\s+(?:pinch|dash|handful|few)|one\s|two\s|three\s|half\s)""", RegexOption.IGNORE_CASE)
     private val unitWord = Regex("""\b(cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|grams?|g|kg|ml|l|cloves?|cans?|pinch|dash|slices?|sticks?|packages?|bunch|sprigs?)\b""", RegexOption.IGNORE_CASE)
 
@@ -206,13 +207,14 @@ object TextRecipeParser {
         val pagePrint = sections.getValue("pre").size > 12   // a whole printed page: what precedes the recipe is mostly menus
         val title = (hint?.let { cleanTitle(it) } ?: sections.getValue("pre").firstOrNull { it.length < 120 }?.let { cleanTitle(it) }).orEmpty()
         val ingredients = mutableListOf<Ingredient>()
-        for (l in sections.getValue("ing").flatMap(::apartFromHeading)) {
+        for (read in sections.getValue("ing").flatMap(::apartFromHeading)) {
+            val l = Quantities.fixMisreadOne(read)   // first of all: "l cup butter" would seem to be the rest of the line above, and "| cup" would lose its 1
             val t = bullet.replace(l, "").trim()
             if (t.isEmpty()) continue
             // a wrapped line ("1 cup butter," / "softened") continues the ingredient above it
             val prevIng = ingredients.lastOrNull()
             val part = namesAPart(t, capitals = prevIng != null && prevIng.text == prevIng.text.uppercase(), open = prevIng != null && !prevIng.header && prevIng.text.endsWith(","))
-            if (!part && prevIng != null && !prevIng.header && !bullet.containsMatchIn(l) && !qtyStart.containsMatchIn(t) && (t.first().isLowerCase() || t.first() == '(' || prevIng.text.endsWith(",") || prevIng.text.endsWith(" and") || prevIng.text.endsWith(" or")) && t.length < 80 && !t.endsWith(":")) {
+            if (!part && prevIng != null && !prevIng.header && !bullet.containsMatchIn(l) && !qtyStart.containsMatchIn(t) && !almostAmount.containsMatchIn(t) && (t.first().isLowerCase() || t.first() == '(' || prevIng.text.endsWith(",") || prevIng.text.endsWith(" and") || prevIng.text.endsWith(" or")) && t.length < 80 && !t.endsWith(":")) {
                 ingredients[ingredients.lastIndex] = prevIng.copy(text = prevIng.text + " " + t); continue
             }
             val isHeader = part || t.endsWith(":") || (t.length < 40 && t.startsWith("For ", true) && t.split(' ').size <= 4 && t.none { it.isDigit() || it == ',' }) || (t.length < 40 && t == t.uppercase() && t.any { it.isLetter() } && !qtyStart.containsMatchIn(t))
