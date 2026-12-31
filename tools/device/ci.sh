@@ -1,7 +1,8 @@
 #!/bin/bash
 # What the virtual phone in .github/workflows/device-walk.yml does. $1: walk | upgrade | move | compare | measure | engines; after walk: the areas to go through. The files are in ./built.
 # MODE changes the phone first: dark, large (Android's text at 150 percent), tablet, tablet-wide (lying on its side). arm64 and arm32 leave the phone alone and install the
-# file a family gets, built for the processors of real phones; Google's virtual phones translate it while it runs (arm32 up to Android 11).
+# file a family gets, built for the processors of real phones; Google's virtual phones translate it while it runs (arm32 up to Android 11). x86 is the same app as a program
+# of 32 bits that needs no translation.
 set -u
 export ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}; P=com.mundymorning.touchrecipe
 adb wait-for-device; adb shell getprop ro.build.version.release; adb shell getprop ro.build.version.sdk
@@ -10,6 +11,7 @@ apk=built/app-preview.apk; abi=
 case "${MODE:-}" in
 arm64) apk=built/app-arm.apk; abi="--abi arm64-v8a" ;;
 arm32) apk=built/app-arm.apk; abi="--abi armeabi-v7a" ;;
+x86) apk=built/app-x86.apk; abi="--abi x86" ;;
 dark) adb shell cmd uimode night yes ;;
 large) adb shell settings put system font_scale 1.5 ;;
 tablet) size=1600x2560; density=320 ;;                                                                                        # 800 x 1280 dp
@@ -31,6 +33,7 @@ walk)
     timeout 60 adb logcat -d > log.txt; grep -E "$P" log.txt | grep -E " [EF] " | cut -c1-260 | sort | uniq -c | sort -rn | head -40
     echo "ML Kit said:"; grep -iE "mlkit|firebase|datatransport|clearcut" log.txt | cut -c1-200 | sort | uniq -c | sort -rn | head -12
     timeout 60 adb logcat -d -b events | grep am_crash | cut -c1-260 | tail -5
+    timeout 60 adb logcat -d -b crash > crash.txt; if grep -q "F DEBUG" crash.txt; then echo "The first crash in machine code:"; sed -nE 's/^.* F DEBUG +: //p' crash.txt | awk '/^\*\*\* \*\*\*/ { if (n++) exit } { print }' | grep -vE "^ +(r|e|x)[0-9a-z]+ " | cut -c1-240 | head -45; fi
     grep -E "lowmemorykiller|lmkd|ANR in|Watchdog|system_server.*died|Timeout waiting for IME" log.txt | cut -c1-220 | tail -12
     python3 tools/device/pictures.py print shots 1000 ;;
 upgrade)

@@ -37,6 +37,7 @@ jobs:
           mkdir -p built; cp app/build/outputs/apk/preview/app-preview.apk built/; cp app/build/outputs/apk/debug/app-debug.apk built/new.apk; cp app/build/outputs/apk/androidTest/debug/*.apk built/new-test.apk
           # the file a family gets: for the processors of real phones, new and old (docs/ANDROID_TEST_BUILD.md)
           ./gradlew :app:assemblePreview -PstudioAbi=arm64-v8a,armeabi-v7a --console=plain | tail -3; cp app/build/outputs/apk/preview/app-preview.apk built/app-arm.apk; python3 tools/device/contents.py built/app-arm.apk
+          ./gradlew :app:assemblePreview -PstudioAbi=x86 --console=plain | tail -3; cp app/build/outputs/apk/preview/app-preview.apk built/app-x86.apk   # a program of 32 bits that a virtual phone runs without translating it
           tools/device/eyes/build.sh built/eyes.apk
       - name: Build 1.5.1 with the same test key
         run: |

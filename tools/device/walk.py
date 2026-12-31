@@ -348,6 +348,18 @@ def scanning(w, a):
         return f"“{title}” and {len(words)} lines word for word, {time.time() - began:.0f} s with every tap"
     w.step("A photographed card, read and saved", lambda: read("scan-card", "typed-card.jpg", "image/jpeg", "Molasses Cookies", ["¾ cup butter", "¼ cup molasses", "2 tsp baking soda", "Stir in the flour and baking soda.", "Bake at 375 degrees for 10 minutes."]))
     w.step("A PDF with two columns", lambda: read("scan-pdf", os.path.join(pdfs, "recipe-twocol.pdf"), "application/pdf", "Brown Sugar Chocolate Chip Cookies", cookies))
+
+    def two():
+        """Of two recipes in one text the first is colored, and a note says so by its name. One tap takes the other one instead."""
+        text = "\\n".join(["Tomato Soup", "Serves 4", "Ingredients", "2 cups stock", "3 tomatoes", "Directions", "Simmer everything for 20 minutes.", "", "Garlic Bread", "Serves 6", "Ingredients", "1 loaf bread", "4 cloves garlic", "Directions", "Bake at 400 for 10 minutes."])
+        w.home(); said = sh(f"am start -W -a android.intent.action.SEND -n {w.p}/com.mundymorning.touchrecipe.ShareImport -t text/plain --es android.intent.extra.TEXT $'{text}'"); assert "Error" not in said and "Exception" not in said, said[-400:]
+        w.wait("~2 recipes here", seconds=60); note = w.text_of("~2 recipes here"); w.shot("scan-two"); assert "“Tomato Soup”" in note, note
+        w.tap("#markup-other"); w.wait("~“Garlic Bread” is colored now"); w.shot("scan-other"); w.tap("#markup-done"); seen = w.wait("#result-continue", "#title-field", seconds=60)
+        if seen == "#result-continue":
+            w.reach(seen); w.tap(seen); w.wait("#title-field")
+        name = w.text_of("#title-field"); page = w.whole_page(); assert name == "Garlic Bread" and "4 cloves garlic" in page and "tomatoes" not in page, f"{name}: {page[:600]}"
+        w.stop(); w.start(); w.wait("#art:stove", seconds=60); return note
+    w.step("Two recipes in one text", two)
     w.step("A PDF that is only a picture of a page", lambda: read("scan-picture", os.path.join(pdfs, "recipe-scanned.pdf"), "application/pdf", "Brown Sugar Chocolate Chip Cookies", cookies))
 
 
