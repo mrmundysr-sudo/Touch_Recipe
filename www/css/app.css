@@ -88,7 +88,7 @@ html[data-reduced='1'] .glow.flash { animation-duration: 250ms; }
 .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .back-chip { width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid var(--brass); background: rgba(251, 244, 230, .95); color: var(--ink); font-size: calc(24px * var(--ts)); font-weight: 700; }
 .icon-btn { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: calc(24px * var(--ts)); font-weight: 700; color: var(--tomato); }
-.big-btn { min-height: 52px; padding: 0 20px; border-radius: 14px; font-size: calc(16px * var(--ts)); font-weight: 600; border: 1.5px solid transparent; }
+.big-btn { min-height: 52px; padding: 0 20px; border-radius: 14px; font-size: calc(16px * var(--ts)); font-weight: 600; border: 1.5px solid transparent; } .big-btn.wide { width: 100%; }
 .big-btn.primary { background: var(--tomato); color: #fff; }
 .big-btn.outline { background: transparent; color: var(--primary); border-color: var(--outline); }
 .big-btn:disabled { opacity: .45; }

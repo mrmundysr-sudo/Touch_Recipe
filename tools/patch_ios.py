@@ -3,6 +3,7 @@
 Portrait-only iPhone, hidden status bar (the artwork is full-bleed), export compliance, an OPAQUE app icon
 (no alpha channel), a green launch screen, and the on-device text-recognition bridge (Apple Vision + PDFKit) that powers
 Scan a Recipe and PDF import, and the screen-recording import bridge (video picker, still extraction, two reads per still). The shared www/ folder is NOT edited; only the generated copy in ios/ is patched."""
+import re
 import json
 import plistlib
 import sys
@@ -2018,6 +2019,12 @@ if "PrivacyInfo.xcprivacy" not in x:
         x = x[:at] + indent + line + "\n" + x[at:]
     project.write_text(x)
 assert project.read_text().count("PrivacyInfo.xcprivacy") == 6, "the privacy file is not part of the app"
+
+# The oldest iPhone the app can start on. Its pages read recipes with look-behind patterns, which Safari's engine only knows since iOS 16.4: on anything older the whole
+# program would be refused and the screen stay empty. Capacitor's own setting says 14.0, and the App Store would offer the app there.
+OLDEST = "16.4"
+project.write_text(re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", f"IPHONEOS_DEPLOYMENT_TARGET = {OLDEST};", project.read_text()))
+assert f"IPHONEOS_DEPLOYMENT_TARGET = {OLDEST};" in project.read_text(), "the oldest iOS version was not set"
 
 story = APP / "Base.lproj" / "Main.storyboard"
 t = story.read_text()

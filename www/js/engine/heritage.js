@@ -36,5 +36,3 @@ export function asVariation(r, now = Date.now()) {
     ingredients: r.ingredients.map((i) => ({ ...i, id: newId(), checked: false })), directions: r.directions.map((d) => ({ ...d, id: newId() })), family: familyIsEmpty(family) ? null : family };
 }
 
-/** Which painting stands in for a photograph: always the same one for the same recipe, and the same on both kinds of phone. */
-export const stillLife = (id) => { let hash = 0; for (let i = 0; i < id.length; i++) hash = (Math.imul(31, hash) + id.charCodeAt(i)) | 0; return ((hash % 4) + 4) % 4; };

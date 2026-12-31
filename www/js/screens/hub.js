@@ -44,14 +44,17 @@ function cookChooser(ctx, nav) {
 function welcomeSlip(ctx, nav) {
   const line = (icon, what, does) => h('div', { class: 'welcome-line' }, h('span', { class: 'action-icon' }, glyph(icon, 23)), h('p', null, h('b', null, what), ` ${does}`));
   const done = () => { ctx.prefs.welcomeSeen = true; wrap.remove(); };
-  const wrap = h('div', { class: 'dialog-wrap' }, h('div', { class: 'dialog-backdrop' }), h('div', { class: 'dialog welcome', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to your kitchen' },
+  const words = h('div', { class: 'welcome-words', 'data-testid': 'welcome-words' },
     artPiece('kitchen_cat', '', 'width:150px'), h('h2', { class: 'dialog-title' }, 'Welcome to your kitchen'), rule(),
     line('Book', 'The Rolodex', 'holds your recipes.'),
     line('Note', 'The card on the fridge', 'brings new ones in. Found one online? Just paste its web address. A photo of an old card or your own writing works too.'),
     line('PotFull', 'The stove', 'starts cooking, one step at a time.'),
-    line('Lock', 'Only yours.', 'Everything stays on this phone. No account, no ads.'),
+    line('Lock', 'Only yours.', 'Everything stays on this phone. No account, no ads.'));
+  const wrap = h('div', { class: 'dialog-wrap' }, h('div', { class: 'dialog-backdrop' }), h('div', { class: 'dialog welcome', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to your kitchen' }, words,
     painted("Let's cook", done, { testid: 'welcome-done', cls: 'wide' }), inkLink('Bring my recipes from another phone', () => { done(); nav.go(Routes.BACKUP); }, { icon: 'Phone', testid: 'welcome-restore' })));
   document.querySelector('.overlay-host').append(wrap);
+  const more = () => words.classList.toggle('below', words.scrollHeight - words.clientHeight - words.scrollTop > 4);
+  words.addEventListener('scroll', more, { passive: true }); requestAnimationFrame(more);
   return { close: () => wrap.remove() };
 }
 

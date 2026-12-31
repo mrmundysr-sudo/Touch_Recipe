@@ -20,7 +20,8 @@
 .pp { position: absolute; inset: 0; display: flex; flex-direction: column; padding: var(--safe-t) var(--safe-r) 0 var(--safe-l); font-size: calc(17px * var(--ts)); line-height: 1.45; }
 .pp-column { width: 100%; max-width: 640px; margin: 0 auto; }
 .pp-head { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 10px; width: 100%; max-width: 676px; margin: 0 auto; padding: 8px 14px 6px; }
-.pp, .sp, .plain, .sheet, .dialog, .shelf { font-variant-numeric: lining-nums; }
+/* the display face counts in old-style figures by itself: 1 and 2 as low as an x, which reads as a mistake in dates and amounts */
+body, button, input, select, textarea { font-variant-numeric: lining-nums; }
 .pp-title { flex: 1; min-width: 0; margin: 0; font-family: var(--display); font-weight: 700; font-size: calc(25px * var(--ts)); line-height: 1.12; color: var(--p-heading); overflow-wrap: break-word; }
 .pp-actions { display: flex; gap: 8px; }
 .pp-corner { position: absolute; right: 0; top: 0; z-index: 1; }
@@ -91,6 +92,8 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 .links { display: flex; flex-wrap: wrap; gap: 0 14px; margin-left: -6px; }
 .stack { display: flex; flex-direction: column; gap: 11px; } .stack > * { width: 100%; }
 .pair { display: flex; gap: 11px; } .pair > * { flex: 1 1 0; min-width: 0; }
+/* large letters: two buttons that do not fit side by side stand one below the other, and no word is ever broken in two */
+:root[data-big='1'] .pair { flex-wrap: wrap; } :root[data-big='1'] .pair > .paint { flex: 1 1 auto; min-width: min-content; }
 .back-chip { display: inline-flex; align-items: center; justify-content: center; background: var(--p-lifted, #FFFAF0); color: var(--p-heading, #17392B); border: 1px solid color-mix(in srgb, var(--p-rule, #B58A3C) 60%, transparent); box-shadow: 0 2px 6px rgba(58, 42, 20, .28); padding: 0; }
 .paper-box { width: 27px; height: 27px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; border: 2px solid color-mix(in srgb, var(--p-heading) 75%, transparent); background: var(--p-lifted); color: var(--p-onGreen); }
 .paper-box .glyph { opacity: 0; transform: scale(.6); transition: opacity .16s, transform .16s; } .paper-box.on { background: var(--p-green); border-color: var(--p-green); } .paper-box.on .glyph { opacity: 1; transform: none; }
@@ -173,13 +176,14 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 .rcard .t { color: var(--p-heading); line-height: 1.18; } .rcard .from { font-size: calc(19px * var(--ts)); margin-top: 2px; }
 .rcard .m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 13px; margin-top: 5px; opacity: 1; color: var(--p-soft); } .rcard .m > span { display: inline-flex; align-items: center; gap: 5px; }
 .rcard .fav { display: flex; align-items: center; justify-content: center; color: var(--p-accent); }
-.rcard .still { position: relative; display: flex; align-items: center; justify-content: center; width: 112px; flex: none; overflow: hidden; background: #F6DDB8; }
+.still { position: relative; display: flex; align-items: flex-end; justify-content: flex-end; overflow: hidden; background: #F6DDB8; }   /* most of the paintings run off the page at the right, so they stand in that corner */
+.rcard .still { width: 112px; flex: none; }
 .still.k0 { background: #DDE4CB; } .still.k1 { background: #F6DDB8; } .still.k2 { background: #F2DE9F; } .still.k3 { background: #E3D7C3; }
-.still img { max-width: 68%; max-height: 72%; } .still.k0 { align-items: flex-end; justify-content: flex-start; } .still.k0 img { max-width: 88%; max-height: 74%; } .still.k3 { justify-content: flex-start; } .still.k3 img { max-height: 84%; max-width: 80%; transform: scaleX(-1); }
+.still img { position: static; width: auto; height: auto; max-width: 100%; max-height: 90%; object-fit: contain; } .still.from-above { align-items: flex-start; } .still.whole { align-items: center; justify-content: center; } .still.whole img { max-width: 72%; }
 [data-paper='dark'] .still { filter: brightness(.82); }
 .shelf input::-webkit-search-cancel-button { display: none; }
 .shelf .empty { height: auto; min-height: 100%; padding: 14px 6px; } .empty-page h2 { font-family: var(--display); font-weight: 700; line-height: 1.18; color: var(--p-heading); margin: 0; }
-.empty-page img { max-width: 210px; }
+.empty-page img { position: static; max-width: 210px; max-height: calc(var(--vh) * .23); object-fit: contain; }   /* a page's own art lies free on it (.art-viewport img); this picture stands in the text */
 :root[data-big='1'] .rcard .photo, :root[data-big='1'] .rcard .still { width: 82px; } :root[data-big='1'] .rcard .info { padding-left: 11px; } :root[data-big='1'] .rcard .fav { width: 46px; } :root[data-big='1'] .rcard .t { font-size: calc(17px * var(--ts)); -webkit-line-clamp: 5; hyphens: auto; -webkit-hyphens: auto; } .rcard .m > span { white-space: nowrap; }
 
 /* in the dark themes it is evening in the painted kitchen, too: blue at the window, lamps over the stove and the counter */
@@ -237,7 +241,7 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 .choice { margin: 10px 0; } .choice strong { display: block; color: var(--p-heading); font-size: calc(17px * var(--ts)); } .choice small { display: block; color: var(--p-soft); font-size: calc(14.5px * var(--ts)); line-height: 1.38; } .choice.on strong::before { content: '✓ '; color: var(--p-accent); }
 .working-track i.unsure { width: 34%; animation: seek 1.5s ease-in-out infinite alternate; } @keyframes seek { from { margin-left: 0; } to { margin-left: 66%; } } html[data-reduced='1'] .working-track i.unsure { animation: none; width: 50%; }
 .pick-row { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 68px; padding: 7px 0; border: 0; border-bottom: 1px solid var(--p-line); background: none; color: var(--p-ink); font: inherit; text-align: left; } .pick-row:last-child { border-bottom: 0; } .pick-row .words { flex: 1; min-width: 0; } .pick-row strong { display: block; font-weight: 600; font-size: calc(17px * var(--ts)); line-height: 1.25; } .pick-row .hand { font-size: calc(19px * var(--ts)); display: block; }
-.thumb { width: 56px; height: 56px; flex: none; border-radius: 9px; overflow: hidden; display: inline-flex; } .thumb img { width: 100%; height: 100%; object-fit: cover; } .thumb.still { align-items: center; justify-content: center; } .thumb.still img { width: auto; height: auto; max-width: 84%; max-height: 80%; object-fit: contain; }
+.thumb { width: 56px; height: 56px; flex: none; border-radius: 9px; overflow: hidden; display: inline-flex; } .thumb img { width: 100%; height: 100%; object-fit: cover; } .thumb.still { display: inline-flex; } .thumb.still img { width: auto; height: auto; object-fit: contain; }
 .parcel-title { font-size: calc(19px * var(--ts)); margin: 5px 0 !important; } .quiet-line { display: flex; align-items: flex-start; gap: 10px; } .quiet-line > span:last-child, .quiet-line > strong { flex: 1; min-width: 0; }
 .prints { display: flex; justify-content: center; gap: 8px; padding: 6px 4px 12px; } .prints .print { flex: 0 1 130px; min-width: 0; } .prints.n1 .print { flex-basis: 230px; } .prints:not(.n1) .print .photo { aspect-ratio: 1; }
 .tilted { transform: rotate(-.6deg); } .tilted .hand { font-size: calc(26px * var(--ts)); color: var(--p-ink); } .signed { text-align: right; color: var(--p-soft) !important; }
@@ -252,10 +256,13 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 
 /* ---------- categories, the welcome, choosing what to cook ---------- */
 .groups { display: flex; flex-direction: column; gap: 2px; } .groups .torn { margin: 8px 0; } .own-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; } .own-name { flex: 1; min-width: 0; } .own-name .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.dialog.welcome { display: flex; flex-direction: column; align-items: center; gap: 9px; width: min(92vw, 440px); max-height: calc(var(--vh) * .9); padding: 20px 20px 16px; border-radius: 18px; }
-.welcome > * { flex: none; } .welcome .dialog-title { margin: 0; text-align: center; font-size: calc(24px * var(--ts)); line-height: 1.15; } .welcome .brass-rule { width: 70%; } .welcome .paint { margin-top: 6px; }
+.dialog.welcome { display: flex; flex-direction: column; align-items: center; gap: 9px; width: min(92vw, 440px); max-height: calc(var(--vh) * .9); padding: 0 20px 14px; border-radius: 18px; overflow: hidden; }
+.welcome > * { flex: none; }
+/* in large letters the words are longer than the screen: they scroll, and the two ways on stay in sight below them */
+.welcome > .welcome-words { flex: 0 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; align-items: center; gap: 9px; width: 100%; padding: 20px 0 8px; border-bottom: 1.5px solid transparent; } .welcome-words > * { flex: none; }
+.welcome > .welcome-words.below { border-bottom-color: color-mix(in srgb, var(--p-rule) 70%, transparent); } :root[data-big='1'] .welcome .piece { max-width: 104px; } .welcome .dialog-title { margin: 0; text-align: center; font-size: calc(24px * var(--ts)); line-height: 1.15; } .welcome .brass-rule { width: 70%; } .welcome .paint { margin-top: 6px; }
 .welcome-line { display: flex; align-items: center; gap: 13px; width: 100%; } .welcome-line p { flex: 1; min-width: 0; margin: 0; font-size: calc(16px * var(--ts)); line-height: 1.38; } .welcome-line b { color: var(--p-heading); }
-.thumb > .photo, .thumb > .still { width: 100%; height: 100%; } .thumb > .still { display: flex; align-items: center; justify-content: center; } .thumb > .still img { width: auto; height: auto; object-fit: contain; } .thumb > .still.k0 { align-items: flex-end; justify-content: flex-start; } .thumb > .still.k3 { justify-content: flex-start; }
+.thumb > .photo, .thumb > .still { width: 100%; height: 100%; } .thumb > .still img { width: auto; height: auto; object-fit: contain; }
 
 /* ---------- writing a recipe: lines, the title, the photo of the dish ---------- */
 .lines { display: flex; flex-direction: column; gap: 6px; }
@@ -311,8 +318,8 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 .dialog-actions.three { flex-direction: column-reverse; align-items: stretch; gap: 0; } .dialog-actions.three .text-btn { min-height: 50px; text-align: center; }
 
 /* ---------- lines that end well: short texts in lines of even length, paragraphs without a lonely last word ---------- */
-h1, h2, h3, .handwritten, .pp-title, .dialog-title, .sheet-title, .action-words, .waiting strong, .empty-page p, .soft.small, .small, .sheet-note, .paint > span, .kept-what, .choice, .action-card strong { text-wrap: balance; }
-.story, .words, .pp p, .sheet p, .dialog p, .notes-slip p, .torn > p { text-wrap: pretty; }
+h1, h2, h3, .hand, .pp-title, .dialog-title, .sheet-title, .action-words, .waiting strong, .empty-page p, .soft.small, .small, .sheet-note, .paint > span, .ink-link > span, .choice, .action-card strong { text-wrap: balance; }
+.story, .words, .kept-what, .pp p, .sheet p, .dialog p, .notes-slip p, .torn > p { text-wrap: pretty; }
 
 /* ---------- Cook Mode ---------- */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -348,4 +355,8 @@ h1, h2, h3, .handwritten, .pp-title, .dialog-title, .sheet-title, .action-words,
 /* on a short phone every line belongs to the step */
 @media (max-height: 700px) { .cook-top .paint { white-space: nowrap; } .cook-headwrap { padding-top: 0; } .sp-head { padding: 4px 10px; } .sp-title { -webkit-line-clamp: 1; font-size: calc(21px * min(var(--ts), 1.25)); } }
 @media (max-width: 350px) { .cook-nav .paint .glyph { display: none; } }
-html[data-big='1'] .cook-top .tr-audio-row { flex-wrap: wrap; } html[data-big='1'] .cook-nav .paint { padding: 6px 8px; gap: 6px; } html[data-big='1'] .step-needs { margin-left: 0; }
+html[data-big='1'] .cook-nav .paint { padding: 6px 8px; gap: 6px; } html[data-big='1'] .step-needs { margin-left: 0; }
+/* the planner's row of buttons on a narrow phone with large letters: closer together, so the last one stays on the page */
+@media (max-width: 400px) { html[data-big='1'] .plan-views { gap: 5px; } html[data-big='1'] .plan-views .chip { padding-left: 9px; padding-right: 9px; } html[data-big='1'] .plan-views .text-btn { padding-left: 4px; padding-right: 4px; } html[data-big='1'] .plan-views .plan-icon { width: 38px; margin-left: -4px; } }
+@media (max-width: 350px) { html[data-big='1'] .plan-views .chip, html[data-big='1'] .plan-views .text-btn { font-size: 19px; } html[data-big='1'] .plan-views .chip.selected::before { display: none; } }
+@media (max-height: 700px) { :root[data-big='1'] .empty-page img { max-height: calc(var(--vh) * .15); } }

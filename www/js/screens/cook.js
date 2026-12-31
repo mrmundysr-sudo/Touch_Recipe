@@ -132,6 +132,8 @@ export function cookScreen(params, ctx, nav) {
       st.note ? h('div', { class: 'tr-note', 'data-testid': 'voice-note' }, st.note) : null,
     ];
   }
+  /** At very large text the words "Add a timer" would take a line from the step: then it is one more round button in the row. */
+  const addTimer = () => (document.documentElement.dataset.big === '1' ? audioBtn('Timer', 'Add a timer', durationDialog, 'timer-add') : inkLink('Add a timer', durationDialog, { icon: 'Timer', testid: 'timer-add' }));
   /** Read-aloud controls (play/pause, repeat, microphone toggle) and the live listening indicator. */
   function audioRow(inline = null) {
     const st = audio.state, speaking = st.speech === 'speaking';
@@ -160,7 +162,7 @@ export function cookScreen(params, ctx, nav) {
       const go = painted('', pressTimer, { icon: T.timerRunning(u.timer) ? 'Pause' : 'Timer', testid: 'timer-button', cls: 'grow' }); go.lastElementChild.replaceWith(live.label);
       timerRow = h('div', { class: 'cook-timer' }, h('button', { type: 'button', class: 'cook-clock', 'data-testid': 'timer-change', 'aria-label': 'Change the timer', onclick: durationDialog }, live.clock, glyph('Pencil', 17, 'dim')), go,
         u.timerStep !== u.index ? h('small', { class: 'cook-otherstep' }, `This is the timer of step ${u.timerStep + 1}`) : null);
-    } else timerRow = inkLink('Add a timer', durationDialog, { icon: 'Timer', testid: 'timer-add' });
+    } else timerRow = addTimer();
     const progress = u.completed.size / u.steps.length;
     const last = u.index >= u.steps.length - 1;
     const compact = (window.innerHeight || 800) < 700;

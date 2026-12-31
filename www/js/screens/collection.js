@@ -5,7 +5,7 @@ import { Routes } from '../ui/nav.js';
 import { backChip, chip, sheet, starsMini } from '../ui/widgets.js';
 import { count, glyph, handwritten, inkLink, painted } from '../ui/parts.js';
 import { filter, Sort } from '../engine/search.js';
-import { effectiveTotal, familyIsEmpty } from '../engine/models.js';
+import { effectiveTotal, familyIsEmpty, searchText } from '../engine/models.js';
 import { fromLine } from '../engine/heritage.js';
 import { emptyPage, recipePicture } from './recipeparts.js';
 import { addCategorySheet } from './categoryparts.js';
@@ -103,6 +103,13 @@ export function collectionScreen(params, ctx, nav) {
     mount(tabLabels, strip);
     strip.scrollLeft = keep;
   }
+  /** Looked for and not found because it was deleted: then this is the place to say so. */
+  async function amongDeleted(query) {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return;
+    const hits = (await ctx.repo.deletedRecipes()).filter((k) => { const all = searchText(k.recipe); return words.every((w) => all.includes(w)); });
+    const page = list.querySelector('.empty-page'); if (!hits.length || !page || st.query !== query || page.querySelector('[data-testid=open-deleted]')) return;
+    page.append(inkLink(hits.length === 1 ? `“${hits[0].recipe.title.trim() || 'Untitled recipe'}” is among the recently deleted` : `${hits.length} recently deleted recipes match`, () => nav.go(Routes.DELETED), { icon: 'Trash', testid: 'open-deleted' }));
+  }
   function renderList() {
     const cats = ctx.repo.categories(), all = ctx.repo.recipes(), visible = filter(all, cats, st.query, st.category, st.favoritesOnly, st.sort, st.familyOnly), narrowed = st.query.trim() || st.category || st.favoritesOnly || st.familyOnly, gone = ctx.repo.deletedCount();
     countText.textContent = [count(visible.length, 'recipe'), st.favoritesOnly ? 'favorites' : null, st.familyOnly ? 'family' : null, st.category ? cats.find((c) => c.id === st.category)?.name : null].filter(Boolean).join(' · ');
@@ -113,7 +120,7 @@ export function collectionScreen(params, ctx, nav) {
     // where an empty shelf leads first: the web address, the easiest way for most recipes; the other ways are one tap further, on the same page
     if (!all.length) mount(list, nothing('Your Rolodex is ready', 'Found a recipe online? Paste its web address and it writes itself down, photo and all. A photo of an old card, a PDF or your own words work too.',
       painted('Add the first recipe', () => nav.go(Routes.IMPORT), { icon: 'Plus', testid: 'first-recipe' }), inkLink('Bring my recipes from another phone', () => nav.go(Routes.BACKUP), { icon: 'Phone', testid: 'from-another' }), deleted));
-    else if (!visible.length) mount(list, nothing('No recipes match', st.query.trim() ? `Nothing here mentions “${st.query.trim()}”.` : 'No recipe is filed here yet.', painted('Show all recipes', () => { st.query = ''; drawSearch(false); only(); }, { tone: 'green' })));
+    else if (!visible.length) { mount(list, nothing('No recipes match', st.query.trim() ? `Nothing here mentions “${st.query.trim()}”.` : 'No recipe is filed here yet.', painted('Show all recipes', () => { st.query = ''; drawSearch(false); only(); }, { tone: 'green' }))); if (gone) amongDeleted(st.query); }
     else mount(list, visible.map((r) => recipeCard(ctx, r, cats, () => nav.go(Routes.DETAIL, { id: r.id }), () => categoriesSheet(ctx, r.id))), h('div', { class: 'shelf-end' }, deleted));
     list.scrollTop = st.top;
   }

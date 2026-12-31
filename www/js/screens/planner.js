@@ -2,7 +2,8 @@
 // a week and a month view, and the plan becomes the shopping list.
 import { h, mount, minutesLabel } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
-import { backChip, bigButton, chip, fitText, photoImg, say } from '../ui/widgets.js';
+import { backChip, bigButton, chip, fitText, say } from '../ui/widgets.js';
+import { recipePicture } from './recipeparts.js';
 import { effectiveTotal } from '../engine/models.js';
 import { glyph } from '../ui/parts.js';
 import * as P from '../engine/planner.js';
@@ -103,8 +104,7 @@ export function plannerScreen(params, ctx, nav) {
     const r = recipes.get(e.recipeId), title = M.titleOf(e, recipes);
     const facts = [e.cooked && '✓ Cooked', e.leftover && 'Leftovers', e.course && e.course !== 'MAIN' && M.Course[e.course],
       !e.leftover && r && minutesLabel(effectiveTotal(r)), !e.leftover && r && (e.servings ?? r.servings) && `serves ${e.servings ?? r.servings}`].filter(Boolean).join(' · ');
-    const picture = r ? photoImg(ctx.photos, r.photo, { fallback: r.title }) : h('div', { class: 'photo' }, h('span', { class: 'photo-fallback' }, '✎'));
-    picture.classList.add('dish-pic');
+    const picture = r ? recipePicture(ctx, r, { cls: 'dish-pic' }) : h('div', { class: 'photo dish-pic' }, h('span', { class: 'photo-fallback' }, '✎'));
     return h('div', { class: 'dish' + (e.cooked ? ' cooked' : ''), 'data-testid': testid },
       h('button', { type: 'button', class: 'dish-main', onclick: () => (r && !e.leftover ? nav.go(Routes.DETAIL, { id: r.id }) : sheets.dish(e.id)) },
         picture, h('span', { class: 'dish-text' }, h('strong', null, title), facts ? h('small', null, facts) : null)),
@@ -134,7 +134,7 @@ export function plannerScreen(params, ctx, nav) {
     const count = new Set(entries.filter((e) => recipes.has(e.recipeId) && !e.leftover).map((e) => e.recipeId)).size;
     const shopped = ctx.repo.shop.shopped[week()] ?? null;
     const stale = shopped != null && shopped !== signature;
-    const label = stale ? 'Plan changed · Update Grocery List' : shopped != null && count ? 'Grocery List is up to date · Open' : count ? `Add to Grocery List · ${count} ${count === 1 ? 'recipe' : 'recipes'}` : 'Open Grocery List';
+    const label = stale ? 'Plan changed · Update Grocery List' : shopped != null && count ? 'Grocery List is up to date · Open' : count ? `Add to Grocery List · ${count}\u00a0${count === 1 ? 'recipe' : 'recipes'}` : 'Open Grocery List';
     mount(bar, bigButton(label, () => { if (stale) shop(); else if (shopped != null || !count) nav.go(Routes.GROCERY); else sheets.shopDays(); }, { primary: stale || (shopped == null && count > 0), testid: 'plan-shop' }));
   }
 

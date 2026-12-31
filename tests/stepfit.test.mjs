@@ -11,6 +11,8 @@ test('the limits at Normal, Large and Extra large text', () => {
   assert.deepEqual(limitsFor(1.2), { min: 26, max: 53 });
   assert.deepEqual(limitsFor(1.4), { min: 31, max: 62 });
   assert.deepEqual(limitsFor(0), { min: 22, max: 44 }); assert.equal(MAX_PX, 44); assert.equal(MIN_PX, 22);
+  // at the largest text an iPhone and the app can add up to, a step gets more lines, and is still larger than everything else on the page
+  assert.deepEqual(limitsFor(1.7), { min: 34, max: 75 }); assert.ok(limitsFor(1.7).min >= limitsFor(1.4).min);
 });
 
 test('a short step gets the largest size, a long one shrinks, one that never fits stays at the smallest', () => {

@@ -4,15 +4,15 @@ import { photoImg } from '../ui/widgets.js';
 import { artPiece, glyph, handwritten, heading, numberSeal } from '../ui/parts.js';
 import { metaLine } from '../ui/shared.js';
 import { timeSpans } from '../engine/voicecmd.js';
-import { byLine, dayText, stillLife } from '../engine/heritage.js';
+import { byLine, dayText } from '../engine/heritage.js';
+import { stillLifeOf, turnOf } from '../engine/stilllife.js';
 import { effectiveTotal } from '../engine/models.js';
 
-const PAINTINGS = ['tomatoes', 'dutch_oven', 'thyme', 'vegetables'];
-/** The recipe's photograph, or a painting from the family's kitchen where there is none. */
+/** The recipe's photograph, or a still life that fits it where there is none. */
 export function recipePicture(ctx, r, { cls = '', alt = '' } = {}) {
   if (r.photo) return photoImg(ctx.photos, r.photo, { fallback: '', alt, cls });
-  const k = stillLife(r.id ?? '');
-  return h('div', { class: `still k${k} ${cls}`, 'aria-hidden': 'true' }, artPiece(PAINTINGS[k]));
+  const piece = stillLifeOf(r.title, r.categoryIds, r.id);
+  return h('div', { class: `still k${turnOf(r.id ?? '', 4)} ${piece === 'dutch_oven' ? 'whole' : piece === 'lemon_corner' ? 'from-above' : ''} ${cls}`, 'aria-hidden': 'true' }, artPiece(piece));
 }
 
 /** The amount at the start of an ingredient in bold, so it can be found from across the kitchen. */
@@ -44,7 +44,7 @@ export function photoPrint(ctx, name, { caption = '', turn = 'left', onclick = n
 
 export function memoryRow(ctx, m, onclick = null) {
   return h(onclick ? 'button' : 'div', { type: onclick ? 'button' : null, class: 'memory', onclick, 'data-testid': `memory:${m.id}` },
-    m.photo ? photoPrint(ctx, m.photo, { turn: stillLife(m.id) % 2 ? 'right' : 'left', alt: `Photo from ${dayText(m.date) || 'this memory'}` }) : h('span', { class: 'action-icon' }, glyph('HeartFull', 20)),
+    m.photo ? photoPrint(ctx, m.photo, { turn: turnOf(m.id, 4) % 2 ? 'right' : 'left', alt: `Photo from ${dayText(m.date) || 'this memory'}` }) : h('span', { class: 'action-icon' }, glyph('HeartFull', 20)),
     h('div', { class: 'words' }, m.date ? handwritten(dayText(m.date)) : null, (m.text ?? '').trim() ? h('p', { class: 'story' }, m.text) : null, (m.by ?? '').trim() ? h('small', { class: 'soft' }, `Remembered by ${m.by}`) : null));
 }
 

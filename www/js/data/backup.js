@@ -14,7 +14,7 @@ export { fromB64, toB64, saveFile };
 export const FORMAT = 'touch-recipe-backup', VERSION = 1;
 export class BackupException extends Error {}
 const td = new TextDecoder();
-const NOT_OURS = 'This file is not a Touch Recipe backup, or it is damaged.';
+const NOT_OURS = 'This is not a Touch Recipe file, or it is damaged.';
 
 const readRecipe = (r) => ({ ...Recipe(r), rating: normalizeRating(r.rating), categoryIds: r.categoryIds ?? [], ingredients: (r.ingredients ?? []).map((i) => Ingredient(i)), directions: (r.directions ?? []).map((d) => Direction(d)),
   family: r.family ? FamilyStory({ ...r.family, photos: (r.family.photos ?? []).map((p) => FamilyPhoto(p)), memories: (r.family.memories ?? []).map((m) => Memory(m)) }) : null });
@@ -28,7 +28,7 @@ export function decode(text) {
   let f;
   try { f = JSON.parse(text); } catch { throw new BackupException(NOT_OURS); }
   if (!f || typeof f !== 'object' || Array.isArray(f)) throw new BackupException(NOT_OURS);
-  if (f.format !== FORMAT) throw new BackupException('This file is not a Touch Recipe backup.');
+  if (f.format !== FORMAT) throw new BackupException('This is not a Touch Recipe file.');
   const g = whatIsThere(f);
   if (g.version > VERSION) throw new BackupException('This backup was made by a newer version of Touch Recipe. Please update the app first.');
   return { ...g, format: FORMAT, recipes: g.recipes.map(readRecipe), mealPlan: g.mealPlan.map((m) => MealEntry(withId(m))), groceryItems: g.groceryItems.map((x) => GroceryItem(x)),

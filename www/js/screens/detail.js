@@ -73,7 +73,7 @@ export function detailScreen(params, ctx, nav) {
   }
 
   function top(r) {
-    if (!r.photo) return h('div', { class: 'no-photo' }, artPiece('lemon_corner', 'pp-corner', 'width:168px'), h('div', { class: 'hero-room' }), inkLink('Add a photo', photoMenu, { icon: 'Camera', testid: 'detail-photo' }));
+    if (!r.photo) return h('div', { class: 'no-photo' }, artPiece('lemon_corner', 'pp-corner', 'width:122px'), h('div', { class: 'hero-room' }), inkLink('Add a photo', photoMenu, { icon: 'Camera', testid: 'detail-photo' }));
     if (hero.name !== r.photo) hero = { name: r.photo, el: h('button', { type: 'button', class: 'hero', 'aria-label': `Photo of ${r.title}`, 'data-art': 'photo', 'data-testid': 'detail-photo', onclick: photoMenu }, photoImg(ctx.photos, r.photo, { fallback: '' })) };
     return hero.el;
   }

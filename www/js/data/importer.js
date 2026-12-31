@@ -226,9 +226,10 @@ export class ImportService {
   normalizeUrl(raw) {
     let t = raw.trim().replace(/^<+|>+$/g, '');
     if (!t || t.includes(' ')) { const m = urlRegex.exec(t); if (!m) return null; t = m[0]; }
-    if (!/^https?:\/\//i.test(t)) { if (t.includes('://')) return null; t = 'https://' + t; }
+    if (!/^https?:\/\//i.test(t)) { if (t.includes('://') || /^[^/?#]*@/.test(t)) return null; t = 'https://' + t; }
     let u; try { u = new URL(t); } catch { return null; }
     if (!u.hostname || !u.hostname.includes('.')) return null;
+    const typed = t.replace(/^https?:\/\//i, '').split(/[/?#:@]/)[0]; if (/^[\d.]+$/.test(typed) && typed !== u.hostname) return null;   // "3.5" is a number; a browser would make 3.0.0.5 of it
     return t;
   }
   async tiktokCaption(url) {

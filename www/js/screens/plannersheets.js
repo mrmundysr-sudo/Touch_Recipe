@@ -1,7 +1,8 @@
 // Port of ui/screens/PlannerSheets.kt: everything that opens over the meal planner.
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
-import { sheet, bigButton, chip, say, undoable, confirmDialog, photoImg, dialog } from '../ui/widgets.js';
+import { sheet, bigButton, chip, say, undoable, confirmDialog, dialog } from '../ui/widgets.js';
+import { recipePicture } from './recipeparts.js';
 import { actions, form } from './shop/kit.js';
 import { shareText, metaLine } from '../ui/shared.js';
 import { filter, Sort } from '../engine/search.js';
@@ -72,7 +73,7 @@ export function plannerSheets(ctx, nav, shop) {
       const done = await repo.addMeals(items);
       added(done, done.length === 1 ? `Added ${M.titleOf(done[0], map(repo))}` : `Added ${done.length} dishes`);
     }
-    function drawGo() { const n = entries().length; mount(go, bigButton(n <= 1 ? 'Add to plan' : `Add ${n} dishes`, () => commit(entries()), { testid: 'add-go', disabled: !n })); }
+    function drawGo() { const n = entries().length; mount(go, bigButton(n <= 1 ? 'Add to plan' : `Add ${n} dishes`, () => commit(entries()), { testid: 'add-go', cls: 'wide', disabled: !n })); }
     function drawHead() {
       title.textContent = `Add to ${P.dayLabel(date)} ${M.MealSlot[slot].toLowerCase()}`;
       mount(slots, slotChips(M.SLOTS, (s) => s === slot, (s) => { slot = s; drawHead(); }, 'add-slot'));
@@ -82,8 +83,7 @@ export function plannerSheets(ctx, nav, shop) {
       const found = filter(recipes, [], q, null, false, Sort.TITLE);
       const shown = pick === 'ALL' ? found : pick === 'FAVORITES' ? found.filter((r) => r.favorite) : pick === 'RECENT' ? recent(date).map((id) => found.find((r) => r.id === id)).filter(Boolean) : found.filter((r) => M.courseOf(r) === pick);
       mount(list, shown.map((r) => {
-        const on = chosen.includes(r.id), pic = photoImg(ctx.photos, r.photo, { fallback: r.title });
-        pic.classList.add('dish-pic');
+        const on = chosen.includes(r.id), pic = recipePicture(ctx, r, { cls: 'dish-pic' });
         return h('button', { type: 'button', class: 'pick', role: 'checkbox', 'aria-checked': String(on), 'data-testid': `pick:${r.id}`, onclick: () => { if (on) chosen.splice(chosen.indexOf(r.id), 1); else chosen.push(r.id); drawList(); drawGo(); } },
           pic, h('span', { class: 'dish-text' }, h('strong', null, (r.favorite ? '★ ' : '') + (r.title || 'Untitled recipe')), h('small', null, metaLine(r))), h('span', { class: 'box', 'aria-hidden': 'true' }, on ? '✓' : ''));
       }), shown.length ? null : h('div', null, h('p', null, recipes.length ? 'No recipes match.' : 'No saved recipes yet. Import one, or write the dish in above.'), recipes.length ? null : bigButton('Import a recipe', () => { close(false); nav.go(Routes.IMPORT); })));
