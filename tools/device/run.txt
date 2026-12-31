@@ -1,8 +1,5 @@
-# What .github/workflows/device-walk.yml tries when this file is pushed: a JSON list. "do" is walk, upgrade, measure or engines; each entry has a virtual phone of its own.
+# What .github/workflows/device-walk.yml tries when this file is pushed: a JSON list. "do" is walk, upgrade, compare, measure or engines; each entry has a virtual phone of its own.
 # A walk goes through the "areas" named (see walk.py); first_start brings the sample kitchen onto the phone, so every walk begins with it. "mode": see ci.sh.
 # "websites" asks real websites for their recipe pages: what they answer to one of GitHub's computers is not what they answer to a phone at home.
-[{"do": "walk", "api": 36, "areas": "first_start bringing_in"},
- {"do": "walk", "api": 36, "areas": "first_start restart"},
- {"do": "walk", "api": 36, "areas": "first_start bell"},
- {"do": "walk", "api": 33, "areas": "first_start bell"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries drawer", "mode": "tablet"}]
+[{"do": "compare", "api": 36},
+ {"do": "walk", "api": 36, "areas": "first_start bringing_in"}]
