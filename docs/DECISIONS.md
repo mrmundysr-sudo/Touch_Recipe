@@ -173,6 +173,9 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | C8 | The app is offered for files of unknown kind, because mail and file apps often hand a recipe over that way; it looks into the file and says so if it is something else | Android |
 | C9 | Long introductions of websites are folded to five lines with "Read more" | both |
 | C10 | In the app's browser the phone's navigation line steps aside only while words can be picked, because Android's Back gesture takes the page's edges otherwise. Leaving with picked words asks first | Android |
+| C11 | The first sorting of lines on "Pick the words" goes by clearer rules: a line is about time only when it says so, "3-4 lb" and "1.5 cups" are no step numbers, the rest of a wrapped line stays with its beginning, and without headings the first sentence after the ingredients begins the steps | both |
+| C12 | The words of a PDF are taken from where they really stand on the page | iPhone |
+| C13 | Step numbers in a column of their own belong to the words on their line, however close the rows stand | both |
 
 **D. The family**
 
@@ -195,6 +198,7 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | E6 | Amounts for other servings are rounded to what a kitchen can measure; cloves, sprigs, slices and the like become whole from three upwards | both |
 | E7 | Metric or US instead of the amounts as written, for looking only; the recipe is never rewritten | Android |
 | E8 | A timer rings on its own page only while that page can be seen; everywhere else by a notification that stays until it is answered. Without the permission for notifications the bell alone sounds | Android |
+| E9 | A step that is one line too long for its place is set a little smaller instead of hiding its last word | both |
 
 **F. Planning and shopping**
 
@@ -226,6 +230,8 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | H7 | Android's own backup is prepared so that a new phone gets the recipes with their pictures back | Android |
 | H8 | "Delete everything" also forgets the websites visited in the app | both |
 | H9 | A restored library counts as backed up on the day of that backup | both |
+| H10 | "Add to what I have" leaves today's notes, planned meals and saved menus alone and adds only what is missing. In 1.5.1 "Merge" put them back to what the file said | both |
+| H11 | A restore changes everything or nothing. "Replace what I have" also brings back the card that lay behind a recipe at that time. "Delete everything" with a safety copy stops when the copy cannot be made | both |
 
 **I. Privacy, stores and building**
 
@@ -238,6 +244,7 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | I5 | A third kind of build, `preview`: small and fast like a release, installs beside the app as "Recipe Preview" with its own data, for the family test. Never for the store | Android |
 | I6 | Version 1.6.0 in both apps | both |
 | I7 | A search that ignores accents, apostrophes, "&"/"and", one and many | both |
+| I8 | The owner's side-by-side build (`-PsideBySide`, "Recipe Beta") stays as it was. `-PstudioAbi` also takes a list, so that one test build serves 64-bit and 32-bit phones. Test builds of this branch carry the version code 160 | Android |
 
 ## Open questions
 | ID | Question | Status |
@@ -280,3 +287,4 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | 2026-12-03 | Owner: the Android app lacked the iPhone's box and swipe-to-select category workspace; build phases 1 to 3 (DEC-022). Report: `docs/knowledge/reports/2026-12-03-android-pick-the-words.md`. |
 | 2026-12-04 | Owner: catch the whole to-do list up in one pass (iPhone Cook Mode split screen, the time-only description fix) and let Android choose several photos. Report: `docs/knowledge/reports/2026-12-04-todo-catch-up.md`. |
 | 2026-12-30 | Owner: a premium polish pass with a free hand on a branch of its own, `claude-premium-polish`, not merged (DEC-029, for review); and, while it ran, the web address first (DEC-028). Report: `docs/knowledge/reports/2026-12-31-premium-polish.md`. |
+| 2026-12-31 | DEC-029 completed: C11 to C13, E9, H10, H11 and I8 added after the second review and the trials with backups that 1.5.1 wrote itself. |

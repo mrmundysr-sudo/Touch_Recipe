@@ -2,7 +2,16 @@
 
 > Handoff guide only. Verify live GitHub state before acting.
 
-## Current verified handoff — 2026-12-28
+## Work waiting for the owner — 2026-12-31: `claude-premium-polish`
+- Started from `main` @ `d0f9d5a` on 2026-12-30 with the owner's free hand for a polish pass (DEC-029). **Not merged, nothing released, no pull request.** `main` has not moved since, so a merge would be a fast-forward.
+- Carries version 1.6.0 of both apps. The last commit that changes code is `@@CODE@@`; what comes after it changes documents only.
+- Runs on that commit: @@RUNS@@
+- What changed and why: [PREMIUM_POLISH.md](PREMIUM_POLISH.md). Decisions to look through: DEC-029 in [DECISIONS.md](DECISIONS.md). Evidence: [work report](knowledge/reports/2026-12-31-premium-polish.md).
+- Trying it on an Android phone beside the regular app: [ANDROID_TEST_BUILD.md](ANDROID_TEST_BUILD.md). There is no iPhone test build of it; TestFlight needs the owner's go-ahead.
+- `delivery/premium-preview-20261230` @ `54d30b9` built the preview of December 30 from `ddf9c65` of this branch (shown as 1.5.1, build 120) into a draft release only the owner sees. It holds nothing that is missing here except its own workflow file.
+- Open pull requests on 2026-12-31: none.
+
+## Published state — 2026-12-28
 - Android 1.5.0 meal reminders and iOS parity: approved release candidate `d3a8cd88ca5bf8faf8fbdf444ce83c16042b7da6` is fully merged into `main` (fast-forward). Android CI 52330261753 passed on the exact candidate; prior iOS simulator check 52326429269 passed at `664cb21` and the remaining changes are parity documentation/utility copy. The two fully merged branches `claude/recipe-grocery-unified` and `claude/ios-live-page-selection` were deleted after verifying their full ancestry; no commit history or tags were removed.
 - iOS TestFlight: build 117, marketing version 1.5.0, workflow run 52334640252 on main (`668c624`). Signed and uploaded successfully; 345 Node tests passed, one skipped. Apple validated build 117 and enabled internal TestFlight. Both existing Internal Testers and Family groups are assigned; Apple approved Family beta testing on 2026-12-29; build 117 is assigned to Family and external status verified IN_BETA_TESTING (1:30 AM ET). The existing app ID is `com.mundymorning.touchrecipe`. Physical iPhone testing remains required.
 - Default branch `main` is now the source of truth for both platforms. The remaining entries below are historical handoff records only, not instructions to use obsolete branches.

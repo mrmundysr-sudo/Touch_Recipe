@@ -1,0 +1,173 @@
+# Work Report — 2026-12-31 — Premium polish pass (1.6.0)
+
+**Status:** Awaiting review. Built, and tried on virtual phones. Nothing has run on a real phone yet.
+**Repository / branch / commit:** `mrmundysr-sudo/Touch_Recipe`, branch `claude-premium-polish`, app code at @@CODE@@. It started from `main` at `d0f9d5a` (1.5.1). `main` is unchanged.
+**Scope authorized by owner:** Assignment of 2026-12-30: a polish pass with a free hand, on a branch of its own, not merged. While it ran, also the web address first (DEC-028). No merge, release or store upload was authorized and none was made.
+**Related issue / PR:** none.
+
+What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), what is up for a decision in [DEC-029](../../DECISIONS.md), and how to try it in [Android test build](../../ANDROID_TEST_BUILD.md). This report holds the evidence.
+
+## Baseline and knowledge reviewed
+
+- The documents `CLAUDE.md` names, the decisions up to DEC-027, the knowledge registers and the reports of November and December.
+- On GitHub: `main` at `d0f9d5a`, no open pull request for this work, 1.5.1 as the last released code.
+- 1.5.1 was examined in three ways: by reading its code, by running the untouched app on virtual phones next to this version, and by tests that fail on it.
+- Shared component registry `Touch-Modules`, read again on 2026-12-31: `components.json` is still empty (last change 2026-10-25). Nothing could be reused, and nothing outside this repository was changed.
+- No library was added. Android Gradle Plugin 8.7.3 → 8.13.2, androidx.core 1.15.0 → 1.17.0, compile and target SDK 35 → 36. The unit tests use the Compose runtime 1.9.5, because 1.8.2 loses changes that another thread reports just before the test library asks; the app itself keeps its version.
+
+## What was wrong in 1.5.1
+
+**How it is known:** *code* = read in 1.5.1's own code. *run* = seen when 1.5.1 itself, or a part of its code, was run. *test* = a test that fails on 1.5.1 and passes now.
+
+### Keeping recipes
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 1 | "Replace" emptied the library and wrote the backup into it table by table. If the phone stopped in between, the rest was missing | Android | code, test | Everything is unpacked and checked first, then changed in one step. When anything fails, the phone is as it was, to the last file |
+| 2 | "Replace" only advised to make a backup first. It made no copy itself and did not show what was in the file | both | code | A safety copy is made and listed. What is new, the same or different is shown before anything changes |
+| 3 | "Merge" put the file's newer copy of a recipe over the one on the phone, which was gone then | both | code | The earlier one is kept under "Earlier versions" |
+| 4 | "Merge" with an older backup put today's notes, planned meals and saved menus back to what the file said | both | code, test | Only what is missing is added |
+| 5 | Every backup and every restore failed on Android 8.0, 8.1 and 9. The shopping list's database helper cannot be closed that way there | Android | test, run | Works; the data tests also run on simulated Android 8.0 and 9 |
+| 6 | Backups left out photographed cards, scans, PDFs and unfinished recipes, and were never looked at again after writing | both | code | Everything is in them, and each is opened again and counted before the app says it is done |
+| 7 | One odd value, for example a word where a number belongs, made a whole backup unreadable | both | code, test | Read piece by piece; the app says how much could not be read |
+| 8 | One unreadable line in the database emptied a recipe's whole list of ingredients or steps | Android | code, test | The other lines stay, and so does the text of the damaged one |
+| 9 | A deleted recipe was gone once the Undo message had left, and an edit could not be taken back later | both | code | Recently deleted, and up to 30 earlier versions of each recipe |
+| 10 | Android's own backup, which fills a new phone, did not get the newest changes (the database's second file), the originals or the unfinished recipes. Above 25 MB Android makes no copy at all | Android | code | An own backup agent sends the words first, then pictures as far as they fit; tried by removing and installing the app |
+| 11 | A recipe being typed, and an import nobody had looked over, lived in memory only | both | code | Saved while typing; waits under Unfinished recipes |
+| 12 | Ingredients edited on the recipe page could be written over by the old list a moment later | Android | code, test | Every change starts from what is stored |
+| 13 | At every start all pictures that were not the cover of a saved recipe were deleted, for instance the photo already chosen for an unfinished recipe | iPhone | code | Files go only when nothing has needed them at two clean-ups |
+| 14 | "Saved" was shown before it was written. A failed write reached only a log, and a lost connection to the database was not opened again | iPhone | code | Counts as saved when it is written; the connection is opened again |
+| 15 | Everything was only in the web view's storage, which iOS may clear when space runs short | iPhone | code, [WebKit](https://webkit.org/?p=14403) | A second copy as ordinary files brings the recipes back by itself |
+| 16 | "Delete everything" left photographed cards, unfinished recipes and the list of visited websites behind | both | code | Everything goes. If a safety copy is wanted and cannot be made, nothing is deleted |
+| 17 | The photographed card was linked to its recipe only after the recipe had been saved, so a stop in between lost it. A card that could not be read ended in an error and was not kept | both | code, test | The card is stored first. A card can be kept as it is and typed in beside its picture |
+| 18 | Originals above 40 MB were not kept. Files were written straight over the old ones | Android | code | Up to 150 MB, written beside the old file and only then put in its place |
+| 19 | "Undo" vanished with the page it was started from | Android | test | It stays until it is used or times out |
+| 20 | The data can hold a picture for a step, and an edit of the steps would have dropped it. No page or import of 1.5.1 could add such a picture, so nobody can have lost one | both | code, test | Kept. There is still no button to add one |
+
+### Cooking
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 21 | On phones only the first number of an amount changed with the servings: "1 1/2 cups flour" from 6 to 8 people became "1 1/3 1/2 cups flour", "3-4 lb" became "4-4 lb". The grocery list said "/2 cup fresh basil", and "1/2 lb" for 1 1/2 lb of potatoes. Phones read text patterns differently from computers, so no test had shown it | Android | run (Android 9 and 16) | Right everywhere; 199 engine tests run on the phones themselves |
+| 22 | With the fraction sign of web pages and PDFs, "1 1⁄2 cups" doubled was "2 1⁄2 cups" | both | run | 3 cups |
+| 23 | Amounts nobody can measure: "5 1/3 cloves garlic", "2.9 cups flour" | both | run | "5 cloves garlic", "2 7/8 cups flour" |
+| 24 | Timers used an inexact alarm, which Android may bring late by three quarters of the remaining time. After a restart of the phone they stayed silent. With Cook Mode open the phone only buzzed | Android | code | On time without a permission, set again after a restart, with a bell |
+| 25 | At Android's largest text the timer and the buttons took the room of the step being cooked | Android | @@LARGE@@ | The step keeps its room at every text size |
+| 26 | On an iPhone set to dark, the name of a recipe and the step being cooked were dark brown on dark green, a contrast of 1.1 to 1 | iPhone | run | 11.4 to 1 |
+| 27 | The servings chosen for cooking were forgotten on the way back, and quick taps on plus and minus could undo each other | Android | test | Kept, and every tap counts |
+
+### Bringing recipes in
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 28 | On "Pick the words" a long pasted line that wrapped lost words: "softened at room temperature for at least one hour before you start" became "softened at room start" | both | run | A line stays one line |
+| 29 | The first sorting into title, times, ingredients and steps put many lines in the wrong place. In 24 invented recipes it had 88 percent of the lines right, 70 percent without headings, 89 and 64 percent when the lines were wrapped | both | run | All of them |
+| 30 | Pages whose step numbers stand in a column of their own never came out right: 0 of 360 invented pages. With ordinary numbering all 432 were right | both | run | All 792 |
+| 31 | Several page layouts were read in the wrong order: a title over two columns, amounts centered beside long ingredients, a second recipe in the margin | both | test | Right; the shared test pages are read by both apps |
+| 32 | The words of a PDF were taken from the wrong places on a real Mac: 1 to 3 of 9 lines right | iPhone | run | 9 of 9 in all four test files |
+| 33 | A mistyped web address ended in "HTTP 404", a mistyped website name in "You seem to be offline" | both | code | Said in plain words, and "Look at the address" opens it for mending |
+| 34 | A website that turned the app away with an unusual answer ended in an error, "HTTP 406" for example. In the app's own browser every part had to be picked by hand, even where the page held a whole recipe | both (the error: Android) | code | Every refusal opens the page in the app's own browser, and "Bring it in" takes a whole recipe with one tap |
+| 35 | A PDF, a photo or a page that a mail or file app passed on as "some file" was not accepted | Android | code | The app looks into the file |
+| 36 | An e-mail address or a bare number was taken for a web address | iPhone | run | No longer |
+| 37 | Picking words from a web page also took text nobody can see | both | code | Left out |
+| 38 | An unfinished recipe from an older version that lacked a list did not open | iPhone | run | Opens |
+
+### Shopping, planning, searching
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 39 | 156 of 473 example groceries stood in the wrong aisle, for example celery ribs under "Meat & seafood" | both | run | None |
+| 40 | Amounts read "0.5 cup"; "Mixed units" stood beside amounts that were added correctly; garlic typed by hand stood beside the recipe's garlic | both | code | "½ cup", one line for garlic |
+| 41 | Undoing "Add planned meals" on the grocery list left the week marked as added in the planner | Android | code | The mark goes too |
+| 42 | A search for "creme brulee", "mac and cheese" or "mom's cookie" did not find Crème Brûlée, Mac & Cheese or Mom’s Cookies | both | run | Finds them |
+
+### Looks
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 43 | Strips with the words "artwork: recipe_detail_top" and "artwork: import_review_top" on the recipe and review pages | Android | run | Finished pages |
+| 44 | A letter on green for every recipe without a photo | both | run | One of the owner's still lifes |
+| 45 | The dark theme left the kitchen and the recipe cards as bright as before, on Android the recipe pages too | both | run | Evening light, and dark paper |
+| 46 | Painted pages stood in a plain frame, dark green around the kitchen | both | run | They fill the screen |
+| 47 | On tablets a recipe was one narrow column with its name on the photo | Android | run | It lies open like a cookbook on wide tablets |
+| 48 | Labels and rows cut off at large text and on phones 360 dp wide | both | run | All pages are tested at 200 percent and on small phones |
+| 49 | Printing gave plain text | Android | code | Set pages with photos |
+| 50 | The icon for Android's one-color icons was a shapeless blob | Android | code | Its own drawing |
+
+### Privacy and stores
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 51 | Google's text recognition could send figures about its use | Android | code | Its sender is taken out; a test looks at the finished app (DEC-029, I1) |
+| 52 | No privacy policy in either app; both stores ask for one | both | code | Settings, About |
+| 53 | The iPhone project said iOS 14.0, but the code needs 16.4; on an older iPhone the app could not start. Apple's privacy file was missing | iPhone | code | 16.4, and the file is in the app |
+| 54 | Built for Android 15 (level 35). Google Play has asked for 36 for updates since August 31, 2026 | Android | code | 36, with "Back" working on Android 16 |
+
+## Found in this branch's own work, and repaired
+
+Kept here because each was a new fault that a test on the computer had not shown.
+
+- Android's own backup gave back the recipes without pictures. Folders must be sent before their files. Found on a virtual phone.
+- The clean-up after a start could delete the folder of a backup that was open at that moment.
+- A timer that ended behind another app rang, but its notification was gone at once.
+- A mirrored piece of the painting, with a second logo, stood behind the clock.
+- A printed week left dishes off when a day was full.
+- The first rule for step numbers in a column took the first word of the line above when the rows stood close together. 1.5.1 does not have this rule.
+- On the iPhone the coupon barcode and the reminder time had caught styles of new pages.
+- On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
+
+## Changes made
+
+@@STAT@@ The points up for a decision are A1 to I8 in DEC-029. By area:
+
+- **Data (Android):** Room 3 → 4, which only adds columns and tables; `History.kt`, `SafeFiles.kt`, `Housekeeping.kt`, `SafetyCopies.kt`, `AutoBackup.kt`, `FamilyBackupAgent.kt`, `EditorStore.kt`, a rewritten `BackupManager.kt`.
+- **Data (iPhone):** one safely written record for the library and its earlier versions, and a second copy as files (`www/js/data/{idb,repo,history,secondcopy,backup}.js`).
+- **Pages:** `ui/art/{Paper,Pieces,Glyphs,ScrollPage}.kt` and all screens on Android; `www/js/ui` and `www/js/screens` on the iPhone.
+- **New:** the family page, sending and receiving by file, cookbooks and printed pages (Android), moving in, the living kitchen.
+- **Permissions:** added `ACCESS_NETWORK_STATE`, `SCHEDULE_EXACT_ALARM` (never asked for by itself) and `POST_PROMOTED_NOTIFICATIONS`. No other was added.
+- **Backup format:** still version 1. Everything new is optional, so files go both ways between 1.5.1 and 1.6.0 and between Android and iPhone.
+
+## Decisions and tradeoffs
+
+- **Files, not a server, for the family.** There is no account and no cost, and also no library that keeps itself in step. The app never promises one.
+- **Punctual timers without asking for a permission.** The alarm is asked for early and the last seconds are waited out awake. That costs a few seconds of battery for each timer.
+- **More memory for the kitchen.** The painted room, the evening light and the living details stay ready.
+- **Two apps, one set of examples.** Rules exist twice, in Kotlin and in JavaScript. Shared files in `tests/fixtures` hold them together.
+- **A test build for ARM phones of both kinds.** It is @@BOTH@@ larger than for 64-bit phones alone and also runs on old family phones.
+- **Not done on purpose:** switching off a website's check for robots, reading a page behind a login, a public release.
+
+## Tests and evidence
+
+@@TESTS@@
+
+Not tried: a real phone or tablet, a real camera, real handwriting, a voice, a loudspeaker, a printer, Quick Share or AirDrop between two phones, TalkBack or VoiceOver in daily use.
+
+## Owner punch list
+
+Nothing has come back from the owner yet. Please add what you find with the family.
+
+| ID | Reproduction | Expected | Actual | Priority | Fix | Retest |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+## Problems and fixes
+
+| Problem | Cause | What was done |
+|---|---|---|
+| The session that did most of this work could not be reached any more after its last push on 2026-12-31 (13:22 UTC) | Its unpushed files, mostly this report and the notes on the test build, were in a container that no longer exists | The pushed code was checked again from the start; the documents were written anew from the code, the logs and the commits. Lesson L-018 |
+| Page tests stopped responding now and then | Compose runtime 1.8.2 loses changes that another thread reports just before a reset, which only the test library does. The old runtime lost 42,945 of 726,668 provoked changes, the newer one none | The tests use 1.9.5; `ChangesFromOtherThreadsTest` guards it |
+| GitHub's virtual phones died | Their graphics driver | Another way of drawing (`tools/device/ci.sh`) |
+| Amounts were right in every test and wrong on phones | Android reads `\G` in text patterns differently | `matchAt` everywhere, a test that forbids the old way, and engine tests on phones |
+
+## Knowledge updates
+
+- Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-047 were added or closed during this work.
+- Patterns P-008 to P-012, and P-004 brought up to date. Lessons L-009 to L-018. A row in the testing history.
+- `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
+
+## Outstanding work and approvals
+
+- **Merge/release authorized: No.** The branch waits for the owner's family test and for a yes or no to the points of DEC-029.
+- I1 needs an explicit yes before a store release: Google names no official switch for the usage figures that are taken out.
+- Every computer signs a test build with its own throw-away key. An update over an earlier test app is therefore refused, and it has to be removed first. A fixed key for test builds would end that; whether to have one, and where to keep it, is the owner's decision.
+- What is still open before a store release is listed in [Premium polish](../../PREMIUM_POLISH.md#before-a-store-release).

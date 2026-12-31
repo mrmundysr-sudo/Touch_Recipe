@@ -1,7 +1,5 @@
 # Touch Recipe 1.6.0: the polish pass
 
-> Being written. The places marked "follows with the last test run" are filled in when it has finished.
-
 Branch `claude-premium-polish`, started from `main` at `d0f9d5a` (1.5.1). `main` is untouched, and nothing has been merged, published or sent to a store. Every step is a commit of its own with its reasons.
 
 The painted kitchen is what makes this app unlike the others, and the recipes in it are what a family cannot replace. So the kitchen now belongs to the family that uses it, and what they put into it is kept safe.
@@ -22,44 +20,53 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running 1.5.1 on virtual phones, and by tests that fail on it. The complete numbered list is in the [work report](knowledge/reports/2026-12-31-premium-polish.md).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 54 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
 | In 1.5.1 | Now |
 |---|---|
-| Restoring a backup cleared the library and then wrote the new one bit by bit. If that was interrupted, there was no way back | Written in one go or not at all. A safety copy of the old library is kept, and the app says first what is new, the same or different |
+| Android: "Replace" on the backup page emptied the library and then wrote the backup into it bit by bit. If the phone stopped in between, the rest was missing | Everything changes in one step or not at all. A safety copy is kept, and the app says first what is new, the same or different |
+| "Merge" with an older backup put today's notes, planned meals and saved menus back to what they were then. A recipe that was newer in the file replaced yours without a trace | Only what is missing is added, and your version stays under Earlier versions |
 | On Android 8.0, 8.1 and 9 every backup and every restore failed | They work; tried on an Android 9 virtual phone, and the data tests run on simulated 8.0 and 9 |
-| Backups left out photographed cards, scans, unfinished recipes and the pictures of steps | Backups hold everything and are read back once before the app says they are done |
+| Backups left out photographed cards, scans and unfinished recipes | Backups hold everything and are read back once before the app says they are done |
 | Deleting was final once the Undo message had gone | Recently deleted, up to 30 earlier versions of every recipe, and safety copies the app makes by itself |
 | Android's own backup, which fills a new phone, left out the newest changes and all originals, and makes no copy at all above 25 MB | Prepared for it, and tried: app removed, installed again, everything back with its pictures |
 | A recipe being written, and an import nobody had looked over yet, lived only in memory | Saved while you type; they wait under Unfinished recipes |
-| Editing the steps of a recipe dropped their pictures, and an edit of the ingredients on the recipe page could be undone silently | Fixed |
-| iPhone: at every start the app deleted each picture that was not a recipe's cover | Fixed |
-| iPhone: "saved" was said before it was true, and a dropped connection to the database was never opened again | Counts as saved once it is written |
+| Android: an edit of the ingredients on the recipe page could be written over by the old list a moment later | Fixed |
+| iPhone: at every start the app deleted each picture that was not a saved recipe's cover, such as the photo already chosen for an unfinished recipe | Fixed |
+| iPhone: "saved" was said before it was true, and a dropped connection to the database was not opened again | Counts as saved once it is written |
 | iPhone: everything lived only in the web view's storage, which [WebKit may clear](https://webkit.org/?p=14403) when space runs short | A second copy as ordinary files brings everything back by itself |
 
 **What went wrong while cooking and shopping**
 
 | In 1.5.1 | Now |
 |---|---|
-| On Android phones only the first number of an amount changed with the servings. From 6 to 8 people "1 1/2 cups flour" became "1 1/3 1/2 cups flour" | Right on every phone. 199 engine tests now run on the phones themselves, because the computer never showed this |
-| Timers were left to Android, which [may ring them late](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android14-release/apex/jobscheduler/service/java/com/android/server/alarm/AlarmManagerService.java) by up to three quarters of the time that was left, an hour at most. A restart of the phone lost them. With Cook Mode open they ended without a sound | Within a tenth of a second on virtual phones with Android 13 and 16, in deep sleep and behind other apps. They survive a restart and have a kitchen bell |
-| At the phone's largest text Cook Mode showed no step at all | Every page works at 200 percent text |
-| The servings chosen for cooking were forgotten on the way back | Kept |
+| On Android phones only the first number of an amount changed with the servings. From 6 to 8 people "1 1/2 cups flour" became "1 1/3 1/2 cups flour" | Right on every phone. 213 engine tests now run on the phones themselves, because the computer never showed this |
+| Timers on Android were left to an inexact alarm, which [may ring late](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android14-release/apex/jobscheduler/service/java/com/android/server/alarm/AlarmManagerService.java) by up to three quarters of the time that was left, an hour at most. After a restart of the phone they stayed silent. With Cook Mode open the phone only buzzed | Within a tenth of a second on virtual phones with Android 13 and 16, in deep sleep and behind other apps. They survive a restart and have a kitchen bell |
+| On an iPhone set to dark, the name of a recipe and the step being cooked stood in dark brown on dark green, which nobody can read | Light letters on dark paper |
+@@LARGE@@| The servings chosen for cooking were forgotten on the way back | Kept |
 | "5 1/3 cloves garlic" for 8 instead of 6 people | "5 cloves garlic" |
 | 156 of 473 example groceries stood in the wrong aisle | None |
-| On "Pick the words" a long pasted line lost words: "softened at room temperature for at least one hour before you start" became "softened at room start" | A line stays one line at every text size |
+
+**What had to be put right by hand after bringing a recipe in**
+
+| In 1.5.1 | Now |
+|---|---|
+| On "Pick the words" the first sorting had 12 of 100 lines in the wrong place, and 30 of 100 when the text had no headings | None in the 24 test recipes |
+| A long pasted line lost words: "softened at room temperature for at least one hour before you start" became "softened at room start" | A line stays one line at every text size |
+| A page or PDF with the step numbers in a column of their own never came out right | Right on all 360 test pages of that kind |
+| iPhone: the words of a PDF were taken from the wrong places, so 1 to 3 of 9 lines were right | 9 of 9 in all four test files, read on a Mac |
 
 **What looked unfinished**
 
 | In 1.5.1 | Now |
 |---|---|
-| The recipe and review pages carried strips that said "artwork: recipe_detail_top" and "artwork: import_review_top" | Finished pages on the paper of the kitchen |
+| Android: the recipe and review pages carried strips that said "artwork: recipe_detail_top" and "artwork: import_review_top" | Finished pages on the paper of the kitchen |
 | Recipes without a photo were a letter on green | A still life from your own paintings, chosen by the recipe's words |
-| The dark theme left the kitchen and most pages as bright as before | It is evening in the kitchen, by lamp light, and every page follows |
+| The dark theme left the kitchen and the recipe cards as bright as before | It is evening in the kitchen, by lamp light, and every page follows |
 | On tablets a recipe was one narrow column with its name over the photo | On wide Android tablets it lies open like a cookbook |
-| Printing meant plain text | Set pages with photos, on Letter, A4 or a recipe card |
+| Printing on Android meant plain text | Set pages with photos, on Letter, A4 or a recipe card |
 
 ## What changed
 
@@ -91,8 +98,8 @@ You asked to be surprised. None of these is in the assignment:
 8. **Moving in.** An empty phone offers one card, "Bring your recipes in", and one file holds everything.
 9. **A damaged backup is read piece by piece**, and the app says what could not be read.
 10. **A family cookbook that fills itself.** It proposes chapters from the recipes you have, and you move things around.
-11. **One set of examples for both apps.** 473 groceries, 336 holiday dates and the amounts are tested against the same files, so Android and iPhone cannot drift apart unnoticed.
-12. **Virtual phones that use the app.** A script taps through it on Android 9, 13 and 16, on phones and tablets, and photographs what it sees. It can be started again for every later version.
+11. **One set of examples for both apps.** 473 groceries, 336 holiday dates, 24 recipes in many styles of writing and the amounts are tested against the same files, so Android and iPhone cannot drift apart unnoticed.
+12. **Virtual phones that use the app.** A script taps through it on Android 9, 11, 13 and 16, on phones and tablets, and photographs what it sees. It can be started again for every later version.
 
 ## Before and after
 
@@ -121,13 +128,14 @@ What the virtual phones did, step by step, is in [Android test build](ANDROID_TE
 | What | How | Result |
 |---|---|---|
 | Update from 1.5.1 | 1.5.1 was filled with its own code: 41 recipes, 36 pictures and scanned pages, a plan, a note, a menu, categories, 10 groceries, a pot on the stove, timers, settings. Then the new version was installed over it and compared field by field, pictures by checksum | *(follows with the last test run: upgrade)* |
-| Interrupted restore | Broken off at every stage, on Android's and the iPhone's storage | the old library is still there, whole |
+| Interrupted restore | Broken off on purpose, for adding and for replacing: on Android in the middle of the last step and on a phone without space, on the iPhone's storage at 14 different points | the old library is still there, to the last word and file, and the same backup works afterwards |
 | Damaged and foreign files | Truncated, wrong kinds of values, a newer version's file, somebody else's zip | read piece by piece or refused in plain words, never a crash, nothing lost |
-| Backup from Android to iPhone and back | The same files read by both apps | nothing missing |
+| Moving from 1.5.1 | The untouched 1.5.1 saved its own backup on a virtual phone, this version beside it brought it in, and both files were compared: 18 recipes with 159 lines, 6 pictures, 5 meals, a note, a category, 36 groceries | nothing missing, nothing changed |
+| Backup from Android to iPhone and back | The same files read by both apps, also files that 1.5.1 wrote on either phone | nothing missing |
 | Android's own backup | App removed and installed again on Android 16 | recipes, pictures and settings are back |
 | Writing interrupted | The app was killed while a recipe was being typed | the words are there |
 | Sending and receiving | New, same, changed and similar recipes; the same file twice | nothing overwritten, nothing doubled; Undo works |
-| Large library | *(follows with the last test run: large)* | |
+| Large library | 2,500 recipes backed up and brought into an empty app; a photographed page of 90 MB kept with its recipe | nothing missing |
 
 ## Family sharing: what works and what does not exist
 
@@ -139,7 +147,7 @@ What it would take, if you want it later: a place every phone can reach (a share
 
 ## Ready for the printed cookbook
 
-Nothing is ordered or uploaded anywhere. What exists: a cookbook with title, subtitle, cover, dedication and chapters with introductions; recipes with stories, several photos and captions; page setting for 8 by 10 inches with 1/8 inch bleed at 300 dpi and embedded typefaces, which is what [Lulu asks for](https://help.api.lulu.com/en/support/solutions/articles/64000254609-pdf-creation-settings). That format is built but not offered yet.
+Nothing is ordered or uploaded anywhere. What exists: a cookbook with title, subtitle, cover, dedication and chapters with introductions; recipes with stories, several photos and captions; page setting for 8 by 10 inches with 1/8 inch bleed, single pages and embedded typefaces. That much is what [Lulu's help pages](https://help.lulu.com/en/support/solutions/articles/64000255584) ask for; the resolution they want for photos has to be looked up before an order. The format is built but not offered yet.
 
 Still to do before Mother's Day 2027: a cover sheet with a spine as wide as the pages need, flattened transparency, a warning for photos too small to print well, a real proof copy on paper, prices, and the question whether recipes that came from websites may go into a book that is sold.
 
@@ -160,7 +168,7 @@ Still to do before Mother's Day 2027: a cover sheet with a spine as wide as the 
 - iPhone: one timer at a time, no printed pages and no making of cookbooks (cookbooks that arrive are kept), no grams-or-cups view. Recipe Rescue, the planner and the grocery pages keep their earlier layout in the new colors.
 - iPhone: once 1.6.0 has opened the library, an older build cannot open it until it is updated again. Nothing is lost by that.
 - The paintings are 841 dots wide. On large tablets they look a little soft.
-- Steps can carry a picture, but only imports bring one; there is no button to add it.
+- The recipe and Cook Mode can show a picture with a step, but nothing adds one yet: no import brings it and there is no button.
 - English only.
 
 The full register is in [Known issues](knowledge/KNOWN_ISSUES.md).

@@ -29,7 +29,7 @@ Room, version 4 (`recipes`, `recipe_history`, `cookbooks`, `categories`, `meals`
 Imports never write to the library: `ImportService` → `ImportDraft` → `ImportSession` (memory) → Review screen → `Repository.saveRecipe` on Save.
 
 ## Component-registry check (CLAUDE.md requirement)
-The shared registry `Touch-Modules` (`registry/components.json`) is **not** in this session's repository scope and could not be read; no module was reused and nothing was modified outside this repo. Everything above is new code with its own tests. Libraries added: Compose/Material3 (Apache-2.0), Room (Apache-2.0), jsoup (MIT), Google ML Kit text recognition (bundled model, Google ML Kit terms), kotlinx.serialization/coroutines (Apache-2.0), Playfair Display and Source Sans 3 (OFL 1.1, license texts bundled in `assets/licenses`). **Owner action:** compare with the registry before release and fold in or replace any overlapping module.
+The shared registry `Touch-Modules` (`registry/components.json`) was read on 2026-12-31 (commit `3f4e5ed`): it lists no component yet, so there was nothing to reuse. Nothing was modified outside this repo. Everything above is new code with its own tests. Libraries added: Compose/Material3 (Apache-2.0), Room (Apache-2.0), jsoup (MIT), Google ML Kit text recognition (bundled model, Google ML Kit terms), kotlinx.serialization/coroutines (Apache-2.0), Playfair Display and Source Sans 3 (OFL 1.1, license texts bundled in `assets/licenses`). Compare again before the next substantial piece of work.
 
 ## Ready for a printed family cookbook (before Mother's Day 2027)
 No print service is built in or prepared for by name. What such an edition needs is already in the data and in one place:
