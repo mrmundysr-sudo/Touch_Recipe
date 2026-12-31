@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.webkit.WebView
@@ -29,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -38,6 +40,8 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class RealPhoneTest {
+    /** A new phone has not allowed notifications yet, and without them there is nothing to see of a timer. */
+    @Before fun allowNotifications() { if (Build.VERSION.SDK_INT >= 33) InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.POST_NOTIFICATIONS) }
     private val app = ApplicationProvider.getApplicationContext<TouchRecipeApplication>()
     private val c = app.container
     private val room = File(app.cacheDir, "realphone").apply { mkdirs() }

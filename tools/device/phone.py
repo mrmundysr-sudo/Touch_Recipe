@@ -76,7 +76,7 @@ class Phone:
         self.p, self.shots, self.prefix, self.steps = package, shots, prefix, []
         os.makedirs(shots, exist_ok=True)
         m = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
-        self.w, self.h = int(m[0]), int(m[1])
+        self.w, self.h = int(m[0]), int(m[1]); self.dp = int(re.findall(r"density: (\d+)", sh("wm density"))[-1]) / 160; self.access = {}
         self.eyes = Eyes(); self.eyes.start()
 
     # ---- looking
@@ -130,10 +130,10 @@ class Phone:
         self.eyes.ask(f"press {int(x)} {int(y)}")
         time.sleep(0.5 * SLOW)
 
-    def floor(self, nodes, box):
-        """Where the page ends for this thing: above the bar with the buttons, unless it is one of them."""
+    def floor(self, nodes, node):
+        """Where the page ends for this thing: above the bar with the buttons, unless it is one of them. What lies wholly behind the bar is out of sight, although Android 9 lists it."""
         bar = [n.box for n in nodes if n.get("resource-id") == "pinned-bar"]
-        return bar[0][1] if bar and box[1] < bar[0][1] else self.h
+        return bar[0][1] if bar and node.get("bar") != "true" else self.h
 
     def tap(self, what, seconds=25, nth=0):
         end = time.time() + seconds * SLOW
@@ -141,7 +141,7 @@ class Phone:
             nodes = self.nodes(); found = self.find(what, nodes)
             if len(found) > nth:
                 l, t, r, b = found[nth].box
-                t, b = max(t, 0), min(b, self.floor(nodes, found[nth].box))
+                t, b = max(t, 0), min(b, self.floor(nodes, found[nth]))
                 if b - t >= 8 and t < self.h - 12:
                     self.at((l + r) / 2, (t + b) / 2)
                     return found[nth]
@@ -164,13 +164,14 @@ class Phone:
         """Scrolls down until it can be seen clear of the bottom edge. What is pinned there, or stands at the end of the page, counts as soon as scrolling no longer moves it."""
         was = None
         for _ in range(tries):
-            nodes = self.nodes(); found = self.find(what, nodes); box = found[0].box if found else None; floor = self.floor(nodes, box) if box else self.h
+            nodes = self.nodes(); found = self.find(what, nodes); box = found[0].box if found else None; floor = self.floor(nodes, found[0]) if box else self.h
             if box and self.h * 0.05 < box[1] and box[3] < min(self.h * 0.9, floor):
                 return found[0]
             if box and box == was and box[1] >= 0 and box[1] < floor - 20 and box[3] <= self.h:
                 return found[0]
             was = box
-            self.up(0.25) if box and box[1] <= self.h * 0.05 else self.down(0.3, at)
+            low = (box[1] + box[3]) / 2 / self.h if box else 0                    # on a low sheet the finger has to start on the sheet: a swipe beside it closes it
+            self.up(0.25) if box and box[1] <= self.h * 0.05 else self.down(0.3, max(at, min(low, 0.93)))
         self.shot("missing")
         raise AssertionError(f"scrolled, but {what} never came")
 
@@ -214,7 +215,24 @@ class Phone:
         path = os.path.join(self.shots, f"{self.prefix}{name}.png")
         with open(path, "wb") as f:
             f.write(adb("exec-out", "screencap", "-p", binary=True))
+        try:
+            self.look_over(name)
+        except Exception as e:                                                   # noqa: BLE001  looking closer must never end the walk
+            print(f"      note: {name} was not looked over: {e}"[:200], flush=True)
         return path
+
+    def look_over(self, page):
+        """What can be touched needs a name a screen reader can say, and room for a finger: 48 dp is what Android asks for, 44 what is let pass here. Things cut off by the edge of the screen or a bar are only judged by their whole side."""
+        nodes = [n for n in self.nodes() if self.p in n.get("package", "")]
+        for n in nodes:
+            if n.get("clickable") != "true":
+                continue
+            l, t, r, b = n.box; w, h = (r - l) / self.dp, (b - t) / self.dp; tag = n.get("resource-id", "").split(":id/")[-1]
+            words = n.words or " ".join(o.words for o in nodes if o is not n and o.words and o.box[0] >= l and o.box[1] >= t and o.box[2] <= r and o.box[3] <= b)
+            if not words.strip() and w > 8 and h > 8:
+                self.access.setdefault(f"no name: {re.sub(':.*', ':*', tag) or n.get('class', '?')} {w:.0f}x{h:.0f} dp", []).append(page)
+            elif min(w, h) < 43.5 and t > 0 and b < self.h - 2 and l >= 0 and r <= self.w:
+                self.access.setdefault(f"small: {re.sub(':.*', ':*', tag) or '-'} “{words[:30]}” {w:.0f}x{h:.0f} dp", []).append(page)
 
     def crashes(self):
         log = adb("logcat", "-d", "-b", "crash")

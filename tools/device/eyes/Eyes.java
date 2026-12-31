@@ -81,23 +81,25 @@ public class Eyes extends Instrumentation {
         StringBuilder b = new StringBuilder("<hierarchy>\n");
         for (AccessibilityWindowInfo w : ui.getWindows()) {
             AccessibilityNodeInfo root = w.getRoot();
-            if (root != null) node(root, b, 0);
+            if (root != null) node(root, b, 0, false);
         }
         return b.append("</hierarchy>").toString();
     }
 
-    private void node(AccessibilityNodeInfo n, StringBuilder b, int depth) {
+    private void node(AccessibilityNodeInfo n, StringBuilder b, int depth, boolean above) {
         if (depth > 90 || !clean && !n.refresh()) return;
+        boolean bar = above || "pinned-bar".equals(n.getViewIdResourceName());   // the bar at the bottom edge, and everything on it
         if (n.isVisibleToUser()) {
             Rect r = new Rect(); n.getBoundsInScreen(r);
             b.append("<node");
             put(b, "text", n.getText()); put(b, "content-desc", n.getContentDescription()); put(b, "resource-id", n.getViewIdResourceName());
             put(b, "class", n.getClassName()); put(b, "package", n.getPackageName());
             put(b, "checked", "" + n.isChecked()); put(b, "clickable", "" + n.isClickable()); put(b, "enabled", "" + n.isEnabled()); put(b, "focused", "" + n.isFocused()); put(b, "selected", "" + n.isSelected());
+            if (bar) put(b, "bar", "true");
             put(b, "bounds", "[" + r.left + "," + r.top + "][" + r.right + "," + r.bottom + "]");
             b.append(" />\n");
         }
-        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); if (c != null) node(c, b, depth + 1); }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); if (c != null) node(c, b, depth + 1, bar); }
     }
 
     private static void put(StringBuilder b, String k, CharSequence v) {

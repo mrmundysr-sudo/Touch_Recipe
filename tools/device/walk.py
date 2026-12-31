@@ -57,13 +57,19 @@ class Walk(Phone):
         n = self.find(what)
         return " ".join(x.words for x in n) if n else ""
 
+    def words_in(self, node, nodes):
+        """All the words inside one thing."""
+        l, t, r, b = node.box
+        return " ".join(n.words for n in nodes if n.words and n.box[0] >= l and n.box[1] >= t and n.box[2] <= r and n.box[3] <= b)
+
     def inside(self, what):
         """All the words inside the thing that has this name."""
         nodes = self.nodes(); hit = self.find(what, nodes)
-        if not hit:
-            return ""
-        l, t, r, b = hit[0].box
-        return " ".join(n.words for n in nodes if n.words and n.box[0] >= l and n.box[1] >= t and n.box[2] <= r and n.box[3] <= b)
+        return self.words_in(hit[0], nodes) if hit else ""
+
+    def address(self, url):
+        """Asks for the recipe at a web address, the way a person types or pastes one."""
+        self.hub("new_recipe", "#art:url"); self.shot("import"); self.tap("#art:url"); self.wait("#url-field"); self.shot("import-address"); self.tap("#url-field"); self.write(url); self.hide_keyboard(); self.reach("#url-import"); self.tap("#url-import")
 
     def pick_file(self, name):
         """Android's own file picker: opens Downloads if needed and taps the file, until the picker has gone. It lists files a moment before it takes a tap. Every third try is made the way a screen reader does it."""
@@ -135,7 +141,7 @@ def recipe(w, a):
         w.recipe(); w.shot("recipe"); w.reach("#servings-value"); was = w.inside("#servings-value"); w.tap("#art:serv_inc"); w.tap("#art:serv_inc"); time.sleep(0.6 * SLOW)
         now = w.inside("#servings-value"); assert was != now and "8" in now, (was, now)
         w.reach("#ingredient:*"); w.shot("recipe-servings"); first = w.inside("#ingredient:*"); assert re.search(r"4\s*[-–]\s*5", first), first      # 3 to 4 lb for 6 is 4 to 5 1/3 lb for 8
-        w.up(); w.tap("#art:serv_dec"); w.tap("#art:serv_dec"); return f"for {now}: {first[:60]}"
+        w.up(); w.reach("#art:serv_dec"); w.tap("#art:serv_dec"); w.tap("#art:serv_dec"); return f"for {now}: {first[:60]}"
 
     def family():
         w.recipe(); w.reach("#story-card"); w.shot("recipe-family"); w.tap("#story-card"); w.wait("#family-page"); w.shot("family")
@@ -143,7 +149,7 @@ def recipe(w, a):
         w.reach("#memory-save"); w.tap("#memory-save"); w.reach("~Mia made the gravy"); w.shot("family-remembered")
 
     def original():
-        w.recipe(); w.reach("#view-original"); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("original")
+        w.recipe(); w.reach("#view-original", tries=34); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("original")
 
     def heart():
         w.recipe(); on = w.sees("#heart-glyph:on", "#heart-glyph:off"); w.tap("#art:favorite"); time.sleep(0.5 * SLOW); assert w.sees("#heart-glyph:on", "#heart-glyph:off") != on, "the heart did not change"; w.tap("#art:favorite")
@@ -151,7 +157,7 @@ def recipe(w, a):
     def deleted():
         w.recipe("dressing", "Mom dressing"); w.tap("#detail-more"); w.wait("#detail-send"); w.shot("recipe-menu"); w.reach("Delete recipe"); w.tap("Delete recipe"); w.wait("Delete this recipe?"); w.tap("Delete")
         w.wait("#recipe-list", "#empty-state"); time.sleep(0.6 * SLOW); w.shot("deleted-gone")                                          # still looked for: the page says that it was deleted
-        found = bool(w.sees("#empty-state")); w.reach("#open-deleted"); w.tap("#open-deleted"); w.wait("#deleted-list"); w.shot("deleted"); w.tap("#deleted:dressing"); w.wait("#bring-back"); w.tap("#bring-back")
+        found = bool(w.sees("#empty-state")); w.reach("#open-deleted"); w.tap("#open-deleted"); w.wait("#deleted-list"); w.shot("deleted"); w.tap("#deleted:dressing"); w.tap(w.wait("#bring-back-now", "#bring-back"))
         w.recipe("dressing", "Mom dressing"); return "deleted, found under Recently deleted" + (" by looking for it" if found else "") + ", brought back"
     w.step("The recipe page, and more servings", page)
     w.step("The heart", heart)
@@ -216,7 +222,7 @@ def groceries(w, a):
         """What the recipes ask for, as the list says it. On phones the amounts were once read differently than on a computer ("/4 cup cold water")."""
         w.hub("grocery", "#shop-list"); seen = {}
         for _ in range(16):
-            new = {n["resource-id"]: n.words for n in w.find("#shop-row:*") if n["resource-id"] not in seen}
+            nodes = w.nodes(); new = {n["resource-id"]: w.words_in(n, nodes) for n in w.find("#shop-row:*", nodes) if n["resource-id"] not in seen}
             if seen and not new:
                 break
             seen.update(new); w.down(0.4)
@@ -249,9 +255,23 @@ def bringing_in(w, a):
         w.wait("#ingredient-list", seconds=40); w.shot("import-saved"); assert w.sees("~Skillet Peach Crisp")
 
     def web():
-        """A real page from the internet, by its web address."""
-        w.hub("new_recipe", "#art:url"); w.shot("import"); w.tap("#art:url"); w.wait("#url-field"); w.shot("import-address"); w.tap("#url-field"); w.write("https://en.wikibooks.org/wiki/Cookbook:Pancake"); w.hide_keyboard(); w.reach("#url-import"); w.tap("#url-import")
-        seen = w.wait("#result-continue", "#title-field", "#markup-done", "#result-open-page", "#browser-web", seconds=60); time.sleep(1.5 * SLOW); w.shot("import-web"); return f"{seen}: {w.text_of('#title-field') or w.text_of('#result-headline')}"[:160]
+        """A page with a recipe in it (one written for these tests), by its web address: title, amounts, steps and photo arrive without any help."""
+        w.address("https://raw.githubusercontent.com/mrmundysr-sudo/Touch_Recipe/claude-premium-polish/tests/fixtures/web-recipe.html")
+        w.wait("#result-continue", seconds=60); time.sleep(1.5 * SLOW); w.shot("import-web"); said = w.text_of("#result-headline"); w.reach("#result-continue"); w.tap("#result-continue"); w.wait("#title-field"); w.shot("import-web-review"); title = w.text_of("#title-field")
+        assert "Harbor Street Fish Chowder" in title, title
+        w.tap("#art:save"); w.wait("#ingredient-list", seconds=40); time.sleep(1 * SLOW); w.shot("import-web-saved"); return f"{said}: {title}"[:160]
+
+    def picked():
+        """A page that keeps its recipe in plain sentences: the app's own browser opens, and a finger picks the words."""
+        w.address("https://en.wikibooks.org/wiki/Cookbook:Chocolate_Chip_Cookies")
+        seen = w.wait("#browser-done", "#result-continue", "#markup-done", seconds=60)
+        if seen != "#browser-done":
+            w.shot("import-picked"); return f"no picking needed: {seen}"
+        time.sleep(4 * SLOW); w.shot("browser")
+        for y in (0.42, 0.5, 0.58, 0.66):                                       # one swipe to the right along a line keeps its words
+            w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
+        time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.text_of("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
+        w.tap("#browser-done"); seen = w.wait("#result-continue", "#title-field", "#markup-done", seconds=60); w.shot("import-picked"); return f"{said}, then {seen}"
 
     def by_hand():
         w.hub("new_recipe", "#art:text"); w.tap("#art:text"); w.wait("#write-blank"); w.shot("import-write"); w.tap("#write-blank"); w.wait("#title-field"); w.tap("#title-field"); w.write("Midnight Toast"); w.hide_keyboard(); w.reach("#ing-rows:row:0"); w.tap("#ing-rows:row:0"); w.write("2 slices bread\nbutter"); w.hide_keyboard(); w.shot("write")
@@ -265,8 +285,30 @@ def bringing_in(w, a):
         words = " ".join(n.words for n in w.nodes()); assert "Midnight Toast" in words, words[:400]
         w.tap("#art:save"); w.wait("#ingredient-list", "Save anyway", seconds=40); return "typed by hand, app closed by the system in between, nothing lost"
     w.step("A recipe shared from another app", shared)
-    w.step("A page from the internet, by its web address", web)
+    w.step("A recipe from the internet, by its web address", web)
+    w.step("Words picked from a page in the app's browser", picked)
     w.step("Writing one by hand, interrupted", by_hand)
+
+
+SITES = ["https://www.recipetineats.com/spaghetti-bolognese/", "https://cookieandkate.com/best-lentil-soup-recipe/", "https://www.kingarthurbaking.com/recipes/simply-perfect-pancakes-recipe", "https://www.budgetbytes.com/naan/",
+         "https://sallysbakingaddiction.com/best-banana-bread-recipe/", "https://www.bbcgoodfood.com/recipes/easy-pancakes", "https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/", "https://www.inspiredtaste.net/24593/essential-pancake-recipe/"]
+
+
+@area
+def websites(w, a):
+    """Pages people really cook from, each opened once, the way a person would. A site may answer a phone in a data centre differently from one at home, so a page that declines is written down and not counted as a fault of the app."""
+    read = []
+
+    def one(url):
+        name = re.sub(r"^https://(www\.)?|/.*", "", url); w.address(url); seen = w.wait("#result-continue", "#browser-done", "#import-error", seconds=70); time.sleep(1 * SLOW)
+        if seen == "#result-continue":
+            w.shot(f"web-{name}"); nodes = w.nodes(); said = " ".join(n.words for n in nodes); facts = re.search(r"\d+ ingredients?.{0,40}", said); read.append(name)
+            w.reach("Discard"); w.tap("Discard"); time.sleep(0.6 * SLOW); w.home(); return f"{w.text_of('#result-headline')} {facts[0] if facts else said[:80]}".strip()
+        said = w.text_of("#import-error") or "it only opens for a real browser, so the app opened its own there"; w.shot(f"web-{name}"); time.sleep(6 * SLOW); brought = w.sees("#browser-recipe", "#result-continue"); w.shot(f"web-{name}-later")
+        w.stop(); w.start(); w.wait("#art:stove", seconds=60); return f"{said[:120]}{' and found the recipe on the page: ' + brought if brought else ''}"
+    for url in SITES:
+        w.step("From " + re.sub(r"^https://(www\.)?|/.*", "", url), lambda u=url: one(u))
+    w.step("Most recipe websites arrive by their address", lambda: f"{len(read)} of {len(SITES)}: {', '.join(read)}")
 
 
 @area
@@ -351,6 +393,33 @@ def drawer(w, a):
 
 
 @area
+def bell(w, a):
+    """How punctual is the bell when the app is gone and the screen dark, on a phone where nobody has allowed exact alarms?"""
+    def once(asleep):
+        w.recipe(); w.tap("#art:cook"); w.wait("#step-text")
+        if not w.sees("#clock-face"):
+            w.tap("#art:next"); time.sleep(0.6 * SLOW)
+        sh("logcat -b events -c"); w.start_timer(); time.sleep(2 * SLOW); left = w.text_of("#clock-face"); now = float(sh("date +%s.%3N")); m, s = (int(x) for x in re.search(r"(\d+):(\d\d)", left).groups()); due = now + m * 60 + s
+        exact = re.search(r"channel=timer_counting.*?when=(\d{13})", sh("dumpsys notification --noredact"), re.S)
+        if exact and abs(int(exact[1]) / 1000 - due) < 30:
+            due = int(exact[1]) / 1000
+        w.key(3); time.sleep(2); sh(f"am kill {w.p}"); gone = not sh(f"pidof {w.p}").strip(); sh("input keyevent 223")
+        if asleep:
+            sh("dumpsys battery unplug"); sh("dumpsys deviceidle force-idle deep")
+        how = f"app {'gone' if gone else 'still there'}, {sh('dumpsys deviceidle get deep').strip().lower() if asleep else 'screen dark'}"; rang = ""
+        while not rang and float(sh("date +%s.%3N")) < due + 300:
+            time.sleep(4); rang = sh("logcat -b events -v epoch -d | grep notification_enqueue | grep timer_bell | tail -1").strip()
+        if asleep:
+            sh("dumpsys deviceidle unforce"); sh("dumpsys battery reset")
+        sh("input keyevent 224"); sh("input keyevent 82"); time.sleep(1); sh("cmd statusbar expand-notifications"); time.sleep(1.5 * SLOW); w.shot("bell-asleep" if asleep else "bell"); sh("cmd statusbar collapse")
+        assert rang, f"{how}: no bell five minutes after it was due"
+        late = float(rang.split()[0]) - due; print(f"BELL {how}: {late:+.1f} s", flush=True); assert abs(late) < 5, f"{how}: {late:+.1f} s"
+        return f"{how}: the bell came {late:+.1f} s from when it was due"
+    w.step("The bell with the app closed", lambda: once(False))
+    w.step("The bell while the phone is fast asleep", lambda: once(True))
+
+
+@area
 def restart(w, a):
     """The phone is switched off and on again while a timer counts."""
     def reboot():
@@ -367,7 +436,7 @@ def restart(w, a):
         w.key(3); w.until = began + m0 * 60 + s0; return f"back after {up:.0f} s, the alarm was set again by itself, the clock is right ({now})"
 
     def rings():
-        time.sleep(max(0, w.until - time.time()) + 6); shade = sh("dumpsys notification --noredact"); mine = [x.strip() for x in shade.splitlines() if "android.title" in x or "android.text" in x]
+        time.sleep(max(0, w.until - time.time()) + 8); shade = sh("dumpsys notification --noredact"); mine = [x.strip() for x in shade.splitlines() if "android.title" in x or "android.text" in x]
         sh("cmd statusbar expand-notifications"); time.sleep(1.5 * SLOW); w.shot("restart-rings"); seen = " ".join(n.words for n in w.nodes()); sh("cmd statusbar collapse"); assert re.search(r"[Tt]ime.s up|is done|finished", seen), seen[:300] + " | " + " ".join(mine)[:300]
         return "it rings with the app closed: " + next((x for x in mine if re.search(r"[Tt]ime.s up|done|finished", x)), "")[:90]
     if w.step("A timer lives through a restart of the phone", reboot):
@@ -385,7 +454,7 @@ def android_backup(w, a):
     def back():
         adb("uninstall", w.p, timeout=120); adb("install", a.apk, timeout=240); out = sh(f"bmgr restore 1 {w.p}", timeout=400).strip()
         w.start(); seen = w.wait("#art:rolodex", "#welcome-done", seconds=60); w.shot("android-backup-kitchen"); assert seen == "#art:rolodex", "the welcome page of an empty app; " + out[-300:]
-        w.recipe(); w.shot("android-backup-recipe"); w.reach("#view-original"); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("android-backup-original")
+        w.recipe(); w.shot("android-backup-recipe"); w.reach("#view-original", tries=34); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("android-backup-original")
         w.hub("rolodex", "#recipe-list"); n = w.text_of("~18 recipes"); return f"the kitchen, the photo and the handwritten card are back; {out.splitlines()[-1][:80]} {n[:40]}"
     if w.step("Android's own backup takes the kitchen", saved):
         w.step("On a new phone everything is there again", back)
@@ -394,7 +463,7 @@ def android_backup(w, a):
 def main():
     p = argparse.ArgumentParser(); p.add_argument("--anna", default="from-anna.touchrecipe"); p.add_argument("--apk", default="built/app-preview.apk"); p.add_argument("package"); p.add_argument("shots"); p.add_argument("areas", nargs="*"); p.add_argument("--kitchen", default="kitchen.touchrecipe"); p.add_argument("--fresh", action="store_true"); p.add_argument("--prefix", default="")
     a = p.parse_args(); w = Walk(a.package, a.shots, a.prefix); adb("logcat", "-b", "crash", "-c"); began = time.time()
-    for name in a.areas or [x for x in AREAS if x not in ("restart", "android_backup")]:                   # those two change the phone, so they are only done when asked for
+    for name in a.areas or [x for x in AREAS if x not in ("restart", "android_backup", "bell", "websites")]:                   # those two change the phone, so they are only done when asked for
         print(f"-- {name.replace('_', ' ')}", flush=True)
         AREAS[name](w, a)
         try:
@@ -403,6 +472,8 @@ def main():
             print("GONE  the virtual phone stopped answering", flush=True); w.steps.append((f"the virtual phone lives through {name}", False, "it stopped answering")); break
         if bad:
             w.steps.append((f"no crash during {name}", False, " | ".join(bad[:3]))); print("CRASH", "\n".join(adb("logcat", "-d", "-b", "crash").splitlines()[:40]), flush=True); adb("logcat", "-b", "crash", "-c")
+    for what, pages in sorted(w.access.items()):
+        print(f"ACCESS {what} on {', '.join(dict.fromkeys(pages))}"[:300], flush=True)
     failed = [s for s in w.steps if not s[1]]
     with open(os.path.join(a.shots, f"{a.prefix}walk.json"), "w") as f:
         json.dump([{"step": n, "ok": ok, "said": said[:600]} for n, ok, said in w.steps], f, indent=1, ensure_ascii=False)

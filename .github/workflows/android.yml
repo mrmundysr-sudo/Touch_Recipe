@@ -57,7 +57,7 @@ jobs:
         if: always()
         run: |
           for f in app/schemas/*/*.json; do echo "=== $f ($(wc -c < "$f") bytes)"; done
-          cat app/schemas/com.mundymorning.touchrecipe.data.AppDatabase/2.json || true
+          cat "$(ls app/schemas/com.mundymorning.touchrecipe.data.AppDatabase/*.json | sort -V | tail -1)" || true
       - name: Lint (debug)
         run: ./gradlew :app:lintDebug --stacktrace
         continue-on-error: true
@@ -111,6 +111,11 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          # The newest emulator build and its usual ways of drawing died in the middle of a run in one try out of three; these did not in 21.
+          emulator-build: 13610412
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
           script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
       - name: Upload instrumentation reports
