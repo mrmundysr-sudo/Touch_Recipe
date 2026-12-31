@@ -860,7 +860,7 @@
    "sortOrder": 93
   },
   {
-   "id": "c_c9be22fe",
+   "id": "c_fa8d00fe",
    "name": "Aunt May",
    "group": "Custom",
    "builtIn": false,
@@ -873,7 +873,7 @@
    "date": "2026-12-24",
    "recipeId": "rose",
    "servings": 12,
-   "id": "6dadbe81-519f-4e99-8c26-1468cd1d75f1",
+   "id": "a6917dc5-f79e-46f5-99b2-467ea5f2ab33",
    "slot": "DINNER",
    "title": "",
    "course": "MAIN",
@@ -900,7 +900,10 @@
   "vibrate": "true",
   "reminders": "",
   "plan_slots": "BREAKFAST,LUNCH,DINNER",
-  "plan_servings": "0"
+  "plan_servings": "0",
+  "fridge_photo": "true",
+  "fridge_pinned": "",
+  "kitchen_names": "false"
  },
  "cookbooks": [
   {

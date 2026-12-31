@@ -190,10 +190,19 @@ class FlowsTest {
     }
 
     @Test fun blockedSiteOpensInTheInAppBrowserInstead() {
-        fetcher.pages["https://blocked.example.com/x"] = FetchOutcome.Blocked(403, "The site declined to share this page automatically (HTTP 403).")
+        fetcher.pages["https://blocked.example.com/x"] = FetchOutcome.Blocked(403, com.mundymorning.touchrecipe.data.WebWords.DECLINED)
         start(false); rule.tapArt("new_recipe"); rule.tapArt("url")
         rule.onNodeWithTag("url-field").performTextInput("https://blocked.example.com/x"); rule.onNodeWithTag("url-import").performClick()
         rule.waitTag("browser-address"); rule.onNodeWithTag("browser-done").assertExists()   // a real browser can show what a plain fetch is refused
+    }
+
+    /** A letter is missing in the address: it can be looked at and mended, instead of being tried again just as it is. */
+    @Test fun anAddressThatLeadsNowhereCanBeMended() {
+        fetcher.pages["https://example.com/chil"] = com.mundymorning.touchrecipe.data.WebWords.forStatus(404); fetcher.pages["https://example.com/chili"] = FetchOutcome.Page(LD_PAGE, "https://example.com/chili")
+        start(false); rule.tapArt("new_recipe"); rule.tapArt("url")
+        rule.onNodeWithTag("url-field").performTextInput("https://example.com/chil"); rule.onNodeWithTag("url-import").performClick()
+        rule.waitTag("result-mend"); rule.onNodeWithText("Try again").assertDoesNotExist(); rule.onNodeWithTag("import-error").assertTextEquals(com.mundymorning.touchrecipe.data.WebWords.NO_PAGE); rule.shot("page_address_wrong"); rule.onNodeWithTag("result-mend").performClick()
+        rule.waitTag("url-field"); rule.onNodeWithTag("url-field").assertTextContains("https://example.com/chil"); rule.onNodeWithTag("url-field").performTextReplacement("https://example.com/chili"); rule.onNodeWithTag("url-import").performClick(); rule.assertPage("Review and save")
     }
 
     @Test fun aPageWithoutRecipeDataOpensInTheBrowserToPickItsWords() {

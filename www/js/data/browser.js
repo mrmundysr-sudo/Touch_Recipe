@@ -21,6 +21,8 @@ export class BrowserNative {
     const p = this.plugin; if (!p || typeof p.copiedLink !== 'function') return null;
     try { const r = await p.copiedLink(); return r?.link ? Number(r.change) || 0 : null; } catch { return null; }
   }
+  /** Forgets which websites were opened in the app: their cookies and stored pages. What the app keeps itself is not touched. */
+  async forgetVisits() { const p = this.plugin; if (typeof p?.forgetVisits === 'function') try { await p.forgetVisits(); } catch (e) { console.error(e); } }
   /** @returns {{ files: [{path,width,height}], url, title } | { html, url, title } | null} null when the person closed the browser without capturing */
   async open(url = '', { store = false } = {}) {
     const r = await this.plugin.open({ url, store });

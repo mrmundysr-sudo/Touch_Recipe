@@ -12,7 +12,7 @@ while [ $SECONDS -lt $end ] && [ -z "$done_" ]; do
       '!again') again ;;
       '!large') xcrun simctl ui "$DEV" content_size accessibility-medium; again ;;
       '!dark') xcrun simctl ui "$DEV" content_size large; xcrun simctl ui "$DEV" appearance dark; again ;;
-      '!file') xcrun simctl openurl "$DEV" "file://$FILE" || echo "the simulator does not open files from outside" ;;
+      '!file') s=$SECONDS; xcrun simctl openurl "$DEV" "file://$FILE" || echo "the simulator does not open files from outside"; echo "opening the file took $((SECONDS - s)) s" ;;
       '!end') done_=1 ;;
       *) n=$((n + 1)); xcrun simctl io "$DEV" screenshot "$OUT/$(printf %02d $n)-$ask.png" > /dev/null 2>&1; echo "picture $ask" ;;
     esac

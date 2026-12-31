@@ -168,9 +168,8 @@ private fun DrawScope.frontCard(img: ImageBitmap) = onto(620f, 330f, Offset(212f
     drawPath(card, Color(0x55FFFFFF), style = Stroke(2.5f))
 }
 
-/** Steam from the pot. It rises slowly; with less motion it hangs still. */
 /**
- * Steam over the pot while something cooks. It has a small layer of its own, so the kitchen behind it is drawn once and then
+ * Steam over the pot while something cooks: it rises slowly, or hangs still for people who asked for less motion. It has a small layer of its own, so the kitchen behind it is drawn once and then
  * rests, and it moves some twenty-five times a second, which is plenty for steam and easy on the battery.
  */
 @Composable
@@ -188,8 +187,8 @@ internal fun ArtScope.Steam(faint: Boolean) {
 private fun DrawScope.steam(t: Float) {
     for (i in 0..6) {
         val life = (t + i / 7f) % 1f; val y = 628f - life * 250f; val sway = sin((life * 2.2f + i * 0.7f) * PI.toFloat()) * (8f + 22f * life)
-        val a = sin(life * PI.toFloat()) * 0.34f; val r = 24f + 50f * life; val at = Offset(66f + (i % 3 - 1) * 17f + sway, y)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = a), Color.White.copy(alpha = a * 0.35f), Color.Transparent), at, r), r, at)
+        val a = sin(life * PI.toFloat()) * 0.8f; val r = 24f + 50f * life; val at = Offset(66f + (i % 3 - 1) * 17f + sway, y)
+        drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = a), 0.45f to Color.White.copy(alpha = a * 0.5f), 1f to Color.White.copy(alpha = 0f), center = at, radius = r), r, at)
     }
 }
 
@@ -225,27 +224,30 @@ fun ArtScope.NameTag(text: String, x: Float, y: Float) {
 @Composable
 fun CounterSlip(note: CounterNote, running: Repository.CookSession?, onOpen: () -> Unit, onHide: (() -> Unit)?, modifier: Modifier = Modifier) {
     val left = running?.takeIf { note.kind == CounterNote.Kind.COOKING }?.let { countdownOf(it) }
-    val detail = listOfNotNull(note.detail.ifBlank { null }, left?.let { "timer $it" }).joinToString(" · ")
+    val details = listOfNotNull(left, note.detail.ifBlank { null })   // the clock first: if there is no room for both, the step goes
     val icon = when (note.kind) {
         CounterNote.Kind.COOKING -> Glyph.PotFull; CounterNote.Kind.COPIED -> Glyph.Globe; CounterNote.Kind.WRITING -> Glyph.Pencil; CounterNote.Kind.CHECKING -> Glyph.Note; CounterNote.Kind.BACKUP -> Glyph.Shield
         CounterNote.Kind.MEAL -> Glyph.ForkKnife; CounterNote.Kind.MEMORY -> Glyph.Quill; CounterNote.Kind.HOLIDAY -> Glyph.Calendar; CounterNote.Kind.BOOK -> Glyph.Book
     }
-    PaperSlip(icon, note.lead, note.title, detail, onOpen, modifier, "counter-note", onHide)
+    PaperSlip(icon, note.lead, note.title, details, onOpen, modifier, "counter-note", onHide)
 }
 
-/** A slip of paper with one thing worth knowing. Touching it goes there. */
+/** A slip of paper with one thing worth knowing. Touching it goes there. Of several details, one that has no room is left out as a whole. */
 @Composable
-fun PaperSlip(icon: androidx.compose.ui.graphics.vector.ImageVector, lead: String, title: String, detail: String, onOpen: () -> Unit, modifier: Modifier = Modifier, tag: String = "slip", onHide: (() -> Unit)? = null) {
+fun PaperSlip(icon: androidx.compose.ui.graphics.vector.ImageVector, lead: String, title: String, details: List<String>, onOpen: () -> Unit, modifier: Modifier = Modifier, tag: String = "slip", onHide: (() -> Unit)? = null) {
     val p = paperNow; val source = remember { MutableInteractionSource() }
     Box(modifier.widthIn(max = 460.dp).fillMaxWidth().rotate(-0.7f).pressed(source).tornPaper(p.lifted, p.fiber, seed = 4)) {
-        Row(Modifier.fillMaxWidth().clickable(source, null, onClickLabel = "Open", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = "$lead: $title. $detail" }.testTag(tag)
+        Row(Modifier.fillMaxWidth().clickable(source, null, onClickLabel = "Open", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = "$lead: $title. ${details.joinToString(", ")}" }.testTag(tag)
             .padding(start = 14.dp, end = if (onHide == null) 14.dp else 46.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Ink(icon, p.accent, 25.dp)
+            val below = largeText && details.size > 1   // a clock that runs is never left out
             Column(Modifier.weight(1f).padding(start = 13.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Handwritten(lead, size = 18.sp, maxLines = 1)
-                    if (detail.isNotEmpty()) Text(detail, Modifier.weight(1f).padding(start = 9.dp, top = 2.dp), color = p.soft, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val beside = Modifier.weight(1f).padding(start = 9.dp, top = 2.dp)
+                    if (details.any { it.isNotEmpty() } && !below) FactLine(details, beside, size = 13.sp, rows = 1)
                 }
+                if (below) FactLine(details, size = 13.sp, rows = 1)
                 RecipeName(title, 17.5.sp, 21.sp, 2, Modifier.wholeWords())
             }
             if (onHide == null) Ink(Glyph.Chevron, p.soft, 20.dp)
@@ -261,7 +263,7 @@ private fun countdownOf(s: Repository.CookSession): String? {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(end) { while (now < end) { kotlinx.coroutines.delay(1000L - System.currentTimeMillis() % 1000L); now = System.currentTimeMillis() } }
     val left = (end - now + 999) / 1000
-    return if (left <= 0) "done" else if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60) else "%d:%02d".format(left / 60, left % 60)
+    return if (left <= 0) "The timer is done" else if (left >= 3600) "%d:%02d:%02d left".format(left / 3600, left / 60 % 60, left % 60) else "%d:%02d left".format(left / 60, left % 60)
 }
 
 /** "Wednesday, December 30", for screen readers on the wall calendar. */

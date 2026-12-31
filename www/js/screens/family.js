@@ -62,7 +62,9 @@ function photoViewer(ctx, photos, first, { onCaption, onRemove }) {
     ctx.photos.url(p.file).then((u) => { if (u) img.append(h('img', { src: u, alt: p.caption || 'Family photo', draggable: 'false' })); });
     img.addEventListener('touchstart', (e) => { sx = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true }); img.addEventListener('touchend', (e) => { if (sx == null) return; const d = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(d) > 60 && photos.length > 1) go(d < 0 ? 1 : -1); });
     mount(wrap, h('div', { class: 'viewer-head' }, seal('Back', 'Close the photo', close, { testid: 'viewer-close' }), h('span', null, photos.length > 1 ? `${at + 1} of ${photos.length}` : ''), photos.length > 1 ? seal('ChevronLeft', 'The photo before', () => go(-1)) : null, photos.length > 1 ? seal('Chevron', 'The next photo', () => go(1)) : null, seal('Trash', 'Remove this photo', () => { wrap.remove(); onRemove(p); }, { testid: 'viewer-remove' })),
-      img, h('div', { class: 'torn viewer-words' }, field('Who is this, and when?', words, (x) => { words = x; clearTimeout(timer); timer = setTimeout(keep, 700); }, { testid: 'photo-caption', lines: 2, hint: 'Rose and Billy, Galway, 1962' }))); }
+      img, h('div', { class: 'torn viewer-words' }, field('Who is this, and when?', words, (x) => { words = x; clearTimeout(timer); timer = setTimeout(keep, 700); }, { testid: 'photo-caption', lines: 2, hint: 'Rose and Billy, Galway, 1962' }), onFridge(p.file))); }
+  /** The photograph a family wants to see in its kitchen every day. */
+  function onFridge(file) { const { prefs } = ctx, up = prefs.fridgePhoto && prefs.fridgePinned === file, link = inkLink(up ? 'On the fridge. Take it down' : 'Put it on the fridge', () => { prefs.fridgePinned = up ? '' : file; if (!up) prefs.setFridgePhoto(true); link.replaceWith(onFridge(file)); }, { icon: up ? 'Check' : 'Pin', testid: 'photo-fridge' }); return link; }
   draw(); document.getElementById('app').append(wrap);
 }
 

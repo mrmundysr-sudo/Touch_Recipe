@@ -29,7 +29,7 @@ sealed interface ImportInput {
     class Page(val url: String, val html: String) : ImportInput
 }
 
-class ImportFailure(val userMessage: String, val retryable: Boolean = false, val offline: Boolean = false, val blocked: Boolean = false) : Exception(userMessage)
+class ImportFailure(val userMessage: String, val retryable: Boolean = false, val offline: Boolean = false, val blocked: Boolean = false, val wrongAddress: Boolean = false) : Exception(userMessage)
 
 /**
  * All import paths produce an [ImportDraft]; nothing is saved here. Network access happens only for
@@ -79,7 +79,7 @@ class ImportService(
     }
 
     suspend fun fromUrl(raw: String, onStatus: (String) -> Unit): ImportDraft {
-        val url = normalizeUrl(raw) ?: throw ImportFailure("That doesn’t look like a web link. Check the address and try again.")
+        val url = normalizeUrl(raw) ?: throw ImportFailure("That doesn’t look like a web address.", retryable = true, wrongAddress = true)
         val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
         val social = socialHosts.any { host == it || host.endsWith(".$it") }
         onStatus("Contacting ${host.removePrefix("www.")}…")
@@ -110,7 +110,7 @@ class ImportService(
                 return draft.copy(recipe = draft.recipe.copy(sourceUrl = draft.recipe.sourceUrl ?: r.finalUrl), source = source)
             }
             is FetchOutcome.Blocked -> throw ImportFailure("${r.message} Open the page in your browser, copy the recipe text, and use Paste or Type Recipe — your original link will be kept if you paste it in the source field.", blocked = true)
-            is FetchOutcome.Failure -> throw ImportFailure(r.message, retryable = true, offline = r.offline)
+            is FetchOutcome.Failure -> throw ImportFailure(r.message, retryable = true, offline = r.offline, wrongAddress = r.wrongAddress)
         }
     }
 

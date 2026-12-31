@@ -1,5 +1,13 @@
 package com.mundymorning.touchrecipe.ui.screens
 
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.systemGestureExclusion
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
@@ -62,7 +70,7 @@ class LiveBridge(private val onMessage: (String) -> Unit) {
 
 private const val SHIM = "window.webkit=window.webkit||{};window.webkit.messageHandlers=window.webkit.messageHandlers||{};window.webkit.messageHandlers.trLive={postMessage:function(m){try{TouchRecipeLive.post(JSON.stringify(m));}catch(e){}}};\n"
 
-/** The question put to the open page: does it carry a complete recipe in its own data? It answers "yes" or "". The iPhone app asks the same. */
+/** The question put to the open page: does it carry a complete recipe in its own data? It answers "yes", "wait" (the website is still making sure that a person is reading) or "". The iPhone app asks the same. */
 internal fun hasRecipeScript(context: Context): String = runCatching { context.assets.open("hasrecipe.js").bufferedReader().readText() }.getOrDefault("''")
 
 /** A page's own recipe data is good enough to skip picking the words when both halves of the recipe are there. */
@@ -82,6 +90,8 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     if (r == null) { if (!hadRequest) LaunchedEffect(Unit) { nav.goBackOr(Routes.IMPORT) }; return }
     val context = LocalContext.current; val scope = rememberCoroutineScope(); val focus = LocalFocusManager.current
     var leave by remember { mutableStateOf(false) }
+    var losing by remember { mutableStateOf<(() -> Unit)?>(null) }   // what was asked for while words are picked that it would lose
+    var checking by remember { mutableStateOf(false) }               // the website is making sure that a person is reading
     var address by remember { mutableStateOf(r.url) }
     var canUndo by remember { mutableStateOf(false) }; var canRedo by remember { mutableStateOf(false) }
     var boxOn by remember { mutableStateOf(false) }; var selected by remember { mutableIntStateOf(0) }
@@ -110,9 +120,13 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
             }, "TouchRecipeLive")
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.scheme !in setOf("http", "https", "about")   // only web pages: never an app link or a file
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (request.url.scheme !in setOf("http", "https", "about")) return true   // only web pages: never an app link or a file
+                    if (selected == 0 || !request.isForMainFrame || !request.hasGesture()) return false
+                    losing = { view.loadUrl(request.url.toString()) }; return true
+                }
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { loading = true; whole = false; canUndo = false; canRedo = false; boxOn = false; selected = 0; if (url != null && url.startsWith("http")) address = url }
-                override fun onPageFinished(view: WebView, url: String?) { loading = false; page++; if (liveJs.isNotEmpty()) view.evaluateJavascript(SHIM + liveJs, null) }
+                override fun onPageFinished(view: WebView, url: String?) { loading = false; page++ }
             }
         }
     }
@@ -125,7 +139,8 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     fun go(text: String) {
         focus.clearFocus()
         val u = c.importer.normalizeUrl(text) ?: ("https://www.google.com/search?q=" + java.net.URLEncoder.encode(text.trim(), "UTF-8"))
-        webView.loadUrl(u)
+        val load = { checking = false; webView.loadUrl(u) }
+        if (selected > 0) losing = load else load()
     }
     /** Takes the page as it is open here, so a site that shows itself only to a real browser is read just as well. */
     fun bringIn(asked: Boolean) {
@@ -141,10 +156,17 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
             }
         }
     }
+    suspend fun ask(code: String): String = suspendCancellableCoroutine { k -> webView.evaluateJavascript(code) { if (k.isActive) k.resume(it.orEmpty()) } }
     LaunchedEffect(page) {
         if (page == 0) return@LaunchedEffect
+        var ready = liveJs.isEmpty()
         // many pages add their data a moment after they appear
-        for (wait in listOf(0L, 1200L, 2500L)) { delay(wait); if (whole) break; webView.evaluateJavascript(hasRecipe) { if (it?.contains("yes") == true) whole = true } }
+        for (wait in listOf(0L, 1200L, 2500L)) {
+            delay(wait); if (whole) break
+            val said = ask(hasRecipe); checking = "wait" in said; if ("yes" in said) whole = true
+            // a website that is still making sure that a person is reading is left alone; the page it then shows gets the word picker
+            if (!checking && !ready) { ready = true; webView.evaluateJavascript(SHIM + liveJs, null) }
+        }
     }
     LaunchedEffect(whole) { if (whole && r.readIt && !tried) { tried = true; bringIn(false) } }
     fun finish() {
@@ -156,21 +178,64 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
             else { c.importSession.draft.value = draft; c.browser.request.value = null; nav.popBackStack() }
         }
     }
-    BackHandler { if (webView.canGoBack()) webView.goBack() else leave = true }
+    val close = { c.browser.request.value = null; nav.popBackStack(); Unit }
+    fun back() { if (webView.canGoBack()) webView.goBack() else if (selected > 0) close() else leave = true }
+    BackHandler { if (selected > 0) losing = ::back else back() }
+    EdgesBelongToThePage()
 
-    BrowserFrame(address, { address = it }, { go(address) }, { leave = true }, loading, toast,
+    BrowserFrame(address, { address = it }, { go(address) }, { if (selected > 0) losing = close else leave = true }, loading, toast,
         bar = {
-            BrowserBar(whole && selected == 0, reading, selected, canUndo, canRedo, boxOn, onWhole = { bringIn(true) }, onBox = { js("window.__trLive&&window.__trLive.setBox(!window.__trLive.boxMode)") },
+            if (checking) CheckingBar(r.readIt) else BrowserBar(whole && selected == 0, reading, selected, canUndo, canRedo, boxOn, onWhole = { bringIn(true) }, onBox = { js("window.__trLive&&window.__trLive.setBox(!window.__trLive.boxMode)") },
                 onUndo = { js("window.__trLive&&window.__trLive.undo()") }, onRedo = { js("window.__trLive&&window.__trLive.redo()") }, onDone = { finish() })
-        }) { AndroidView({ webView }, Modifier.fillMaxSize().testTag("browser-web")) }
+        }) { AndroidView({ webView }, Modifier.fillMaxSize().systemGestureExclusion().testTag("browser-web")) }
 
+    losing?.let { go -> LosingWords(selected, { losing = null }) { losing = null; go() } }
     if (leave) AlertDialog(onDismissRequest = { leave = false }, title = { Text("Close the browser?") },
         text = { Text(if (r.base != null) "Nothing is saved. You can use the automatic reading of this page instead." else "Nothing is saved.") },
-        confirmButton = { TextButton({ leave = false; c.browser.request.value = null; nav.popBackStack() }) { Text("Close") } },
+        confirmButton = { TextButton({ leave = false; close() }) { Text("Close") } },
         dismissButton = { Row { if (r.base != null) TextButton({ leave = false; useAutomatic() }) { Text("Use automatic reading") }; TextButton({ leave = false }) { Text("Stay") } } })
 }
 
+/** Leaving a page lets go of the words picked on it, so that is asked first. */
+@Composable
+internal fun LosingWords(words: Int, onStay: () -> Unit, onLeave: () -> Unit) = AlertDialog(onDismissRequest = onStay, title = { Text("Leave this page?") },
+    text = { Text(if (words == 1) "The word you picked on it is let go." else "The $words words you picked on it are let go.") },
+    confirmButton = { TextButton(onStay, Modifier.testTag("browser-stay")) { Text("Stay") } }, dismissButton = { TextButton(onLeave, Modifier.testTag("browser-leave")) { Text("Leave") } })
+
+/**
+ * A finger that picks words starts at the first letter, right where Android's own swipe from the edge means "back". Android leaves the edges to an app
+ * only while the thin line at the foot of the screen has stepped aside, so it does for as long as the browser is open. Phones with a Back button keep it.
+ */
+@Composable
+private fun EdgesBelongToThePage() {
+    val view = LocalView.current; val side = WindowInsets.systemGestures.getLeft(LocalDensity.current, LocalLayoutDirection.current)
+    var swipes by remember { mutableStateOf(side > 0) }
+    if (side > 0 && !swipes) SideEffect { swipes = true }
+    DisposableEffect(swipes) {
+        val window = generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()?.window
+        val bars = window?.takeIf { swipes }?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.apply { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.navigationBars()) }
+        onDispose { bars?.apply { show(WindowInsetsCompat.Type.navigationBars()); systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT } }
+    }
+}
+
+/** In place of the picking tools while the website itself is still at the door. [byItself]: the recipe is brought in as soon as the page opens. */
+@Composable
+internal fun CheckingBar(byItself: Boolean) {
+    val p = paperNow; var long by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(20_000); long = true }
+    Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("browser-checking"), verticalAlignment = Alignment.CenterVertically) {
+        ArtPiece("brand_sprig", Modifier.width(44.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+            Handwritten(if (long) "This is taking long" else "One moment…", size = 22.sp)
+            Text(if (long) "If the website asks you to tap a box, tap it. Otherwise open the page in your own browser, copy the recipe’s words, and paste them here."
+                else "The website is making sure that a person is reading." + if (byItself) " Then the recipe comes in by itself." else "", color = p.ink, fontSize = 15.sp, lineHeight = 20.sp)
+        }
+    }
+}
+
 /** The browser's own controls keep a size that leaves the page its room; the page has its own letters. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserFrame(address: String, onAddress: (String) -> Unit, onGo: () -> Unit, onClose: () -> Unit, loading: Boolean, toast: String?, bar: @Composable () -> Unit, page: @Composable () -> Unit) {
     val p = paperNow; val base = LocalDensity.current
@@ -190,7 +255,8 @@ private fun BrowserFrame(address: String, onAddress: (String) -> Unit, onGo: () 
                 page()
                 toast?.let { m -> Text(m, Modifier.align(Alignment.TopCenter).padding(12.dp).clip(RoundedCornerShape(16.dp)).background(p.green).padding(horizontal = 16.dp, vertical = 9.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("browser-toast"), color = p.onGreen, fontSize = 15.sp, lineHeight = 20.sp) }
             }
-            PinnedBar { bar() }
+            // the line at the foot of the screen may have stepped aside; its room stays free, so nothing moves and no button lies on the phone's own swipe
+            PinnedBar { Box(Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.exclude(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)), contentAlignment = Alignment.TopCenter) { bar() } }
         }
     }
 }

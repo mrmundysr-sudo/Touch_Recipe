@@ -123,6 +123,9 @@ const ok = (c, m) => { if (c) console.log('  ok  ', m); else { failed++; console
   const no = ['All about recipes', ld('{"@type":"Article","about":"Recipe"}'), ld(`{"@type":"RecipeCollectionPage",${both}}`), ld('not even json'), ld('{"@type":"Recipe","name":"Soup"}'), ld('{"@type":"Recipe","recipeIngredient":["1 onion"],"recipeInstructions":[]}'),
     ld('{"@type":"Recipe","recipeIngredient":[ ],"recipeInstructions":"Chop."}'), '<div itemscope itemtype="http://schema.org/Recipe"><h1 itemprop="name">Soup</h1></div>'];
   for (const [i, h] of yes.entries()) ok((await says(h)) === 'yes', `page ${i} carries a complete recipe`); for (const [i, h] of no.entries()) ok((await says(h)) === '', `page ${i} does not`);
+  const door = '<html><head><title>Einen Moment</title></head><body><h1>kitchen.example</h1><p>Performing security verification</p><script>(function(){window._cf_chl_opt = {cvId: "3"};}());</script></body></html>';
+  ok((await says(door)) === 'wait', 'a website that is still making sure that a person is reading'); ok((await says(door.replace('<p>', `<p>${'A long page about soup. '.repeat(90)}`))) === '', 'but not a whole page that only carries such a script');
+  ok((await says('<html><head><script src="data:text/javascript,0//cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></head><body>All about soup</body></html>')) === '', 'nor a page that is merely watched');
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close();
   console.log(failed ? `\n${failed} FAILED` : '\nall passed'); process.exit(failed ? 1 : 0);

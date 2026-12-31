@@ -140,7 +140,7 @@ abstract class PagesBase(private val tag: String) {
         val c = testContainer(ctx, clock = clock); c.fill(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("drawer")
         fun open(id: String, page: String) { rule.tapArt(id); rule.assertPage(page) }; fun back() { rule.systemBack(); rule.assertPage("Kitchen Junk Drawer") }
         open("settings", "Settings"); shot("set_1"); down("Settings"); shot("set_2"); down("Settings"); shot("set_3"); down("Settings", 2); shot("set_4")
-        rule.clickTag("wipe"); shot("set_wipe"); rule.sheetBack(); rule.clickTag("open-about"); rule.assertPage("About"); rule.waitTag("notice:jsoup-MIT.txt"); shot("about"); rule.onNodeWithTag("notice:google-libraries.txt").performScrollTo().performClick(); rule.assertPage("License"); rule.waitText("Google", substring = true); shot("license")
+        rule.clickTag("wipe"); shot("set_wipe"); rule.sheetBack(); rule.onNodeWithTag("open-privacy").performScrollTo().performClick(); rule.assertPage("Privacy policy"); rule.waitText("Your recipes are yours."); shot("privacy"); down("Privacy policy", 3); shot("privacy_end"); rule.systemBack(); rule.assertPage("Settings"); rule.onNodeWithTag("open-about").performScrollTo(); rule.clickTag("open-about"); rule.assertPage("About"); rule.waitTag("notice:jsoup-MIT.txt"); shot("about"); rule.onNodeWithTag("notice:google-libraries.txt").performScrollTo().performClick(); rule.assertPage("License"); rule.waitText("Google", substring = true); shot("license")
         rule.systemBack(); rule.assertPage("About"); rule.systemBack(); rule.assertPage("Settings"); back()
         val file = File(ctx.cacheDir, "look.zip"); runBlocking { c.backup.save(Uri.fromFile(file)); c.repo.deleteRecipe("tacos"); c.backup.safety.make(SafetyReason.AFTER_UPDATE) }
         clock.now += 3 * 86_400_000L; runBlocking { c.repo.editRecipe("soup") { it.copy(notes = "More basil.") }; c.repo.editRecipe("salmon") { it.copy(notes = "Less sugar.") } }
@@ -193,10 +193,13 @@ abstract class PagesBase(private val tag: String) {
         rule.runOnUiThread { c.browser.request.value = com.mundymorning.touchrecipe.BrowserRequest("https://example.com/pie", "<html><body>Pie</body></html>") }; rule.waitTag("browser-address"); shot("browser")
     }
     @Test fun browserBars() {
+        val asks = androidx.compose.runtime.mutableStateOf(false)
         rule.setContent { com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme(if (tag == "night") ThemeMode.DARK else ThemeMode.LIGHT, false, false) { androidx.compose.foundation.layout.Column {
             for ((whole, reading, n) in listOf(Triple(true, false, 0), Triple(false, true, 0), Triple(false, false, 0), Triple(false, false, 12))) com.mundymorning.touchrecipe.ui.art.PinnedBar { com.mundymorning.touchrecipe.ui.screens.BrowserBar(whole, reading, n, n > 0, false, n > 0, {}, {}, {}, {}, {}) }
+            for (byItself in listOf(true, false)) com.mundymorning.touchrecipe.ui.art.PinnedBar { com.mundymorning.touchrecipe.ui.screens.CheckingBar(byItself) }
+            if (asks.value) com.mundymorning.touchrecipe.ui.screens.LosingWords(12, {}, {})
         } } }
-        rule.waitForIdle(); shot("browser_bars")
+        rule.waitForIdle(); shot("browser_bars"); asks.value = true; rule.waitForIdle(); shot("browser_leave")
     }
 
     /** A week in the middle of being cooked: seen on its Wednesday. */

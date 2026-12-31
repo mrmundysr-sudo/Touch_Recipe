@@ -42,11 +42,17 @@ class BrowserHolder { val request = MutableStateFlow<BrowserRequest?>(null) }
 /** What the Backup page is doing ([doing], [part] of it done), and what came of the last thing it did. */
 data class BackupWork(val doing: String? = null, val part: Float? = null, val said: String? = null, val failed: Boolean = false, val restored: Boolean = false)
 
+/** Whether this phone has a way to the internet at all. When that can't be told, it counts as yes. */
+private fun connected(context: Context): Boolean = runCatching {
+    val net = context.getSystemService(android.net.ConnectivityManager::class.java)
+    net.activeNetwork?.let(net::getNetworkCapabilities)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+}.getOrDefault(true)
+
 /** Manual dependency graph; every collaborator can be replaced in tests. */
 class AppContainer(
     val context: Context,
     val db: AppDatabase = AppDatabase.create(context),
-    val fetcher: PageFetcher = HttpPageFetcher(),
+    val fetcher: PageFetcher = HttpPageFetcher { connected(context) },
     val ocr: OcrEngine = MlKitOcr(),
     val prefs: Prefs = Prefs(context),
     val clock: () -> Long = System::currentTimeMillis,

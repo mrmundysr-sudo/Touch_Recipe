@@ -244,7 +244,7 @@ private fun PlannerTop(range: String, monthly: Boolean, dateHere: Boolean, says:
         }.background(Color(0xFFE9D3AE))) {
             val x = (size.width - wide.toPx()) / 2; val y = extra.toPx()
             if (around != null && (x > 1f || y > 1f)) drawImage(around, dstSize = IntSize(size.width.toInt() + 1, size.height.toInt() + 1), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
-            if (scene != null) melting(x, wide.toPx()) { drawImage(scene, dstOffset = IntOffset(x.toInt(), y.toInt()), dstSize = IntSize(wide.toPx().toInt() + 1, (unit * SCENE_HEIGHT).toPx().toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High) }
+            if (scene != null) melting(x, wide.toPx()) { drawnOut(scene, 0.012f, x.toInt(), y, wide.toPx().toInt() + 1); drawImage(scene, dstOffset = IntOffset(x.toInt(), y.toInt()), dstSize = IntSize(wide.toPx().toInt() + 1, (unit * SCENE_HEIGHT).toPx().toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High) }
         }
         // the painted table runs on into the one the week lies on
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp).background(Brush.verticalGradient(listOf(Color.Transparent, if (dark) Color(0xE62F2319) else Color(0xE6BF9461)))))

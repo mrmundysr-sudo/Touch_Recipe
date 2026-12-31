@@ -1,0 +1,90 @@
+{
+ "title": "Privacy policy",
+ "of": "Touch Recipe, by Mundy Morning Studios",
+ "date": "December 31, 2026",
+ "lead": "Your recipes are yours.",
+ "short": "Touch Recipe keeps them on your phone and sends them to nobody. There is no account, there are no ads, and nobody counts what you do in the app.",
+ "sections": [
+  {
+   "icon": "Home",
+   "title": "What is kept, and where",
+   "text": [
+    "Recipes, photos, family stories and memories, handwritten cards, meal plans, the shopping list with its prices, stores and coupons, timers and settings. All of it is stored on your phone, in the app’s own space.",
+    "Mundy Morning Studios has no server for this. We receive none of it and cannot see it."
+   ]
+  },
+  {
+   "icon": "Globe",
+   "title": "When the internet is used",
+   "text": [
+    "When you bring in a recipe by its web address, the app asks that website for the page and its pictures, just as a browser does. The website sees the visit, as it sees any visit. For a TikTok link, the app asks TikTok for the words under the video.",
+    "When you browse inside the app, websites work as they do in any browser, and they may keep cookies there. Words you type instead of an address are looked up with a search engine (Google on Android, DuckDuckGo on iPhone).",
+    "When you tap something that leads out of the app, such as a store’s website or a map, it opens there, and the rules of that service apply.",
+    "For everything else the app needs no internet."
+   ]
+  },
+  {
+   "icon": "Camera",
+   "title": "Camera, photos and files",
+   "text": [
+    "The app opens the camera, your photos or your files only when you ask it to: for a picture of a dish, a recipe card, a barcode, a receipt or a coupon, or for a PDF.",
+    "The words in them are read on the phone itself. No picture leaves it for that. The part of Google’s text reader that could report how it is used is switched off in our Android app."
+   ]
+  },
+  {
+   "icon": "Mic",
+   "title": "Microphone",
+   "text": [
+    "It is on only while you use voice control in Cook Mode or speak to your shopping list. Your phone’s own speech recognition turns the sound into words, on the phone itself wherever the phone can do that. On other phones the maker of the speech service, such as Google, Samsung or Apple, may receive the sound to recognize it, under its own privacy policy.",
+    "Touch Recipe keeps no recordings."
+   ]
+  },
+  {
+   "icon": "Copies",
+   "title": "A web address you copied",
+   "text": [
+    "If you copied a web address, the app may offer to bring that page in. Until you tap the offer, the app only knows that an address was copied, not which one."
+   ]
+  },
+  {
+   "icon": "Shield",
+   "title": "Backups, and recipes you send",
+   "text": [
+    "A backup goes where you save it. Automatic backups go into the folder you chose. If another app keeps that folder in step with a cloud service, that service receives them too.",
+    "Recipes you send go to the person you choose, through the app you pick. The file holds the recipes with their pictures and stories, and the name and message you typed.",
+    "If your phone’s own backup is turned on, Google or Apple keeps a copy of the app’s data with it, in your account there. You can turn that off in your phone’s settings.",
+    "Backup files and recipe files are not locked with a password, so that your family can always open them. Keep them where only people you trust can reach them."
+   ]
+  },
+  {
+   "icon": "Lock",
+   "title": "How it is protected",
+   "text": [
+    "The phone keeps the app’s data apart from other apps. Set a screen lock, so that nobody else can open your phone. Websites are asked only over protected connections (https)."
+   ]
+  },
+  {
+   "icon": "Trash",
+   "title": "Deleting",
+   "text": [
+    "The app keeps what you made until you delete it. Deleted recipes wait under “Recently deleted” until you remove them for good.",
+    "“Delete everything” in Settings empties the app, and so does removing the app from your phone. Files you saved elsewhere, and your phone’s own backup, are deleted where they are kept."
+   ]
+  },
+  {
+   "icon": "People",
+   "title": "Children",
+   "text": [
+    "We collect no personal information from anyone, and that includes children."
+   ]
+  },
+  {
+   "icon": "Quill",
+   "title": "Changes and questions",
+   "text": [
+    "If something here changes, the new text comes with an update of the app and carries its date.",
+    "Questions? Write to Mundy Morning Studios at the address shown on Touch Recipe’s page in the app store."
+   ]
+  }
+ ]
+}

@@ -56,8 +56,6 @@ private fun KitchenTimers(c: AppContainer) {
     var now by remember { mutableLongStateOf(c.clock()) }
     var name by rememberSaveable { mutableStateOf("") }; var mins by rememberSaveable { mutableStateOf("") }
     var renaming by remember { mutableStateOf<NamedTimer?>(null) }
-    var onTime by remember { mutableStateOf(TimerAlarm.canRingOnTime(ctx)) }
-    LifecycleResumeEffect(Unit) { onTime = TimerAlarm.canRingOnTime(ctx); onPauseOrDispose { } }
     val anyRunning = timers.any { it.endAtMs != null }
     // keep the clock ticking while anything runs; a timer whose end passed while the app was closed settles here
     LaunchedEffect(anyRunning) { while (anyRunning) { now = c.clock(); delay(250) }; now = c.clock() }
@@ -89,7 +87,6 @@ private fun KitchenTimers(c: AppContainer) {
                 }
             }
             Text("Every timer keeps running when you leave this page or close the app, and rings when it ends.", color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
-            if (!onTime) SheetAction(Glyph.Bell, "Let timers ring exactly on time", { TimerAlarm.askToRingOnTime(ctx) }, note = "Android may delay them while the phone is asleep. Turn on “Alarms & reminders” for Touch Recipe.")
         }
     }
     renaming?.let { t ->

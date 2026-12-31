@@ -779,8 +779,22 @@ public class TouchRecipeBrowserPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openLive", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "copiedLink", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "copiedLink", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "forgetVisits", returnType: CAPPluginReturnPromise)
     ]
+
+    /// "Delete everything" also forgets which websites were opened in the app. The app's own library lies in the same store under its own name,
+    /// "localhost": cookies and stored pages go for all, everything else only for names with a dot in them, which every website has.
+    @objc func forgetVisits(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let store = WKWebsiteDataStore.default(), pages: Set<String> = [WKWebsiteDataTypeCookies, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+            store.removeData(ofTypes: pages, modifiedSince: .distantPast) {
+                store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
+                    store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: records.filter { $0.displayName.contains(".") }) { call.resolve() }
+                }
+            }
+        }
+    }
 
     /// Was a web address copied? iOS tells that much without showing the words and without its paste notice; the words are read only when the
     /// person taps. `change` counts what was copied on this phone, so one address is offered once.
@@ -891,6 +905,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     private var usual = ""                 // the hint for a page without a recipe of its own
     private var pageTurn = 0               // counts pages, so an answer about the one before is never used
     private var foundWhole = false
+    private var atTheDoor = false            // the website is still making sure that a person is reading
     private var reading = false
 
     init(startURL: String, live: Bool = false, store: Bool = false, whole: Bool = true, readIt: Bool = false, note: String = "") {
@@ -1057,7 +1072,7 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { textField.resignFirstResponder(); go(textField.text ?? ""); return true }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if !urlField.isFirstResponder { urlField.text = webView.url?.absoluteString }
-        if foundWhole { status.text = usual }
+        if foundWhole || atTheDoor { status.text = usual; atTheDoor = false }
         pageTurn += 1; foundWhole = false; showWhole()
     }
     /// Many pages add their data a moment after they appear, so they are asked three times.
@@ -1074,11 +1089,23 @@ final class TRBrowserViewController: UIViewController, WKNavigationDelegate, UIT
     private func askForWhole(_ turn: Int) {
         if finished || foundWhole || turn != pageTurn { return }
         webView.evaluateJavaScript(trHasRecipeScript, in: nil, in: .defaultClient) { [weak self] result in
-            guard let self = self, turn == self.pageTurn, !self.finished, !self.foundWhole, case .success(let v) = result, (v as? String) == "yes" else { return }
+            guard let self = self, turn == self.pageTurn, !self.finished, !self.foundWhole, case .success(let v) = result, let said = v as? String else { return }
+            if said == "wait" { self.stillAtTheDoor(turn); return }
+            guard said == "yes" else { return }
             self.foundWhole = true; self.showWhole()
             if self.readIt { self.readIt = false; self.wholeTapped(); return }
             self.status.text = self.live ? "Recipe found. Bring it in, or swipe right along its words to pick them." : "Recipe found. One tap brings it in, with its picture."
             UIAccessibility.post(notification: .announcement, argument: "Recipe found")
+        }
+    }
+    /// Some websites first make sure that a person is reading. That passes by itself or with a tap; the page that follows is asked again.
+    private func stillAtTheDoor(_ turn: Int) {
+        if atTheDoor { return }
+        atTheDoor = true; status.text = "One moment: the website is making sure that a person is reading." + (readIt ? " Then the recipe comes in by itself." : "")
+        UIAccessibility.post(notification: .announcement, argument: status.text)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self = self, self.atTheDoor, turn == self.pageTurn, !self.finished else { return }
+            self.status.text = "If the website asks you to tap a box, tap it. Otherwise open the page in Safari, copy the recipe’s words, and paste them in Touch Recipe."
         }
     }
     /// The offer steps aside while words are being picked or a box is drawn.

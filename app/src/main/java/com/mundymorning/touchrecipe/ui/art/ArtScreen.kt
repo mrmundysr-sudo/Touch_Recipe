@@ -237,7 +237,10 @@ fun ArtScreen(
     }
 }
 
-/** The page itself, the same scene out of focus where the screen is wider, and its own edge mirrored where the screen is taller. */
+/** So much of a picture's height, from its top edge, shows nothing but background: no lettering, no buttons. The iPhone app uses the same part. */
+internal const val BARE_TOP = 0.0105f
+
+/** The page itself, the same scene out of focus where the screen is wider. Where the screen goes on above or below it, its outermost rows are drawn out, so nothing painted is seen twice. */
 internal fun DrawScope.drawArtPage(clean: ImageBitmap?, around: ImageBitmap?, at: ArtPlace) {
     if (clean == null) return
     val whole = IntSize(clean.width, clean.height)
@@ -247,18 +250,22 @@ internal fun DrawScope.drawArtPage(clean: ImageBitmap?, around: ImageBitmap?, at
         drawImage(around, dstOffset = IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()), dstSize = IntSize(w.toInt() + 1, h.toInt() + 1), filterQuality = FilterQuality.High)
         if (at.x > 0.5f) drawRect(Color.Black.copy(alpha = 0.22f))
     }
-    val dst = IntSize(at.w.toInt() + 1, at.h.toInt() + 1); val x = at.x.toInt(); val k = clean.width / at.w
-    fun mirrored(edge: Float, rows: Float, fromTop: Boolean) {
-        val n = (rows * k).toInt().coerceIn(1, clean.height)
-        withTransform({ scale(1f, -1f, Offset(0f, edge)) }) {
-            drawImage(clean, IntOffset(0, if (fromTop) 0 else clean.height - n), IntSize(clean.width, n), IntOffset(x, if (fromTop) edge.toInt() else (edge - rows).toInt()), IntSize(dst.width, rows.toInt() + 1), filterQuality = FilterQuality.High)
-        }
-    }
+    val dst = IntSize(at.w.toInt() + 1, at.h.toInt() + 1); val x = at.x.toInt(); val foot = at.y + at.h
     melting(at.x, at.w) {
-        if (at.y > 0.5f) mirrored(at.y, at.y, true)
-        if (at.y + at.h < size.height - 0.5f) mirrored(at.y + at.h, size.height - at.y - at.h, false)
+        drawnOut(clean, BARE_TOP, x, at.y, dst.width)
+        if (foot < size.height - 0.5f) withTransform({ scale(1f, -1f, Offset(0f, foot)) }) {
+            val n = (clean.height * 0.0022f).toInt().coerceAtLeast(1); val rows = size.height - foot
+            drawImage(clean, IntOffset(0, clean.height - n), IntSize(clean.width, n), IntOffset(x, (foot - rows).toInt()), IntSize(dst.width, rows.toInt() + 1), filterQuality = FilterQuality.High)
+        }
         drawImage(clean, IntOffset.Zero, whole, IntOffset(x, at.y.toInt()), dst, filterQuality = FilterQuality.High)
     }
+}
+
+/** Above a picture that begins at [y]: its first rows (at most [bare] of its height), turned over and drawn out to the edge of the screen. The scene simply goes on, and nothing painted in it shows twice. */
+internal fun DrawScope.drawnOut(img: ImageBitmap, bare: Float, x: Int, y: Float, w: Int) {
+    if (y <= 0.5f) return
+    val n = (y * img.width / w).toInt().coerceIn(1, (img.height * bare).toInt().coerceAtLeast(1))
+    withTransform({ scale(1f, -1f, Offset(0f, y)) }) { drawImage(img, IntOffset.Zero, IntSize(img.width, n), IntOffset(x, y.toInt()), IntSize(w, y.toInt() + 1), filterQuality = FilterQuality.High) }
 }
 
 /** A little shade where the phone writes its clock, and under the navigation buttons on phones that have them, so both stay readable on the picture. */

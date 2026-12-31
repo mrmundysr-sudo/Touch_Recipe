@@ -121,9 +121,6 @@ fun SwitchRow(icon: ImageVector?, label: String, on: Boolean, onChange: (Boolean
 @Composable
 fun CookComforts(c: AppContainer, voiceOn: Boolean, onVoice: () -> Unit, onVoices: () -> Unit, onLock: () -> Unit, onDismiss: () -> Unit) {
     val awake by c.prefs.keepAwake.collectAsState(); val volume by c.prefs.volumeSteps.collectAsState(); val buzz by c.prefs.timerVibrate.collectAsState()
-    val context = LocalContext.current; var onTime by remember { mutableStateOf(TimerAlarm.canRingOnTime(context)) }
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) onTime = TimerAlarm.canRingOnTime(context) }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     PaperSheet("While you cook", onDismiss) {
         SwitchRow(Glyph.Eye, "Keep the screen on", awake, { c.prefs.setKeepAwake(it) }, note = "Until it’s left alone for an hour")
         SwitchRow(Glyph.Speaker, "Volume buttons turn the steps", volume, { c.prefs.setVolumeSteps(it) }, Modifier.testTag("volume-steps"), "Down for the next step, up for the one before. Press with a knuckle when your hands are messy.")
@@ -131,6 +128,5 @@ fun CookComforts(c: AppContainer, voiceOn: Boolean, onVoice: () -> Unit, onVoice
         SwitchRow(Glyph.Bell, "Vibrate when a timer ends", buzz, { c.prefs.setTimerVibrate(it) })
         SheetAction(Glyph.Lock, "Lock the screen against splashes", onLock, note = "For wet hands or wiping the screen. Press and hold to unlock.")
         SheetAction(Glyph.Speaker, "Choose the reading voice", onVoices)
-        if (!onTime) SheetAction(Glyph.Timer, "Let timers ring exactly on time", { TimerAlarm.askToRingOnTime(context) }, note = "Android may delay them while the phone is asleep. Turn on “Alarms & reminders” for Touch Recipe.")
     }
 }

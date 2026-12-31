@@ -9,7 +9,8 @@ import java.net.URL
 sealed interface FetchOutcome {
     data class Page(val body: String, val finalUrl: String) : FetchOutcome
     data class Blocked(val status: Int, val message: String) : FetchOutcome
-    data class Failure(val message: String, val offline: Boolean = false) : FetchOutcome
+    /** [wrongAddress]: nothing is wrong with the phone or the website, there just is no such page. */
+    data class Failure(val message: String, val offline: Boolean = false, val wrongAddress: Boolean = false) : FetchOutcome
 }
 
 interface PageFetcher {
@@ -19,8 +20,24 @@ interface PageFetcher {
     suspend fun fetchImage(url: String, page: String?): ByteArray? = fetchBytes(url)
 }
 
-/** Plain user-directed HTTP GET. Does not log in, solve challenges or evade blocks: a blocked page is reported as blocked. */
-class HttpPageFetcher : PageFetcher {
+/** What a person reads when a web address leads nowhere. The iPhone app says the same (www/js/data/importer.js). */
+internal object WebWords {
+    const val NO_PAGE = "This website has no page at that address. A letter may be missing, or the page was taken down."
+    const val NO_SITE = "There is no website at that address. Look for a typing mistake."
+    const val OFFLINE = "This phone has no internet connection right now. Your own recipes work without one."
+    const val TROUBLE = "This website has trouble right now. Try again in a little while."
+    const val SLOW = "The website took too long to answer. Try again in a moment."
+    const val DECLINED = "This website didn’t let the app read the page by itself."
+    fun forStatus(code: Int): FetchOutcome = when {
+        code == 401 || code == 403 || code == 429 || code == 451 || code == 503 -> FetchOutcome.Blocked(code, DECLINED)
+        code == 404 || code == 410 -> FetchOutcome.Failure(NO_PAGE, wrongAddress = true)
+        code >= 500 -> FetchOutcome.Failure(TROUBLE)
+        else -> FetchOutcome.Failure("The website answered with an error ($code).")
+    }
+}
+
+/** Plain user-directed HTTP GET. Does not log in, solve challenges or evade blocks: a blocked page is reported as blocked. [online]: whether the phone itself has a connection. */
+class HttpPageFetcher(private val online: () -> Boolean = { true }) : PageFetcher {
     private val ua = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 TouchRecipe/1.0"
 
     private fun open(url: String, accept: String, referer: String? = null): HttpURLConnection {
@@ -49,10 +66,7 @@ class HttpPageFetcher : PageFetcher {
             val c = open(url, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
             val code = c.responseCode
             val final = c.url.toString()
-            if (code == 401 || code == 403 || code == 429 || code == 451 || code == 503) {
-                return@withContext FetchOutcome.Blocked(code, "The site declined to share this page automatically (HTTP $code).")
-            }
-            if (code !in 200..299) return@withContext FetchOutcome.Failure("The page answered with an error (HTTP $code).")
+            if (code !in 200..299) return@withContext WebWords.forStatus(code)
             val type = c.contentType.orEmpty().lowercase()
             if (type.isNotEmpty() && !type.contains("html") && !type.contains("xml") && !type.contains("text")) return@withContext FetchOutcome.Failure("That link is not a web page.")
             val charset = Regex("""charset=([\w-]+)""").find(type)?.groupValues?.get(1) ?: "UTF-8"
@@ -62,10 +76,10 @@ class HttpPageFetcher : PageFetcher {
                 while (true) { val n = ins.read(buf); if (n < 0) break; total += n; if (total > 6 * 1024 * 1024) break; out.write(buf, 0, n) }
             }
             FetchOutcome.Page(String(out.toByteArray(), runCatching { charset(charset) }.getOrDefault(Charsets.UTF_8)), final)
-        } catch (e: java.net.UnknownHostException) { FetchOutcome.Failure("No internet connection, or the address could not be found.", offline = true)
-        } catch (e: java.net.SocketTimeoutException) { FetchOutcome.Failure("The site took too long to answer.", offline = true)
+        } catch (e: java.net.UnknownHostException) { if (online()) FetchOutcome.Failure(WebWords.NO_SITE, wrongAddress = true) else FetchOutcome.Failure(WebWords.OFFLINE, offline = true)
+        } catch (e: java.net.SocketTimeoutException) { if (online()) FetchOutcome.Failure(WebWords.SLOW) else FetchOutcome.Failure(WebWords.OFFLINE, offline = true)
         } catch (e: javax.net.ssl.SSLException) { FetchOutcome.Failure("A secure connection to the site could not be made.")
-        } catch (e: java.io.IOException) { FetchOutcome.Failure("The page could not be loaded: ${e.message ?: "network error"}.", offline = true)
+        } catch (e: java.io.IOException) { if (online()) FetchOutcome.Failure("The page could not be loaded. Try again in a moment.") else FetchOutcome.Failure(WebWords.OFFLINE, offline = true)
         } catch (e: IllegalArgumentException) { FetchOutcome.Failure(e.message ?: "That doesn’t look like a web link.")
         } catch (e: Exception) { FetchOutcome.Failure("The page could not be loaded.") }
     }

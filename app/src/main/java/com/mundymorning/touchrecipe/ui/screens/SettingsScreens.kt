@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,7 +74,7 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
             SwitchRow(Glyph.Eye, "Keep the screen on", awake, { c.prefs.setKeepAwake(it) }, note = "Until it’s left alone for an hour")
             SwitchRow(Glyph.Speaker, "Volume buttons turn the steps", volume, { c.prefs.setVolumeSteps(it) }, note = "Down for the next step, up for the one before.")
             SwitchRow(Glyph.Bell, "Vibrate when a timer ends", buzz, { c.prefs.setTimerVibrate(it) })
-            if (!onTime) SheetAction(Glyph.Timer, "Let timers ring exactly on time", { TimerAlarm.askToRingOnTime(context) }, Modifier.testTag("ring-on-time"), "Android may delay them while the phone is asleep. Turn on “Alarms & reminders” for Touch Recipe.")
+            if (!onTime) SheetAction(Glyph.Timer, "If a timer ever rings late", { TimerAlarm.askToRingOnTime(context) }, Modifier.testTag("ring-on-time"), "Timers ring on time by themselves. Should this phone ever hold one back to save its battery, turn on “Alarms & reminders” for Touch Recipe.")
             Text("Show amounts", Modifier.padding(top = 4.dp).semantics { heading() }, color = paperNow.heading, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MeasureSystem.entries.forEach { m -> Chip(m.label, measures == m, { c.prefs.setMeasures(m) }, Modifier.testTag("measures:${m.name}")) }
@@ -87,10 +88,11 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
         PaperGroup("Only yours") {
             Words("Your recipes, photos, plans and lists are kept on this phone. There is no account, there are no ads, and nobody counts what you do. Photos are read on the phone itself. The internet is used only when you bring in a web page or look at a store’s website.")
             Words("If backup is turned on in Android’s settings, Android keeps a private copy in your Google account.", soft = true)
+            SheetAction(Glyph.Lock, "Privacy policy", { nav.navigate(Routes.PRIVACY) }, Modifier.testTag("open-privacy"), "What is kept, and when the internet is used")
             SheetAction(Glyph.Shield, "Backup & Export", { nav.navigate(Routes.BACKUP) }, Modifier.testTag("open-backup"))
         }
         PaperGroup("About") {
-            SheetAction(Glyph.Info, "Touch Recipe ${BuildConfig.VERSION_NAME}", { nav.navigate(Routes.ABOUT) }, Modifier.testTag("open-about"), "Mundy Morning Studios · Open-source notices")
+            SheetAction(Glyph.Info, "Touch Recipe ${BuildConfig.VERSION_NAME}", { nav.navigate(Routes.ABOUT) }, Modifier.testTag("open-about"), "Mundy Morning Studios, open-source notices")
             SheetAction(Glyph.Trash, "Delete everything", { wipe = true }, Modifier.testTag("wipe"), "Empties the app, as if it were new.", danger = true)
         }
     }
@@ -203,6 +205,7 @@ fun AboutScreen(c: AppContainer, nav: NavController) {
             Handwritten("for the recipes that make a family", size = 23.sp, align = TextAlign.Center)
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Mundy Morning Studios", Modifier.padding(top = 6.dp), color = p.soft, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
         }
+        SheetAction(Glyph.Lock, "Privacy policy", { nav.navigate(Routes.PRIVACY) }, note = "What is kept, and when the internet is used")
         PaperGroup("Open-source notices", note = "Touch Recipe is built with the work of many generous people. Tap a line to read its license.", gap = 2.dp) {
             list.forEach { n ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Reads the license", role = Role.Button) { nav.navigate(Routes.notice(n.file)) }.padding(vertical = 7.dp).testTag("notice:${n.file}"), verticalAlignment = Alignment.CenterVertically) {
@@ -211,6 +214,36 @@ fun AboutScreen(c: AppContainer, nav: NavController) {
                 }
             }
         }
+    }
+}
+
+// ---- Privacy ----
+
+@Serializable private class PrivacyPart(val icon: String, val title: String, val text: List<String>)
+@Serializable private class PrivacyText(val title: String, val of: String, val date: String, val lead: String, val short: String, val sections: List<PrivacyPart>)
+private val privacyIcons = mapOf("Home" to Glyph.Home, "Globe" to Glyph.Globe, "Camera" to Glyph.Camera, "Mic" to Glyph.Mic, "Copies" to Glyph.Copies, "Shield" to Glyph.Shield, "Lock" to Glyph.Lock, "Trash" to Glyph.Trash, "People" to Glyph.People, "Quill" to Glyph.Quill)
+
+/** The privacy policy. Both apps and the page for the website (docs/store/privacy-policy.html) are made from one text, and it is part of the app so it can be read without the internet. */
+@Composable
+fun PrivacyScreen(nav: NavController) {
+    val p = paperNow; val context = LocalContext.current
+    val text by produceState<PrivacyText?>(null) { value = withContext(Dispatchers.IO) { noticeJson.decodeFromString<PrivacyText>(context.assets.open("privacy.json").use { it.readBytes().decodeToString() }) } }
+    UtilityPage("Privacy policy", { nav.goBackOr(Routes.SETTINGS) }) {
+        val t = text ?: return@UtilityPage
+        Column(Modifier.padding(end = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Handwritten(t.lead, size = 27.sp); Words(t.short) }
+        Column(Modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = 41).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            t.sections.forEachIndexed { i, s ->
+                if (i > 0) HorizontalDivider(color = p.line)
+                Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Ink(privacyIcons[s.icon] ?: Glyph.Info, p.accent, 24.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.title, Modifier.semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 24.sp)
+                        s.text.forEach { Words(it) }
+                    }
+                }
+            }
+        }
+        Words("${t.of}. ${t.date}.", soft = true)
     }
 }
 

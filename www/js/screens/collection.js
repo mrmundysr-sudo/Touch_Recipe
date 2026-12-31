@@ -37,7 +37,7 @@ export function categoriesSheet(ctx, id) {
 }
 
 export function collectionScreen(params, ctx, nav) {
-  const st = (params.__vm ||= { query: '', category: null, favoritesOnly: false, familyOnly: false, sort: SORT_KEYS.includes(ctx.prefs.sortOrder) ? ctx.prefs.sortOrder : 'RECENT', searchOpen: !!params.search, top: 0 });
+  const st = (params.__vm ||= { query: params.query ?? '', category: null, favoritesOnly: false, familyOnly: false, sort: SORT_KEYS.includes(ctx.prefs.sortOrder) ? ctx.prefs.sortOrder : 'RECENT', searchOpen: !!params.search, top: 0 });
   const only = (what = {}) => { Object.assign(st, { category: null, favoritesOnly: false, familyOnly: false }, what); rerender(); };
   const setSort = (s) => { st.sort = s; ctx.prefs.sortOrder = s; rerender(); };
   const tabLabels = h('div'), list = h('div', { class: 'scroll-y ia', 'data-testid': 'recipe-list', style: 'flex:1;min-height:0;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent)', onscroll: () => { st.top = list.scrollTop; } }), searchBox = h('div');

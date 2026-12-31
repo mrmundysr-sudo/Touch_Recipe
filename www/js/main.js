@@ -20,7 +20,7 @@ export const routes = {
 const LATE = {
   [Routes.COOK]: ['cook', 'cookScreen'], [Routes.IMPORT]: ['import', 'importScreen'], [Routes.REVIEW]: ['review', 'reviewScreen'], [Routes.PLANNER]: ['planner', 'plannerScreen'], [Routes.GROCERY]: ['grocery', 'groceryScreen'],
   [Routes.RESCUE]: ['rescue', 'rescueScreen'], [Routes.UNFINISHED]: ['unfinished', 'unfinishedScreen'], [Routes.ORIGINAL]: ['unfinished', 'originalScreen'], [Routes.PHOTO_REVIEW]: ['photoreview', 'photoReviewScreen'], [Routes.COUPONS]: ['coupons', 'couponsScreen'], [Routes.RECORDING]: ['recording', 'recordingScreen'],
-  [Routes.SETTINGS]: ['utility', 'settingsScreen'], [Routes.CATEGORIES]: ['utility', 'categoriesScreen'], [Routes.THEMES]: ['utility', 'themesScreen'], [Routes.HELP]: ['utility', 'helpScreen'], [Routes.PRINT]: ['utility', 'printScreen'], [Routes.LICENSES]: ['utility', 'aboutScreen'],
+  [Routes.PRIVACY]: ['utility', 'privacyScreen'], [Routes.SETTINGS]: ['utility', 'settingsScreen'], [Routes.CATEGORIES]: ['utility', 'categoriesScreen'], [Routes.THEMES]: ['utility', 'themesScreen'], [Routes.HELP]: ['utility', 'helpScreen'], [Routes.PRINT]: ['utility', 'printScreen'], [Routes.LICENSES]: ['utility', 'aboutScreen'],
   [Routes.BACKUP]: ['backup', 'backupScreen'], [Routes.TOOLS]: ['tools', 'toolsScreen'], [Routes.FAMILY]: ['family', 'familyScreen'], [Routes.VERSIONS]: ['keeping', 'versionsScreen'], [Routes.DELETED]: ['keeping', 'deletedScreen'], [Routes.SEND]: ['sharing', 'sendScreen'], [Routes.RECEIVE]: ['sharing', 'receiveScreen'],
 };
 /** The pages behind the kitchen. One that can't be loaded never keeps the others from working. */
@@ -58,6 +58,7 @@ import { SafetyCopies } from './data/copies.js';
 import { Housekeeping } from './data/housekeeping.js';
 import { EditorStore, ImportSession } from './data/atwork.js';
 import { openLibrary, watchSaving } from './data/safekeeping.js';
+import { BrowserNative } from './data/browser.js';
 export async function boot({ backend = new IdbBackend(), storage = globalThis.localStorage } = {}) {
   const prefs = new Prefs(storage);
   applyTheme(prefs);
@@ -75,7 +76,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   let appInfo = null; try { appInfo = await plugin('App')?.getInfo?.(); } catch { /* browser */ }
   const copies = new SafetyCopies({ repo, prefs }), editor = new EditorStore(drafts), importSession = new ImportSession(drafts, editor);
   await Promise.all([editor.load(), importSession.load()]).catch((e) => console.error(e));   // what was being worked on when the app was closed
-  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, copies, secondCopy, broughtBack, week: weekState, editor, importSession, pending: { share: null } };
+  const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, copies, secondCopy, broughtBack, week: weekState, editor, importSession, browser: new BrowserNative(), pending: { share: null } };
   ctx.housekeeping = new Housekeeping(ctx);
   const host = h('div', { id: 'host', style: 'position:absolute;inset:0' });
   root.append(host);

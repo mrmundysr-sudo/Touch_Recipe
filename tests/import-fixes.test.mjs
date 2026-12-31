@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
 import * as Web from '../www/js/engine/webextract.js';
 import * as Text from '../www/js/engine/textparser.js';
-import { ImportService } from '../www/js/data/importer.js';
+import { ImportService, WEB_WORDS, answered, unreachable } from '../www/js/data/importer.js';
 import { ImportMethod, Confidence } from '../www/js/engine/models.js';
 
 Web.setHtmlParser((html) => parseHTML(/<html[\s>]/i.test(html) ? html : `<html><head></head><body>${html}</body></html>`).document);
@@ -105,4 +105,29 @@ test('PDF import re-reads the pages by OCR when the text layer is damaged, and k
   assert.equal((await svc2.fromPdf(new Blob(['x']), () => {})).recipe.title, 'Southern "ied Chicken');
   const svc3 = new ImportService({ photos: null, ocr: { recognizePdf: async () => ({ text: clean, pages: 2 }) } });
   assert.equal((await svc3.fromPdf(new Blob(['x']), () => {})).recipe.title, 'Southern Fried Chicken');
+});
+
+/** "Keep it as a picture" on a card whose writing no reader can make out: the photographs are kept exactly as they were taken, all of them or none. */
+test('a card nobody’s reader can make out is kept as it was photographed, or not at all', async () => {
+  const kept = new Map(); let room = 9, n = 0; const originals = { saveFile: async (f, ext) => { if (room-- <= 0) throw new Error('the phone is full'); const name = `card${n++}.${ext}`; kept.set(name, f); return name; }, deleteFile: async (name) => { kept.delete(name); } };
+  const before = globalThis.createImageBitmap, shout = console.error; globalThis.createImageBitmap = async (f) => { if (f.size === 0) throw new Error('not a picture'); return { close() {} }; }; console.error = () => {};
+  try {
+    const s = new ImportService({ originals, clock: () => 1_700_000_000_000 }), front = new Blob(['front of the card'], { type: 'image/jpeg' }), back = new Blob(['back'], { type: 'image/png' });
+    const d = await s.keepPictures([front, back]); assert.deepEqual(d.source, { ...d.source, kind: 'IMAGE', files: ['card0.jpg', 'card1.png'], capturedAt: 1_700_000_000_000 }); assert.equal(kept.get('card0.jpg'), front, 'the very photograph, not a smaller copy');
+    assert.equal(d.method, ImportMethod.MANUAL); assert.equal(d.recipe.title, ''); assert.equal(d.recipe.ingredients.length, 0);
+    room = 1; await assert.rejects(s.keepPictures([front, back]), /could not be kept/); assert.equal(kept.size, 2, 'half a card is not left behind'); room = 9; await assert.rejects(s.keepPictures([front, new Blob([])]), /could not be kept/); assert.equal(kept.size, 2);
+  } finally { globalThis.createImageBitmap = before; console.error = shout; }
+});
+
+/** An address that leads nowhere is said in plain words, the same on both phones (Android: ImportFixesTest, data/Fetcher.kt). */
+test('why an address did not work: nothing there, no such website, no connection, trouble at the website', () => {
+  assert.deepEqual(answered(404), { kind: 'failure', message: WEB_WORDS.noPage, wrongAddress: true }); assert.equal(answered(410).wrongAddress, true); assert.equal(answered(403).kind, 'blocked'); assert.equal(answered(429).kind, 'blocked');
+  assert.equal(answered(500).message, WEB_WORDS.trouble); assert.equal(answered(502).wrongAddress, undefined); assert.match(answered(418).message, /\(418\)/);
+  assert.deepEqual(unreachable('A server with the specified hostname could not be found.', true), { kind: 'failure', message: WEB_WORDS.noSite, wrongAddress: true });
+  assert.equal(unreachable('A server with the specified hostname could not be found.', false).offline, true, 'without a connection the address is not to blame'); assert.equal(unreachable('The Internet connection appears to be offline.', true).offline, true);
+  assert.equal(unreachable('The request timed out.', true).message, WEB_WORDS.slow); assert.equal(unreachable('The request timed out.', true).offline, undefined); assert.match(unreachable('An SSL error has occurred', true).message, /secure connection/);
+  const kt = fs.readFileSync(new URL('../app/src/main/java/com/mundymorning/touchrecipe/data/Fetcher.kt', import.meta.url), 'utf8'); for (const w of Object.values(WEB_WORDS)) assert.ok(kt.includes(`"${w}"`), `Android says it too: ${w}`);
+});
+test('a wrong address is told apart all the way to the import page', async () => {
+  const s = new ImportService({ fetcher: { fetchPage: async () => answered(404) } }); const p = await s.probeUrl('https://example.com/recipe'); assert.equal(p.structured, false); assert.equal(p.failure.wrongAddress, true); assert.equal(p.failure.userMessage, WEB_WORDS.noPage);
 });

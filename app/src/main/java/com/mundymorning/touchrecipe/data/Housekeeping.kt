@@ -53,7 +53,7 @@ class Housekeeping(private val c: AppContainer) {
         TimerAlarm.cancelAll(c.context)
         c.repo.clearEverything()
         c.db.categories().clear(); c.repo.ensureSeeded()
-        withContext(Dispatchers.Main.immediate) { c.eraseShopping() }
+        withContext(Dispatchers.Main.immediate) { c.eraseShopping(); forgetVisits() }
         c.prefs.saveTimers(emptyList())
         c.editor.clear(); c.unsaved.eraseAll(); c.importSession.clear(); c.drafts.eraseAll()
         if (copy == null) { c.backup.safety.eraseAll(); c.originals.eraseAll(); c.photos.all().forEach { it.delete() } }
@@ -61,6 +61,9 @@ class Housekeeping(private val c: AppContainer) {
         c.prefs.recordBackup(0L, 0)
         copy
     }
+
+    /** Websites opened inside the app leave cookies and stored pages behind, as they do in any browser. A phone without a web view has none. */
+    private fun forgetVisits() = runCatching { android.webkit.CookieManager.getInstance().run { removeAllCookies(null); flush() }; android.webkit.WebStorage.getInstance().deleteAllData() }
 
     private companion object { const val WEEK_MS = 7L * 24 * 3600 * 1000 }
 }

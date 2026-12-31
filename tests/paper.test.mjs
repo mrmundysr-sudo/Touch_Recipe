@@ -27,6 +27,12 @@ test('words stand out from their paper in every theme', () => {
   }
 });
 
+test('one privacy policy for both apps and the website', (t) => {
+  const r = spawnSync('python3', [path.join(root, 'tools/build_privacy.py'), '--check'], { encoding: 'utf8' });
+  if (r.error) return t.skip('python3 is not here');
+  assert.equal(r.status, 0, r.stderr);
+});
+
 test('the icons are the ones drawn for Android', (t) => {
   const r = spawnSync('python3', [path.join(root, 'tools/glyph_icons.py'), '--check'], { encoding: 'utf8' });
   if (r.error) return t.skip('python3 is not here');

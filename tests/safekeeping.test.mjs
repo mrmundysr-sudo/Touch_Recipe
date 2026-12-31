@@ -159,7 +159,8 @@ test('a way back from the second copy that is interrupted begins again at the ne
 test('a second copy that was cut short never costs the last good one, and "delete everything" empties it', async () => {
   const fs = new Disk(), a = await home(), second = new SecondCopy({ ...a, fs, clock: now }); await family(a); await second.write();
   fs.sick = true; await a.repo.saveRecipe(rec('late', 'Late')); await assert.rejects(second.write()); assert.equal((await new SecondCopy({ ...a, fs }).find()).recipes, 2); fs.sick = false; await second.write(); assert.equal((await second.find()).recipes, 3);
-  const kept = await new Housekeeping({ ...a, secondCopy: second }, now).eraseEverything(true); assert.equal(kept.recipes, 3); assert.equal(a.repo.recipeCount(), 0); assert.ok(await a.photos.exists('rose.jpg'), 'the safety copy still needs it');
+  let forgotten = 0; const browser = { forgetVisits: async () => { forgotten++; } };   // the websites that were opened in the app
+  const kept = await new Housekeeping({ ...a, secondCopy: second, browser }, now).eraseEverything(true); assert.equal(kept.recipes, 3); assert.equal(forgotten, 1); assert.equal(a.repo.recipeCount(), 0); assert.ok(await a.photos.exists('rose.jpg'), 'the safety copy still needs it');
   await a.copies.restore(kept.id); assert.equal(a.repo.recipeCount(), 3); await new Housekeeping({ ...a, secondCopy: second }, now).eraseEverything(false);
   assert.equal((await a.photos.all()).length + (await a.backend.originalNames()).length + (await a.backend.keptIds()).length + (await a.copies.all()).length, 0); assert.equal((await second.find()).recipes, 0); assert.ok(![...fs.files.keys()].some((k) => /jpg|history/.test(k)));
 });

@@ -40,3 +40,36 @@ Measured 2026-11-11 (same pages, same scoring, before -> after): complete import
 ## Functional update tests (2026-11-12)
 `RescueTest`, `RecipeImagesTest` (pure Kotlin), `ImageImportTest` (Robolectric with real graphics), additions to `DataTest` and `FlowsTest`. See `docs/knowledge/reports/2026-11-12-functional-update.md` for what each covers. CI ends its log with `FAILED-TEST` lines and a `TEST-TOTALS` line. Device checks that no automated test replaces are in the Samsung checklist in that report.
 
+## 1.6.0 (December 2026)
+
+### On a computer
+| What | Command | Notes |
+|---|---|---|
+| Android rules, data and pages | `./gradlew :app:testDebugUnitTest` | Compose's runtime 1.9.5 is used **for the tests only** (`testImplementation`): 1.8.2 loses about 6 percent of the changes that another thread reports (`ui/ChangesFromOtherThreadsTest.kt` provokes it). On a phone everything is reported from the main thread. |
+| iPhone engine and data | `npm test` | |
+| iPhone pages | `NODE_PATH=$(npm root -g) SHOTS=<folder> node tools/e2e*.cjs` (15 files, one at a time) | in a phone-sized Chromium; Chromium is no proof for WebKit, see the tour below |
+| Android 8.0 and 9 | part of the first row (`data/OldPhonesTest.kt` repeats the data tests on both) | on these versions every backup, restore and safety copy of 1.5.1 fails |
+
+New test classes worth knowing: `SafekeepingTest` (history, merging, restoring, interrupted work), `ShareTest`, `TimerAlarmTest`, `MealRemindersTest`, `PolishTest` (aisles, amounts), `KitchenNotesTest` (slip on the counter, holidays, still lifes), `PaperDetailsTest`, `BringingInTest`, `CookbookFlowsTest`, `DrawerTest`, `RegressionsTest` (faults that were in 1.5.1), `PagesShotsTest` (pictures of every page into `app/build/screens`); on the iPhone side `safekeeping`, `family`, `kitchen`, `paper`, `shopsay`, `awake`, `atwork`, `stepfit`, `import-fixes`.
+
+**Shared examples.** Both apps are tested against the same files, so they cannot drift apart: `tests/fixtures/aisles.json` (473 groceries), `scaled.json` (amounts for other servings), `search.json`, `stills.json`, `counter.json` (the slip on the counter), `holidays.json` (336 dates), `web-recipe.html`, `backup/iphone.json`, `backup/odd.json`. `tests/paper.test.mjs` compares colours and icons with the Android sources, `tests/import-fixes.test.mjs` the words for a web address that does not work.
+
+### On virtual phones
+`tools/device/README.md` describes the walk: a script finds things on the screen, taps, types and swipes like a finger, and takes a picture of every page. `tools/device/run.txt` lists what to try and on which Android; pushing a change of that file to `claude-premium-polish` starts `.github/workflows/device-walk.yml` (22 virtual phones side by side, nothing is published).
+
+| Area | What it proves |
+|---|---|
+| `upgrade` | 1.5.1 with 41 recipes, 36 pictures, plan, groceries, a running timer; this version installed over it; everything compared field by field, pictures by checksum |
+| `android_backup` | the app is removed and brought back from Android's own backup |
+| `restart`, `bell` | timers after the phone was switched off and on; how punctual the bell is with the app closed, and with the phone in deep sleep, without the exact-alarm permission |
+| `engines` | the rules' and data tests run on the phone itself (regular expressions and SQLite differ from a computer's) and `RealPhoneTest` (text recognition, PDF, printing) |
+| `websites` | real recipe pages, fetched by the app from the internet; several sites ask GitHub's computers to prove that a person is reading |
+| `collection` … `drawer`, `sharing`, `printing`, `bringing_in` | every page, in light, dark, at 150 percent text, on tablets upright and sideways |
+
+Lines worth looking for in a log: `ok`/`FAIL`, `ACCESS` (something that can be tapped but has no spoken name or is smaller than 44 dp; things half covered by a message slip or cut off at the edge of a sideways row are false alarms), `BELL`, `MEASURED`, `MEMORY`, `RESULT`.
+
+### In the iPhone simulator
+`gh workflow run ios-check.yml --ref <branch>` compiles the Swift and runs the tour (`www/js/tour.js`, `tools/iphone/tour.sh`): 10 checks and about 34 pictures.
+
+### Still to be done by hand
+Real camera pictures of real cards, voice control in a real kitchen, receiving a file over Messages and AirDrop, TalkBack and VoiceOver by somebody who uses them, a real printer, and a few weeks of ordinary use.

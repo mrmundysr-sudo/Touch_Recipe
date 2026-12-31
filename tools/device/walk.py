@@ -228,7 +228,7 @@ def groceries(w, a):
             seen.update(new); w.down(0.4)
         w.shot("groceries-down"); said = list(seen.values())
         odd = [v for v in said if re.search(r"(^|[ ,])[/⁄]|\b(\d+)-\2\b", v)]; assert not odd, odd
-        roast = [v for v in said if "small potatoes" in v.lower()]; assert any("1½ lb" in v for v in roast), roast or said
+        potatoes = [v for v in said if "potatoes" in v.lower()]; assert any("3½ lb" in v for v in potatoes), potatoes or said          # 1½ lb for the roast and the 2 lb typed by hand
         return "; ".join(said)[:600]
 
     def tick():
@@ -256,8 +256,11 @@ def bringing_in(w, a):
 
     def web():
         """A page with a recipe in it (one written for these tests), by its web address: title, amounts, steps and photo arrive without any help."""
-        w.address("https://raw.githubusercontent.com/mrmundysr-sudo/Touch_Recipe/claude-premium-polish/tests/fixtures/web-recipe.html")
-        w.wait("#result-continue", seconds=60); time.sleep(1.5 * SLOW); w.shot("import-web"); said = w.text_of("#result-headline"); w.reach("#result-continue"); w.tap("#result-continue"); w.wait("#title-field"); w.shot("import-web-review"); title = w.text_of("#title-field")
+        w.address(f"https://raw.githubusercontent.com/mrmundysr-sudo/Touch_Recipe/{os.environ.get('GITHUB_SHA') or 'claude-premium-polish'}/tests/fixtures/web-recipe.html")
+        seen = w.wait("#result-continue", "#title-field", seconds=60); time.sleep(1.5 * SLOW); said = "straight to looking it over"
+        if seen == "#result-continue":
+            w.shot("import-web"); said = w.text_of("#result-headline"); w.reach("#result-continue"); w.tap("#result-continue"); w.wait("#title-field")
+        w.shot("import-web-review"); title = w.text_of("#title-field")
         assert "Harbor Street Fish Chowder" in title, title
         w.tap("#art:save"); w.wait("#ingredient-list", seconds=40); time.sleep(1 * SLOW); w.shot("import-web-saved"); return f"{said}: {title}"[:160]
 
@@ -271,6 +274,7 @@ def bringing_in(w, a):
         for y in (0.42, 0.5, 0.58, 0.66):                                       # one swipe to the right along a line keeps its words
             w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
         time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.text_of("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
+        w.back(); w.wait("#browser-stay"); w.shot("browser-leave"); w.tap("#browser-stay"); time.sleep(0.6 * SLOW); assert w.text_of("#browser-done") == said, "Back must not lose the words that were picked"
         w.tap("#browser-done"); seen = w.wait("#result-continue", "#title-field", "#markup-done", seconds=60); w.shot("import-picked"); return f"{said}, then {seen}"
 
     def by_hand():
@@ -290,7 +294,7 @@ def bringing_in(w, a):
     w.step("Writing one by hand, interrupted", by_hand)
 
 
-SITES = ["https://www.recipetineats.com/spaghetti-bolognese/", "https://cookieandkate.com/best-lentil-soup-recipe/", "https://www.kingarthurbaking.com/recipes/simply-perfect-pancakes-recipe", "https://www.budgetbytes.com/naan/",
+SITES = ["https://www.recipetineats.com/pancake-recipe/", "https://cookieandkate.com/best-lentil-soup-recipe/", "https://www.kingarthurbaking.com/recipes/classic-chocolate-chip-cookies-recipe", "https://www.budgetbytes.com/naan/",
          "https://sallysbakingaddiction.com/best-banana-bread-recipe/", "https://www.bbcgoodfood.com/recipes/easy-pancakes", "https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/", "https://www.inspiredtaste.net/24593/essential-pancake-recipe/"]
 
 
@@ -300,11 +304,14 @@ def websites(w, a):
     read = []
 
     def one(url):
-        name = re.sub(r"^https://(www\.)?|/.*", "", url); w.address(url); seen = w.wait("#result-continue", "#browser-done", "#import-error", seconds=70); time.sleep(1 * SLOW)
+        name = re.sub(r"^https://(www\.)?|/.*", "", url); w.address(url); seen = w.wait("#result-continue", "#title-field", "#browser-done", "#browser-checking", "#import-error", seconds=70); time.sleep(1 * SLOW)
+        if seen == "#title-field":                                              # everything was on the page: it opens to be looked over, and is saved
+            title = w.text_of("#title-field"); w.shot(f"web-{name}"); w.tap("#art:save"); w.wait("#ingredient-list", seconds=60); time.sleep(1.5 * SLOW); w.shot(f"web-{name}-saved"); read.append(name)
+            nodes = w.nodes(); facts = [n.words for n in nodes if re.search(r"^(Prep|Cook|Total) time|^Serves|^Photo of", n.words)]; w.home(); return f"{title}: {'; '.join(facts)[:200]}"
         if seen == "#result-continue":
             w.shot(f"web-{name}"); nodes = w.nodes(); said = " ".join(n.words for n in nodes); facts = re.search(r"\d+ ingredients?.{0,40}", said); read.append(name)
             w.reach("Discard"); w.tap("Discard"); time.sleep(0.6 * SLOW); w.home(); return f"{w.text_of('#result-headline')} {facts[0] if facts else said[:80]}".strip()
-        said = w.text_of("#import-error") or "it only opens for a real browser, so the app opened its own there"; w.shot(f"web-{name}"); time.sleep(6 * SLOW); brought = w.sees("#browser-recipe", "#result-continue"); w.shot(f"web-{name}-later")
+        said = w.text_of("#import-error") or "it only opens for a real browser, so the app opened its own there"; w.shot(f"web-{name}"); time.sleep(6 * SLOW); brought = w.sees("#browser-recipe", "#result-continue", "#title-field"); waits = w.sees("#browser-checking"); w.shot(f"web-{name}-later"); said += "; the website is still making sure that a person is reading, and the app says so" if waits else ""
         w.stop(); w.start(); w.wait("#art:stove", seconds=60); return f"{said[:120]}{' and found the recipe on the page: ' + brought if brought else ''}"
     for url in SITES:
         w.step("From " + re.sub(r"^https://(www\.)?|/.*", "", url), lambda u=url: one(u))
@@ -431,8 +438,11 @@ def restart(w, a):
         while not set_again and time.time() < end:
             set_again = sh(f"dumpsys alarm | grep -A4 '{w.p}' | grep -m1 -B1 -A3 TimerReceiver"); time.sleep(3)
         w.eyes.start(); assert set_again, "no alarm for the timer after the restart"
-        w.start(); w.wait("#art:stove", seconds=60); w.home(); time.sleep(1 * SLOW); w.shot("restart-kitchen"); w.tap("#art:stove"); w.wait("#clock-face"); time.sleep(0.6 * SLOW); now = w.text_of("#clock-face"); w.shot("restart-cook"); passed = time.time() - began
-        m, s = (int(x) for x in re.search(r"(\d+):(\d\d)", now).groups()); m0, s0 = (int(x) for x in re.search(r"(\d+):(\d\d)", left).groups()); wrong = abs((m0 * 60 + s0) - passed - (m * 60 + s)); assert wrong < 6, f"{left} before, {passed:.0f} s later {now}"
+        w.start(); w.wait("#art:stove", seconds=60); w.home(); time.sleep(1 * SLOW); w.shot("restart-kitchen"); w.tap("#art:stove"); w.wait("#clock-face"); time.sleep(0.6 * SLOW)
+        # reading the screen takes a moment, on a slow machine many seconds; the clock was read some time between asking and the answer
+        ask2 = time.time(); now = w.text_of("#clock-face"); got2 = time.time(); w.shot("restart-cook")
+        m, s = (int(x) for x in re.search(r"(\d+):(\d\d)", now).groups()); m0, s0 = (int(x) for x in re.search(r"(\d+):(\d\d)", left).groups()); gone = (m0 * 60 + s0) - (m * 60 + s); least, most = ask2 - began, got2 - asked
+        assert least - 3 <= gone <= most + 3, f"{left} before, {now} after {least:.0f} to {most:.0f} s"
         w.key(3); w.until = began + m0 * 60 + s0; return f"back after {up:.0f} s, the alarm was set again by itself, the clock is right ({now})"
 
     def rings():

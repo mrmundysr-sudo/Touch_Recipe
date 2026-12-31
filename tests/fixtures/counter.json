@@ -1,0 +1,38 @@
+{
+  "about": "What the slip on the kitchen counter says. Read by both apps (KitchenNotesTest.kt and tests/kitchen.test.mjs), so a family with two kinds of phones is told the same. 'use' names the recipes below that are in the kitchen.",
+  "recipes": [
+    {"id": "roast", "title": "Sunday Pot Roast", "photo": "a.jpg", "prepMinutes": 20, "cookMinutes": 180, "directions": [{"text": "Meat", "header": true}, {"text": "Brown it."}, {"text": "Braise it."}]},
+    {"id": "cookies", "title": "Molasses Cookies", "photo": "b.jpg", "family": {"from": "Grandma Rose", "occasion": "Every Christmas Eve"}},
+    {"id": "pie", "title": "Xmas Mince Pie"},
+    {"id": "snow", "title": "Snow Day Soup", "family": {"memories": [{"id": "m1", "date": "2024-12-18", "text": "Snowed in, all twelve of us.\nWe sang."}, {"id": "m2", "date": "2025-12-17", "text": "x"}, {"id": "m3", "date": "", "text": "undated"}, {"id": "m4", "date": "2026-12-18", "text": "today"}]}},
+    {"id": "leap", "title": "Leap Day Stew", "family": {"memories": [{"id": "l1", "date": "2024-02-29", "text": "The odd day."}]}},
+    {"id": "nameless", "title": "  ", "directions": [{"text": "Stir."}]}
+  ],
+  "cases": [
+    {"now": "2026-12-18T16:00", "use": ["roast"], "expect": null},
+    {"now": "2026-12-18T16:00", "use": ["roast", "cookies"], "meals": [{"date": "2026-12-18", "recipeId": "roast"}], "cooking": "roast", "step": 1, "expect": {"kind": "COOKING", "key": "cooking:roast", "lead": "On the stove", "title": "Sunday Pot Roast", "detail": "Step 2 of 2", "recipeId": "roast"}},
+    {"now": "2026-12-18T16:00", "use": ["nameless"], "cooking": "nameless", "step": 7, "expect": {"kind": "COOKING", "key": "cooking:nameless", "lead": "On the stove", "title": "Untitled recipe", "detail": "Step 1 of 1", "recipeId": "nameless"}},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "cooking": "gone", "copied": 7, "writing": "Aunt Jo’s Pickles", "expect": {"kind": "COPIED", "key": "copied:7", "lead": "You copied a web address", "title": "Bring in its recipe?", "detail": ""}},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "writing": "", "checking": "Pancakes", "expect": {"kind": "WRITING", "key": "writing:w", "lead": "Not saved yet", "title": "A recipe without a name", "detail": "Carry on writing"}},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "checking": "Pancakes", "unsaved": 9, "firstRecipe": "2026-09-01", "expect": {"kind": "CHECKING", "key": "checking:c", "lead": "Just brought in", "title": "Pancakes", "detail": "Look it over and save it"}},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "meals": [{"date": "2026-12-18", "recipeId": "roast"}], "unsaved": 9, "firstRecipe": "2026-09-01", "expect": {"kind": "BACKUP", "key": "backup", "lead": "Keep them safe", "title": "9 recipes are not in a backup", "detail": "Make a copy now"}},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "unsaved": 9, "firstRecipe": "2026-12-18", "expect": null},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "unsaved": 9, "backedUp": "2026-12-10", "firstRecipe": "2026-09-01", "expect": null},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "unsaved": 9, "backedUp": "2026-12-01", "firstRecipe": "2026-09-01", "expect": {"kind": "BACKUP", "key": "backup", "lead": "Keep them safe", "title": "9 recipes are not in a backup", "detail": "Make a copy now"}},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "unsaved": 1, "backedUp": "2026-10-01", "expect": {"kind": "BACKUP", "key": "backup", "lead": "Keep them safe", "title": "1 recipe is not in a backup", "detail": "Make a copy now"}},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "unsaved": 0, "backedUp": "2020-01-01", "expect": null},
+    {"now": "2026-12-18T07:05", "use": ["roast"], "meals": [{"date": "2026-12-18", "title": "Oatmeal", "slot": "BREAKFAST"}, {"date": "2026-12-18", "recipeId": "roast"}], "expect": {"kind": "MEAL", "key": "meal:2026-12-18:BREAKFAST", "lead": "For breakfast", "title": "Oatmeal", "detail": ""}},
+    {"now": "2026-12-18T12:05", "use": ["roast"], "meals": [{"date": "2026-12-18", "title": "Oatmeal", "slot": "BREAKFAST"}, {"date": "2026-12-18", "recipeId": "roast"}, {"date": "2026-12-18", "title": "Peas", "position": 1}], "expect": {"kind": "MEAL", "key": "meal:2026-12-18:DINNER", "lead": "Tonight", "title": "Sunday Pot Roast", "detail": "With Peas, takes 3 hr 20 min", "recipeId": "roast"}},
+    {"now": "2026-12-18T12:05", "use": ["roast"], "meals": [{"date": "2026-12-18", "title": "Soup", "slot": "LUNCH", "id": "1"}, {"date": "2026-12-18", "title": "Bread", "slot": "LUNCH", "position": 1, "id": "2"}, {"date": "2026-12-18", "title": "Apples", "slot": "LUNCH", "position": 2, "id": "3"}], "expect": {"kind": "MEAL", "key": "meal:2026-12-18:LUNCH", "lead": "For lunch", "title": "Soup", "detail": "And 2 more"}},
+    {"now": "2026-12-18T19:00", "use": ["roast"], "meals": [{"date": "2026-12-18", "recipeId": "roast", "cooked": true}, {"date": "2026-12-18", "title": "Popcorn", "slot": "SNACK"}, {"date": "2026-12-18", "recipeId": "deleted"}, {"date": "2026-12-19", "recipeId": "roast"}], "expect": null},
+    {"now": "2026-12-18T16:00", "use": ["roast", "snow", "cookies"], "expect": {"kind": "MEMORY", "key": "memory:m1:2026-12-18", "lead": "2 years ago today", "title": "Snow Day Soup", "detail": "Snowed in, all twelve of us.", "recipeId": "snow"}},
+    {"now": "2025-02-28T16:00", "use": ["leap"], "expect": {"kind": "MEMORY", "key": "memory:l1:2025-02-28", "lead": "A year ago today", "title": "Leap Day Stew", "detail": "The odd day.", "recipeId": "leap"}},
+    {"now": "2028-02-28T16:00", "use": ["leap"], "expect": null},
+    {"now": "2026-12-18T16:00", "use": ["roast", "cookies"], "expect": {"kind": "HOLIDAY", "key": "holiday:CHRISTMAS:2026", "lead": "Christmas is in 7 days", "title": "Molasses Cookies", "detail": "Every Christmas Eve", "recipeId": "cookies"}},
+    {"now": "2026-12-24T16:00", "use": ["roast", "cookies", "pie"], "expect": {"kind": "HOLIDAY", "key": "holiday:CHRISTMAS:2026", "lead": "Christmas is tomorrow", "title": "2 family recipes for it", "detail": "Molasses Cookies · Xmas Mince Pie", "query": "christmas"}},
+    {"now": "2026-12-25T09:00", "use": ["pie"], "expect": {"kind": "HOLIDAY", "key": "holiday:CHRISTMAS:2026", "lead": "Christmas is today", "title": "Xmas Mince Pie", "detail": "", "recipeId": "pie"}},
+    {"now": "2026-12-14T09:00", "use": ["cookies"], "expect": null},
+    {"now": "2026-12-18T16:00", "use": ["roast", "snow", "cookies"], "hide": ["MEMORY"], "expect": {"kind": "HOLIDAY", "key": "holiday:CHRISTMAS:2026", "lead": "Christmas is in 7 days", "title": "Molasses Cookies", "detail": "Every Christmas Eve", "recipeId": "cookies"}},
+    {"now": "2026-12-18T16:00", "use": ["cookies"], "hide": ["HOLIDAY"], "expect": null}
+  ]
+}

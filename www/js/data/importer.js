@@ -12,7 +12,7 @@ import { tidyAmounts } from '../engine/quantity.js';
 import { hasUnsureWords } from '../engine/assistant.js';
 
 export class ImportFailure extends Error {
-  constructor(userMessage, { retryable = false, offline = false, blocked = false } = {}) { super(userMessage); this.userMessage = userMessage; this.retryable = retryable; this.offline = offline; this.blocked = blocked; }
+  constructor(userMessage, { retryable = false, offline = false, blocked = false, wrongAddress = false } = {}) { super(userMessage); this.userMessage = userMessage; this.retryable = retryable; this.offline = offline; this.blocked = blocked; this.wrongAddress = wrongAddress; }
 }
 export class OcrUnavailable extends Error {}
 
@@ -22,6 +22,28 @@ const nativeHttp = () => (isNative() ? plugin('CapacitorHttp') : null);
 
 const b64ToBlob = (b64, type = 'application/octet-stream') => { const bin = atob(b64); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type }); };
 export const blobToB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+
+/** What a person reads when a web address leads nowhere. The Android app says the same (data/Fetcher.kt). */
+export const WEB_WORDS = {
+  noPage: 'This website has no page at that address. A letter may be missing, or the page was taken down.', noSite: 'There is no website at that address. Look for a typing mistake.',
+  offline: 'This phone has no internet connection right now. Your own recipes work without one.', trouble: 'This website has trouble right now. Try again in a little while.',
+  slow: 'The website took too long to answer. Try again in a moment.', declined: 'This website didn’t let the app read the page by itself.',
+};
+/** A website's answer that is not the page. `wrongAddress`: nothing is wrong with the phone or the website, there just is no such page. */
+export function answered(status) {
+  if ([401, 403, 429, 451, 503].includes(status)) return { kind: 'blocked', status, message: WEB_WORDS.declined };
+  if (status === 404 || status === 410) return { kind: 'failure', message: WEB_WORDS.noPage, wrongAddress: true };
+  return { kind: 'failure', message: status >= 500 ? WEB_WORDS.trouble : `The website answered with an error (${status}).` };
+}
+/** Why nothing came back at all. iOS says it in words; `online` is what the phone knows about its own connection. */
+export function unreachable(words, online = globalThis.navigator?.onLine !== false) {
+  const off = { kind: 'failure', message: WEB_WORDS.offline, offline: true };
+  if (!online || /offline/i.test(words)) return off;
+  if (/timed? ?out/i.test(words)) return { kind: 'failure', message: WEB_WORDS.slow };
+  if (/ssl|certificate|secure/i.test(words)) return { kind: 'failure', message: 'A secure connection to the site could not be made.' };
+  if (/hostname|host name|could not be found|ENOTFOUND/i.test(words)) return { kind: 'failure', message: WEB_WORDS.noSite, wrongAddress: true };
+  return { kind: 'failure', message: 'The page could not be loaded. Try again in a moment.' };
+}
 
 /** Plain user-directed HTTP GET. Does not log in, solve challenges or evade blocks: a blocked page is reported as blocked. */
 export class HttpPageFetcher {
@@ -36,15 +58,11 @@ export class HttpPageFetcher {
         const res = await fetch(url, { redirect: 'follow', headers: { Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' } });
         status = res.status; final = res.url || url; type = (res.headers.get('content-type') || '').toLowerCase(); body = await res.text();
       }
-      if ([401, 403, 429, 451, 503].includes(status)) return { kind: 'blocked', status, message: `The site declined to share this page automatically (HTTP ${status}).` };
-      if (status < 200 || status > 299) return { kind: 'failure', message: `The page answered with an error (HTTP ${status}).` };
+      if (status < 200 || status > 299) return answered(status);
       if (type && !/html|xml|text|json/.test(type)) return { kind: 'failure', message: 'That link is not a web page.' };
       return { kind: 'page', body: body.slice(0, 6 * 1024 * 1024), finalUrl: final };
     } catch (e) {
-      const m = String(e && e.message || e);
-      if (/timed? ?out/i.test(m)) return { kind: 'failure', message: 'The site took too long to answer.', offline: true };
-      if (/ssl|certificate|secure/i.test(m)) return { kind: 'failure', message: 'A secure connection to the site could not be made.' };
-      return { kind: 'failure', message: 'No internet connection, or the address could not be found.', offline: true };
+      return unreachable(String(e && e.message || e));
     }
   }
   async fetchBytes(url, maxBytes = 8 * 1024 * 1024) {
@@ -237,7 +255,7 @@ export class ImportService {
   }
   async fromUrl(raw, onStatus) {
     const url = this.normalizeUrl(raw);
-    if (!url) throw new ImportFailure("That doesn’t look like a web link. Check the address and try again.");
+    if (!url) throw new ImportFailure('That doesn’t look like a web address.', { retryable: true, wrongAddress: true });
     let host = ''; try { host = new URL(url).hostname.toLowerCase(); } catch { /* ignore */ }
     const social = socialHosts.some((s) => host === s || host.endsWith('.' + s));
     onStatus(`Contacting ${host.replace(/^www\./, '')}…`);
@@ -263,7 +281,7 @@ export class ImportService {
       return this.withPhotoCandidates(this.withSource({ ...draft, recipe: { ...draft.recipe, sourceUrl: draft.recipe.sourceUrl ?? r.finalUrl } }, { kind: 'WEB', url: r.finalUrl, text: pageText(r.body) }), onStatus);
     }
     if (r.kind === 'blocked') throw new ImportFailure(`${r.message} Open the page in your browser, copy the recipe text, and use Paste or Type Recipe — your original link will be kept if you paste it in the source field.`, { blocked: true });
-    throw new ImportFailure(r.message, { retryable: true, offline: !!r.offline });
+    throw new ImportFailure(r.message, { retryable: true, offline: !!r.offline, wrongAddress: !!r.wrongAddress });
   }
   /** A page as the browser in the app shows it, so one that opens only for a real browser is read just as well. */
   async fromPage(html, url, onStatus = () => {}) {

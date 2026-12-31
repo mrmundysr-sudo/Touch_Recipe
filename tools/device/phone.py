@@ -147,7 +147,7 @@ class Phone:
                     return found[nth]
             if time.time() > end:
                 self.shot("missing")
-                raise AssertionError(f"cannot tap {what}; there is: " + "; ".join(n.words[:40] for n in self.nodes() if n.words)[:900])
+                raise AssertionError(f"cannot tap {what} {[(n.box, n.get('bar', '')) for n in found]} on {self.w}x{self.h}; there is: " + "; ".join(n.words[:40] for n in self.nodes() if n.words)[:900])
             time.sleep(0.4 * SLOW)
 
     def swipe(self, x1, y1, x2, y2, ms=350):
@@ -170,18 +170,22 @@ class Phone:
             if box and box == was and box[1] >= 0 and box[1] < floor - 20 and box[3] <= self.h:
                 return found[0]
             was = box
-            low = (box[1] + box[3]) / 2 / self.h if box else 0                    # on a low sheet the finger has to start on the sheet: a swipe beside it closes it
+            # on a low sheet the finger has to start on the sheet (a swipe beside it closes it), but never on the bar with the buttons, which does not scroll
+            low = min((box[1] + box[3]) / 2, floor - 40) / self.h if box else 0
             self.up(0.25) if box and box[1] <= self.h * 0.05 else self.down(0.3, max(at, min(low, 0.93)))
         self.shot("missing")
         raise AssertionError(f"scrolled, but {what} never came")
 
     def write(self, words):
-        """Types on the keyboard."""
+        """Types on the keyboard, once it is there: keys that arrive before it are written twice, by it and by the app."""
+        end = time.time() + 12 * SLOW
+        while not any("inputmethod" in n.get("package", "") for n in self.nodes()) and time.time() < end:
+            time.sleep(0.4 * SLOW)
         for i, part in enumerate(words.split("\n")):
             if i:
                 self.key(66)
             if part:
-                time.sleep(0.7 * SLOW)                                                    # the keyboard has just been asked for; a key that arrives before it is written twice, by it and by the app
+                time.sleep(0.7 * SLOW)
                 self.eyes.ask("type " + part)
         time.sleep(0.5 * SLOW)
 
@@ -229,9 +233,11 @@ class Phone:
                 continue
             l, t, r, b = n.box; w, h = (r - l) / self.dp, (b - t) / self.dp; tag = n.get("resource-id", "").split(":id/")[-1]
             words = n.words or " ".join(o.words for o in nodes if o is not n and o.words and o.box[0] >= l and o.box[1] >= t and o.box[2] <= r and o.box[3] <= b)
-            if not words.strip() and w > 8 and h > 8:
+            # a card that is only half on the page has its words on the other half
+            cut = b >= self.h - 2 or any(s.get("scrollable") == "true" and s.box[0] <= l and s.box[2] >= r and (abs(s.box[3] - b) <= 2 or abs(s.box[1] - t) <= 2) for s in nodes)
+            if not words.strip() and w > 8 and h > 8 and not cut:
                 self.access.setdefault(f"no name: {re.sub(':.*', ':*', tag) or n.get('class', '?')} {w:.0f}x{h:.0f} dp", []).append(page)
-            elif min(w, h) < 43.5 and t > 0 and b < self.h - 2 and l >= 0 and r <= self.w:
+            elif min(w, h) < 43.5 and t > 0 and not cut and l >= 0 and r <= self.w:
                 self.access.setdefault(f"small: {re.sub(':.*', ':*', tag) or '-'} “{words[:30]}” {w:.0f}x{h:.0f} dp", []).append(page)
 
     def crashes(self):

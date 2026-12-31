@@ -196,7 +196,7 @@ private fun RestoreSheet(b: OpenedBackup, empty: Boolean, onDismiss: () -> Unit,
         Column(Modifier.testTag("restore-inside"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val more = v.recipes - v.names.size
             if (v.names.isNotEmpty()) Handwritten(v.names.joinToString(", ") + if (more > 0) " and $more more" else "", size = 22.sp, maxLines = 4)
-            Words(listOfNotNull(count(v.recipes, "recipe"), count(v.photos + v.originals, "picture").takeIf { v.photos + v.originals > 0 }, count(v.cookbooks, "cookbook").takeIf { v.cookbooks > 0 }, count(v.meals, "planned meal").takeIf { v.meals > 0 }).asFacts())
+            FactLine(listOfNotNull(count(v.recipes, "recipe"), count(v.photos + v.originals, "picture").takeIf { v.photos + v.originals > 0 }, count(v.cookbooks, "cookbook").takeIf { v.cookbooks > 0 }, count(v.meals, "planned meal").takeIf { v.meals > 0 }), color = p.ink, size = 16.sp)
             if (v.exportedAt > 0) Words("Made ${momentText(v.exportedAt)}", soft = true)
             if (b.missing > 0) Text("${count(b.missing, "picture")} could not be found in the file.${if (b.unread > 0) "" else " The recipes are complete."}", color = p.error, fontSize = 15.sp, lineHeight = 20.sp)
             if (b.unread > 0) Text(notRead(b.unread), color = p.error, fontSize = 15.sp, lineHeight = 20.sp)

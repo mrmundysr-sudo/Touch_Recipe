@@ -24,6 +24,34 @@ class KitchenNotesTest {
         assertTrue(Holiday.EID.on(2027)!! in LocalDate.of(2027, 3, 8)..LocalDate.of(2027, 3, 11))
     }
 
+    private fun shared(name: String) = Json.parseToJsonElement(javaClass.classLoader!!.getResourceAsStream(name)!!.readBytes().decodeToString()).jsonObject
+    private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+
+    /** tests/fixtures/holidays.json was made with other people's calendar code (pyluach, hijridate, dateutil), so it checks both apps from outside. */
+    @Test fun holidaysFallOnTheDaysCalendarsSay() {
+        var n = 0
+        for ((year, row) in shared("holidays.json")) for ((what, day) in row.jsonObject) {
+            val name = what.substringBefore(" in "); val mine = Holiday.valueOf(name).on(year.toInt(), what.substringAfter(" in ", "US")); val theirs = LocalDate.parse(day.jsonPrimitive.content); n++
+            if (name == "EID") assertTrue("$year: $mine, not $theirs; tables differ by a day at most", kotlin.math.abs(mine!!.toEpochDay() - theirs.toEpochDay()) <= 1) else assertEquals("$what $year", theirs, mine)
+        }
+        assertTrue(n > 300)
+    }
+
+    /** tests/fixtures/counter.json is read by both apps, so a family with two kinds of phones is told the same. */
+    @Test fun theSlipSaysWhatTheSlipOnAnIPhoneSays() {
+        val file = shared("counter.json"); val json = Json { ignoreUnknownKeys = true }; val all = file.getValue("recipes").jsonArray.map { json.decodeFromJsonElement(Recipe.serializer(), it) }.associateBy { it.id }
+        val cases = file.getValue("cases").jsonArray.map { it.jsonObject }
+        for (c in cases) {
+            fun day(k: String) = c.word(k)?.let { LocalDate.parse(it) }
+            val hide = c["hide"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+            val n = Counter.choose(CounterFacts(LocalDateTime.parse(c.word("now")), c.getValue("use").jsonArray.map { all.getValue(it.jsonPrimitive.content) }, c["meals"]?.jsonArray?.map { json.decodeFromJsonElement(MealEntry.serializer(), it) }.orEmpty(),
+                c.word("copied")?.toLong(), c.word("cooking"), c.word("step")?.toInt() ?: 0, c.word("writing")?.let { Recipe(id = "w", title = it) }, c.word("checking")?.let { Recipe(id = "c", title = it) }, c.word("unsaved")?.toInt() ?: 0, day("backedUp"), day("firstRecipe")) { it.kind.name in hide })
+            val e = c.getValue("expect") as? JsonObject
+            assertEquals("${c.word("now")} $e", e?.let { listOf("kind", "key", "lead", "title", "detail", "recipeId", "query").map { k -> it.word(k) } }, n?.let { listOf(it.kind.name, it.key, it.lead, it.title, it.detail, it.recipeId, it.query) })
+        }
+        assertTrue(cases.size >= 25)
+    }
+
     @Test fun aRecipeBelongsToAHolidayByItsOwnWords() {
         assertTrue(Holiday.CHRISTMAS.isIn("Every Christmas Eve")); assertTrue(Holiday.CHRISTMAS.isIn("XMAS morning")); assertTrue(Holiday.EASTER.isIn("easter sunday"))
         assertFalse("a north-easterly is not Easter", Holiday.EASTER.isIn("northeastern")); assertFalse("eider is not Eid", Holiday.EID.isIn("Eider duck")); assertTrue(Holiday.EID.isIn("For Eid."))

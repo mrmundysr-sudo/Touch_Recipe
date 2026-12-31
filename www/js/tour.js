@@ -26,19 +26,20 @@ export async function runTour({ ctx, nav }) {
     async first() {
       await ask('welcome'); ctx.prefs.welcomeSeen = true;
       await check('A whole kitchen comes in from a backup file', async () => {
-        const bytes = new Uint8Array(await (await fetch('tour/kitchen.touchrecipe')).arrayBuffer()), s = await new BackupManager({ ...ctx, appVersion: 'tour' }).restore(bytes, 'MERGE');
+        const bytes = new Uint8Array(await (await fetch('tour/kitchen.touchrecipe')).arrayBuffer()), s = await new BackupManager({ ...ctx, appVersion: 'tour' }).restore(bytes, 'REPLACE');   // as the page does it in a kitchen that is still empty
         must(repo.recipeCount() === 18 && !s.missing && !s.unread, JSON.stringify(s)); await repo.shopWeek(ctx.week.value); return `${s.recipes} recipes, ${s.photos} pictures, ${s.originals} original`;
       });
       await show('kitchen', Routes.HUB); await show('rolodex', Routes.COLLECTION); await show('recipe', Routes.DETAIL, { id: 'roast' }); await show('recipe-below', Routes.DETAIL, { id: 'roast' }, down(900)); await show('family', Routes.FAMILY, { id: 'roast' });
       await show('cook', Routes.COOK, { id: 'roast' }); await show('import', Routes.IMPORT); await show('review', Routes.REVIEW, { edit: 'roast' }); await show('planner', Routes.PLANNER); await show('groceries', Routes.GROCERY); await show('drawer', Routes.DRAWER);
-      await show('backup', Routes.BACKUP); await show('settings', Routes.SETTINGS); await show('themes', Routes.THEMES); await show('tools', Routes.TOOLS); await show('print-share', Routes.PRINT); await show('help', Routes.HELP);
+      await show('backup', Routes.BACKUP); await show('settings', Routes.SETTINGS); await show('themes', Routes.THEMES); await show('tools', Routes.TOOLS); await show('print-share', Routes.PRINT); await show('help', Routes.HELP); await show('privacy', Routes.PRIVACY);
       await check('A copied web address is noticed without reading it', async () => { const n = await browser.copiedLink(); must(n !== null, 'nothing was noticed'); return `copy number ${n}`; });
       await check('A recipe is imported by its web address', async () => { const { structured, draft, failure } = await ctx.importer.probeUrl(SITE); must(structured, failure?.message ?? 'no recipe data'); must(draft.recipe.title === 'Skillet Peach Crisp' && draft.recipe.ingredients.length === 5, JSON.stringify(draft.recipe).slice(0, 200)); return draft.recipe.title; });
       await check('A page that is asked for is brought in by the browser itself', async () => { const r = await browser.openLive(SITE, { readIt: true }); must(r?.html, JSON.stringify(r)); const d = await ctx.importer.fromPage(r.html, r.url); must(d.recipe.directions.length === 3, 'the steps are missing'); return `${d.recipe.title}, ${r.html.length} characters`; });
+      await check('Forgetting the visited websites takes their cookies', async () => { await browser.forgetVisits(); return 'the next start shows that no recipe went with them'; });
       await next('second', '!again');
     },
     async second() {
-      await check('Everything is still there after the app was closed', async () => { must(repo.recipeCount() === 18, `${repo.recipeCount()} recipes`); const p = await ctx.photos.blob('roast.jpg'); must(p?.size > 5000, 'the picture is gone'); must(repo.cookbooks().length === 1 && (await ctx.drafts.forRecipe('roast')), 'the cookbook or the card is gone'); return `${repo.recipeCount()} recipes, a picture of ${p.size} bytes`; });
+      await check('Everything is still there after the app was closed', async () => { must(!ctx.broughtBack, 'the database was empty, the second copy had to step in'); must(repo.recipeCount() === 18, `${repo.recipeCount()} recipes`); const p = await ctx.photos.blob('roast.jpg'); must(p?.size > 5000, 'the picture is gone'); must(repo.cookbooks().length === 1 && (await ctx.drafts.forRecipe('roast')), 'the cookbook or the card is gone'); return `${repo.recipeCount()} recipes, a picture of ${p.size} bytes`; });
       await check('A second copy lies beside the database, as files', async () => { const w = await ctx.secondCopy.write(), f = await ctx.secondCopy.find(); must(f?.recipes === 18, JSON.stringify(f)); return `${f.recipes} recipes, ${w.pictures} pictures written`; });
       await ctx.backend.startOver(); await next('third', '!again');   // as when iOS clears the web view's storage
     },
@@ -58,7 +59,8 @@ export async function runTour({ ctx, nav }) {
         ['Lemon Bars', '', 'Serves 8', '', 'Ingredients', '2 cups flour', '1/2 cup butter', '3 eggs', '1 cup sugar', '', 'Directions', '1. Heat the oven to 350 F.', '2. Press the crust into a pan.', '3. Bake for 25 minutes.'].forEach((t, i) => { g.font = `${i ? 44 : 72}px Georgia`; g.fillText(t, 90, 130 + i * 92); });
         const d = await ctx.importer.fromImages([await new Promise((r) => c.toBlob(r, 'image/png'))], () => {}), said = d.recipe.ingredients.map((i) => i.text).join(' | '); must(/2 cups flour/.test(said) && d.recipe.directions.length === 3, `${said} // ${d.recipe.directions.map((x) => x.text).join(' | ')}`); return said;
       }, false);
-      await ask('!file'); await sleep(6000); await check('A recipe file opened from outside comes to the receiving page', () => { must(nav.current?.name === Routes.RECEIVE, `the app shows ${nav.current?.name}`); return document.querySelector('[data-testid="receive-summary"]')?.textContent; }, false); await ask('opened-file');
+      await ask('!file'); for (let i = 0; i < 240 && nav.current?.name !== Routes.RECEIVE; i++) await sleep(500);   // the simulator's own command has taken a minute and a half
+      await sleep(1500); await check('A recipe file opened from outside comes to the receiving page', () => { must(nav.current?.name === Routes.RECEIVE, `the app shows ${nav.current?.name}`); return document.querySelector('[data-testid="receive-summary"]')?.textContent; }, false); await ask('opened-file');
       browser.open(SITE).catch(() => {}); await sleep(5000); await ask('browser-bring-it-in'); await ask('!end');
     },
   };

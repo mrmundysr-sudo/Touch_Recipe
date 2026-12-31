@@ -259,8 +259,27 @@ fun NumberSeal(n: Int, modifier: Modifier = Modifier, size: Dp = 34.dp, done: Bo
     }
 }
 
-/** "Prep 20 min · Cook 3 hr 20 min": a line may end between two facts, never inside one. */
-fun List<String>.asFacts(): String = joinToString("\u00A0· ") { it.replace(' ', '\u00A0') }
+/**
+ * "Prep 20 min · Cook 3 hr 20 min". A row may end between two facts, never inside one, and where it ends the dot between them goes too.
+ * Facts beyond the last of [rows] are left out, and a single row with room for no more than a word of the first fact stays empty.
+ */
+@Composable
+fun FactLine(facts: List<String>, modifier: Modifier = Modifier, color: Color = paperNow.soft, size: TextUnit = 15.sp, weight: FontWeight? = null, rows: Int = Int.MAX_VALUE) {
+    Layout({
+        facts.forEach { Text(it, maxLines = if (rows == 1) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, color = color, fontSize = size, lineHeight = size * 1.34f, fontWeight = weight) }
+        repeat(facts.size - 1) { Text("·", Modifier.clearAndSetSemantics { }, color = color, fontSize = size, lineHeight = size * 1.34f, fontWeight = FontWeight.Bold) }
+    }, modifier.semantics(mergeDescendants = true) { }) { all, given ->
+        if (rows == 1 && given.maxWidth < size.toPx() * 6.4f && all[0].maxIntrinsicWidth(Constraints.Infinity) > given.maxWidth) return@Layout layout(given.minWidth, 0) { }
+        val free = given.copy(minWidth = 0, minHeight = 0); val laid = all.map { it.measure(free) }; val words = laid.take(facts.size); val dots = laid.drop(facts.size); val gap = (size.toPx() * 0.3f).toInt()
+        var x = 0; var y = 0; var row = 0; var widest = 0; var at = 1; val places = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+        for ((i, w) in words.withIndex()) {
+            if (i > 0) dots[i - 1].let { d -> if (x + d.width + 2 * gap + w.width <= given.maxWidth) { places += Triple(d, x + gap, y); x += d.width + 2 * gap } else { x = 0; y += row; row = 0; at++ } }
+            if (at > rows) break
+            places += Triple(w, x, y); x += w.width; row = maxOf(row, w.height); widest = maxOf(widest, x)
+        }
+        layout(maxOf(widest, given.minWidth), y + row) { places.forEach { (p, left, top) -> p.placeRelative(left, top) } }
+    }
+}
 
 /** A line in the family's own handwriting. */
 @Composable

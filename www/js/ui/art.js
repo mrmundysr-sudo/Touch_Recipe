@@ -86,6 +86,8 @@ const placeTall = (tall, el, r) => { const a = rowOf(tall, r.y * ALL), b = rowOf
  *   beside: what lies above this row may stand beside the camera, at the left or right (the back button of the drawer).
  *   edge: how much of its height, from the top, shows nothing but background. Where the screen goes on above the picture, that much is drawn out.
  *   tall { head, foot } and picture: see ROLODEX.
+ *   names [[words, x, y], ...]: name tags for the objects, centred at a point of the 841-wide artwork. They come with the guide glow, again whenever
+ *     someone taps where nothing is, and stay while namesStay().
  */
 export function ArtPage(art, key, opts = {}) {
   // opts.inert: target ids whose artwork stays but whose touches are handled by code-rendered content (e.g. a scrolling tab strip)
@@ -100,7 +102,7 @@ export function ArtPage(art, key, opts = {}) {
   // behind: the scene out of focus; the picture, its own edge mirrored where the screen goes on; what this page adds to it; lamp light in the dark themes
   const dress = h('div', { class: 'art-place art-dress', 'aria-hidden': 'true' }), stage = h('div', { class: 'art-place art-stage' });
   el.append(...(tall ? [part('art-mid'), part('art-head'), part('art-tail'), part('art-over'), part('art-under')] : [picture('art-around'), h('div', { class: 'art-scene' }, part('art-over'), part('art-under'), picture('art-img'))]), dress, h('div', { class: 'art-evening', 'aria-hidden': 'true' }), stage);
-  const fit = () => { const w = el.clientWidth, hh = el.clientHeight, r = { x: stage.offsetLeft, y: stage.offsetTop, w: stage.offsetWidth, h: stage.offsetHeight }; if (!w || tall) return; el.classList.toggle('sides', r.x > 0.6); el.classList.toggle('framed', r.x > 0.6 || r.y > 0.6 || r.y + r.h < hh - 0.6); };
+  const fit = () => { layTags(); const w = el.clientWidth, hh = el.clientHeight, r = { x: stage.offsetLeft, y: stage.offsetTop, w: stage.offsetWidth, h: stage.offsetHeight }; if (!w || tall) return; el.classList.toggle('sides', r.x > 0.6); el.classList.toggle('framed', r.x > 0.6 || r.y > 0.6 || r.y + r.h < hh - 0.6); };
   const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null; watch?.observe(el);
   /** The row of the artwork at a height on the stage. */
   const rowAt = (y) => {
@@ -134,9 +136,15 @@ export function ArtPage(art, key, opts = {}) {
   tapLayer.addEventListener('click', (e) => {
     const r = stage.getBoundingClientRect();
     const t = art.resolve(page, (e.clientX - r.left) / r.width, rowAt(e.clientY - r.top));
-    if (t) trigger(t.id);
+    if (t) trigger(t.id); else shine();   // a tap on nothing: a person looking for something to touch
   });
   stage.append(tapLayer);
+
+  const tags = (opts.names ?? []).map(([words]) => h('span', { class: 'name-tag' }, words)), tagLayer = h('div', { class: 'art-names' + (opts.namesStay?.() ? ' stay' : ''), 'aria-hidden': 'true' }, tags); let tagsAway = 0;
+  if (tags.length) stage.append(tagLayer);
+  /** On its point, but never over the edge of the page. */
+  const layTags = () => { const w = stage.offsetWidth, u = w / 841; tags.forEach((t, i) => { const [, x, y] = opts.names[i], half = t.offsetWidth / 2; t.style.left = `${Math.min(Math.max(x * u - half, 6), Math.max(6, w - 2 * half - 6))}px`; t.style.top = `${y * u - t.offsetHeight / 2}px`; }); };
+  if (tags.length) { requestAnimationFrame(layTags); document.fonts?.ready?.then(layTags); }
 
   // accessibility / keyboard nodes (one real button per target)
   const nodes = new Map();
@@ -153,20 +161,25 @@ export function ArtPage(art, key, opts = {}) {
   stage.append(content);
 
   // first-load illumination: teaches the first two visits of each page, then stays out of the way
-  let played = false;
-  const playIntro = () => {
-    if (played) return; played = true;
-    const guide = prefs ? prefs.glowGuide : true;
-    const plays = prefs ? prefs.glowPlays(key) : 0;
-    if (!guide || plays >= 2 || (art.shown && art.shown.has(key))) return;
-    (art.shown ||= new Set()).add(key); prefs?.markGlowPlayed(key);
-    const list = page.targets.filter((t) => t.glow !== false);
+  let played = false, shining = false;
+  /** Everything that can be touched lights up, one after the other, and says what it is. */
+  function shine() {
+    if (shining) return; shining = true;
+    const list = page.targets.filter((t) => t.glow !== false), long = (reduced() ? 700 : 520 + 120 * list.length) + 50;
     list.forEach((t, i) => {
       const g = glowEls.get(t.id);
       g.style.animationDelay = reduced() ? '0ms' : `${120 * i}ms`;
       g.classList.add(reduced() ? 'intro-reduced' : 'intro');
       setTimeout(() => g.classList.remove('intro', 'intro-reduced'), (reduced() ? 700 : 520) + (reduced() ? 0 : 120 * i) + 50);
     });
+    layTags(); tagLayer.classList.add('on'); clearTimeout(tagsAway); tagsAway = setTimeout(() => tagLayer.classList.remove('on'), long + 4200); setTimeout(() => { shining = false; }, long);
+  }
+  const playIntro = () => {
+    if (played) return; played = true;
+    const guide = prefs ? prefs.glowGuide : true;
+    const plays = prefs ? prefs.glowPlays(key) : 0;
+    if (!guide || plays >= 2 || (art.shown && art.shown.has(key))) return;
+    (art.shown ||= new Set()).add(key); prefs?.markGlowPlayed(key); shine();
   };
   art.preload(page).catch(() => {});
   requestAnimationFrame(() => setTimeout(playIntro, 60));
@@ -183,6 +196,6 @@ export function ArtPage(art, key, opts = {}) {
     setDescribe(fn) { state.describe = fn; refreshLabels(); },
     destroy() {},
     /** Called for every page when it goes, whatever a screen makes of `destroy`. */
-    leave() { watch?.disconnect(); },
+    leave() { watch?.disconnect(); clearTimeout(tagsAway); },
   };
 }

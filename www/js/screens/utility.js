@@ -36,12 +36,14 @@ export function settingsScreen(params, ctx, nav) {
       group('Easy on the eyes', h('h3', { class: 'label' }, 'Text size'), h('div', { class: 'sizes', role: 'radiogroup', 'aria-label': 'Text size' }, Object.entries(TextSize).map(([k, t]) => h('button', { type: 'button', class: 'size' + (pr.textSize === k ? ' on' : ''), role: 'radio', 'aria-checked': String(pr.textSize === k), 'data-testid': `text-size:${k}`, onclick: () => pr.setTextSize(k) },
         h('b', { 'aria-hidden': 'true', style: `font-size:${Math.round((22 * t.scale) / now)}px` }, 'Aa'), h('span', null, t.label)))), words('This comes on top of the text size you chose for the whole iPhone.', 'soft small'),
         actionRow('Eye', 'Colors', themeName(pr.theme), () => nav.go(Routes.THEMES), { testid: 'open-themes' }), switchRow('Leaf', 'Less motion', pr.motion === 'REDUCED', (v) => pr.setMotion(v ? 'REDUCED' : 'SYSTEM'), { note: 'Pages change quietly and nothing sways. The iPhone’s own setting for this always counts too.' })),
-      group('Around the kitchen', switchRow('Star', 'Light up what can be touched', pr.glowGuide, (v) => pr.setGlowGuide(v), { note: 'The first times you open a page.' }), inkLink('Show the first-time tips again', () => replayTips(ctx), { icon: 'Repeat', testid: 'replay-tips' })),
+      group('Around the kitchen', switchRow('Note', 'Name tags on everything', pr.kitchenNames, (v) => pr.setKitchenNames(v), { note: 'Shows what each thing in the kitchen opens.', testid: 'kitchen-names' }),
+        switchRow('Picture', 'A family photo on the fridge', pr.fridgePhoto, (v) => pr.setFridgePhoto(v), { note: 'Another one every day, from the photos you keep with your recipes.', testid: 'fridge-photo-switch' }), switchRow('Star', 'Light up what can be touched', pr.glowGuide, (v) => pr.setGlowGuide(v), { note: 'The first times you open a page.' }), inkLink('Show the first-time tips again', () => replayTips(ctx), { icon: 'Repeat', testid: 'replay-tips' })),
       group('While you cook', switchRow('Eye', 'Keep the screen on', pr.keepAwake, (v) => pr.setKeepAwake(v), { note: 'Until it’s left alone for an hour' }), switchRow('Bell', 'Vibrate when a timer ends', pr.timerVibrate, (v) => pr.setTimerVibrate(v))),
       group('Planning', switchRow('Calendar', 'The week starts on Sunday', pr.sundayStart, (v) => { pr.setSundayStart(v); ctx.week.set(Planner.weekStart(ctx.week.value, v ? 0 : 1)); }, { testid: 'sunday-start' })),
       group('Only yours', words('Your recipes, photos, plans and lists are kept on this iPhone. There is no account, there are no ads, and nobody counts what you do. Photos are read on the iPhone itself. The internet is used only when you bring in a web page or look at a store’s website.'),
-        words('If you back up this iPhone to iCloud or a computer, Apple’s backup includes them too.', 'soft small'), actionRow('Shield', 'Backup & Export', null, () => nav.go(Routes.BACKUP), { testid: 'open-backup' })),
-      group('About', actionRow('Info', `Touch Recipe ${ctx.appInfo?.version ?? ''}`.trim(), 'Mundy Morning Studios · Open-source notices', () => nav.go(Routes.LICENSES), { testid: 'open-about' }), actionRow('Trash', 'Delete everything', 'Empties the app, as if it were new.', () => wipeSheet(ctx), { testid: 'wipe', tone: 'danger' })));
+        words('If you back up this iPhone to iCloud or a computer, Apple’s backup includes them too.', 'soft small'),
+        actionRow('Lock', 'Privacy policy', 'What is kept, and when the internet is used', () => nav.go(Routes.PRIVACY), { testid: 'open-privacy' }), actionRow('Shield', 'Backup & Export', null, () => nav.go(Routes.BACKUP), { testid: 'open-backup' })),
+      group('About', actionRow('Info', `Touch Recipe ${ctx.appInfo?.version ?? ''}`.trim(), 'Mundy Morning Studios, open-source notices', () => nav.go(Routes.LICENSES), { testid: 'open-about' }), actionRow('Trash', 'Delete everything', 'Empties the app, as if it were new.', () => wipeSheet(ctx), { testid: 'wipe', tone: 'danger' })));
   };
   draw(); const stop = pr.subscribe(() => { if (page.el.isConnected) setTimeout(draw, 0); }); page.destroy = stop; return page;
 }
@@ -116,8 +118,19 @@ export function aboutScreen(params, ctx, nav) {
   }
   const page = drawerPage('About', nav, { back: Routes.SETTINGS, corner: null }), list = h('div');
   page.show(h('div', { class: 'imprint' }, artPiece('sage_sprig', '', 'width:104px'), h('h2', null, 'Touch Recipe'), handwritten('for the recipes that make a family'), words([ctx.appInfo?.version ? `Version ${ctx.appInfo.version}${ctx.appInfo.build ? ` (${ctx.appInfo.build})` : ''}` : null, 'Mundy Morning Studios'].filter(Boolean).join(' · '), 'soft small')),
+    actionRow('Lock', 'Privacy policy', 'What is kept, and when the internet is used', () => nav.go(Routes.PRIVACY)),
     group('Open-source notices', words('Touch Recipe is built with the work of many generous people. Tap a line to read its license. Pictures and PDFs are read with the iPhone’s own text recognition.', 'soft small'), list));
   fetch('licenses/index.json').then((r) => r.json()).then((all) => mount(list, all.map((n) => actionRow('Book', n.name, [n.use, n.license].filter(Boolean).join(' · '), () => nav.go(Routes.LICENSES, { file: n.file }), { testid: `notice:${n.file}` })))).catch((e) => console.error(e));
+  return page;
+}
+
+// ---- privacy ----
+/** The privacy policy. Both apps and the page for the website (docs/store/privacy-policy.html) are made from one text, and it is part of the app so it can be read without the internet. */
+export function privacyScreen(params, ctx, nav) {
+  const page = drawerPage('Privacy policy', nav, { back: Routes.SETTINGS });
+  fetch('privacy.json').then((r) => r.json()).then((t) => page.show(h('div', { class: 'privacy-lead' }, handwritten(t.lead), words(t.short)),
+    sheetOf(t.sections.map((s) => h('section', { class: 'privacy-part' }, glyph(s.icon, 24), h('div', null, h('h2', null, s.title), s.text.map((x) => words(x))))), { cls: 'group' }), words(`${t.of}. ${t.date}.`, 'soft small')))
+    .catch((e) => { console.error(e); page.show(words('This text could not be opened.')); });
   return page;
 }
 

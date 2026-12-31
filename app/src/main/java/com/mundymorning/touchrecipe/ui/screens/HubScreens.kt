@@ -195,8 +195,8 @@ fun HubScreen(c: AppContainer, nav: NavController) {
                 }
             },
             names = {
-                NameTag("Cook", 116f, 938f); NameTag("Meal plan", 456f, 474f); NameTag("Add a recipe", 735f, 545f); NameTag("Search", 735f, 706f)
-                NameTag("Groceries", 437f, 742f); NameTag("Settings & more", 492f, 852f); NameTag("My recipes", 398f, 1226f)
+                NameTag("Cook", 116f, 938f); NameTag("Meal plan", 456f, 293f); NameTag("Add a recipe", 735f, 545f); NameTag("Search", 735f, 706f)
+                NameTag("Groceries", 437f, 764f); NameTag("Settings & more", 492f, 852f); NameTag("My recipes", 398f, 1226f)
             },
         ) {
             if (active != null) Steam(faint = dark)
@@ -271,8 +271,7 @@ fun CookChooser(c: AppContainer, recipes: List<Recipe>, tonight: Set<String>, on
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         if (r.id in tonight) Handwritten("Tonight", size = 18.sp)
                         RecipeName(r.title, 18.sp, 22.sp, 3, Modifier.wholeWords())
-                        val facts = listOfNotNull(minutesLabel(r.effectiveTotal), count(r.directions.count { !it.header }, "step")).asFacts()
-                        Text(facts, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp)
+                        FactLine(listOfNotNull(minutesLabel(r.effectiveTotal), count(r.directions.count { !it.header }, "step")), size = 14.sp)
                     }
                     Ink(Glyph.Chevron, p.soft, 20.dp)
                 }

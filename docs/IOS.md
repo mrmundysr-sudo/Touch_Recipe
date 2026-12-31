@@ -14,10 +14,11 @@ The studio's portfolio TestFlight launcher (`Touch_Music_ID` → `.github/workfl
 | `www/js/engine/` | pure logic ported from `app/.../core` (quantity, grocery, importers, categories, planner, timers, converter, search) |
 | `www/js/data/` | repository (Room equivalent over IndexedDB), backup + ZIP, prefs, import service, notifications |
 | `www/js/ui/`, `www/js/screens/` | art/touch engine, widgets, and every screen |
-| `tools/patch_ios.py` | runs after `cap sync`: portrait iPhone, opaque icon, export compliance, launch screen, on-device text recognition bridge |
+| `tools/patch_ios.py` | runs after `cap sync`: portrait iPhone, opaque icon, export compliance, launch screen, the native bridges (text recognition, PDF, in-app browser, speech, video), the `.touchrecipe` file type, `PrivacyInfo.xcprivacy`, iOS 16.4 as the oldest version |
+| `www/js/tour.js`, `tools/iphone/tour.sh` | a walk through the app in the iPhone simulator that takes a picture of every page and checks what only a real WebKit can show |
 | `tests/` | `npm test` (Node): ports of the Android engine/importer/data tests + art sync |
 | `.github/workflows/ios-check.yml` | unsigned simulator build check (no secrets, never uploads) |
-| `tools/e2e.cjs`, `tools/serve.mjs` | developer tools: browser end-to-end check, dev server (`npm run serve`) |
+| `tools/e2e*.cjs`, `tools/serve.mjs` | developer tools: 15 browser checks, dev server (`npm run serve`) |
 
 The visual source is `touch_recipe_visual_assets.zip` (chunked in `.touch-uploads/`). `app/src/main/assets/art` is generated from it by `tools/build_assets.py`; `www/art` is a copy of that output.
 
@@ -29,9 +30,10 @@ Backups use the same ZIP/`data.json` format (`docs/BACKUP_FORMAT.md`): a backup 
 - **No iOS Share-sheet entry** ("Import to Touch Recipe"). A Share Extension is a separate signed target; instead every import screen has "Paste from clipboard" and the Share-help sheet explains copy → paste.
 - **Scan / PDF** use Apple Vision + PDFKit through a small native bridge (installed by `patch_ios.py`); recognition is on-device. In a desktop browser the bridge is absent and the app offers Paste or Type.
 - **Timer alerts** use Capacitor Local Notifications (permission explained first, at the first timer start). Vibration uses Haptics.
-- **Print** buttons open the iOS share sheet (it contains Print and Save to Files).
+- **Print** buttons open the iOS share sheet (it contains Print and Save to Files). The typeset pages and the family cookbook are made on Android for now; cookbooks that arrive on an iPhone are kept, listed and carried along in every backup.
 - **Keep screen on** uses the Screen Wake Lock API (iOS 16.4+).
-- Text size uses the in-app setting (iOS Dynamic Type is not applied to the artwork pages).
+- **Text size** follows the iPhone's own text size on top of the app's setting (since 1.6.0; up to 1.7 times, 1.4 on painted pages).
+- **One timer** in Cook Mode at a time (Android: one per step).
 
 ## Delivering to TestFlight
 The repository now has a main-only, manually dispatched **Touch Recipe TestFlight** workflow (`.github/workflows/recipe-testflight.yml`) using the established Apple signing setup, Capacitor generation and automatic provisioning. It uses the existing App Store Connect app `com.mundymorning.touchrecipe`. Select a standard GitHub-hosted macOS runner and supply a unique build number; do not incur paid runner minutes or change repository visibility without approval. The initial release-candidate dispatch is 1.5.0 / 117. The previous portfolio launcher remains historical. Family testing requires Apple's external beta approval and assignment to the existing Family group.
@@ -73,6 +75,23 @@ Ported to `www/` and verified by `npm test` (126 tests; the real-page benchmark 
 - `LayoutReader` (column-aware reading order) is now fed for **PDFs** (2026-11-13): the native bridge sends each piece of text with its position, and the app reads them in layout order (`docs/knowledge/reports/2026-11-13-ios-pdf-layout.md`). Photos and scans are still read in Vision's order, so two-column cookbook scans may read in page order; Rescue's Original tab is the remedy.
 - Live selection on a recipe page (Paste Recipe URL, branch `claude/ios-live-page-selection`) reads the page's own top-level text; words inside cross-origin frames, canvas or images of text cannot be selected, and following a link restarts the selection (see `docs/knowledge/reports/2026-12-01-live-page-word-selection.md`). Use Share/Copy and paste, or Paste or Type Recipe, for those.
 - "Open the PDF" uses a blob link and may not open in the web view; the cleaned page picture is shown instead.
-- Drafts and originals are not part of the backup ZIP yet (same as Android).
 - Recipe Rescue is portrait (the app is portrait-only on iPhone).
-- Swift changes were not compiled locally.
+- Swift changes cannot be compiled on Linux; `ios-check.yml` compiles them and runs the tour in the simulator.
+
+## 1.6.0 (December 2026): what is new on the iPhone
+
+| Subject | What happens now | Where |
+|---|---|---|
+| Keeping recipes | Every change is written and only then counts as saved; a dropped database connection is opened again. The database is at version 4 with a history: earlier versions, recently deleted, safety copies. **A phone that goes back to an older build cannot open the library until it is updated again; nothing is lost.** | `data/{repo,idb,history,copies}.js` |
+| Second copy | iOS may clear a web view's storage when the phone runs out of space. A complete copy is kept as ordinary files in the app's Library folder and brings everything back by itself | `data/secondcopy.js` |
+| Photos | Until 1.5.1 every start deleted each picture that was not a recipe's cover (steps, for example). Fixed; the clean-up now knows every place that uses a picture | `data/housekeeping.js` |
+| Web address first | "On a website? Start here", the offer of a copied address (iOS only tells the app *that* an address was copied; the words are read when the person taps), one tap to bring a page in | `screens/import.js`, `tools/patch_ios.py` |
+| The living kitchen | The month with planned days, a dish on the Rolodex, what is still to buy, a family photo on the fridge, steam while cooking, the slip on the counter, name tags | `engine/kitchen.js`, `screens/kitchen.js` |
+| Family recipes | Who it comes from, story, photos, dated memories, own versions; the Family tab | `screens/family.js` |
+| Paper look | Same colours, icons and pieces as Android, read from the Android sources and compared by a test | `ui/{paper,parts,glyphs}.js` |
+| Cook Mode | What each step needs with its amounts, the owner's bell, times in red, a memory at the end; steps stay readable on an iPhone SE and at the largest text | `screens/cook.js` |
+| Privacy | `PrivacyInfo.xcprivacy`: nothing is collected; file dates (C617.1) and settings (CA92.1) are used for the app's own work | `tools/patch_ios.py` |
+| Oldest iOS | **16.4.** The project said 14.0 although the code has needed 16.4 since before 1.5.1 (look-behind patterns), so on older iPhones the app would not have started | `tools/patch_ios.py` |
+
+### Tried in the simulator, not on an iPhone
+The tour covers restoring a kitchen, every page in light, dark and large text, the second copy after the storage was wiped, a `.touchrecipe` file opened from outside, the bell, the offer of a copied address, and Dynamic Type. Still to be tried on a real iPhone: the camera and reading real cards, speech, the feel of haptics, whether the bell is heard with the silent switch on and what it does to music that is playing, reminders over several days, and receiving a file by AirDrop and Messages.

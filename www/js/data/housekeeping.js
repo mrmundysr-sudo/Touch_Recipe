@@ -40,6 +40,6 @@ export class Housekeeping {
     const { repo, drafts, photos, copies, prefs, backend, importSession, editor, secondCopy } = this.c, copy = keepCopy ? await copies.make('BEFORE_DELETE_ALL') : null;
     await repo.wipeUserData(); forgetAllWords(); prefs.saveTimers([]); await importSession?.clear(); await editor?.clear(); prefs.forgetBackup();
     if (!copy) { await copies.eraseAll(); await backend.clearDrafts(); await backend.clearOriginals(); await backend.clearPhotos(); await backend.clearCoupons(); photos.forgetUrls(); drafts.forgetUrls(); prefs.idlePhotos = []; }
-    drafts._changed(); await secondCopy?.write({ empty: !copy }); return copy;
+    drafts._changed(); await secondCopy?.write({ empty: !copy }); await this.c.browser?.forgetVisits(); return copy;
   }
 }

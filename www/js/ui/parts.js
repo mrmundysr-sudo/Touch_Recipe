@@ -31,7 +31,7 @@ export const handwritten = (text, { testid = null, tag = 'div', cls = '' } = {})
 export const sheetOf = (kids, { cls = '', testid = null, tag = 'section', label = null } = {}) => h(tag, { class: `torn ${cls}`, 'data-testid': testid, 'aria-label': label }, kids);
 export const numberSeal = (n, { done = false } = {}) => h('span', { class: 'num-seal' + (done ? ' done' : ''), 'aria-hidden': 'true' }, done ? glyph('Check', 20) : String(n));
 /** "Prep 20 min · Cook 3 hr 20 min": a line may only end between two facts, never inside one. */
-export const facts = (list) => list.filter(Boolean).map((f) => String(f).replace(/ /g, '\u00A0')).join('\u00A0· ');
+export const facts = (list) => h('span', { class: 'fact-line' }, h('span', null, list.filter(Boolean).map((f, i) => [i ? ' ' : null, h('span', null, String(f))])));
 export const paperBox = (checked) => h('span', { class: 'paper-box' + (checked ? ' on' : ''), 'aria-hidden': 'true' }, glyph('Check', 21));
 /** One of the cut-out paintings, laid on the page as decoration. */
 export const artPiece = (name, cls = '', style = null) => h('img', { class: `piece ${cls}`, src: `art/pieces/${name}.webp`, alt: '', draggable: 'false', style });

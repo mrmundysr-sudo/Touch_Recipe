@@ -10,7 +10,7 @@ import { recipePicture } from './recipeparts.js';
 import { Severity, Confidence, effectiveTotal } from '../engine/models.js';
 import { hasWords } from '../engine/editrows.js';
 import { sourceIsEmpty } from '../engine/rescue.js';
-import { ImportFailure } from '../data/importer.js';
+import { ImportFailure, WEB_WORDS } from '../data/importer.js';
 import { NO_ROOM } from '../data/atwork.js';
 import { keepWords } from '../data/unsaved.js';
 import { pickFile } from '../ui/shared.js';
@@ -55,6 +55,7 @@ export function importScreen(params, ctx, nav) {
   const begins = (last) => { vm.last = last; if (vm.job) vm.job.cancelled = true; return (vm.job = { cancelled: false }); };
   const tellMoved = (title) => { if (title) say(`“${title}” is kept under Unfinished recipes.`, { ms: 6000 }); };
   // coming back from the pictures that were put in order, the import starts
+  if (params.address) { const a = params.address; params.address = null; setTimeout(() => address(a), 0); }   // copied, and asked for on the kitchen counter
   if (params.startImport) { const input = params.startImport; params.startImport = null; setTimeout(() => start(input), 0); }
 
   // With the iPhone's reading bridge every kind of import but a web address goes through the same word review; without it (a desktop browser) the
@@ -76,7 +77,7 @@ export function importScreen(params, ctx, nav) {
   /** What was read waits here until somebody has looked it over. */
   async function arrives(draft, url = null) { const got = await session.receive(draft, ctx.photos, url); if (!got) { setUi({ s: 'failed', message: NO_ROOM, retryable: false }); return null; } vm.moved = got.moved; return got.draft; }
   async function start(input) {
-    const job = begins(input), status = working(job), fail = (message, more = {}) => setUi({ s: 'failed', message, retryable: false, offline: false, blocked: false, ...more }); status('Starting…');
+    const job = begins(input), status = working(job), fail = (message, more = {}) => setUi({ s: 'failed', message, retryable: false, offline: false, blocked: false, wrongAddress: false, ...more }); status('Starting…');
     try {
       let draft = await importer.import(input, status); if (job.cancelled) return;
       const nothing = !hasWords(draft.recipe) && draft.warnings.find((w) => w.severity === Severity.ERROR); if (nothing) return fail(nothing.message, { retryable: input.type === 'url', blocked: input.type === 'url' });
@@ -84,7 +85,7 @@ export function importScreen(params, ctx, nav) {
       const got = await arrives(draft, input.url); if (got && !job.cancelled) setUi({ s: 'done', draft: got });
     } catch (e) {
       if (job.cancelled) return; if (!(e instanceof ImportFailure)) console.error('Import failed', e);
-      if (e instanceof ImportFailure) fail(e.userMessage, { retryable: e.retryable, offline: e.offline, blocked: e.blocked }); else fail('Something went wrong while importing. Nothing was saved.', { retryable: true });
+      if (e instanceof ImportFailure) fail(e.userMessage, { retryable: e.retryable, offline: e.offline, blocked: e.blocked, wrongAddress: e.wrongAddress && input.type === 'url' }); else fail('Something went wrong while importing. Nothing was saved.', { retryable: true });
     }
   }
   /**
@@ -95,7 +96,7 @@ export function importScreen(params, ctx, nav) {
     const url = importer.normalizeUrl(raw) || raw; if (!markup() || !native.liveAvailable) return start({ type: 'url', url });
     const job = begins({ type: 'url', url }), status = working(job); status('Looking for recipe data on the page…'); let probe;
     try { probe = await importer.probeUrl(url, status); } catch (e) { console.error('Page check failed', e); probe = { structured: false, draft: null }; }
-    if (job.cancelled) return; if (probe.failure?.offline) return setUi({ s: 'failed', message: probe.failure.userMessage, retryable: true, offline: true });
+    if (job.cancelled) return; const why = probe.failure; if (why?.offline || why?.wrongAddress) return setUi({ s: 'failed', message: why.userMessage, retryable: true, offline: why.offline, wrongAddress: why.wrongAddress });
     if (!probe.structured) { idle(); return liveBrowse(url, probe.draft, job, { readIt: true }); }
     const got = await arrives(probe.draft, url); if (got) lookOver();
   }
@@ -208,8 +209,8 @@ export function importScreen(params, ctx, nav) {
     let body;
     if (u.s === 'working') body = slip(h('h2', { class: 'sheet-title' }, 'One moment…'), h('p', { 'data-testid': 'import-status' }, u.message), h('div', { class: 'working-track' }, h('i', { class: 'unsure' })), painted('Cancel', cancel, { tone: 'paper' }));
     else if (u.s === 'failed') body = slip(h('h2', { class: 'sheet-title' }, u.offline ? 'You seem to be offline' : u.blocked ? 'This page wouldn’t open for us' : 'We couldn’t import that'), h('p', { 'data-testid': 'import-error' }, u.message), h('p', { class: 'sheet-note' }, 'Nothing was saved, and your other recipes are untouched.'), h('div', { class: 'stack' },
-      u.retryable ? painted('Try again', () => (web ? address(last.url) : start(last)), { testid: 'result-retry' }) : null, pictures.length ? painted('Keep the picture and type it in', () => keepCard(pictures), { tone: u.retryable ? 'paper' : 'main', icon: 'Quill', testid: 'result-keep-card' }) : null,
-      web && !u.offline && markup() && native.liveAvailable ? painted('Open the page here and pick the recipe’s words', () => { idle(); liveBrowse(last.url, null); }, { tone: 'paper', testid: 'result-open-page' }) : null, painted('Paste or type the recipe instead', () => { idle(); textSheet(); }, { tone: 'paper', testid: 'result-type' })),
+      u.wrongAddress ? painted('Look at the address', () => { idle(); urlSheet(last.url); }, { icon: 'Pencil', testid: 'result-mend' }) : u.retryable ? painted('Try again', () => (web ? address(last.url) : start(last)), { testid: 'result-retry' }) : null, pictures.length ? painted('Keep the picture and type it in', () => keepCard(pictures), { tone: u.retryable ? 'paper' : 'main', icon: 'Quill', testid: 'result-keep-card' }) : null,
+      web && !u.offline && u.message !== WEB_WORDS.noSite && markup() && native.liveAvailable ? painted(u.wrongAddress ? 'Open the website and look for it' : 'Open the page here and pick the recipe’s words', () => { idle(); liveBrowse(last.url, null); }, { tone: 'paper', testid: 'result-open-page' }) : null, painted('Paste or type the recipe instead', () => { idle(); textSheet(); }, { tone: 'paper', testid: 'result-type' })),
       web ? null : tip('Is it on a website? Try its web address.'), inkLink('Close', idle, { cls: 'quiet' }));
     else {
       const d = u.draft, r = d.recipe, found = d.warnings.filter((w) => w.severity !== Severity.INFO), missing = found.some((w) => ['ingredients', 'directions', 'title'].includes(w.field)) || (d.unplaced ?? []).length > 0, high = d.confidence === Confidence.HIGH;

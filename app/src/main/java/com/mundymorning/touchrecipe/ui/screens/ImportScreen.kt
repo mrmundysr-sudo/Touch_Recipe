@@ -51,6 +51,7 @@ import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.data.CopiedLink
 import com.mundymorning.touchrecipe.data.ImportFailure
 import com.mundymorning.touchrecipe.data.ImportInput
+import com.mundymorning.touchrecipe.data.WebWords
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
@@ -72,7 +73,7 @@ sealed interface ImportUi {
     data object Idle : ImportUi
     data class Working(val message: String) : ImportUi
     data class Done(val draft: ImportDraft) : ImportUi
-    data class Failed(val message: String, val retryable: Boolean, val offline: Boolean, val blocked: Boolean) : ImportUi
+    data class Failed(val message: String, val retryable: Boolean, val offline: Boolean, val blocked: Boolean, val wrongAddress: Boolean = false) : ImportUi
 }
 
 class ImportViewModel(private val c: AppContainer) : ViewModel() {
@@ -137,7 +138,7 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
             } catch (e: CancellationException) { throw e
             } catch (e: ImportFailure) {
                 // a site that asks for a browser check cannot be read by a plain fetch: a real browser can show it
-                if (e.blocked && input is ImportInput.Url) openBrowser(BrowserRequest(input.url, readIt = true)) else ui.value = ImportUi.Failed(e.userMessage, e.retryable, e.offline, e.blocked)
+                if (e.blocked && input is ImportInput.Url) openBrowser(BrowserRequest(input.url, readIt = true)) else ui.value = ImportUi.Failed(e.userMessage, e.retryable, e.offline, e.blocked, e.wrongAddress && input is ImportInput.Url)
             } catch (e: Exception) { ui.value = ImportUi.Failed("Something went wrong while importing. Nothing was saved.", true, false, false) }
         }
     }
@@ -206,6 +207,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     val scope = rememberCoroutineScope()
     val snack = LocalSnack.current
     var urlSheet by remember { mutableStateOf(false) }
+    var toMend by remember { mutableStateOf("") }          // an address that led nowhere, to be looked at again
     var textSheet by remember { mutableStateOf(false) }
     var scanSheet by remember { mutableStateOf(false) }
     var shareHelp by remember { mutableStateOf(false) }
@@ -267,18 +269,18 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     if (largeText) PlainPage("Import Recipe", { go("back") }, corner = "lemon_corner", cornerWidth = 120.dp, backTag = "art:back") {
         // the painted page has its words in the picture; people who need large letters get the same choices as a list they can read
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (waiting != null) PaperSlip(waiting.icon, waiting.lead, waiting.title, waiting.detail, waiting.open, Modifier.padding(vertical = 8.dp), "waiting-bar", away)
+            if (waiting != null) PaperSlip(waiting.icon, waiting.lead, waiting.title, listOf(waiting.detail), waiting.open, Modifier.padding(vertical = 8.dp), "waiting-bar", away)
             for (w in ways) SheetAction(w.icon, w.name, { go(w.id) }, Modifier.testTag("art:${w.id}"), w.note)
         }
     }
     else Box(Modifier.fillMaxSize()) {
         ArtScreen("import", "Import Recipe", safe = 0.014f..0.968f, dress = tag, describe = { t -> if (t.id == "url") "${t.label}. The easiest way when the recipe is on a website" else null }, onTarget = go) {
             // a slip over the painted phone and card, right above the envelope for web addresses. All six ways in stay as they are: a slip never lies on one of them
-            if (waiting != null) PaperSlip(waiting.icon, waiting.lead, waiting.title, waiting.detail, waiting.open, Modifier.lyingAt(0.381f).padding(horizontal = 16.dp), "waiting-bar", away)
+            if (waiting != null) PaperSlip(waiting.icon, waiting.lead, waiting.title, listOf(waiting.detail), waiting.open, Modifier.lyingAt(0.381f).padding(horizontal = 16.dp), "waiting-bar", away)
         }
     }
 
-    if (urlSheet) UrlSheet(copied = { copiedAt?.let(c.prefs::setCopiedSeen); c.copied.text() }, onDismiss = { urlSheet = false }, onImport = { urlSheet = false; vm.start(ImportInput.Url(it)) }, normalize = c.importer::normalizeUrl,
+    if (urlSheet) UrlSheet(toMend, copied = { copiedAt?.let(c.prefs::setCopiedSeen); c.copied.text() }, onDismiss = { urlSheet = false; toMend = "" }, onImport = { urlSheet = false; toMend = ""; vm.start(ImportInput.Url(it)) }, normalize = c.importer::normalizeUrl,
         onBrowse = { u -> urlSheet = false; vm.openBrowser(BrowserRequest(u)) })
     // nothing but an address in the words: the page itself says more than its address does
     if (textSheet) TextSheet(copied = c.copied::text, onDismiss = { textSheet = false }, onBlank = { textSheet = false; vm.beginBlank { nav.navigate(Routes.review()) } }, onAddress = { textSheet = false; urlSheet = true },
@@ -304,6 +306,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     }
     val notKept: () -> Unit = { scope.launch { snack.say("It couldn’t be put aside. The phone may be full. It still waits here.") } }
     if (resultOpen && ui !is ImportUi.Idle) ResultSheet(c, ui, onCancel = { vm.cancel(); resultOpen = false }, onRetry = vm::retry,
+        onMend = { toMend = vm.lastUrl.orEmpty(); resultOpen = false; vm.dismiss(); urlSheet = true },
         onClose = { resultOpen = false; vm.dismiss() }, onPasteInstead = { resultOpen = false; vm.dismiss(); textSheet = true },
         onContinue = { resultOpen = false; vm.keepUnplaced(); nav.navigate(Routes.review()) }, onDiscard = { resultOpen = false; vm.discard() },
         onRescue = { resultOpen = false; draftFromImport(c)?.let { d -> vm.discard(); nav.navigate(Routes.rescue(d.id)) } ?: notKept() },
@@ -373,8 +376,8 @@ private fun rememberWaiting(c: AppContainer, nav: NavController, before: () -> U
 }
 
 @Composable
-private fun UrlSheet(copied: () -> String, onDismiss: () -> Unit, onImport: (String) -> Unit, normalize: (String) -> String?, onBrowse: (String) -> Unit = {}) {
-    var url by rememberSaveable { mutableStateOf("") }
+private fun UrlSheet(start: String, copied: () -> String, onDismiss: () -> Unit, onImport: (String) -> Unit, normalize: (String) -> String?, onBrowse: (String) -> Unit = {}) {
+    var url by rememberSaveable { mutableStateOf(start) }
     var error by remember { mutableStateOf<String?>(null) }
     val go: ((String) -> Unit) -> Unit = { f -> normalize(url)?.let(f) ?: run { error = if (url.isBlank()) "Paste or type the address of the recipe’s page first." else "That doesn’t look like a web address." } }
     // one touch: what was copied is pasted and brought in at once
@@ -410,7 +413,7 @@ private fun TextSheet(copied: () -> String, onDismiss: () -> Unit, onBlank: () -
 }
 
 @Composable
-private fun ResultSheet(c: AppContainer, ui: ImportUi, onCancel: () -> Unit, onRetry: () -> Unit, onClose: () -> Unit, onPasteInstead: () -> Unit, onContinue: () -> Unit, onDiscard: () -> Unit,
+private fun ResultSheet(c: AppContainer, ui: ImportUi, onCancel: () -> Unit, onRetry: () -> Unit, onMend: () -> Unit, onClose: () -> Unit, onPasteInstead: () -> Unit, onContinue: () -> Unit, onDiscard: () -> Unit,
                         onRescue: () -> Unit = {}, onLater: () -> Unit = {}, onOpenPage: (() -> Unit)? = null, onKeepCard: (() -> Unit)? = null, onAddress: (() -> Unit)? = null) {
     val p = paperNow
     PaperSheet(null, onClose) {
@@ -428,11 +431,12 @@ private fun ResultSheet(c: AppContainer, ui: ImportUi, onCancel: () -> Unit, onR
                     SectionHeading(if (ui.offline) "You seem to be offline" else if (ui.blocked) "This page wouldn’t open for us" else "We couldn’t import that", size = 22.sp)
                     Text(ui.message, Modifier.testTag("import-error"), color = p.ink, fontSize = 17.sp, lineHeight = 23.sp)
                     Text("Nothing was saved, and your other recipes are untouched.", color = p.soft, fontSize = 15.sp, lineHeight = 21.sp)
-                    if (ui.retryable) PaintedButton("Try again", onRetry, Modifier.fillMaxWidth(), icon = Glyph.Repeat)
+                    if (ui.wrongAddress) PaintedButton("Look at the address", onMend, Modifier.fillMaxWidth().testTag("result-mend"), icon = Glyph.Pencil)
+                    else if (ui.retryable) PaintedButton("Try again", onRetry, Modifier.fillMaxWidth(), icon = Glyph.Repeat)
                     // a card is worth keeping even when nothing can read it
                     if (onKeepCard != null) PaintedButton("Keep the picture and type it in", onKeepCard, Modifier.fillMaxWidth().testTag("result-keep-card"), if (ui.retryable) Tone.PAPER else Tone.MAIN, Glyph.Quill)
                     // the page can still be opened on screen and read from there, the way a browser shows it
-                    if (onOpenPage != null && !ui.offline) PaintedButton("Open the page here and pick the recipe’s words", onOpenPage, Modifier.fillMaxWidth().testTag("result-open-page"), Tone.PAPER, Glyph.Globe)
+                    if (onOpenPage != null && !ui.offline && ui.message != WebWords.NO_SITE) PaintedButton(if (ui.wrongAddress) "Open the website and look for it" else "Open the page here and pick the recipe’s words", onOpenPage, Modifier.fillMaxWidth().testTag("result-open-page"), Tone.PAPER, Glyph.Globe)
                     PaintedButton("Paste or type the recipe instead", onPasteInstead, Modifier.fillMaxWidth(), if (ui.retryable || onKeepCard != null) Tone.PAPER else Tone.MAIN)
                     if (onAddress != null) WebsiteTip("Is it on a website? Try its web address.", onAddress)
                     InkLink("Close", onClose, Modifier.align(Alignment.CenterHorizontally), color = p.heading)
@@ -451,12 +455,12 @@ private fun ColumnScope.Found(c: AppContainer, d: ImportDraft, onContinue: () ->
     val findings = d.warnings.filter { it.severity != Severity.INFO }
     val missing = findings.any { it.field == "ingredients" || it.field == "directions" || it.field == "title" } || d.unplaced.isNotEmpty()
     SectionHeading(if (missing) "This import may be incomplete" else if (d.confidence == Confidence.HIGH) "We found a recipe" else "We found some of a recipe", Modifier.testTag("result-headline"), size = 22.sp)
-    val facts = listOfNotNull(count(r.ingredients.count { !it.header }, "ingredient"), count(r.directions.count { !it.header }, "step"), r.servings?.let { "serves $it" }).asFacts()
+    val facts = listOfNotNull(count(r.ingredients.count { !it.header }, "ingredient"), count(r.directions.count { !it.header }, "step"), r.servings?.let { "serves $it" })
     Row(Modifier.fillMaxWidth().tornPaper(p.lifted, p.fiber, seed = 9), verticalAlignment = Alignment.CenterVertically) {
         (c.importSession.photoFile ?: d.suggestedPhoto)?.let { f -> PhotoImage(c.photos, f, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp).size(84.dp).clip(RoundedCornerShape(8.dp)), maxEdge = 400) }
         Column(Modifier.weight(1f).padding(14.dp)) {
             RecipeName(r.title, 20.sp, 25.sp, 3)
-            Text(facts, Modifier.padding(top = 3.dp), color = p.soft, fontSize = 15.sp, lineHeight = 20.sp)
+            FactLine(facts, Modifier.padding(top = 3.dp))
         }
     }
     Text(when (d.confidence) {

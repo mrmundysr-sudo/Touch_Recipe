@@ -93,8 +93,6 @@ class Prefs(private val sp: SharedPreferences) {
 
     var welcomeSeen: Boolean get() = sp.getBoolean("welcome_seen", false); set(v) { sp.edit().putBoolean("welcome_seen", v).apply() }
     var notifAsked: Boolean get() = sp.getBoolean("notif_asked", false); set(v) { sp.edit().putBoolean("notif_asked", v).apply() }
-    /** The one-time hint that Android may ring timers late was shown. */
-    var exactAsked: Boolean get() = sp.getBoolean("exact_asked", false); set(v) { sp.edit().putBoolean("exact_asked", v).apply() }
     /** Cook Mode read-aloud / voice control (this phone only; not part of backups). */
     var ttsVoice: String get() = sp.getString("tts_voice", "")!!; set(v) { sp.edit().putString("tts_voice", v).apply() }
     var voiceEnabled: Boolean get() = sp.getBoolean("voice_enabled", false); set(v) { sp.edit().putBoolean("voice_enabled", v).apply() }

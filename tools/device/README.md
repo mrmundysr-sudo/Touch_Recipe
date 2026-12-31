@@ -12,7 +12,8 @@ upgrade trial removes the debug build.
 | `phone.py` | What a person can do with a phone: find, tap, reach, write, swipe, look |
 | `walk.py` | The walk through the app, area by area |
 | `upgrade.sh`, `Seed151.kt` | Version 1.5.1 with a full kitchen, this version installed over it, every recipe and picture compared afterwards |
-| `measure.py` | Starting time and memory of several builds, taking turns on the same phone |
+| `measure.py`, `mark151.py` | Starting time and memory of several builds, taking turns on the same phone; `mark151.py` puts the same marks into a copy of 1.5.1 so both are measured alike |
+| `Amounts151.kt` | Shows on a phone which amounts 1.5.1 got wrong |
 | `ci.sh`, `run.txt` | The same on GitHub's virtual phones: `run.txt` lists what to try, and pushing it starts `.github/workflows/device-walk.yml` |
 | `pictures.py` | Puts the pictures into a job's log and gets them out again (`pictures.py read log.txt folder`) |
 
@@ -28,8 +29,9 @@ python3 tools/device/kitchen.py from-anna.touchrecipe --from Anna
 python3 tools/device/walk.py com.mundymorning.touchrecipe.preview pictures --fresh --kitchen kitchen.touchrecipe
 ```
 
-Without area names the walk goes everywhere except `restart` (restarts the phone while a timer counts) and `android_backup` (removes the
-app and brings it back from Android's own backup); name those to try them. `SLOW=2.5` gives a slow virtual phone more time. Set the
+Without area names the walk goes everywhere except `restart` (restarts the phone while a timer counts), `android_backup` (removes the
+app and brings it back from Android's own backup), `bell` (waits for two timers with the screen dark) and `websites` (real recipe pages
+from the internet); name those to try them. `SLOW=2.5` gives a slow virtual phone more time. Set the
 three animation scales back to 1 afterwards.
 
 ## On GitHub

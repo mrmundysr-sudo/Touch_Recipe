@@ -165,6 +165,13 @@ class DrawerTest {
         rule.waitUntil(20000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); titles().isEmpty() && c.backup.safety.all().isEmpty() }
     }
 
+    /** Both stores ask for it inside the app, and it has to be readable without the internet. */
+    @Test fun thePrivacyPolicyIsPartOfTheApp() {
+        start(); go("settings", "Settings"); rule.onNodeWithTag("open-privacy").performScrollTo().performClick(); rule.assertPage("Privacy policy")
+        rule.waitText("Your recipes are yours."); for (t in listOf("When the internet is used", "Microphone", "Deleting", "Changes and questions")) rule.onNodeWithText(t).performScrollTo().assertIsDisplayed()
+        rule.systemBack(); rule.assertPage("Settings")
+    }
+
     @Test fun everyLicenseCanBeRead() {
         start(); go("settings", "Settings"); rule.onNodeWithTag("open-about").performScrollTo().performClick(); rule.assertPage("About")
         val listed = ctx.assets.open("licenses/index.json").bufferedReader().readText().let { Regex("\"file\": \"([^\"]+)\"").findAll(it).map { m -> m.groupValues[1] }.toList() }

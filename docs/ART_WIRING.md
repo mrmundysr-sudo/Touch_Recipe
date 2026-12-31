@@ -15,42 +15,53 @@ zip → tools/build_assets.py (+ tools/art_map.py) → app/src/main/assets/art/<
 ## Touch handling
 One tap layer per page resolves a tap: (1) the top-most cutout whose pixel is opaque at the tap, (2) the smallest explicit box containing it (small controls on big cards win), (3) the nearest padded hit region. Separate semantic nodes (no pointer handling) give TalkBack, switch and keyboard users the same targets, with labels/hints from the manifest (planner/grocery override them with live text), a visible white focus ring, and Enter/Space activation. `ManifestTest` fails the build if any target is unlabeled or smaller than 44 dp on a 360 dp-wide phone.
 
-## Page → slot map
-| Page | Art | Targets wired | Code-rendered windows |
-|---|---|---|---|
-| Splash | page_01 | tap anywhere to skip | none (title is in the art) |
-| Kitchen Hub | page_02 + 7 layers | stove→Cook Mode/active recipe, calendar→Planner, fridge card→Import, magnifier→Search, grocery bag→Grocery, drawer→Junk Drawer, Rolodex→Collection | none |
-| Recipe Collection | page_03 + 2 layers | search tab, New Recipe tab, 5 category tabs (All, Favorites, top 2 categories, “⋯” filters) | recipe cards on a parchment panel, search field, sort/filter |
-| Recipe Detail | page_04 + 4 layers | back, heart, Cook Mode panel, Add to Grocery panel, photo, servings −/+, section headers | photo, title/categories/notes/source, times, servings, ingredient rows (checkboxes), numbered directions |
-| Cook Mode | page_05 + 3 layers (back, Previous, Next; one tall parchment panel) | back, Previous, Next | step chip, step number/text, a timer button only when the step has a timer, progress bar, and the recipe's ingredients (tick boxes shared with Recipe Detail, amounts scaled to the servings chosen there) |
-| Import Recipe | page_06 + 7 layers | back, URL, paste/type, scan, PDF/file, share, continue | sheets for each method, progress/error/result |
-| Import Review | page_07 + 6 layers | back, photo, add ingredient/direction, add category, details, save, section headers | title, source, rows, category chips, warning badges |
-| Meal Planner | page_08 + 3 layers | week selector, cat calendar, basket, 7 meal cards, 7 option buttons | day, date, photo, title, cook time, servings |
-| Grocery List | page_09 + 5 layers (open parchment `clean.png`) | back, week, basket, add, clear | one scrolling `list` window over the open parchment: bold category headings (tap to collapse) with their rows (checkbox, name, quantity, options) beneath; empty-state text |
-| Junk Drawer | page_10 + 8 layers | gear, category cards, notebook, swatches, help card, chef timer, printer card, back (the drawer itself is **not** a target) | none |
+## Painted pages and pages on paper (since 1.6.0)
 
-Utility pages behind the drawer objects (Settings, Category Management, Backup, Themes, Help, Timer & Tools, Print & Share) have no supplied art; they are plain code pages using the app theme.
+The owner's paintings are used in two ways. **Painted pages** show one whole picture and light up what can be touched. **Paper pages** hold text of any length, so they are laid out by code on paper, with single pieces lifted out of the same paintings.
+
+| Page | What is painted | What code draws |
+|---|---|---|
+| Splash | `page_01` | nothing |
+| Kitchen Hub | `page_02` + 7 layers: stove → Cook Mode, calendar → planner, fridge card → import, magnifier → search, bag → groceries, drawer → junk drawer, Rolodex → collection | the living kitchen (below), the slip on the counter, the name tags |
+| Import Recipe | `page_06` + 7 layers | the "On a website? Start here" slip, the offer of a copied address, the waiting bar, all sheets |
+| Junk Drawer | `page_10` + 8 layers (the drawer itself is not a target) | at very large text the page becomes a list, because the painted labels do not grow |
+| Recipe Collection | the empty Rolodex `rolodex_blank` in three slices (top and foot keep their shape, the middle grows), the two rings laid over the cards again | tabs, cards, search, the flip-through card, everything written |
+| Meal Planner | `planner_top`, `table_end`, one herb per day | days, dishes, sheets |
+| Grocery List | `grocery_top`, five aisle still lifes | aisle cards, rows, the entry row |
+| Recipe, Cook Mode, Review, Family, Deleted, Versions, Sending, Receiving, Settings, Backup, Themes, Help, Tools, Print | corner decorations and still lifes from `pieces/` | everything else |
+
+The single pages' old target lists in `manifest.json` stay in the package; `ManifestTest` still checks every target for a spoken name and 44 dp.
+
+### Pieces
+```
+extracted package → python3 -I tools/build_pieces.py <package> <out> → assets/art/pieces/*.webp + pieces.json, www/img/paper_specks.webp
+```
+- 37 pieces, each lifted off its paper with its soft shadow and a clear background. No functional text is ever part of a piece; the lettering that belongs to a painting ("My Meal Plan", the cat's note) stays.
+- **Pieces that run off their page are cut straight on that side and may only stand at that side of a screen:** `tomatoes` (left and foot), `vegetables` (right), `lemon_corner` (top and right), `parsley_left` (left), `blossom_corner` (top and right), and the tables of `aisle_meat`, `aisle_dairy`, `aisle_pantry` and `aisle_bakery` (right and foot). Whole pieces that may stand anywhere: `dutch_oven`, `grocery_bag`, `thyme`, `rosemary`, `kitchen_cat`, `brass_clock`, `sage_sprig`, `laurel`, `leaf`, `brand_sprig`.
+- The options (`tol`, `holes`, `fill`, `erase`, `edge`, `shape`, `fade`, `again`, `shadow`, `dial`) are explained at the top of `tools/build_pieces.py`. `again` judges by colour instead of brightness, for paper that darkens towards an edge. Look at every new piece on dark paper too: a pale rest of paper is invisible on light paper.
+- To replace a piece, drop in a WebP of the same name; code scales it to the width it wants.
+- `www/art` is a byte-for-byte copy of `app/src/main/assets/art` (`tests/art-sync.test.mjs`). Pictures only the iPhone needs go into `www/img`.
+
+### How a painted page fills any screen
+- The page keeps its shape. It is as wide as the screen; what does not fit above or below is cut inside a safe range (`safe`: splash 0.06 to 0.36, kitchen 0.055 to 0.955, drawer 0.013 to 0.84, import 0.014 to 0.968), so nothing that can be touched is ever cut off.
+- Behind the clock only the first **bare** rows of the picture are drawn out (`drawnOut`, `BARE_TOP` = 1.05 percent of the height; the Rolodex 54 rows, the planner 1.2 percent). A picture is never mirrored where it holds lettering or buttons.
+- On wide screens the page stands in the middle, its sides melt into a blurred copy of itself, and an edge shade hides the seam.
+- `dress` is the layer for things that hang or lie in the kitchen. It lies under the evening layer, so in the dark theme it gets darker with the room. In the dark theme the kitchen, the import page and the drawer are shown in the evening, with lamp light, instead of as a bright picture on a dark phone.
+
+### The living kitchen
+The calendar shows the real month with today and the planned days, the Rolodex a card of one of the family's dishes, the bag what is still to buy, the fridge a family photo (chosen anew each day, or pinned), the pot steams while something is on the stove. `KitchenLife.kt` and `www/js/screens/kitchen.js` place them with the same corner points. The steam has a layer of its own, because redrawing the whole kitchen for it cost about 400 ms a picture on a slow virtual phone.
+
+### Recipes without a photo
+`core/kitchen/StillLife.kt` and `www/js/engine/stilllife.js` choose one of the still lifes by the recipe's words and categories (shared examples: `tests/fixtures/stills.json`). The painting with raw meat is never used.
+
+### Colours, paper and icons
+- `ui/art/Paper.kt` holds the five papers (Light, Dark, Garden, Harvest, Berry). The iPhone's `ui/paper.js` holds the same colours; `tests/paper.test.mjs` compares them.
+- Paper grain is one small grey texture (`paper_grain.webp`) laid over the colour on Android, and dark and light specks on the iPhone (WebKit treats blend modes differently from Chromium).
+- `ui/art/Glyphs.kt` is the only place where icons are drawn. `python3 tools/glyph_icons.py` writes the shopping screens' drawables and `www/js/ui/glyphs.js` from it; `--check` fails when a copy is behind.
+- The app icon's one-colour layer (`ic_launcher_mono.xml`) is a drawing of its own, for Android's themed icons.
+- A clock veil keeps the phone's clock readable while a page scrolls under it.
 
 ## Known art caveats
-- Collection/Planner/Grocery rows are 44 dp minimum for touch, so a card shows about 2–4 rows before scrolling; full editors are one tap away.
-- Grocery List has no per-category cards: headings and rows are drawn in the single `list` region (x 36, y 448, 770×1248 of 841×1870) and the list scrolls inside it. Collapsing a category replaces its rows with a one-line summary. Empty categories are not drawn.
-- The Grocery List `clean.png` was derived from an owner-supplied phone screenshot (bars cropped, week text patched out); swap in a native export when available and rerun `build_assets.py`.
-- No density variants exist; WebP sources are 841 px wide and look soft on large tablets.
-
-## Scrolling pages (2026-11 functional update)
-
-Recipe Detail, Cook Mode, Import Review and Grocery List no longer draw their fixed page art (`page_04`, `page_05`, `page_07`, `page_09`). The art files, their manifest entries and their cutouts are all still in the package and in `assets/art`; only the screens stopped using them, because their windows clipped long recipes. Splash, Kitchen Hub, Collection, Import Recipe, Meal Planner and Junk Drawer are unchanged.
-
-| Piece | Code | Artwork slot (template page) |
-|---|---|---|
-| Frame: pinned top bar, scrolling middle, pinned bottom bar | `ui/art/ScrollPage.kt` `PageFrame` | — |
-| Pinned control | `ArtButton(id, …)`, test tag `art:<id>` (same ids as the old targets) | one PSD layer per control on `page_14` (detail), `page_15` (cook), `page_16` (grocery), `page_17` (review) |
-| Top decoration, once | `ArtSlot("…_top")` | `page_11` |
-| Side border, repeated, never stretched | the two strips in `PageFrame` | `page_12` |
-| Bottom decoration, once, after the last line | `ArtSlot("…_bottom")` | `page_13` |
-| Recipe Rescue, Unfinished Recipes, crop tool | plain code screens | `page_18`, `page_19` optional |
-
-Rules that stay true when artwork arrives: ingredients, directions, checkboxes, timers and grocery rows are laid out by code and are never positioned from JSON; coordinates only place decoration and the pinned controls inside their own bar image.
-
-The template for these pages is `docs/art-template/2026-11/` (manifest, README section, placeholder images, `coords.json` per controls page), generated by `tools/make_art_template.py` from the existing package. The full ZIP (existing package byte for byte plus the new pages) is delivered with the test build; it is not re-chunked into `.touch-uploads` so the stored package and `tools/build_assets.py` are untouched.
-
+- WebP sources are 841 px wide and look soft on large tablets.
+- The Grocery List `clean.png` was derived from an owner-supplied phone screenshot; swap in a native export when available and rerun `build_assets.py` and `build_pieces.py`.
+- The template in `docs/art-template/2026-11/` for further pages (`page_11` to `page_19`) is no longer needed: its places are filled with pieces of the existing paintings.

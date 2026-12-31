@@ -119,7 +119,9 @@ export function fitText(text, { minScale = 0.55, cls = '', style = '', lines = 1
 export function photoImg(photos, name, { fallback = '', cls = '', alt = '' } = {}) {
   const box = h('div', { class: 'photo ' + cls, role: alt ? 'img' : null, 'aria-label': alt || null },
     h('span', { class: 'photo-fallback' }, (fallback.trim()[0] || '✦').toUpperCase()));
-  if (name) photos.url(name).then((u) => { if (u) { box.textContent = ''; box.append(h('img', { src: u, alt: '', draggable: 'false' })); } }).catch(() => {});
+  const show = (u, now) => { if (u) { box.textContent = ''; box.append(h('img', { src: u, alt: '', draggable: 'false', decoding: now ? 'sync' : null })); } };
+  // a picture that was shown before is there at once, so a list that is drawn anew does not flicker
+  const known = name && photos.urls?.get(name); if (known) show(known, true); else if (name) photos.url(name).then(show).catch(() => {});
   return box;
 }
 

@@ -227,10 +227,6 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
 
     fun startNow(step: Int) {
         setAlarm(step, vm.startPause(step))
-        if (vm.ui.value?.timerOf(step)?.running == true && !TimerAlarm.canRingOnTime(context) && !c.prefs.exactAsked) {
-            c.prefs.exactAsked = true
-            note = CookNote("With the screen off, this phone may ring timers late.", "Fix this") { TimerAlarm.askToRingOnTime(context) }
-        }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> notifExplain?.let { startNow(it) }; notifExplain = null }
     var asking by remember { mutableStateOf(false) }
@@ -314,7 +310,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
                 Column(Modifier.padding(top = 10.dp)) {
                     Text(u.recipe.title.ifBlank { "Recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = paperNow.heading, modifier = Modifier.semantics { heading() })
                     val facts = listOfNotNull(u.recipe.prepMinutes?.let { "Prep ${minutesLabel(it)}" }, u.recipe.cookMinutes?.let { "Cook ${minutesLabel(it)}" }, u.recipe.effectiveTotal?.let { "Total ${minutesLabel(it)}" }, (u.servings ?: u.recipe.servings)?.let { "Serves $it" })
-                    if (facts.isNotEmpty()) Text(facts.asFacts(), color = paperNow.soft, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                    if (facts.isNotEmpty()) FactLine(facts, weight = FontWeight.SemiBold)
                 }
             }
             item(key = "ing-head") { SectionHeading("Ingredients", Modifier.testTag("cook-ingredients"), 22.sp) }

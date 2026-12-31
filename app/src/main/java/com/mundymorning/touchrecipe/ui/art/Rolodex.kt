@@ -77,7 +77,8 @@ class RolodexPlace(val w: Float, val h: Float, topInset: Float, bottomInset: Flo
 private fun DrawScope.drawRolodex(img: ImageBitmap, at: RolodexPlace) {
     val w = img.width; val k = w / 841f; val full = at.w.toInt() + 1
     fun strip(a: Float, b: Float, from: Float, to: Float) = drawImage(img, IntOffset(0, (a * k).toInt()), IntSize(w, max(1, ((b - a) * k).toInt())), IntOffset(0, from.toInt()), IntSize(full, max(1, to.toInt() - from.toInt())), filterQuality = FilterQuality.High)
-    if (at.top > 0) withTransform({ scale(1f, -1f, Offset(0f, at.top)) }) { strip(0f, at.top / at.u, at.top, at.top * 2) }
+    // above the picture only its first rows are drawn out: the pile of cards begins right below them and must not show twice
+    if (at.top > 0) withTransform({ scale(1f, -1f, Offset(0f, at.top)) }) { strip(0f, minOf(at.top / at.u, 54f), at.top, at.top * 2) }
     strip(0f, RolodexPlace.HEAD, at.top, at.y(RolodexPlace.HEAD))
     strip(RolodexPlace.HEAD, RolodexPlace.FOOT, at.y(RolodexPlace.HEAD), at.y(RolodexPlace.FOOT))
     strip(RolodexPlace.FOOT, RolodexPlace.ALL, at.y(RolodexPlace.FOOT), at.h - at.foot)

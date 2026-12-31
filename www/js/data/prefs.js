@@ -69,6 +69,19 @@ export class Prefs {
   /** The number of the last copied web address that was used or put away, so one address is offered once. */
   get copiedSeen() { return Number(this._str('copied_seen', '-1')); }
   set copiedSeen(v) { this._set('copied_seen', v); }
+  // ---- what lies about in the kitchen
+  /** Slips that were put away: what they were about, and until which day (ISO). The latest two dozen are remembered. */
+  get hiddenNotes() { try { return JSON.parse(this._str('hidden_notes', '{}')); } catch { return {}; } }
+  hideNote(key, until) { this._set('hidden_notes', JSON.stringify(Object.fromEntries(Object.entries({ ...this.hiddenNotes, [key]: until }).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, 24)))); }
+  isHidden(key, on) { return (this.hiddenNotes[key] ?? '') > on; }
+  /** A family photo on the fridge: another one every day, or the one that was pinned there. */
+  get fridgePhoto() { return this._bool('fridge_photo', true); }
+  setFridgePhoto(v) { this._set('fridge_photo', v); }
+  get fridgePinned() { return this._str('fridge_pinned', ''); }
+  set fridgePinned(v) { this._set('fridge_pinned', v || ''); }
+  /** Name tags on everything in the kitchen, always. */
+  get kitchenNames() { return this._bool('kitchen_names', false); }
+  setKitchenNames(v) { this._set('kitchen_names', v); }
   /** How this person signs what they send, if they typed it. */
   get senderName() { return this._str('sender_name', ''); }
   set senderName(v) { this._set('sender_name', String(v ?? '').trim().slice(0, 60)); }
@@ -97,7 +110,8 @@ export class Prefs {
   }
   exportable() {
     return { theme: this.theme, text_size: this.textSize, glow: String(this.glowGuide), motion: this.motion, keep_awake: String(this.keepAwake), sunday_start: String(this.sundayStart), vibrate: String(this.timerVibrate),
-      reminders: encodeReminders(this.reminders), plan_slots: [...this.planSlots].join(','), plan_servings: String(this.planServings) };
+      reminders: encodeReminders(this.reminders), plan_slots: [...this.planSlots].join(','), plan_servings: String(this.planServings),
+      fridge_photo: String(this.fridgePhoto), fridge_pinned: this.fridgePinned, kitchen_names: String(this.kitchenNames) };
   }
   restore(m) {
     if (m.theme && ThemeMode.includes(m.theme)) this.setTheme(m.theme);
@@ -110,5 +124,8 @@ export class Prefs {
     if (m.reminders != null) this.setReminders(decodeReminders(m.reminders));
     if (m.plan_slots != null) this.setPlanSlots(new Set(m.plan_slots.split(',')));
     if (m.plan_servings != null) this.setPlanServings(parseInt(m.plan_servings, 10) || 0);
+    if (m.fridge_photo != null) this.setFridgePhoto(m.fridge_photo === 'true');
+    if (m.fridge_pinned != null) this.fridgePinned = m.fridge_pinned;
+    if (m.kitchen_names != null) this.setKitchenNames(m.kitchen_names === 'true');
   }
 }

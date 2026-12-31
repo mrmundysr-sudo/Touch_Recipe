@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -20,8 +21,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.ui.art.ArtPlace
 import com.mundymorning.touchrecipe.ui.art.Excerpt
-import com.mundymorning.touchrecipe.ui.art.asFacts
+import com.mundymorning.touchrecipe.ui.art.FactLine
+import com.mundymorning.touchrecipe.ui.art.drawArtPage
 import com.mundymorning.touchrecipe.ui.art.shorter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -43,8 +46,22 @@ class PaperDetailsTest {
     private fun open() { rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.openCard("r1"); rule.assertPage("Spaghetti al Pomodoro") }
     private fun boundsOf(tag: String): Rect = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
+    /** A row ends between two facts, never inside one; the next row starts at the edge, and the dot between the two is gone. */
     @Test fun factsStayInOnePiece() {
-        assertEquals("3\u00A0hr\u00A040\u00A0min\u00A0· 6\u00A0servings", listOf("3 hr 40 min", "6 servings").asFacts()); assertEquals("", emptyList<String>().asFacts())
+        val facts = listOf("Prep 20 min", "Cook 3 hr 20 min", "Total 3 hr 40 min", "Serves 6"); var wide by mutableStateOf(1000)
+        rule.setContent { com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(wide.dp)) { FactLine(facts, androidx.compose.ui.Modifier.testTag("facts")) } } }
+        fun rows(): List<List<String>> { rule.waitForIdle(); return facts.map { it to rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }.groupBy { it.second.top }.toSortedMap().values.map { row -> assertEquals("a row starts at the edge", 0f, row.minOf { it.second.left }, 1f); row.map { it.first } } }
+        assertEquals("one row when there is room", listOf(facts), rows())
+        wide = 300; val two = rows(); assertEquals(facts, two.flatten()); assertTrue("$two", two.size == 2 && two.all { it.isNotEmpty() })
+        wide = 90; assertEquals("one below the other when it is narrow", facts.size, rows().size)
+    }
+
+    /** On the slip of paper in the kitchen there is one row beside the handwriting: whole facts, or nothing. */
+    @Test fun oneRowHoldsWholeFactsOnly() {
+        val facts = listOf("1:02:05 left", "Step 3 of 7"); var wide by mutableStateOf(400)
+        rule.setContent { com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(wide.dp)) { FactLine(facts, androidx.compose.ui.Modifier.testTag("facts"), rows = 1) } } }
+        fun seen() = facts.filter { rule.waitForIdle(); rule.onNodeWithText(it, useUnmergedTree = true).isDisplayed() }
+        assertEquals(facts, seen()); wide = 130; assertEquals(facts.take(1), seen()); wide = 40; assertEquals(emptyList<String>(), seen())
     }
 
     @Test fun aPrintedTitleIsSetInLinesOfAboutTheSameLength() {
@@ -131,5 +148,18 @@ class PaperDetailsTest {
     @Test @Config(fontScale = 1.6f) fun atLargeTextTheTilesBecomeAList() {
         start(); open(); rule.clickTag("detail-more"); val rows = listOf("detail-plan", "detail-send", "detail-print").map { rule.waitTag(it); boundsOf(it) }
         assertTrue(rows.zipWithNext().all { (a, b) -> a.bottom <= b.top + 1 }); assertEquals(1, rows.map { it.left.toInt() }.distinct().size)
+    }
+
+    /** On a phone with a tall edge at the top a painted page begins lower. What lies above it goes on as background: a logo or a button must never show a second time, upside down. */
+    @Test fun aboveAPaintedPageNothingShowsTwice() {
+        val picture = android.graphics.Bitmap.createBitmap(100, 1870, android.graphics.Bitmap.Config.ARGB_8888); val drawn = android.graphics.Canvas(picture)
+        drawn.drawColor(0xFF2E7D32.toInt()); drawn.drawRect(0f, 24f, 100f, 90f, android.graphics.Paint().apply { color = 0xFFD32F2F.toInt() })          // background, and lettering that begins 24 rows down
+        val img = picture.asImageBitmap()
+        val out = androidx.compose.ui.graphics.ImageBitmap(100, 400); val scope = androidx.compose.ui.graphics.drawscope.CanvasDrawScope()
+        scope.draw(androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(out), androidx.compose.ui.geometry.Size(100f, 400f)) {
+            drawArtPage(img, null, ArtPlace(0f, 120f, 100f, 1870f))
+        }
+        val seen = IntArray(400); out.readPixels(seen, 50, 0, 1, 400)
+        for (y in 0 until 140) assertEquals("row $y is background", 0xFF2E7D32.toInt(), seen[y]); assertEquals("and the lettering is where it belongs", 0xFFD32F2F.toInt(), seen[160])
     }
 }

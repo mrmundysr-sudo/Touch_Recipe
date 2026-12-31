@@ -305,7 +305,8 @@ open class SafekeepingTest {
         assertEquals(0, f.c.repo.recipeCount()); assertTrue(f.c.drafts.all().isEmpty()); assertTrue(f.c.repo.categories().first().all { it.builtIn }); assertTrue(f.c.shoppingList().live().isEmpty())
         f.c.backup.restore(f.c.backup.safety.uri(copy), RestoreMode.MERGE)
         assertEquals("Nonna Rosa", f.c.repo.getRecipe("h1")!!.family!!.from); assertTrue(f.c.photos.exists(f.family)); assertNotNull(f.c.originals.forRecipe("h1"))
-        assertNull(f.c.housekeeping.eraseEverything(keepCopy = false))
+        val cookies = android.webkit.CookieManager.getInstance(); cookies.setCookie("https://recipes.example", "visited=yes"); assertTrue(cookies.hasCookies())   // a website opened in the app
+        assertNull(f.c.housekeeping.eraseEverything(keepCopy = false)); assertFalse(cookies.hasCookies())
         assertEquals(0, f.c.photos.all().size); assertEquals(0, f.c.originals.allFiles().size); assertTrue(f.c.backup.safety.all().isEmpty()); assertTrue(f.c.repo.deletedRecipes().first().isEmpty())
     }
 

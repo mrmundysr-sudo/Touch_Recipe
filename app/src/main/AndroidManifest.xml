@@ -6,6 +6,8 @@
     <!-- Camera: barcode, receipt and coupon scanning on the shopping list, and recipe photos. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- only to tell "you are offline" from "there is no such website" when a recipe is brought in -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Normal permission (no prompt): set meal reminders again after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
