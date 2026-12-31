@@ -270,7 +270,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
                 else InkLink("It’s a family recipe", { family = true }, Modifier.testTag("family-recipe"), Glyph.Quill, p.heading, "Adds whose recipe it is")
                 if (pages.isNotEmpty() && !peek) PaintedButton("Show the original while I check", { peek = true }, Modifier.fillMaxWidth().testTag("show-original"), Tone.APRICOT, Glyph.Picture, fontSize = 16.sp)
 
-                SectionHeading("Ingredients (${s.ingredients.count { it.text.isNotBlank() && !it.header }})", Modifier.padding(top = 6.dp)) { WarnBadge("ingredients", warn("ingredients")) }
+                SectionHeading("Ingredients (${s.ingredients.count { it.text.isNotBlank() && !it.header }})", Modifier.padding(top = 6.dp)) { WarnBadge("ingredients", warn("ingredients", "amounts")) }
                 EditableRows(
                     s.ingredients, { r -> vm.edit { it.copy(ingredients = r) } }, onDelete = { row, i ->
                         val before = s.ingredients

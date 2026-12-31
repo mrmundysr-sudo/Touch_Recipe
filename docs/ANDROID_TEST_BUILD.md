@@ -76,7 +76,7 @@ A script used the app the way a person does: it looked at the screen, tapped, ty
 | Cooking | Step by step with a timer; leaving the app, having it closed by Android and coming back to the same step; finishing |
 | Planning and groceries | The week's dinners, a dessert for another day, shopping for the week; every amount on the list compared with the recipes; ticking off and undo |
 | Bringing in | A recipe shared from another app; one by its web address; words picked from a page in the app's browser; one typed by hand and interrupted |
-| Scanning | A photographed typed card read and saved; a PDF with two columns; a PDF that is only a picture of a page, compared word by word; a text with two recipes, of which the second is taken with one tap |
+| Scanning | A photographed typed card read and saved; a PDF with two columns; a PDF that is only a picture of a page; of each five lines and the name compared word for word; a text with two recipes, of which the second is taken with one tap |
 | Websites | Eight well-known recipe sites by their address |
 | Keeping safe | A backup through Android's own file picker; a folder for the daily backup |
 | Sharing | Sending through Android's share sheet; receiving a file with a new and a changed recipe; opening a file from the Files app |

@@ -82,7 +82,7 @@ class Walk(Phone):
         """From the words the app has read to the saved recipe, the way a person taps through it."""
         seen = self.wait("#markup-done", "#result-continue", "#title-field", "#import-error", seconds=90); time.sleep(0.8 * SLOW); self.shot(name + "-text"); assert seen != "#import-error", self.text_of(seen)
         if seen == "#markup-done":                                               # the words are shown as they came, already sorted; the person has the last say
-            self.tap(seen); seen = self.wait("#result-continue", "#title-field", "#rescue-save", "#rescue-list", seconds=60); self.shot(name + "-made")
+            self.tap(seen); seen = self.wait("#result-continue", "#title-field", "#rescue-save", "#rescue-list", seconds=60); self.shot(name + "-made"); self.sheet = "\n".join(n.words for n in self.nodes() if n.words)
         if seen == "#result-continue":
             self.reach(seen); self.tap(seen); seen = self.wait("#title-field")
         if seen == "#title-field":
@@ -345,7 +345,9 @@ def scanning(w, a):
     def read(name, path, kind, title, words):
         began = time.time(); send(path, kind); w.read_and_save(name); page = w.whole_page(); flat = re.sub(r"\s+", " ", page.replace("\u00a0", " "))
         missing = [x for x in [title, *words] if x not in flat]; assert not missing, f"missing: {missing}; read: {flat[:900]}"
-        return f"“{title}” and {len(words)} lines word for word, {time.time() - began:.0f} s with every tap"
+        # the line of a small fraction is easily lost on the way ("12 teaspoon salt" for 1/2): then the app has to say so before anything is saved
+        lost = "12 teaspoon fine sea salt" in flat; assert ("“12 teaspoon fine sea salt” may mean ½ teaspoon" in w.sheet) == lost, f"lost line {lost}, but the sheet says: {w.sheet[:600]}"
+        return f"“{title}” and {len(words)} lines word for word{', the one amount read wrong was pointed out' if lost else ''}, {time.time() - began:.0f} s with every tap"
     w.step("A photographed card, read and saved", lambda: read("scan-card", "typed-card.jpg", "image/jpeg", "Molasses Cookies", ["¾ cup butter", "¼ cup molasses", "2 tsp baking soda", "Stir in the flour and baking soda.", "Bake at 375 degrees for 10 minutes."]))
     w.step("A PDF with two columns", lambda: read("scan-pdf", os.path.join(pdfs, "recipe-twocol.pdf"), "application/pdf", "Brown Sugar Chocolate Chip Cookies", cookies))
 

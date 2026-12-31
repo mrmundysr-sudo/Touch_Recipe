@@ -1,5 +1,6 @@
 # Uses the app on a virtual Android phone the way a family would: installs version 1.5.1 with a lived-in kitchen and updates it, then walks
-# through every page of the new version with real taps. It publishes nothing, signs nothing for a store and keeps its files for one day.
+# through every page of the new version with real taps. It publishes nothing and signs nothing for a store. Its files are kept for one day,
+# the one for the family for seven.
 # It runs when tools/device/run.txt (which names what to try) or this file changes on the polish branch.
 name: Device walk
 
@@ -52,6 +53,17 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/built/old-release.apk"; ls -la "$GITHUB_WORKSPACE/built"
       - uses: actions/upload-artifact@v4
         with: { name: built, path: built, retention-days: 1, compression-level: 0 }
+      - name: The file a family gets, checked and by itself, so that the one that is tried here can be handed over
+        run: |
+          set -euo pipefail
+          mkdir delivery; cd delivery; apk=Touch-Recipe-Premium-Preview-1.6.0-build160.apk; cp ../built/app-arm.apk "$apk"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/3[5-9]* | sort -V | tail -1); "$tools/apksigner" verify --verbose --print-certs "$apk" | grep -E "^Verifie[sd]|certificate (DN|SHA-256)"
+          "$tools/zipalign" -c -P 16 4 "$apk"; echo "aligned for memory pages of 4 and 16 KB"
+          "$tools/aapt2" dump badging "$apk" | grep -E "^(package|minSdkVersion|sdkVersion|targetSdkVersion|application-label:|native-code|uses-permission)" | tee badging.txt
+          grep -q "name='com.mundymorning.touchrecipe.preview' versionCode='160' versionName='1.6.0'" badging.txt; grep native-code badging.txt | grep "'arm64-v8a'" | grep -q "'armeabi-v7a'"; rm badging.txt
+          sha256sum "$apk" | tee "$apk.sha256"; stat -c '%n %s bytes' "$apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: Touch-Recipe-Premium-Preview-1.6.0-build160, path: delivery, retention-days: 7, compression-level: 0 }
 
   phone:
     needs: build

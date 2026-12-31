@@ -8,7 +8,8 @@ import * as Cat from '../www/js/engine/categories.js';
 import * as T from '../www/js/engine/timer.js';
 import * as P from '../www/js/engine/planner.js';
 import * as Conv from '../www/js/engine/convert.js';
-import { Recipe, Ingredient, GroceryItem } from '../www/js/engine/models.js';
+import { Recipe, Ingredient, GroceryItem, ImportMethod, Severity } from '../www/js/engine/models.js';
+import * as Text from '../www/js/engine/textparser.js';
 import { filter, Sort } from '../www/js/engine/search.js';
 import { allIn, plain, wordsOf } from '../www/js/engine/searchwords.js';
 
@@ -165,6 +166,16 @@ test('search: every word must match; sort orders', () => {
 test('scaled amounts are ones a kitchen can measure', () => {
   const all = JSON.parse(readFileSync('tests/fixtures/scaled.json', 'utf8'));
   assert.ok(all.length > 20); assert.deepEqual(all.map((e) => Q.scale(e.line, e.factor)), all.map((e) => e.says));
+});
+
+/** tests/fixtures/lostline.json is read by both apps (the Android app in QuantityTest). Seen on a real page: "1/2 teaspoon salt" was read as "12 teaspoon salt". */
+test('an amount that lost the line of its fraction is pointed out, and never changed', () => {
+  const all = JSON.parse(readFileSync('tests/fixtures/lostline.json', 'utf8'));
+  assert.ok(all.length > 30); assert.deepEqual(all.map((e) => [e.line, Q.lostLine(e.line)]), all.map((e) => [e.line, e.may]));
+  const said = (...lines) => { const d = Text.parse(['Butter Cookies', 'Ingredients', ...lines, 'Directions', 'Mix everything and bake for 10 minutes.'].join('\n'), ImportMethod.OCR); assert.deepEqual(d.recipe.ingredients.map((i) => i.text), lines); return d.warnings.filter((w) => w.severity !== Severity.INFO).map((w) => [w.field, w.message]); };
+  assert.deepEqual(said('2 cups flour', '1/2 cup milk', '12 eggs'), []);
+  assert.deepEqual(said('2 cups flour', '12 teaspoon fine sea salt'), [['amounts', '“12 teaspoon fine sea salt” may mean ½ teaspoon. Compare with the original.']]);
+  assert.deepEqual(said('12 teaspoon fine sea salt', '14 cup light brown sugar, packed well and without any lumps'), [['amounts', '“12 teaspoon fine sea salt” may mean ½ teaspoon, “14 cup light brown sugar, packed well and without…” ¼ cup. Compare with the original.']]);
 });
 
 /** tests/fixtures/search.json is read by both apps (the Android app in EnginesTest). */

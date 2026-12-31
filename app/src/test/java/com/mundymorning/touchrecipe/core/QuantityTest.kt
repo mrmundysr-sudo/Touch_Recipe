@@ -1,5 +1,8 @@
 package com.mundymorning.touchrecipe.core
 
+import com.mundymorning.touchrecipe.core.importer.TextRecipeParser
+import com.mundymorning.touchrecipe.core.model.ImportMethod
+import com.mundymorning.touchrecipe.core.model.Severity
 import com.mundymorning.touchrecipe.core.quantity.Quantities
 import org.junit.Assert.*
 import org.junit.Test
@@ -66,6 +69,21 @@ class QuantityTest {
         fun kotlinx.serialization.json.JsonElement.at(k: String) = ((this as kotlinx.serialization.json.JsonObject)[k] as kotlinx.serialization.json.JsonPrimitive).content
         val wrong = all.map { Triple("${it.at("line")} × ${it.at("factor")}", it.at("says"), Quantities.scale(it.at("line"), it.at("factor").toDouble())) }.filter { it.second != it.third }
         assertTrue(all.size > 20); assertEquals(emptyList<Any>(), wrong)
+    }
+
+    /** tests/fixtures/lostline.json is read by both apps (the iPhone app in tests/engine.test.mjs). Seen on a real page: "1/2 teaspoon salt" was read as "12 teaspoon salt". */
+    @Test fun anAmountThatLostTheLineOfItsFractionIsPointedOutAndNeverChanged() {
+        val all = kotlinx.serialization.json.Json.parseToJsonElement(javaClass.classLoader!!.getResourceAsStream("lostline.json")!!.readBytes().toString(Charsets.UTF_8)) as kotlinx.serialization.json.JsonArray
+        fun kotlinx.serialization.json.JsonElement.at(k: String) = ((this as kotlinx.serialization.json.JsonObject)[k] as kotlinx.serialization.json.JsonPrimitive).let { if (it is kotlinx.serialization.json.JsonNull) null else it.content }
+        assertTrue(all.size > 30); assertEquals(emptyList<Any>(), all.map { Triple(it.at("line"), it.at("may"), Quantities.lostLine(it.at("line")!!)) }.filter { it.second != it.third })
+        fun said(vararg lines: String): List<Pair<String, String>> {
+            val d = TextRecipeParser.parse((listOf("Butter Cookies", "Ingredients") + lines + listOf("Directions", "Mix everything and bake for 10 minutes.")).joinToString("\n"), ImportMethod.OCR)
+            assertEquals(lines.toList(), d.recipe.ingredients.map { it.text }); return d.warnings.filter { it.severity != Severity.INFO }.map { it.field to it.message }
+        }
+        assertEquals(emptyList<Any>(), said("2 cups flour", "1/2 cup milk", "12 eggs"))
+        assertEquals(listOf("amounts" to "“12 teaspoon fine sea salt” may mean ½ teaspoon. Compare with the original."), said("2 cups flour", "12 teaspoon fine sea salt"))
+        assertEquals(listOf("amounts" to "“12 teaspoon fine sea salt” may mean ½ teaspoon, “14 cup light brown sugar, packed well and without…” ¼ cup. Compare with the original."),
+            said("12 teaspoon fine sea salt", "14 cup light brown sugar, packed well and without any lumps"))
     }
 
     @Test fun noPatternReadsDifferentlyOnAPhone() {

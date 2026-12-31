@@ -66,46 +66,47 @@ What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), wh
 | 31 | What stands around a recipe on a book's page was taken for its name or mixed into it: the title of the chapter, a page number, the end of the recipe above, the next recipe. On such pages exactly the name was found on 8 to 45 of 100 | both | run (7,232 pages of each of 12 kinds, laid out by a script) | 78 to 99 of 100. The hardest are pages on which every letter has the same size |
 | 32 | On a page with two recipes only the first was colored. The iPhone app advised to draw a box over the other one, which gives everything inside it one and the same category; it also said so on 18 of 100 narrow pages that hold only one recipe. Android said nothing | both | code, run | The app names the recipe it colored, "Use the other one" changes to the other, and Undo takes that back. Said wrongly on at most 1 page in 1,000 |
 | 33 | A 1 that was read as the letter l or as an upright line joined two ingredients ("2 cups flour l cup butter") or vanished ("cup sugar") | both | run | "1 cup butter" and "1 cup sugar" |
-| 34 | Pages whose step numbers stand in a column of their own never came out right: 0 of 360 invented pages. With ordinary numbering all 432 were right | both | run | All 792 |
-| 35 | Several page layouts were read in the wrong order: a title over two columns, amounts centered beside long ingredients, a second recipe in the margin | both | test | Right; the shared test pages are read by both apps |
-| 36 | The words of a PDF were taken from the wrong places on a real Mac: 1 to 3 of 9 lines right | iPhone | run | 9 of 9 in all four test files |
-| 37 | A mistyped web address ended in "HTTP 404", a mistyped website name in "You seem to be offline" | both | code | Said in plain words, and "Look at the address" opens it for mending |
-| 38 | A website that turned the app away with an unusual answer ended in an error, "HTTP 406" for example. In the app's own browser every part had to be picked by hand, even where the page held a whole recipe | both (the error: Android) | code | Every refusal opens the page in the app's own browser, and "Bring it in" takes a whole recipe with one tap |
-| 39 | A PDF, a photo or a page that a mail or file app passed on as "some file" was not accepted | Android | code | The app looks into the file |
-| 40 | An e-mail address or a bare number was taken for a web address | iPhone | run | No longer |
-| 41 | Picking words from a web page also took text nobody can see | both | code | Left out |
-| 42 | An unfinished recipe from an older version that lacked a list did not open | iPhone | run | Opens |
+| 34 | An amount that lost the line of its fraction on the way was taken over without a word. A coarse scan of a test page says "1/2 teaspoon fine sea salt"; on Android 9 and 11 it was read as "12 teaspoon" | both | run | The amount stays as it was read, and before anything is saved the app says what it may mean, with a mark at the ingredients. Of 13,509 ingredient lines from 1,129 real recipes it questions one, and that one is wrong on the website itself ("14 cup dried cranberries"). When the line is taken out of the 3,229 fractions among them, it notices 2,925 (91 of 100) |
+| 35 | Pages whose step numbers stand in a column of their own never came out right: 0 of 360 invented pages. With ordinary numbering all 432 were right | both | run | All 792 |
+| 36 | Several page layouts were read in the wrong order: a title over two columns, amounts centered beside long ingredients, a second recipe in the margin | both | test | Right; the shared test pages are read by both apps |
+| 37 | The words of a PDF were taken from the wrong places on a real Mac: 1 to 3 of 9 lines right | iPhone | run | 9 of 9 in all four test files |
+| 38 | A mistyped web address ended in "HTTP 404", a mistyped website name in "You seem to be offline" | both | code | Said in plain words, and "Look at the address" opens it for mending |
+| 39 | A website that turned the app away with an unusual answer ended in an error, "HTTP 406" for example. In the app's own browser every part had to be picked by hand, even where the page held a whole recipe | both (the error: Android) | code | Every refusal opens the page in the app's own browser, and "Bring it in" takes a whole recipe with one tap |
+| 40 | A PDF, a photo or a page that a mail or file app passed on as "some file" was not accepted | Android | code | The app looks into the file |
+| 41 | An e-mail address or a bare number was taken for a web address | iPhone | run | No longer |
+| 42 | Picking words from a web page also took text nobody can see | both | code | Left out |
+| 43 | An unfinished recipe from an older version that lacked a list did not open | iPhone | run | Opens |
 
 ### Shopping, planning, searching
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
-| 43 | 156 of 473 example groceries stood in the wrong aisle, for example celery ribs under "Meat & seafood" | both | run | None |
-| 44 | Amounts read "0.5 cup"; "Mixed units" stood beside amounts that were added correctly; garlic typed by hand stood beside the recipe's garlic | both | code | "½ cup", one line for garlic |
-| 45 | Undoing "Add planned meals" on the grocery list left the week marked as added in the planner | Android | code | The mark goes too |
-| 46 | A search for "creme brulee", "mac and cheese" or "mom's cookie" did not find Crème Brûlée, Mac & Cheese or Mom’s Cookies | both | run | Finds them |
+| 44 | 156 of 473 example groceries stood in the wrong aisle, for example celery ribs under "Meat & seafood" | both | run | None |
+| 45 | Amounts read "0.5 cup"; "Mixed units" stood beside amounts that were added correctly; garlic typed by hand stood beside the recipe's garlic | both | code | "½ cup", one line for garlic |
+| 46 | Undoing "Add planned meals" on the grocery list left the week marked as added in the planner | Android | code | The mark goes too |
+| 47 | A search for "creme brulee", "mac and cheese" or "mom's cookie" did not find Crème Brûlée, Mac & Cheese or Mom’s Cookies | both | run | Finds them |
 
 ### Looks
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
-| 47 | Strips with the words "artwork: recipe_detail_top" and "artwork: import_review_top" on the recipe and review pages | Android | run | Finished pages |
-| 48 | A letter on green for every recipe without a photo | both | run | One of the owner's still lifes |
-| 49 | The dark theme left the kitchen and the recipe cards as bright as before, on Android the recipe pages too | both | run | Evening light, and dark paper |
-| 50 | Painted pages stood in a plain frame, dark green around the kitchen | both | run | They fill the screen |
-| 51 | On tablets a recipe was one narrow column with its name on the photo | Android | run | It lies open like a cookbook on wide tablets |
-| 52 | Labels and rows cut off at large text and on phones 360 dp wide | both | run | All pages are tested at 200 percent and on small phones |
-| 53 | Printing gave plain text | Android | code | Set pages with photos |
-| 54 | The icon for Android's one-color icons was a shapeless blob | Android | code | Its own drawing |
+| 48 | Strips with the words "artwork: recipe_detail_top" and "artwork: import_review_top" on the recipe and review pages | Android | run | Finished pages |
+| 49 | A letter on green for every recipe without a photo | both | run | One of the owner's still lifes |
+| 50 | The dark theme left the kitchen and the recipe cards as bright as before, on Android the recipe pages too | both | run | Evening light, and dark paper |
+| 51 | Painted pages stood in a plain frame, dark green around the kitchen | both | run | They fill the screen |
+| 52 | On tablets a recipe was one narrow column with its name on the photo | Android | run | It lies open like a cookbook on wide tablets |
+| 53 | Labels and rows cut off at large text and on phones 360 dp wide | both | run | All pages are tested at 200 percent and on small phones |
+| 54 | Printing gave plain text | Android | code | Set pages with photos |
+| 55 | The icon for Android's one-color icons was a shapeless blob | Android | code | Its own drawing |
 
 ### Privacy and stores
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
-| 55 | Google's text recognition could send figures about its use | Android | code | Its sender is taken out; a test looks at the finished app (DEC-029, I1) |
-| 56 | No privacy policy in either app; both stores ask for one | both | code | Settings, About |
-| 57 | The iPhone project said iOS 14.0, but the code needs 16.4; on an older iPhone the app could not start. Apple's privacy file was missing | iPhone | code | 16.4, and the file is in the app |
-| 58 | Built for Android 15 (level 35). Google Play has asked for 36 for updates since August 31, 2026 | Android | code | 36, with "Back" working on Android 16 |
+| 56 | Google's text recognition could send figures about its use | Android | code | Its sender is taken out; a test looks at the finished app (DEC-029, I1) |
+| 57 | No privacy policy in either app; both stores ask for one | both | code | Settings, About |
+| 58 | The iPhone project said iOS 14.0, but the code needs 16.4; on an older iPhone the app could not start. Apple's privacy file was missing | iPhone | code | 16.4, and the file is in the app |
+| 59 | Built for Android 15 (level 35). Google Play has asked for 36 for updates since August 31, 2026 | Android | code | 36, with "Back" working on Android 16 |
 
 ## Found in this branch's own work, and repaired
 
@@ -169,7 +170,7 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 ## Knowledge updates
 
 - Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-047 were added or closed during this pass.
-- Patterns P-008 to P-012, and P-004 brought up to date. Lessons L-009 to L-020. A row in the testing history.
+- Patterns P-008 to P-012, and P-004 brought up to date. Lessons L-009 to L-021. A row in the testing history.
 - `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
 
 ## Outstanding work and approvals

@@ -1,6 +1,7 @@
 package com.mundymorning.touchrecipe.core.importer
 
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.core.quantity.Quantities
 
 /**
  * Completeness checks applied to every import, whatever its source. It only adds findings; it never changes
@@ -10,6 +11,8 @@ object ImportValidator {
     private val qty = Regex("""(?<![\p{L}\d/])(?:\d+(?:[.,/]\d+)?|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:cups?|tbsps?|tsps?|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|g|kg|ml|l)\b""", RegexOption.IGNORE_CASE)
     private val dangling = Regex("""(?:,|;|\b(?:and|or|the|to|with|of|until|a|an|in|for|into|about)|…|\.\.\.)$""", RegexOption.IGNORE_CASE)
     private val leadingQty = Regex("""^\s*(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞])""")
+
+    private val lastWord = Regex("""\s+\S*$""")
 
     fun validate(d: ImportDraft): ImportDraft {
         val r = d.recipe
@@ -25,6 +28,10 @@ object ImportValidator {
         if (runTogether.isNotEmpty()) add("ingredients", "${runTogether.size} ingredient line${if (runTogether.size == 1) " looks" else "s look"} like several ingredients run together. Please split ${if (runTogether.size == 1) "it" else "them"}.")
         if (ings.size == 1 && steps.size >= 2) add("ingredients", "Only one ingredient was found, which is unusual. Compare with the original.")
         if (ings.size >= 5 && ings.none { leadingQty.containsMatchIn(it.text) }) add("ingredients", "None of the ingredients has an amount. The amounts may not have been captured.", Severity.WARNING)
+
+        // a field of its own: such a recipe is whole, only an amount needs a look
+        val lost = ings.mapNotNull { i -> Quantities.lostLine(i.text)?.let { i.text.trim() to it } }
+        if (lost.isNotEmpty()) add("amounts", lost.withIndex().joinToString(", ") { (n, l) -> "“${if (l.first.length > 50) l.first.take(50).replace(lastWord, "") + "…" else l.first}” ${if (n == 0) "may mean " else ""}${l.second}" } + ". Compare with the original.")
 
         steps.lastOrNull()?.text?.trim()?.let { last -> if (last.split(' ').size >= 4 && dangling.containsMatchIn(last)) add("directions", "The last direction seems to stop mid-sentence. Some text may be missing.") }
         if (steps.isNotEmpty() && steps.all { it.text.length < 4 }) add("directions", "Some directions look incomplete. Compare with the original page.")

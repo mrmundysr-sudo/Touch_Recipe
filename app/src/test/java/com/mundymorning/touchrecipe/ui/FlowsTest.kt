@@ -246,9 +246,9 @@ class FlowsTest {
     }
 
     @Test fun reviewSavesCorrectionsAndCategories() {
-        start(false); c.importSession.draft.value = ImportDraft(sampleRecipe("n1", "Draft"), ImportMethod.HTML, Confidence.LOW, listOf(ImportWarning("directions", "Check directions.")))
+        start(false); c.importSession.draft.value = ImportDraft(sampleRecipe("n1", "Draft"), ImportMethod.HTML, Confidence.LOW, listOf(ImportWarning("directions", "Check directions."), ImportWarning("amounts", "Check an amount.")))
         rule.tapArt("new_recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Review and save")
-        rule.onNodeWithTag("warn:directions").assertExists()
+        rule.onNodeWithTag("warn:directions").assertExists(); rule.onNodeWithTag("warn:ingredients").assertExists()   // an amount to look at is marked at the ingredients
         rule.tapArt("add_category"); rule.waitTag("custom-category-field")
         rule.onNodeWithTag("custom-category-field").performTextInput("Grandma Favorites"); rule.onNodeWithTag("custom-category-field").performImeAction()
         rule.waitUntil(20000) { rule.onNodeWithTag("custom-category-field").fetchSemanticsNode().config[SemanticsProperties.EditableText].text.isEmpty() }   // a fresh field is ready after Enter

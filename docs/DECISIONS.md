@@ -179,6 +179,7 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | C14 | "Pick the words" looks for the name upward from the ingredients, so that a chapter's title, a page number, the end of the recipe above and the next recipe stay out. Who it is from, the words about it, its notes and its last steps are sorted too | both |
 | C15 | When a page holds several recipes, the app says which one it colored and offers "Use the other one" (or "the next one"), also in the menu. It starts that recipe afresh; Undo brings back what was marked before | both |
 | C16 | A 1 that was read as the letter l or as an upright line is put right where an amount must stand ("l cup butter"), also in recipes saved earlier when their amounts are scaled | both |
+| C17 | An amount that seems to have lost the line of its fraction ("12 teaspoon salt") is pointed out with what it may mean, on the slip after an import and at the ingredients on "Review and save". It is never changed by itself, because a family may really cook with 12 cups | both |
 
 **D. The family**
 

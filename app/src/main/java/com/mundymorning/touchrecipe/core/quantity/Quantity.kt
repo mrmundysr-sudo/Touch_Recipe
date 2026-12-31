@@ -203,6 +203,19 @@ object Quantities {
     /** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. The line stays as long as it was. */
     fun fixMisreadOne(text: String): String = ten.replace(loneL.replace(misreadOne.replace(text) { m -> m.groupValues[1] + "1" }) { m -> m.groupValues[1] + "1" }) { m -> m.groupValues[1] + "10" }
 
+    private val lostLine = Regex("""^\s*[-–•*·]?\s*([1-9]\s?)?(1[2348]|23|3[48]|58|78)\s+(cups?|c|teaspoons?|tablespoons?|tsps?|tbsps?|tbs|t|lbs?|pounds?|sticks?)\b(?![-'’])\.?""", RegexOption.IGNORE_CASE)
+    private val holdsCups = Regex("""\b(?:pans?|tins?|mou?lds?|makers?|processors?|cookers?|trays?|jars?|bundt)\b""", RegexOption.IGNORE_CASE)
+    private val heavy = Regex("""\b(?:turkeys?|hams?|briskets?|goose|roasts?|ribs?|shoulders?|legs?|butts?|pigs?|lambs?|salmon|watermelons?|pumpkins?|bags?|sacks?|box|boxes)\b""", RegexOption.IGNORE_CASE)
+    private val fat = Regex("""\b(?:butter|margarine|ghee|shortening)\b""", RegexOption.IGNORE_CASE)
+    /** "1/2 teaspoon" that lost the line of its fraction reads "12 teaspoon". What such an amount may mean ("½ teaspoon"), or null when it can stand as it is:
+     *  "12 cups", "12 tbsp butter", a 14 lb turkey, a 12 cup mold. Nothing is changed; the person is asked (ImportValidator). Both apps use the same examples: tests/fixtures/lostline.json. */
+    fun lostLine(text: String): String? {
+        val m = lostLine.find(text) ?: return null; val (whole, digits, unit) = m.destructured; val u = unit.lowercase(); val rest = text.substring(m.range.last + 1)
+        val fits = when { u[0] == 'c' -> holdsCups; u[0] == 'l' || u[0] == 'p' -> heavy; whole.isEmpty() && (u.startsWith("tb") || unit == "T") -> fat; else -> null }
+        if ((whole.isEmpty() && u.endsWith("s") && u != "tbs") || fits?.containsMatchIn(rest) == true) return null
+        return whole.trim() + slashGlyph.getValue("${digits[0]}/${digits[1]}") + " " + unit
+    }
+
     private val otherSlash = Regex("""(?<=\d)\s?[⁄∕]\s?(?=\d)""")
 
     fun tidyAmounts(text: String): String {

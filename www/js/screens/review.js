@@ -122,7 +122,7 @@ export function reviewScreen(params, ctx, nav) {
     title.value = form.title;
     const where = field('Where is it from?', form.sourceText, (x) => set({ sourceText: x }), { testid: 'source-field', hint: 'A website, a cookbook, a neighbor', words: true });
     const from = () => field('Whose recipe is it?', form.from, (x) => set({ from: x }), { testid: 'family-from', hint: 'Grandma Rose', words: true }), family = h('div', null, form.from.trim() ? from() : inkLink('It’s a family recipe', () => { mount(family, from()); family.querySelector('input').focus(); }, { icon: 'Quill', testid: 'family-recipe', cls: 'green' }));
-    const some = (l) => l.filter((x) => x.text.trim() && !x.header).length, head = (word, key, label) => { const el = heading(`${word} (${some(form[key])})`, { action: badge(label, found(label)) }); el.count = () => { el.querySelector('h2').textContent = `${word} (${some(form[key])})`; }; return el; };
+    const some = (l) => l.filter((x) => x.text.trim() && !x.header).length, head = (word, key, label) => { const el = heading(`${word} (${some(form[key])})`, { action: badge(label, found(label, ...(key === 'ingredients' ? ['amounts'] : []))) }); el.count = () => { el.querySelector('h2').textContent = `${word} (${some(form[key])})`; }; return el; };
     const ingHead = head('Ingredients', 'ingredients', 'ingredients'), dirHead = head('Directions', 'directions', 'directions');
     const ing = editableRows({ rows: form.ingredients, hint: 'Ingredient, e.g. 2 cups flour', tag: 'ing-rows', onRows: (r) => { set({ ingredients: r }); ingHead.count(); } });
     const dir = editableRows({ rows: form.directions, numbered: true, hint: 'Describe this step', tag: 'dir-rows', onRows: (r) => { set({ directions: r }); dirHead.count(); } });

@@ -176,6 +176,19 @@ const TEN = /^(\s*[-–•*·]?\s*)[Il|][0O](?=\s)/;      // "l0 oz"; but "l2 oz
 /** A printed or scanned "1" is often read as the letter I, l or |. At the start of a line, before a measuring unit or a fraction, that can only be a 1. The line stays as long as it was. */
 export function fixMisreadOne(text) { return String(text ?? '').replace(MISREAD_ONE, (m, lead) => `${lead}1`).replace(LONE_L, (m, lead) => `${lead}1`).replace(TEN, (m, lead) => `${lead}10`); }
 
+const LOST_LINE = /^\s*[-–•*·]?\s*([1-9]\s?)?(1[2348]|23|3[48]|58|78)\s+(cups?|c|teaspoons?|tablespoons?|tsps?|tbsps?|tbs|t|lbs?|pounds?|sticks?)\b(?![-'’])\.?/i;
+const HOLDS_CUPS = /\b(?:pans?|tins?|mou?lds?|makers?|processors?|cookers?|trays?|jars?|bundt)\b/i;
+const HEAVY = /\b(?:turkeys?|hams?|briskets?|goose|roasts?|ribs?|shoulders?|legs?|butts?|pigs?|lambs?|salmon|watermelons?|pumpkins?|bags?|sacks?|box|boxes)\b/i;
+const FAT = /\b(?:butter|margarine|ghee|shortening)\b/i;
+/** "1/2 teaspoon" that lost the line of its fraction reads "12 teaspoon". What such an amount may mean ("½ teaspoon"), or null when it can stand as it is:
+ *  "12 cups", "12 tbsp butter", a 14 lb turkey, a 12 cup mold. Nothing is changed; the person is asked (validator.js). Both apps use the same examples: tests/fixtures/lostline.json. */
+export function lostLine(text) {
+  const s = String(text ?? ''), m = LOST_LINE.exec(s); if (!m) return null; const [all, whole = '', digits, unit] = m, u = unit.toLowerCase(), rest = s.slice(all.length);
+  const fits = u[0] === 'c' ? HOLDS_CUPS : u[0] === 'l' || u[0] === 'p' ? HEAVY : !whole && (u.startsWith('tb') || unit === 'T') ? FAT : null;
+  if ((!whole && u.endsWith('s') && u !== 'tbs') || fits?.test(rest)) return null;
+  return `${whole.trim()}${SLASH_GLYPH[`${digits[0]}/${digits[1]}`]} ${unit}`;
+}
+
 export function tidyAmounts(text) {
   let s = fixMisreadOne(String(text ?? '').replace(/(?<=\d)\s?[⁄∕]\s?(?=\d)/g, '/'));
   if (!/[\d¼½¾⅐-⅞]/.test(s)) return s;

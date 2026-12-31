@@ -40,5 +40,10 @@ const { chromium } = require('playwright'); const assert = require('assert');
   await wait(400);   // the page before it has gone
   await page.evaluate(() => { const { ctx, nav } = window.__app; nav.go('review', { edit: ctx.repo.recipes()[0].id }); }); await q('title-field').waitFor(); await wait(300); await q('title-field').fill('Better Soup'); await q('back-chip').click(); await wait(300); await page.locator('[data-testid=discard]').click(); await wait(500);
   assert.equal(await page.evaluate(() => window.__app.ctx.repo.recipes()[0].title), 'Test Soup'); assert.notEqual(await route(), 'review'); ok('a change that is thrown away changes nothing');
+
+  // "1/2 teaspoon" that lost the line of its fraction on the way: the words stay, and a mark says what they may mean
+  await page.evaluate(async () => { const { parse } = await import('/js/engine/textparser.js'), { ctx, nav } = window.__app; ctx.importSession.draft = parse('Salted Butter Cookies\nIngredients\n2 cups flour\n12 teaspoon fine sea salt\nDirections\nMix everything and bake for 10 minutes.', 'OCR'); nav.go('review'); });
+  await q('warn:ingredients').waitFor(); assert.equal(await ing(1).inputValue(), '12 teaspoon fine sea salt'); assert.equal(await q('warn:directions').count(), 0); await wait(500); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-lost-line.png` });
+  await q('warn:ingredients').click(); await page.locator('.dialog-text').waitFor(); await wait(300); assert.equal(await page.locator('.dialog-text').innerText(), '“12 teaspoon fine sea salt” may mean ½ teaspoon. Compare with the original.'); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-lost-line-said.png` }); ok('an amount that lost the line of its fraction is marked, and nothing is changed by itself');
   assert.deepEqual(errors, []); console.log('review e2e passed'); await browser.close(); srv.close();
 })().catch((e) => { console.error(e); process.exit(1); });

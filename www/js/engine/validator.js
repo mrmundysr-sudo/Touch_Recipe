@@ -1,5 +1,6 @@
 // Port of core/importer/ImportValidator.kt: completeness checks applied to every import. It only adds findings; it never changes recipe content.
 import { Severity, warn } from './models.js';
+import { lostLine } from './quantity.js';
 
 const qty = /(?<![\p{L}\d/])(?:\d+(?:[.,/]\d+)?|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:cups?|tbsps?|tsps?|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|g|kg|ml|l)\b/giu;
 const dangling = /(?:,|;|\b(?:and|or|the|to|with|of|until|a|an|in|for|into|about)|…|\.\.\.)$/i;
@@ -18,6 +19,9 @@ export function validate(d) {
   if (runTogether.length) add('ingredients', `${runTogether.length} ingredient line${runTogether.length === 1 ? ' looks' : 's look'} like several ingredients run together. Please split ${runTogether.length === 1 ? 'it' : 'them'}.`);
   if (ings.length === 1 && steps.length >= 2) add('ingredients', 'Only one ingredient was found, which is unusual. Compare with the original.');
   if (ings.length >= 5 && !ings.some((i) => leadingQty.test(i.text))) add('ingredients', 'None of the ingredients has an amount. The amounts may not have been captured.');
+  // a field of its own: such a recipe is whole, only an amount needs a look
+  const lost = ings.map((i) => [i.text.trim(), lostLine(i.text)]).filter(([, may]) => may);
+  if (lost.length) add('amounts', `${lost.map(([t, may], n) => `“${t.length > 50 ? `${t.slice(0, 50).replace(/\s+\S*$/, '')}…` : t}” ${n ? '' : 'may mean '}${may}`).join(', ')}. Compare with the original.`);
 
   const last = steps.length ? steps[steps.length - 1].text.trim() : null;
   if (last && last.split(' ').length >= 4 && dangling.test(last)) add('directions', 'The last direction seems to stop mid-sentence. Some text may be missing.');
