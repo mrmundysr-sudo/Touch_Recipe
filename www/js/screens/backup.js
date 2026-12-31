@@ -81,7 +81,7 @@ export function backupScreen(params, ctx, nav) {
   function moveIn() {
     const steps = ['On the other phone, open Touch Recipe’s kitchen drawer, then Backup & Export, and tap “Send everything”.', 'Let the file come to this iPhone: by a message, by e-mail, or with AirDrop from another iPhone.', 'Tap it there, or choose it here.'];
     return sheetOf([heading('Bring your recipes in'), steps.map((t, i) => h('div', { class: 'num-line' }, numberSeal(i + 1), h('span', null, t))), work.doing ? null : painted('Choose the file', choose, { icon: 'Phone', testid: 'backup-restore', cls: 'wide' }), progress(),
-      work.doing ? null : words('A backup you saved earlier works the same way. You see what is inside before anything happens.', 'soft small')], { cls: 'group', testid: 'move-in' });
+      work.doing ? null : words('If the other phone says “Back up everything” instead, that file works too, and so does any backup you saved earlier. You see what is inside before anything happens.', 'soft small')], { cls: 'group', testid: 'move-in' });
   }
   function safe(all) {
     const last = prefs.lastBackup, now = Date.now(), changed = repo.recipes().filter((r) => r.updatedAt > last.at).length, good = last.at > 0 && !changed, one = all === 1;

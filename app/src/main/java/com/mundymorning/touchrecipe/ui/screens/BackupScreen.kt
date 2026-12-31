@@ -142,7 +142,7 @@ private fun MoveIn(work: BackupWork, onPick: () -> Unit) {
         }
         if (work.doing == null) PaintedButton("Choose the file", onPick, Modifier.fillMaxWidth().testTag("backup-restore"), icon = Glyph.Phone)
         Progress(work)
-        if (work.doing == null) Text("A backup you saved earlier works the same way. You see what is inside before anything happens.", color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
+        if (work.doing == null) Text("If the other phone says “Back up everything” instead, that file works too, and so does any backup you saved earlier. You see what is inside before anything happens.", color = p.soft, fontSize = 14.sp, lineHeight = 19.sp)
     }
 }
 

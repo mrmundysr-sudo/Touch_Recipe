@@ -88,7 +88,8 @@ class DrawerTest {
         val clock = TestClock(); val old = testContainer(ctx, clock = clock); val file = File(ctx.cacheDir, "from-the-old-phone.touchrecipe")
         runBlocking { repeat(9) { old.repo.saveRecipe(sampleRecipe("o$it", "Old Friend $it")) }; clock.now += 86_400_000L; old.backup.save(Uri.fromFile(file)); old.db.close() }
         clock.now += 3 * 86_400_000L; start(clock, *emptyArray()); go("backup", "Backup & Export")
-        rule.waitTag("move-in"); rule.waitText("Send everything", substring = true); rule.onNodeWithTag("backup-restore").assertIsEnabled()
+        rule.waitTag("move-in"); rule.waitText("Send everything", substring = true); rule.waitText("Back up everything", substring = true)   // what the button is called in 1.5.1, where most families come from
+        rule.onNodeWithTag("backup-restore").assertIsEnabled()
         for (later in listOf("backup-export", "send-everything", "export-json")) rule.onAllNodesWithTag(later).assertCountEquals(0)   // nothing that needs recipes, greyed out or not
         rule.runOnUiThread { c.pendingBackup.value = Uri.fromFile(file) }; rule.waitTag("restore-go"); rule.clickTag("restore-go"); rule.waitText("Done. 9 recipes added.", substring = true)
         assertEquals("the file they came from is their backup", 9, c.prefs.lastBackup.value.recipes); assertEquals(clock.now - 3 * 86_400_000L, c.prefs.lastBackup.value.at)

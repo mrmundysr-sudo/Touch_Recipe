@@ -23,6 +23,9 @@ def go(name, way):
     p.shot(name)
     if name == "recipe":
         p.down(0.5); p.down(0.35); time.sleep(0.8 * SLOW); p.shot("recipe-below")
+    if name.endswith("cook"):
+        step = sorted(n.box for n in p.nodes() if n.words.startswith("Heat the oven to 300") and n.box[1] < p.h * 0.45)          # in the upper half: the step being cooked, not the recipe below it
+        return f"the step being cooked has {max(0, step[0][3] - step[0][1]) / p.dp:.0f} dp of the screen's {p.h / p.dp:.0f}" if step else "the step being cooked is not on the screen"
     return ""
 
 
@@ -38,5 +41,8 @@ for name, way in PAGES:
 sh("cmd uimode night yes"); time.sleep(3)
 for name, way in PAGES[:4]:
     p.step(f"{which}: {name} in the evening", lambda: go("dark-" + name, way))
-sh("cmd uimode night no")
+sh("cmd uimode night no"); sh("settings put system font_scale 2.0"); time.sleep(3)          # Android's largest text
+for name, way in PAGES[2:4]:
+    p.step(f"{which}: {name} at Android's largest text", lambda: go("large-" + name, way))
+sh("settings put system font_scale 1.0")
 sys.exit(0 if all(ok for _, ok, _ in p.steps) else 1)

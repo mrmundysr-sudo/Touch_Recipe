@@ -32,6 +32,10 @@ const assert = require('assert');
   const t = await start(); global.__t = t;
   const { page } = t;
   const ok = (m) => console.log('ok  -', m);
+  // An empty kitchen says how the recipes of another phone get in. In 1.5.1, where most families come from, the button on the other phone has another name.
+  await page.waitForFunction(() => window.__app.nav.current?.name === 'hub', null, { timeout: 15000 }); await page.click('[data-testid=welcome-restore]'); await page.waitForSelector('[data-testid=move-in]');
+  const moveIn = await page.locator('[data-testid=move-in]').innerText(); assert.ok(moveIn.includes('“Send everything”') && moveIn.includes('“Back up everything”'), moveIn); ok('an empty kitchen says how the recipes move in, from 1.5.1 too');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/move-in.png` });
   await page.evaluate(seed);
   await page.evaluate(() => { window.__app.ctx.prefs.welcomeSeen = true; });
   await page.waitForTimeout(1600);

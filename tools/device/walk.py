@@ -336,7 +336,7 @@ def scanning(w, a):
         name = os.path.basename(path); there = f"/sdcard/Download/{name}"; adb("push", path, there); row = None; end = time.time() + 40 * SLOW
         sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{there}"); sh(f"content call --uri content://media/ --method scan_file --arg /storage/emulated/0/Download/{name}")
         while not row and time.time() < end:
-            row = re.search(r"_id=(\d+)", sh(f"content query --uri content://media/external/file --projection _id --where \"_display_name='{name}'\"")); time.sleep(0.5)
+            row = re.search(r"_id=(\d+)", sh(f"content query --uri content://media/external/file --projection _id --where \"_data='/storage/emulated/0/Download/{name}'\"")); time.sleep(0.5)          # by its place: Android 9 gives only pictures, films and songs a name in this list
         assert row, f"Android's list of files does not know {name}"
         uri = f"content://media/external/{'images/media' if kind.startswith('image') else 'file'}/{row[1]}"; w.home()
         said = sh(f"am start -W -a android.intent.action.SEND -n {w.p}/com.mundymorning.touchrecipe.ShareImport -d {uri} -t {kind} --eu android.intent.extra.STREAM {uri} --grant-read-uri-permission")
