@@ -1,0 +1,240 @@
+{
+    "format": "touch-recipe-backup",
+    "version": 1,
+    "exportedAt": 1798722538460,
+    "appVersion": "1.5.1-debug",
+    "recipes": [
+        {
+            "id": "roast",
+            "title": "Sunday Pot Roast",
+            "description": "Fall-apart beef and a rich gravy.",
+            "notes": "From Grandma Rose. Don’t lift the lid.",
+            "photo": "78dc8e33-4799-4991-a6bd-85677dd25984.jpg",
+            "sourceUrl": null,
+            "sourceName": null,
+            "cuisine": null,
+            "prepMinutes": 20,
+            "cookMinutes": 200,
+            "totalMinutes": null,
+            "servings": 6,
+            "ingredients": [
+                {
+                    "id": "i0",
+                    "text": "3-4 lb chuck roast",
+                    "header": false,
+                    "checked": false
+                },
+                {
+                    "id": "i1",
+                    "text": "2 tbsp olive oil",
+                    "header": false,
+                    "checked": true
+                },
+                {
+                    "id": "i2",
+                    "text": "1 1/2 lb small potatoes, halved",
+                    "header": false,
+                    "checked": false
+                },
+                {
+                    "id": "i3",
+                    "text": "For the gravy",
+                    "header": true,
+                    "checked": false
+                },
+                {
+                    "id": "i4",
+                    "text": "2 tbsp all-purpose flour",
+                    "header": false,
+                    "checked": false
+                }
+            ],
+            "directions": [
+                {
+                    "id": "d0",
+                    "text": "Sear the roast on all sides, 5 minutes per side.",
+                    "timerSeconds": 300,
+                    "header": false,
+                    "image": null
+                },
+                {
+                    "id": "d1",
+                    "text": "Cover and cook at 300°F for 3 hours.",
+                    "timerSeconds": 10800,
+                    "header": false,
+                    "image": null
+                },
+                {
+                    "id": "d2",
+                    "text": "#For the gravy",
+                    "timerSeconds": null,
+                    "header": false,
+                    "image": null
+                },
+                {
+                    "id": "d3",
+                    "text": "Stir the flour into the pan.",
+                    "timerSeconds": null,
+                    "header": false,
+                    "image": null
+                }
+            ],
+            "categoryIds": [
+                "b_dinner",
+                "c_1e0fcc58"
+            ],
+            "favorite": true,
+            "rawSource": null,
+            "createdAt": 1798722538199,
+            "updatedAt": 1798722538199,
+            "rating": 5
+        },
+        {
+            "id": "pasta",
+            "title": "Spaghetti with Cherry Tomatoes",
+            "description": "",
+            "notes": "",
+            "photo": "51a978a1-0d3e-416e-aad2-e80b11195b80.jpg",
+            "sourceUrl": "https://example.com/spaghetti",
+            "sourceName": "example.com",
+            "cuisine": null,
+            "prepMinutes": 10,
+            "cookMinutes": 20,
+            "totalMinutes": null,
+            "servings": 4,
+            "ingredients": [
+                {
+                    "id": "i0",
+                    "text": "12 oz spaghetti",
+                    "header": false,
+                    "checked": false
+                },
+                {
+                    "id": "i1",
+                    "text": "4 cloves garlic, minced",
+                    "header": false,
+                    "checked": false
+                },
+                {
+                    "id": "i2",
+                    "text": "1/2 cup fresh basil",
+                    "header": false,
+                    "checked": false
+                }
+            ],
+            "directions": [
+                {
+                    "id": "d0",
+                    "text": "Boil the spaghetti for 9 minutes.",
+                    "timerSeconds": 540,
+                    "header": false,
+                    "image": null
+                }
+            ],
+            "categoryIds": [],
+            "favorite": false,
+            "rawSource": null,
+            "createdAt": 1798722538218,
+            "updatedAt": 1798722538218,
+            "rating": 4
+        },
+        {
+            "id": "dressing",
+            "title": "Mom’s dressing",
+            "description": "",
+            "notes": "",
+            "photo": null,
+            "sourceUrl": null,
+            "sourceName": null,
+            "cuisine": null,
+            "prepMinutes": null,
+            "cookMinutes": null,
+            "totalMinutes": null,
+            "servings": null,
+            "ingredients": [
+                {
+                    "id": "i0",
+                    "text": "oil",
+                    "header": false,
+                    "checked": false
+                },
+                {
+                    "id": "i1",
+                    "text": "vinegar",
+                    "header": false,
+                    "checked": false
+                },
+                {
+                    "id": "i2",
+                    "text": "a little sugar",
+                    "header": false,
+                    "checked": false
+                }
+            ],
+            "directions": [
+                {
+                    "id": "d0",
+                    "text": "Shake.",
+                    "timerSeconds": null,
+                    "header": false,
+                    "image": null
+                }
+            ],
+            "categoryIds": [],
+            "favorite": false,
+            "rawSource": null,
+            "createdAt": 1798722538221,
+            "updatedAt": 1798722538221,
+            "rating": 0
+        },
+        {
+            "id": "959b1dfb-609f-4ad9-b4c3-97bbbea9a671",
+            "title": "Crème brûlée “für Oma” 🍮",
+            "description": "",
+            "notes": "",
+            "photo": null,
+            "sourceUrl": null,
+            "sourceName": null,
+            "cuisine": null,
+            "prepMinutes": null,
+            "cookMinutes": null,
+            "totalMinutes": null,
+            "servings": 4,
+            "ingredients": [
+                {
+                    "id": "i0",
+                    "text": "½ L cream",
+                    "header": false,
+                    "checked": false
+                },
+                {
+                    "id": "i1",
+                    "text": "6 egg yolks",
+                    "header": false,
+                    "checked": false
+                }
+            ],
+            "directions": [
+                {
+                    "id": "d0",
+                    "text": "Bake at 150 °C for 40 minutes.",
+                    "timerSeconds": 2400,
+                    "header": false,
+                    "image": null
+                }
+            ],
+            "categoryIds": [],
+            "favorite": false,
+            "rawSource": null,
+            "createdAt": 1798722538225,
+            "updatedAt": 1798722538225,
+            "rating": 0
+        }
+    ],
+    "categories": [],
+    "mealPlan": [],
+    "dayNotes": [],
+    "menus": [],
+    "groceryItems": [],
+    "preferences": {}
+}

@@ -18,6 +18,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -224,6 +230,54 @@ open class SafekeepingTest {
         assertEquals("h1", b.repo.getRecipe("r2")!!.variationOf); assertEquals("For Nonna", b.repo.getCookbook("b1")!!.dedication)
         assertEquals("Half-read card", b.drafts.get(f.draftId)!!.recipe.title); assertEquals(6, b.repo.mealsFor(day, day).single().servings); assertEquals(1, b.shoppingList().live().size)
         assertFalse(File(ctx.filesDir, "restoring").exists())
+    }
+
+    private fun shared(name: String): File { val bytes = SafekeepingTest::class.java.classLoader!!.getResourceAsStream("backup/$name")!!.use { it.readBytes() }; return File(ctx.cacheDir, name).apply { writeBytes(bytes) } }
+
+    /** tests/fixtures/backup/(android|iphone)-1.5.1.zip were written by the untouched apps of version 1.5.1. This is how a family moves over, so every value is compared with the file itself. */
+    @Test fun whatVersion151SavedArrivesWhole() = blocking {
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        for ((name, count) in listOf("android-1.5.1.zip" to 4, "iphone-1.5.1.zip" to 5)) for (mode in RestoreMode.entries) {
+            ctx.getSharedPreferences("shopping", 0).edit().clear().commit(); com.mundymorning.touchrecipe.shop.GrocerySession.erase(ctx); File(ctx.filesDir, "coupon-wallet").deleteRecursively()
+            val zip = shared(name)
+            val inside = ZipFile(zip).use { z -> z.entries().asSequence().associate { e -> e.name to z.getInputStream(e).use { it.readBytes() } } }
+            val said = json.parseToJsonElement(inside.getValue("data.json").decodeToString()).jsonObject; val recipes = said.getValue("recipes").jsonArray.map { it.jsonObject }
+            val b = newPhone(); val seen = b.backup.preview(Uri.fromFile(zip)); assertEquals(count, seen.recipes)
+            val sum = b.backup.restore(Uri.fromFile(zip), mode)
+            assertEquals("$name $mode", count, sum.added); assertEquals(0, sum.missingFiles); assertEquals(0, sum.unread); assertFalse(sum.listProblem)
+            assertEquals(count, b.repo.recipeCount())
+            for (r in recipes) {
+                val now = json.encodeToJsonElement(Recipe.serializer(), b.repo.getRecipe(r.getValue("id").jsonPrimitive.content)!!).jsonObject
+                // a list's lines have learned new things since: what was there must still say the same
+                for ((k, v) in r) if (v is JsonArray && v.firstOrNull() is JsonObject) { assertEquals(k, v.size, now.getValue(k).jsonArray.size); v.forEachIndexed { i, o -> o.jsonObject.forEach { (f, x) -> assertEquals("$k $i $f", x, now.getValue(k).jsonArray[i].jsonObject[f]) } } }
+                else if (k == "rating" && v is kotlinx.serialization.json.JsonNull) assertEquals("no stars", "0", now.getValue(k).jsonPrimitive.content)
+                else assertEquals("$name ${r["title"]} $k", v, now[k])
+            }
+            val pictures = inside.filterKeys { it.startsWith("photos/") }; assertEquals(2, pictures.size); pictures.forEach { (n, bytes) -> assertArrayEquals(bytes, b.photos.file(n.removePrefix("photos/")).readBytes()) }
+            val monday = LocalDate.parse("2026-12-28"); val meals = b.repo.mealsFor(monday, monday.plusDays(6))
+            assertEquals(listOf("roast" to 6, "pasta" to 4, "" to null), meals.map { it.recipeId to it.servings }); assertEquals("Leftovers", meals.last().title); assertEquals("LUNCH", meals.last().slot)
+            assertEquals("Nana comes at five", b.repo.notes(monday, monday).first().single().text); assertEquals("Our usual week", b.repo.menus().first().single().name)
+            val eve = b.repo.categories().first().single { it.name == "Christmas Eve" }; assertTrue(eve.enabled && eve.id in b.repo.getRecipe("roast")!!.categoryIds)
+            if (mode == RestoreMode.REPLACE) { assertEquals(5, b.prefs.planServings.value); assertEquals(listOf(17 * 60), b.prefs.reminders.value.values.toList()) }   // "Add to what I have" leaves my settings alone
+            val list = b.shoppingList().state.lines.values; assertEquals(7, list.size); assertTrue(list.single { it.label.contains("egg", true) }.checked); assertTrue(list.single { it.label.contains("milk", true) }.staple)
+            assertEquals(12000L, ctx.getSharedPreferences("shopping", 0).getLong("budget_cents", 0))
+            val wallet = com.mundymorning.touchrecipe.shop.CouponStore(ctx); val coupon = wallet.read().single { it.title == "Coffee \$1 off" }; assertEquals("2027-01-15", coupon.expires)
+            val picture = json.parseToJsonElement(inside.getValue("shopping.json").decodeToString()).jsonObject.getValue("coupons").jsonArray.single().jsonObject.getValue("image").jsonPrimitive.content
+            assertArrayEquals(android.util.Base64.decode(picture, 0), wallet.image(coupon).readBytes())
+        }
+        // the small file with the recipes only
+        val b = newPhone(); assertEquals(4, b.backup.restore(Uri.fromFile(shared("android-1.5.1-recipes.json")), RestoreMode.MERGE).added); assertEquals("From Grandma Rose. Don’t lift the lid.", b.repo.getRecipe("roast")!!.notes)
+    }
+
+    @Test fun addingAnOlderBackupLeavesTheNotesMealsAndMenusOfTodayAlone() = blocking {
+        val c = full().c; val meal = c.repo.mealsFor(day, day).single(); c.repo.setNote(day, "Nana comes at five"); c.repo.setNote(day.plusDays(1), "Soccer"); c.repo.saveMenu("Our usual week", day); val menu = c.repo.menus().first().single()
+        val old = Uri.fromFile(File(ctx.cacheDir, "older.zip")); c.backup.save(old)
+        c.repo.setNote(day, "Nana comes at six, bring flowers"); c.repo.setNote(day.plusDays(1), ""); c.db.meals().upsertAll(listOf(meal.copy(date = day.plusDays(2).toString(), servings = 12, cooked = true).toEntity())); c.db.meals().upsertMenus(listOf(menu.copy(name = "Our summer week").toEntity()))
+        c.backup.restore(old, RestoreMode.MERGE)
+        assertEquals("Nana comes at six, bring flowers", c.repo.notes(day, day).first().single().text); assertEquals("what is missing comes back", "Soccer", c.repo.notes(day.plusDays(1), day.plusDays(1)).first().single().text)
+        val now = c.repo.mealsFor(day, day.plusDays(6)).single(); assertEquals(day.plusDays(2).toString(), now.date); assertEquals(12, now.servings); assertTrue(now.cooked); assertEquals("Our summer week", c.repo.menus().first().single().name)
+        // replacing means exactly what is in the file
+        c.backup.restore(old, RestoreMode.REPLACE); assertEquals("Nana comes at five", c.repo.notes(day, day).first().single().text); assertEquals(meal, c.repo.mealsFor(day, day).single()); assertEquals("Our usual week", c.repo.menus().first().single().name)
     }
 
     @Test fun mergingKeepsNewerEditsAndRemembersWhatItReplaces() = blocking {

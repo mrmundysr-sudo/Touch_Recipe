@@ -66,6 +66,13 @@ open class ShareTest {
         return r
     }
 
+    @Test fun aCardThatFindsNoRoomIsSaidAndTheRecipeStillArrives() {
+        val mom = Phone("mom"); val me = Phone("me"); mom.familyRecipe(); val f = mom.parcel("pie")
+        java.io.File(me.filesDir.walkTopDown().first { it.isDirectory && it.name == "recipes" }, "pie.json/in-the-way").mkdirs()
+        val r = me.add(me.open(f)); assertEquals(1, r.added); assertEquals(1, r.cardsLost); assertNotNull(me.recipe("pie"))
+        val other = Phone("other"); assertEquals(0, other.add(other.open(f)).cardsLost); assertTrue(other.originals.exists(other.originals.forRecipe("pie")!!.source.files.single()))
+    }
+
     @Test fun aRecipeArrivesWithItsStoryItsPhotosAndTheHandwrittenCard() {
         val mom = Phone("mom"); val me = Phone("me"); val sent = mom.familyRecipe()
         val f = mom.parcel("pie", note = ShareNote("Mom", "Dad’s favorite."))

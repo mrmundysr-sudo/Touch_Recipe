@@ -261,7 +261,7 @@ fun ReceiveScreen(c: AppContainer, nav: NavController) {
                 a.close(); c.arrival.value = null
                 val bits = listOfNotNull((r.added - r.copied).takeIf { it > 0 }?.let { "$it added" }, r.copied.takeIf { it > 0 }?.let { "$it kept beside yours" }, r.replaced.takeIf { it > 0 }?.let { "$it replaced" })
                 nav.popBackStack(Routes.RECEIVE, true); nav.navigate(if (a.rows.size == 1 && r.ids.size == 1) Routes.detail(r.ids[0]) else Routes.collection()) { launchSingleTop = true }
-                snack.undoable(bits.joinToString(", ")) { r.undo() }
+                snack.undoable(bits.joinToString(", ") + if (r.cardsLost > 0) ". There was no room for the original card." else "") { r.undo() }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { adding = false; problem = msgOf(e) }
         }
     }

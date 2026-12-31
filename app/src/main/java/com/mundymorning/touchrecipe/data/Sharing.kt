@@ -41,7 +41,8 @@ class Arrival internal constructor(internal val parts: Unpacked, val rows: List<
     fun close() = parts.clear()
 }
 
-class ShareResult internal constructor(val added: Int, val copied: Int, val replaced: Int, val skipped: Int, val ids: List<String>, private val back: suspend () -> Unit) {
+/** [cardsLost]: recipes that are here without their original card, because the phone had no room to keep it. */
+class ShareResult internal constructor(val added: Int, val copied: Int, val replaced: Int, val skipped: Int, val ids: List<String>, val cardsLost: Int = 0, private val back: suspend () -> Unit) {
     suspend fun undo() = back()
 }
 
@@ -144,9 +145,11 @@ class Sharing(private val context: Context, private val repo: Repository, privat
             }
             a.book?.let { b -> bookBefore = repo.getCookbook(b.id); repo.saveCookbook(join(bookBefore, b.copy(cover = b.cover?.let(::pic)), became)) }
         }
-        val linked = cards.mapNotNull { o -> became[o.recipeId]?.takeIf { id -> originals.forRecipe(id)?.source?.isEmpty != false }?.also { id -> originals.link(id, o.source.renamed(pages), emptyList()) } }
+        // the recipes are here by now: a card that finds no room is said, and stops nothing
+        val (linked, cardless) = cards.mapNotNull { o -> became[o.recipeId]?.takeIf { id -> originals.forRecipe(id)?.source?.isEmpty != false }?.let { it to originals.link(it, o.source.renamed(pages), emptyList()) } }
+            .partition { it.second }.let { (yes, no) -> yes.map { it.first } to no.size }
         received.edit().apply { saved.forEach { putString(it.id, RecipeShare.mark(it)) } }.apply()
-        return ShareResult(added.size, copied, replaced.size, todo.size - wanted.size, became.values.toList()) {
+        return ShareResult(added.size, copied, replaced.size, todo.size - wanted.size, became.values.toList(), cardless) {
             withContext(Dispatchers.IO) {
                 repo.takeBack(added); replaced.forEach { repo.restoreRecipe(it) }; linked.forEach { originals.unlink(it, drafts) }
                 a.book?.let { b -> bookBefore?.let { repo.saveCookbook(it) } ?: repo.deleteCookbook(b.id) }

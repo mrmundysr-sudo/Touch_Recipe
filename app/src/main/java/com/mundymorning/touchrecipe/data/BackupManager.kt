@@ -224,9 +224,11 @@ class BackupManager(
                     db.categories().upsertAll(file.categories.map { c -> if (mode == RestoreMode.MERGE && existing[c.id] != null) existing.getValue(c.id).toModel().copy(enabled = existing.getValue(c.id).enabled || c.enabled).toEntity() else c.toEntity() })
                 }
                 file.recipes.forEach { r -> when (repo.mergeIn(r)) { MergeResult.ADDED -> added++; MergeResult.UPDATED -> updated++; MergeResult.KEPT_MINE -> same++ } }
-                db.meals().upsertAll(file.mealPlan.map { it.toEntity() })
-                db.meals().upsertNotes(file.dayNotes.map { it.toEntity() })
-                db.meals().upsertMenus(file.menus.map { it.toEntity() })
+                // Plans carry no date of their last change, so the file only adds what is not here: today's plan is never put back to an older one.
+                val meals = db.meals().all().mapTo(HashSet()) { it.id }; val days = db.meals().notes().mapTo(HashSet()) { it.date }; val menus = db.meals().menus().mapTo(HashSet()) { it.id }
+                db.meals().upsertAll(file.mealPlan.filter { it.id !in meals }.map { it.toEntity() })
+                db.meals().upsertNotes(file.dayNotes.filter { it.date !in days }.map { it.toEntity() })
+                db.meals().upsertMenus(file.menus.filter { it.id !in menus }.map { it.toEntity() })
                 file.cookbooks.forEach { b -> val mine = db.cookbooks().get(b.id); if (mine == null || mine.updatedAt < b.updatedAt) db.cookbooks().upsert(b.toEntity()) }
             }
         } catch (e: Exception) {

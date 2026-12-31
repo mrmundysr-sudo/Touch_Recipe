@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -239,7 +240,7 @@ private fun ShopHeader(page: ShopPage, plan: WeekPlan?, act: ShopActions) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.BottomCenter).statusBarsPadding().padding(start = 18.dp, top = 56.dp, bottom = 11.dp)) {
             val size = with(density) { (if (broad) 52.dp else (screen.screenWidthDp * (if (low) 0.104f else 0.112f)).dp).toSp() }
             Text(
-                "Grocery\nList", Modifier.wholeWords(line = true).semantics { heading(); contentDescription = "Grocery list" }.testTag("shop-title"),
+                "Grocery\nList", Modifier.wholeWords(line = true).then(if (broad) Modifier else Modifier.lightBehind(wall)).semantics { heading(); contentDescription = "Grocery list" }.testTag("shop-title"),
                 style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 0.9f, color = title),
             )
             Spacer(Modifier.height(6.dp))
@@ -254,6 +255,12 @@ private fun ShopHeader(page: ShopPage, plan: WeekPlan?, act: ShopActions) {
             if (page.toGet > 0 || plan == null || plan.meals == 0 || plan.shopped) WeekLine(plan, title, wall, act, if (broad) words else Modifier.width((screen.screenWidthDp * 0.4f).dp - 18.dp))
         }
     }
+}
+
+/** A breath of the wall's light behind the end of "Grocery", where the painted basil stands. */
+private fun Modifier.lightBehind(wall: Color) = drawBehind {
+    val middle = Offset(size.width * 0.78f, size.height * 0.27f); val reach = size.width * 0.46f
+    scale(1f, 0.62f, middle) { drawCircle(Brush.radialGradient(0f to wall.copy(alpha = 0.78f), 0.55f to wall.copy(alpha = 0.62f), 1f to wall.copy(alpha = 0f), center = middle, radius = reach), reach, middle) }
 }
 
 /** Where the basket begins in the picture, as a part of a phone's width. */

@@ -41,6 +41,8 @@ jobs:
           for f in *.pdf; do
             ./pdfprobe "$f" facts > "${f%.pdf}.txt"; grep '^FACT' "${f%.pdf}.txt" | head -190
             node "$GITHUB_WORKSPACE/tools/ocr_probe/judge_pdf.mjs" "${f%.pdf}.txt" "${f%.pdf}" || bad=1
+            node "$GITHUB_WORKSPACE/tools/ocr_probe/judge_pdf.mjs" "${f%.pdf}.txt" "${f%.pdf}, second way" SECOND || true
+            grep '^PIECE ' "${f%.pdf}.txt" | head -60
           done
           ./pdfprobe make long.pdf long; ./pdfprobe long.pdf facts | grep "^FACT read"
           exit $bad

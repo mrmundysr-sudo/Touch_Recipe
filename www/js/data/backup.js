@@ -157,9 +157,10 @@ export class BackupManager {
       if (!mine) { st.recipes[r.id] = r; added++; } else if (mine.updatedAt >= r.updatedAt) unchanged++;
       else { const next = keepingWhatOnlyIHave(r, mine); if (!sameContent(mine, next)) kept.push(mine); st.recipes[r.id] = next; updated++; }
     }
-    for (const m of f.mealPlan) st.meals[m.id] = m;
-    for (const n of f.dayNotes) if (n?.date && n.text) st.notes[n.date] = n.text;
-    for (const m of f.menus) st.menus = [...st.menus.filter((x) => x.id !== m.id), m];
+    // Plans carry no date of their last change, so the file only adds what is not here: today's plan is never put back to an older one.
+    for (const m of f.mealPlan) st.meals[m.id] ??= m;
+    for (const n of f.dayNotes) if (n?.date && n.text) st.notes[n.date] ||= n.text;
+    for (const m of f.menus) if (!st.menus.some((x) => x.id === m.id)) st.menus = [...st.menus, m];
     for (const b of f.cookbooks) if (!st.cookbooks[b.id] || st.cookbooks[b.id].updatedAt < b.updatedAt) st.cookbooks[b.id] = b;
     for (const g of f.groceryItems) { const i = st.grocery.findIndex((x) => x.id === g.id); if (i >= 0) st.grocery[i] = g; else st.grocery.push(g); }
     // Merging never overwrites a list that is in use.

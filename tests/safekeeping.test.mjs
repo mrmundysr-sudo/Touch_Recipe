@@ -136,6 +136,25 @@ test('a ZIP is read piece by piece from a Blob, and a wrong checksum is noticed'
   const bad = bytes.slice(); bad[bad.indexOf(104)] = 105; await assert.rejects((await openZip(bad))[0].read()); await assert.rejects(openZip(bytes.slice(0, 50)));
 });
 
+test('adding an older backup leaves the notes, meals and menus of today alone; what is missing comes back', async () => {
+  const h = await home(); await family(h); await h.repo.setNote('2026-12-25', 'Soccer'); await h.repo.saveMenu('Our usual week', '2026-12-21'); await h.repo.flush();
+  const old = (await h.mgr.exportZip()).bytes, st = h.repo.snapshot(), meal = Object.values(st.meals)[0], menu = st.menus[0];
+  st.notes['2026-12-24'] = 'Church at six'; delete st.notes['2026-12-25']; st.meals[meal.id] = { ...meal, date: '2026-12-26', servings: 3, cooked: true }; st.menus = [{ ...menu, name: 'Our summer week' }]; assert.ok(await h.repo.replaceAll(st));
+  await h.mgr.restore(old, 'MERGE'); let now = h.repo.snapshot(); assert.equal(now.notes['2026-12-24'], 'Church at six'); assert.equal(now.notes['2026-12-25'], 'Soccer'); assert.deepEqual([now.meals[meal.id].date, now.meals[meal.id].servings, now.meals[meal.id].cooked], ['2026-12-26', 3, true]); assert.deepEqual(now.menus.map((m) => m.name), ['Our summer week']);
+  await h.mgr.restore(old, 'REPLACE'); now = h.repo.snapshot(); assert.equal(now.notes['2026-12-24'], 'Church at five'); assert.equal(now.meals[meal.id].date, meal.date); assert.deepEqual(now.menus.map((m) => m.name), ['Our usual week']);
+});
+/** Written by the untouched apps of version 1.5.1. This is how a family moves over, so every value is compared with the file itself. (Kotlin: SafekeepingTest.whatVersion151SavedArrivesWhole) */
+test('what version 1.5.1 saved arrives whole, from Android and from an iPhone', async () => {
+  for (const [name, count] of [['android-1.5.1.zip', 4], ['iphone-1.5.1.zip', 5]]) for (const mode of ['MERGE', 'REPLACE']) {
+    const bytes = new Uint8Array(readFileSync(`tests/fixtures/backup/${name}`)), files = new Map((await unzip(bytes)).map((e) => [e.name, e.data])), said = JSON.parse(new TextDecoder().decode(files.get('data.json'))), shop = JSON.parse(new TextDecoder().decode(files.get('shopping.json')));
+    const h = await home(), s = await h.mgr.restore(bytes, mode); assert.equal(s.added, count, `${name} ${mode}`); assert.equal(s.missing, 0); assert.equal(s.unread, 0); assert.equal(s.listProblem, false); assert.equal(s.groceries, 7);
+    for (const r of said.recipes) { const now = h.repo.recipe(r.id); for (const [k, v] of Object.entries(r)) { if (k === 'rating') assert.equal(now[k] || 0, v || 0); else if (Array.isArray(v) && typeof v[0] === 'object') { assert.equal(now[k].length, v.length); v.forEach((o, i) => { for (const [f, x] of Object.entries(o)) assert.deepEqual(now[k][i][f], x, `${r.title} ${k} ${i} ${f}`); }); } else assert.deepEqual(now[k], v, `${r.title} ${k}`); } }
+    for (const [n, data] of files) if (n.startsWith('photos/')) assert.deepEqual(new Uint8Array(await (await h.photos.blob(n.slice(7))).arrayBuffer()), new Uint8Array(data));
+    const st = h.repo.snapshot(); assert.equal(st.notes['2026-12-28'], 'Nana comes at five'); assert.deepEqual(st.menus.map((m) => m.name), ['Our usual week']); assert.deepEqual(Object.values(st.meals).sort((a, b) => (a.date < b.date ? -1 : 1)).map((m) => [m.recipeId, m.servings, m.title]), said.mealPlan.map((m) => [m.recipeId, m.servings ?? null, m.title]));
+    const eve = st.categories.find((c) => c.name === 'Christmas Eve'); assert.ok(eve.enabled && h.repo.recipe('roast').categoryIds.includes(eve.id)); if (mode === 'REPLACE') assert.equal(h.prefs.exportable().plan_servings, '5');
+    const lines = Object.values(st.shop.list.lines); assert.equal(lines.length, 7); assert.equal(st.shop.budgetCents, 12000); assert.equal(st.shop.coupons[0].title, 'Coffee $1 off'); assert.deepEqual(new Uint8Array(await (await h.repo.backend.getCoupon(st.shop.coupons[0].id)).arrayBuffer()), new Uint8Array(Buffer.from(shop.coupons[0].image, 'base64')));
+  }
+});
 test('a whole kitchen from an Android phone arrives complete, and goes back the same', async (t) => {
   const file = join(mkdtempSync(join(tmpdir(), 'kitchen-')), 'kitchen.touchrecipe'); try { execFileSync('python3', ['tools/device/kitchen.py', file], { stdio: 'pipe' }); } catch (e) { return t.skip('needs Python with Pillow'); }
   const h = await home(), bytes = new Uint8Array(readFileSync(file)), s = await h.mgr.restore(bytes, 'MERGE'); assert.equal(s.recipes, 18); assert.equal(s.missing, 0); assert.ok(s.photos > 3 && s.originals > 0 && s.cookbooks === 1);

@@ -21,7 +21,7 @@ export function dayText(iso, today = Planner.today()) {
 /** "today, 3:41 PM" or "December 24, 2026, 3:41 PM", as it reads inside a sentence. */
 export function momentText(at, today = Planner.today()) {
   const t = new Date(at), iso = [t.getFullYear(), String(t.getMonth() + 1).padStart(2, '0'), String(t.getDate()).padStart(2, '0')].join('-');
-  return `${dayText(iso, today).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}, ${t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return `${dayText(iso, today).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}, ${t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '\u00a0')}`;
 }
 
 /** Changes the family's page of a recipe. A page with nothing on it any more is none. */

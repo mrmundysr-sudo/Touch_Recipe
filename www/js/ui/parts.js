@@ -92,4 +92,4 @@ export function dayWords(ms, now = Date.now()) {
 }
 /** The first letter large, for a line that begins with it. */
 export const upper = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-export const clockWords = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+export const clockWords = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '\u00a0');   // "8:00" and "AM" stay on one line
