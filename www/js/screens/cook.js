@@ -8,7 +8,7 @@ import { glyph, painted, inkLink, heading, numberSeal, paperBox, facts as factLi
 import { boldAmount } from './recipeparts.js';
 import { memorySheet } from './family.js';
 import { withMemory } from '../engine/heritage.js';
-import { needsOfSteps, namesAmounts } from '../engine/stepneeds.js';
+import { needsOfSteps, namesAmounts, alsoWords } from '../engine/stepneeds.js';
 import * as Q from '../engine/quantity.js';
 import * as T from '../engine/timer.js';
 import { notifier, keepAwake } from '../data/notify.js';
@@ -194,7 +194,7 @@ export function cookScreen(params, ctx, nav) {
     const facts = [r.prepMinutes != null ? `Prep ${mins(r.prepMinutes)}` : null, r.cookMinutes != null ? `Cook ${mins(r.cookMinutes)}` : null, total != null ? `Total ${mins(total)}` : null, u.servings ? `Serves ${u.servings}` : null].filter(Boolean);
     // what a step needs stands right beside it, with the amounts for the servings being cooked
     const needs = needsOfSteps(r.directions.filter((d) => !d.header), r.ingredients);
-    const needSlip = (list) => h('ul', { class: 'step-needs', 'data-testid': 'step-needs', 'aria-label': 'For this step you need' }, list.map((x) => h('li', null, h('span', null, boldAmount(amountsFor(u, x.ingredient.text)), x.alsoIn.length ? h('small', null, ` (in all; also step ${x.alsoIn.slice(0, 3).join(', ')})`) : null))));
+    const needSlip = (list) => h('ul', { class: 'step-needs', 'data-testid': 'step-needs', 'aria-label': 'For this step you need' }, list.map((x) => h('li', null, h('span', null, boldAmount(amountsFor(u, x.ingredient.text)), x.alsoIn.length ? h('small', null, ` (${alsoWords(x.alsoIn)})`) : null))));
     const steps = h('section', { class: 'sp-sec cook-list', 'data-art-slot': 'cook_steps', 'data-testid': 'step-list' }, heading('Directions'),
       ...r.directions.map((d) => {
         if (d.header) return h('div', { role: 'heading', 'aria-level': '3', class: 'sub-head' }, d.text);

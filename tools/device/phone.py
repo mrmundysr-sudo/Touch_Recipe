@@ -3,7 +3,7 @@
 Needs adb and eyes.apk (tools/device/eyes/build.sh) on the phone. Names are the ones the app's own tests use (builds for trying out show them to Android as resource ids),
 or the words and descriptions on the screen, which every version has.
 """
-import html, os, re, socket, subprocess, sys, time
+import html, os, re, socket, subprocess, time
 
 ADB = os.environ.get("ADB", "adb")
 SLOW = float(os.environ.get("SLOW", "1"))          # a virtual phone without hardware support needs more patience

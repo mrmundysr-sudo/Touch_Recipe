@@ -7,8 +7,8 @@ const UNIT = '(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)';
 const TIME_RE = `${AMT}(?:\\s*(?:-|–|—|to|or)\\s*${AMT})?\\s*-?\\s*${UNIT}\\b|\\b(?:half\\s+an?|an?)\\s+(?:hour|minute)\\b`;
 
 /**
- * [{start,end,keep}] of every time amount in a direction (character offsets into the untouched text). From `keep` on, it stays on one line: a number
- * with its "minutes". "15 to 20 minutes" may still end after "to".
+ * [{start,end,keep}] of every time amount in a direction (character offsets into the untouched text). A number stays on one line with its "minutes";
+ * only "15 to 20 minutes" may end after "to": what comes after that begins at `keep`.
  */
 export function timeSpans(text) {
   const out = [];
@@ -25,14 +25,14 @@ export function segments(text, hl = null) {
   if (!t) return [];
   const spans = timeSpans(t);
   const cuts = new Set([0, t.length]);
-  for (const s of spans) { cuts.add(s.start); cuts.add(s.keep); cuts.add(s.end); }
+  for (const s of spans) { cuts.add(s.start); if (s.keep > s.start) { cuts.add(s.keep - 1); cuts.add(s.keep); } cuts.add(s.end); }
   let h0 = -1, h1 = -1;
   if (hl && Number.isFinite(hl.start) && hl.length > 0) { h0 = Math.max(0, Math.min(t.length, hl.start)); h1 = Math.max(h0, Math.min(t.length, hl.start + hl.length)); cuts.add(h0); cuts.add(h1); }
   const pts = [...cuts].sort((a, b) => a - b), out = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1];
     if (b <= a) continue;
-    out.push({ text: t.slice(a, b), time: spans.some((s) => a >= s.start && b <= s.end), keep: spans.some((s) => a >= s.keep && b <= s.end), spoken: h1 > h0 && a >= h0 && b <= h1 });
+    out.push({ text: t.slice(a, b), time: spans.some((s) => a >= s.start && b <= s.end), keep: spans.some((s) => (a >= s.keep && b <= s.end) || (a >= s.start && b < s.keep)), spoken: h1 > h0 && a >= h0 && b <= h1 });
   }
   return out;
 }

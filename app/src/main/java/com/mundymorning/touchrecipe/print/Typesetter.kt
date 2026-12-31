@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.text.Layout
 import android.text.TextPaint
 import android.text.TextUtils
+import com.mundymorning.touchrecipe.core.speech.VoiceCommands
 import com.mundymorning.touchrecipe.core.model.Cookbook
 import com.mundymorning.touchrecipe.core.model.Memory
 import com.mundymorning.touchrecipe.core.model.Recipe
@@ -29,7 +30,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
     private val x = sheet.side; private val wide = sheet.width - 2 * sheet.side; private val floor = sheet.height - sheet.foot
 
     private fun find(name: String?): File? = name?.let(photo)?.takeIf { it.isFile && pictures.size(it) != null }
-    private fun leaf(p: Page) = Leaf(sheet, p.name, p.marks, p.shots, pictures)
+    private fun leaf(p: Page) = Leaf(sheet, p.name, p.marks, p.shots, pictures, p.told)
 
     // ---- one recipe ------------------------------------------------------------------------------
 
@@ -196,7 +197,7 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
                 if (d.header) { out += Words(d.text.trimEnd(':'), faces.display(12.4f * k, Print.ACCENT), width, 16 * k, 11 * k, keep = true); return@forEach }
                 n++; val number = "$n"
                 d.text.trim().split(Regex("\\n+")).filter { it.isNotBlank() }.forEachIndexed { i, t ->
-                    out += Words(Print.amounts(Measures.step(t.trim(), measures)), faces.serif(10.8f * k), width, 15.6f * k, if (i == 0) 8 * k else 4 * k, indent, mark = if (i == 0) ({ c -> faces.display(14f * k, Print.ACCENT).write(c, number, 0f, 11.8f * k) }) else null)
+                    out += Words(VoiceCommands.together(Print.amounts(Measures.step(t.trim(), measures))), faces.serif(10.8f * k), width, 15.6f * k, if (i == 0) 8 * k else 4 * k, indent, mark = if (i == 0) ({ c -> faces.display(14f * k, Print.ACCENT).write(c, number, 0f, 11.8f * k) }) else null)
                 }
                 find(d.image)?.takeIf { !sheet.small }?.let { f ->
                     val w = min(width - indent, 170f); val h = w * 0.7f
@@ -381,27 +382,43 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
 
     // ---- for the refrigerator door ---------------------------------------------------------------
 
-    /** A week of meals: a day to a row, its meals side by side, and its note. */
+    /**
+     * A week of meals: a day to a row, its meals side by side, and its note. A feast takes the room it needs, first from the quiet days, then on a second
+     * page: nothing that was planned is left off the paper.
+     */
     fun week(title: String, days: List<Day>): List<Leaf> {
-        val page = Page(sheet, title); val head = 58f; val mids = days.flatMap { it.meals }.map { it.first }.distinct().let { l -> listOf("Breakfast", "Lunch", "Dinner", "Snacks").filter { it in l } + l.filter { it !in listOf("Breakfast", "Lunch", "Dinner", "Snacks") } }.ifEmpty { listOf("Dinner") }
-        page.at(x, sheet.top, Words("On the table", faces.display(30f), wide - 60, 36f)); page.at(x, sheet.top + 38) { c -> faces.hand(17f, Print.ACCENT).write(c, title, 0f, 12f) }
-        page.at(x + wide - 46, sheet.top - 6) { c -> pictures.piece(c, "rosemary", 46f) }
-        val top = sheet.top + head + 8; val row = (floor - top - 20) / days.size.coerceAtLeast(1); val dw = 74f; val cw = (wide - dw) / mids.size
-        page.at(x, top) { c -> mids.forEachIndexed { i, m -> faces.caps(7f, Print.SOFT).write(c, m.uppercase(), dw + i * cw + 6, 9f) } }
-        days.forEachIndexed { d, day ->
-            val y = top + 18 + d * row
-            page.at(x, y) { c ->
-                c.drawLine(0f, 0f, wide, 0f, Print.line(0.7f, Print.BRASS)); faces.display(15f).write(c, day.name, 0f, 20f); faces.italic(10f).write(c, day.date, 0f, 34f)
-                for (i in mids.indices) c.drawLine(dw + i * cw, 7f, dw + i * cw, row - 6, Print.line(0.5f, Print.HAIR))
+        val usual = listOf("Breakfast", "Lunch", "Dinner", "Snacks"); val told = days.flatMap { it.meals }.map { it.first }.distinct(); val mids = (usual.filter { it in told } + told.filter { it !in usual }).ifEmpty { listOf("Dinner") }
+        val dw = 74f; val cw = (wide - dw) / mids.size; val names = 18f; val out = ArrayList<Page>()
+        fun rows(size: Float) = days.map { day -> Row(day, mids.mapIndexed { i, m ->
+            val dishes = day.meals.filter { it.first == m }.flatMap { it.second }.map { Words(it, faces.serif(size, heavy = true), cw - 12, size * 1.21f, 3f) }
+            ArrayDeque<Part>(if (i == mids.lastIndex && day.note.isNotBlank()) dishes + Words(day.note.trim(), faces.hand(13f), cw - 12, 14f, 4f) else dishes)
+        }) }
+        val first = sheet.top + 66; val room = floor - first - names; val todo = ArrayDeque(rows(11.2f).takeIf { l -> l.sumOf { it.needs.toDouble() } <= room } ?: rows(10f))
+        while (todo.isNotEmpty()) {
+            val page = Page(sheet, title); val top = if (out.isEmpty()) first else sheet.top; val free = floor - top - names; val here = ArrayList<Row>()
+            if (out.isEmpty()) {
+                page.at(x, sheet.top, Words("On the table", faces.display(30f), wide - 60, 36f)); page.at(x, sheet.top + 38) { c -> faces.hand(17f, Print.ACCENT).write(c, title, 0f, 12f) }
+                page.at(x + wide - 46, sheet.top - 6) { c -> pictures.piece(c, "rosemary", 46f) }
             }
-            mids.forEachIndexed { i, m ->
-                val parts = ArrayDeque<Part>(day.meals.filter { it.first == m }.flatMap { it.second }.map { Words(it, faces.serif(if (row > 75) 11.2f else 10f, heavy = true), cw - 12, if (row > 75) 13.6f else 12f, 3f) })
-                if (i == mids.lastIndex && day.note.isNotBlank()) parts += Words(day.note.trim(), faces.hand(13f), cw - 12, 14f, 4f)
-                page.pour(parts, x + dw + i * cw + 6, y + 8, y + row - 3, false)
+            page.at(x, top) { c -> mids.forEachIndexed { i, m -> faces.caps(7f, Print.SOFT).write(c, m.uppercase(), dw + i * cw + 6, 9f) } }
+            while (todo.isNotEmpty() && (here.isEmpty() || here.sumOf { it.needs.toDouble() } + todo.first().needs <= free)) here += todo.removeFirst()
+            // every day gets the same height; one that needs more takes it from the others
+            var even = free / days.size.coerceAtLeast(here.size); if (todo.isEmpty()) repeat(here.size) { val more = here.filter { it.needs > even }; if (more.size < here.size) even = (free - more.sumOf { it.needs.toDouble() }.toFloat()) / (here.size - more.size) }
+            if (out.isNotEmpty()) even = even.coerceAtMost(free / days.size.coerceAtLeast(1)); var y = top + names
+            for (r in here) {
+                val high = maxOf(r.needs, if (todo.isEmpty()) even else 0f).coerceAtMost(floor - y); val at = y
+                page.at(x, at) { c ->
+                    c.drawLine(0f, 0f, wide, 0f, Print.line(0.7f, Print.BRASS)); faces.display(15f).write(c, r.day.name, 0f, 20f); faces.italic(10f).write(c, r.day.date, 0f, 34f)
+                    for (i in mids.indices) c.drawLine(dw + i * cw, 7f, dw + i * cw, high - 6, Print.line(0.5f, Print.HAIR))
+                }
+                r.cells.forEachIndexed { i, cell -> page.pour(cell, x + dw + i * cw + 6, at + 8, at + high - 3, high >= free) }; y += high
+                if (r.cells.any { it.isNotEmpty() }) todo.addFirst(Row(r.day, r.cells))          // a day longer than a whole page goes on where it stopped
             }
+            out += page
         }
-        return listOf(leaf(page))
+        return out.map(::leaf)
     }
+    private class Row(val day: Day, val cells: List<ArrayDeque<Part>>) { val needs get() = maxOf(46f, cells.maxOf { c -> c.withIndex().sumOf { (i, p) -> ((if (i == 0) 0f else p.before) + p.height).toDouble() }.toFloat() } + 12f) }
     class Day(val name: String, val date: String, val meals: List<Pair<String, List<String>>>, val note: String = "")
 
     /** Things to buy, by the aisles of the store, with a box to tick for each. */
@@ -411,10 +428,11 @@ class Typesetter(context: Context, private val photo: (String) -> File, val shee
         aisles.forEach { (aisle, things) ->
             parts += Words(aisle, faces.display(13.5f * k), w, 18f * k, 12f * k, keep = true)
             things.forEach { (name, amount) ->
-                val text = Words(name, faces.sans(11f * k), w - 20 * k - 58 * k, 14f * k)
-                parts += Thing(max(text.height, 14 * k), 4.6f * k) { c ->
-                    c.drawRoundRect(0f, 2 * k, 10 * k, 12 * k, 2f, 2f, Print.line(0.9f, Print.PENCIL)); c.save(); c.translate(18 * k, 0f); text.draw(c); c.restore()
-                    faces.sans(9.6f * k, Print.SOFT).run { right(c, cut(amount, 62 * k), w, 11 * k) }
+                // an amount that has no room beside the name stands below it: "2 cups + 3 tbsp" is never cut short
+                val soft = faces.sans(9.6f * k, Print.SOFT); val beside = soft.width(amount) <= 62 * k; val text = Words(name, faces.sans(11f * k), w - 20 * k - (if (beside) soft.width(amount) + 8 * k else 0f), 14f * k); val below = if (beside) null else Words(amount, soft, w - 20 * k, 12f * k)
+                parts += Thing(max(text.height, 14 * k) + (below?.height ?: 0f), 4.6f * k, says = "$name|$amount") { c ->
+                    c.drawRoundRect(0f, 2 * k, 10 * k, 12 * k, 2f, 2f, Print.line(0.9f, Print.PENCIL)); c.save(); c.translate(18 * k, 0f); text.draw(c); if (below != null) { c.translate(0f, text.height); below.draw(c) }; c.restore()
+                    if (beside) soft.right(c, amount, w, 11 * k)
                 }
             }
         }

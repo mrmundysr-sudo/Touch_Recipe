@@ -1,7 +1,7 @@
 // The same cases as app/src/test/.../core/StepNeedsTest.kt: both apps must put the same ingredients beside a step.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { needsOfSteps, amountEnd, namesAmounts } from '../www/js/engine/stepneeds.js';
+import { needsOfSteps, amountEnd, namesAmounts, alsoWords } from '../www/js/engine/stepneeds.js';
 import { Ingredient, Direction } from '../www/js/engine/models.js';
 
 const needs = (ingredients, ...steps) => needsOfSteps(steps.map((text) => Direction({ text })), ingredients.map((text) => Ingredient({ text }))).map((l) => l.map((n) => n.ingredient.text));
@@ -30,6 +30,7 @@ test('seasoning, and an amount shared by two steps', () => {
   assert.deepEqual(r[1], ['1 red bell pepper, sliced', '4 tbsp butter, divided']);
   const shared = needsOfSteps(['Fry in half of the butter.', 'Rest.', 'Finish with the rest of the butter.'].map((text) => Direction({ text })), [Ingredient({ text: '4 tbsp butter, divided' })]);
   assert.deepEqual(shared[0][0].alsoIn, [3]); assert.deepEqual(shared[2][0].alsoIn, [1]); assert.equal(shared[1].length, 0);
+  assert.deepEqual([[3], [1, 3], [1, 3, 4], [1, 2, 3, 4]].map(alsoWords), ['in all; also step 3', 'in all; also steps 1 and 3', 'in all; also steps 1, 3 and 4', 'in all; also steps 1, 2, 3 and more']);
 });
 
 test('stays quiet when a step names nothing', () => {

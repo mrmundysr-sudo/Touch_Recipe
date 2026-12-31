@@ -342,7 +342,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
                                 Row(Modifier.padding(top = 3.dp)) {
                                     Text("•", color = p.accent, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp))
                                     // a shared amount is never split by guesswork: it says where the rest goes
-                                    Text(boldAmount(shownIngredient(live.text, factor, measures) + if (n.alsoIn.isEmpty()) "" else " (in all; also step ${n.alsoIn.take(3).joinToString(", ")})"), color = p.ink, fontSize = 18.sp, lineHeight = 24.sp)
+                                    Text(boldAmount(shownIngredient(live.text, factor, measures) + if (n.alsoIn.isEmpty()) "" else " (${n.also})"), color = p.ink, fontSize = 18.sp, lineHeight = 24.sp)
                                 }
                             }
                             BrassRule(Modifier.padding(vertical = 8.dp))

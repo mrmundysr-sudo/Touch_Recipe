@@ -63,3 +63,9 @@ export function amountEnd(line) {
 const measured = /(\d|[¼½¾⅐-⅞])\s*(cups?|tbsps?|tablespoons?|tsps?|teaspoons?|ounces?|oz|pounds?|lbs?|grams?|g|kg|ml|l|liters?|litres?|quarts?|pints?|cloves?|sticks?|cans?)\b/i;
 /** True when a step names amounts of its own. They are the recipe's words and are never rewritten, so a changed serving count needs a word of warning. */
 export const namesAmounts = (step) => measured.test(step);
+
+/** "in all; also step 3", "in all; also steps 1, 3 and 4", "in all; also steps 1, 2, 3 and more". */
+export function alsoWords(alsoIn) {
+  const l = alsoIn.length > 3 ? [...alsoIn.slice(0, 3), 'more'] : alsoIn;
+  return l.length < 2 ? `in all; also step ${l[0]}` : `in all; also steps ${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
+}

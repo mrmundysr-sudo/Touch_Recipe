@@ -80,7 +80,7 @@ try:
             scroll_end(); pg.wait_for_timeout(350)
             ok(pg.locator('[data-testid="rec-bar"]').is_visible(), "the check shows on the last page")
             pg.locator('[data-testid="rec-check"]').click(); pg.wait_for_function("window.__app.nav.current.name === 'rescue'", timeout=20000); pg.wait_for_timeout(600)
-            return pg.evaluate("(() => { const d = window.__app.ctx.importSession.draft; return d ? { ing: d.recipe.ingredients.map((i) => i.text), dir: d.recipe.directions.map((i) => i.text), title: d.recipe.title, src: d.source.kind, files: d.source.files.length, text: d.source.text, url: d.recipe.sourceUrl } : null; })()")
+            return pg.evaluate("(async () => { const d = (await window.__app.ctx.drafts.list())[0]; return d ? { ing: d.recipe.ingredients.map((i) => i.text), dir: d.recipe.directions.map((i) => i.text), title: d.recipe.title, src: d.source.kind, files: d.source.files.length, text: d.source.text, url: d.recipe.sourceUrl } : null; })()")
 
         # ---------------------------------------------------------------- photos (two pictures; the second one repeats a phrase)
         open_source("const files = [" + img_blob(0) + ", " + img_blob(1) + "]; nav.go('recording', m.photoSource(ctx, files));")

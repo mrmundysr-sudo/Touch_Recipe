@@ -7,7 +7,12 @@ import com.mundymorning.touchrecipe.core.model.Ingredient
 import com.mundymorning.touchrecipe.core.quantity.Quantities
 
 /** An ingredient a step mentions. [alsoIn] are the other step numbers (from 1) that mention it: its amount is then the amount for all of them. */
-data class Need(val ingredient: Ingredient, val alsoIn: List<Int> = emptyList())
+data class Need(val ingredient: Ingredient, val alsoIn: List<Int> = emptyList()) {
+    /** "in all; also step 3", "in all; also steps 1, 3 and 4", "in all; also steps 1, 2, 3 and more". */
+    val also: String get() = alsoIn.map { "$it" }.let { l -> if (l.size > 3) l.take(3) + "more" else l }.let { l ->
+        if (l.size < 2) "in all; also step ${l.firstOrNull().orEmpty()}" else "in all; also steps ${l.dropLast(1).joinToString(", ")} and ${l.last()}"
+    }
+}
 
 /**
  * Finds which ingredients a step talks about, so Cook Mode can put them, with their amounts, right beside the step.

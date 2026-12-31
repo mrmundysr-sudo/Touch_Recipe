@@ -22,7 +22,7 @@ export class DraftStore {
   async put(d) { await this.backend.putDraft(d.id, d); this._changed(); }
   async drop(id) { await this.backend.deleteDraft(id); this._changed(); }
   /** Under its own name, or a new one when something else has that already. */
-  async add(d) { const x = (await this.backend.getDraft(d.id)) ? { ...d, id: newId() } : d; await this.put(x); return x; }
+  async add(d) { const now = this.clock(), x = { ...d, createdAt: d.createdAt || now, updatedAt: d.updatedAt || now }; if (await this.backend.getDraft(d.id)) x.id = newId(); await this.put(x); return x; }
   /** Unfinished recipes, newest first. `all` includes what is being worked on at this moment. */
   async list({ all = false } = {}) {
     const out = [];

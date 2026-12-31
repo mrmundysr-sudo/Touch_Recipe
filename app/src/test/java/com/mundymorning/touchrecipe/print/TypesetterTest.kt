@@ -64,6 +64,33 @@ class TypesetterTest {
         setter(Sheet.LETTER).recipe(Recipe(title = "", ingredients = emptyList(), directions = emptyList())).also { assertEquals("an empty recipe is still one page", 1, it.size) }
     }
 
+    private fun day(i: Int, meals: List<Pair<String, List<String>>>, note: String = "") = Typesetter.Day(listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")[i], "Dec ${21 + i}", meals, note)
+
+    /** The week hangs on the refrigerator door: everything that was planned stands on it, also when one day is a feast. */
+    @Test fun aWeekOnPaper() {
+        val feast = listOf("Shrimp cocktail", "Grandma’s Christmas Eve Fish Stew with Saffron and Fennel", "Roast goose", "Red cabbage", "Potato dumplings", "Green beans with almonds", "Cranberry relish", "Dinner rolls", "Stollen", "Gingerbread house", "Eggnog")
+        fun usual(i: Int) = day(i, listOf("Breakfast" to listOf("Buttermilk Pancakes").takeIf { i > 4 }.orEmpty(), "Dinner" to listOf(listOf("Sunday Pot Roast", "Beef Tacos", "Tomato Basil Soup", "Creamy Garlic Chicken Pasta", "Leftovers", "Pizza with the neighbors", "One-Pot Lasagna (leftovers)")[i])).filter { it.second.isNotEmpty() }, if (i == 4) "Soccer until six" else "")
+        fun check(name: String, days: List<Typesetter.Day>, sheet: Sheet = Sheet.LETTER): Int {
+            val leaves = setter(sheet).week("Dec 21 – 27", days); leaves.forEachIndexed { i, l -> l.save("week_${name}_${i + 1}") }; val told = leaves.joinToString(" ") { it.told.joinToString(" ") }.replace(Regex("\\s+"), " ")
+            for (d in days) { for (dish in d.meals.flatMap { it.second }) assertTrue("$name: $dish", told.contains(dish)); assertTrue(d.note, told.contains(d.note)) }
+            return leaves.size
+        }
+        assertEquals(1, check("usual", (0..6).map(::usual))); assertEquals(1, check("usual_a4", (0..6).map(::usual), Sheet.A4)); assertEquals(1, check("empty", (0..6).map { day(it, emptyList()) }))
+        assertEquals("a feast takes its room from the quiet days", 1, check("feast", (0..6).map { if (it == 4) day(4, listOf("Lunch" to listOf("Soup and bread"), "Dinner" to feast), "Uncle Tony brings the goose") else usual(it) }))
+        assertTrue(check("feasts", (0..6).map { day(it, listOf("Breakfast" to feast.take(3), "Lunch" to feast.drop(3).take(5), "Dinner" to feast)) }) > 1); check("endless", listOf(day(0, listOf("Dinner" to (1..90).map { "Dish number $it of a very long day" })))).also { assertTrue("$it pages", it > 1) }
+    }
+
+    @Test fun groceriesOnPaper() {
+        fun check(name: String, aisles: List<Pair<String, List<Pair<String, String>>>>, sheet: Sheet = Sheet.LETTER): Int {
+            val leaves = setter(sheet).groceries("Thursday, December 24, 2026", aisles); leaves.forEachIndexed { i, l -> l.save("groceries_${name}_${i + 1}") }; val told = leaves.flatMap { it.told }
+            for ((aisle, things) in aisles) { assertTrue(aisle, aisle in told); for ((what, amount) in things) assertTrue("$name: $what $amount", "$what|$amount" in told) }
+            return leaves.size
+        }
+        val short = listOf("Produce" to listOf("Basil" to "½ cup", "Carrots" to "1 lb", "Garlic" to "8 cloves", "Lemons" to "2"), "Dairy & Eggs" to listOf("Butter" to "1 cup + 2 tbsp", "Eggs" to "6"), "Household" to listOf("Paper towels" to ""))
+        val long = listOf("Produce", "Meat & Seafood", "Dairy & Eggs", "Pantry", "Baking", "Spices & Seasonings", "Frozen", "Household").mapIndexed { a, t -> t to (1..12).map { i -> (if (i % 5 == 0) "Extra-virgin olive oil from the good shop" else "Thing number ${a * 12 + i}") + " $i" to listOf("2 lb", "1 cup + 2 tbsp + 1 tsp", "", "3 cans", "½ cup")[i % 5] } }
+        assertEquals(1, check("short", short)); check("short_card", short, Sheet.CARD); check("long", long); check("long_card", long, Sheet.CARD)
+    }
+
     @Test fun aBookOnPaper() {
         val book = Cookbook(title = "Rose’s Kitchen", subtitle = "Three generations around one table", dedication = "For everyone who ever stood in this kitchen and asked, “Is it ready yet?”\n\nIt is now.", cover = pic("table"),
             chapters = listOf(CookbookChapter(title = "Sunday dinners", recipeIds = listOf("roast", "pasta", "gone")), CookbookChapter(title = "Soups", intro = "Every winter began with one of these on the back of the stove.", recipeIds = listOf("soup")), CookbookChapter(title = "Baking", recipeIds = listOf("cookies"))))

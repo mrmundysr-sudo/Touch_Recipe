@@ -56,7 +56,7 @@ class SpeechTest {
     /** "5" at the end of one line and "minutes" at the beginning of the next is easily misread from across the kitchen. */
     @Test fun aNumberStaysOnOneLineWithItsMinutes() {
         fun shown(t: String) = VoiceCommands.together(t).also { assertEquals(t.length, it.length); assertEquals(t, it.replace('\u00A0', ' ')) }.replace('\u00A0', '_')
-        assertEquals("Soften for 5_minutes. Set aside.", shown("Soften for 5 minutes. Set aside.")); assertEquals("Bake 15 to 20_minutes, then rest 1_½_hours.", shown("Bake 15 to 20 minutes, then rest 1 ½ hours."))
+        assertEquals("Soften for 5_minutes. Set aside.", shown("Soften for 5 minutes. Set aside.")); assertEquals("Bake 15_to 20_minutes, then rest 1_½_hours.", shown("Bake 15 to 20 minutes, then rest 1 ½ hours."))
         assertEquals("Simmer 1_1/2_hrs or half_an_hour; a_minute more", shown("Simmer 1 1/2 hrs or half an hour; a minute more")); assertEquals("Bake at 350° in a 9 x 13 pan", shown("Bake at 350° in a 9 x 13 pan"))
     }
 

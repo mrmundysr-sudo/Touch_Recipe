@@ -218,7 +218,7 @@ try:
         ok(pg.locator('[data-testid="rec-bar"]').is_visible(), "the check shows on the last page")
         ok(pg.evaluate("window.__app.nav.current.name") == "recording", "nothing finished by itself")
         pg.locator('[data-testid="rec-check"]').click(); pg.wait_for_function("window.__app.nav.current.name === 'rescue'", timeout=15000); pg.wait_for_timeout(800); shot("06-rescue")
-        draft = pg.evaluate("(() => { const d = window.__app.ctx.importSession.draft; return d ? { ing: d.recipe.ingredients.map((i) => i.text), title: d.recipe.title, src: d.source.kind, files: d.source.files.length, text: d.source.text } : None; })()".replace("None", "null"))
+        draft = pg.evaluate("(async () => { const d = (await window.__app.ctx.drafts.list())[0]; return d ? { ing: d.recipe.ingredients.map((i) => i.text), title: d.recipe.title, src: d.source.kind, files: d.source.files.length, text: d.source.text } : None; })()".replace("None", "null"))
         ok(draft is not None, "the recipe reaches Recipe Rescue")
         if draft:
             joined = " | ".join(draft["ing"]).lower()

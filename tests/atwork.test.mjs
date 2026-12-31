@@ -75,6 +75,11 @@ test('the next import never pushes the one before it out; reading the same page 
   assert.equal(third.moved, 'Soup'); assert.deepEqual(await titles(h), ['Apple Pie', 'Tomato Soup']); assert.equal(h.editor.open, null);
 });
 
+test('a recipe put aside knows when, so the newest of the unfinished recipes comes first', async () => {
+  const h = await phone(), from = clock; for (const t of ['Apple Pie', 'Soup', 'Bread']) { await h.session.receive(arrived(t, `https://${t.length}.example/`), photos); await h.session.setAside(); }
+  const l = await h.drafts.list(); assert.deepEqual(l.map((d) => d.recipe.title), ['Bread', 'Soup', 'Apple Pie']); assert.ok(l.every((d) => d.updatedAt > from && d.createdAt > from), JSON.stringify(l.map((d) => [d.createdAt, d.updatedAt])));
+});
+
 test('when the phone is full the recipe that waits stays, and the new one is not taken', async () => {
   const h = await phone(); await h.session.receive(arrived('Apple Pie', 'https://pie.example/apple'), photos); await h.session.queue; const room = full(h);
   assert.equal(await h.session.receive(arrived('Soup', 'https://soup.example/'), photos), null); assert.equal(h.session.draft.recipe.title, 'Apple Pie'); assert.match(NO_ROOM, /Nothing was lost/);

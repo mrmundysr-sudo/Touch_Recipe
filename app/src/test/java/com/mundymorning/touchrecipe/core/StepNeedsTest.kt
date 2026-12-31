@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.core
 
+import com.mundymorning.touchrecipe.core.cook.Need
 import com.mundymorning.touchrecipe.core.cook.StepNeeds
 import com.mundymorning.touchrecipe.core.model.Direction
 import com.mundymorning.touchrecipe.core.model.Ingredient
@@ -37,6 +38,7 @@ class StepNeedsTest {
         assertEquals(listOf("1 red bell pepper, sliced", "4 tbsp butter, divided"), r[1])
         val shared = StepNeeds.forSteps(listOf("Fry in half of the butter.", "Rest.", "Finish with the rest of the butter.").map { Direction(text = it) }, listOf(Ingredient(text = "4 tbsp butter, divided")))
         assertEquals("an amount used twice says so", listOf(3), shared[0].single().alsoIn); assertEquals(listOf(1), shared[2].single().alsoIn); assertTrue(shared[1].isEmpty())
+        assertEquals(listOf("in all; also step 3", "in all; also steps 1 and 3", "in all; also steps 1, 3 and 4", "in all; also steps 1, 2, 3 and more"), listOf(listOf(3), listOf(1, 3), listOf(1, 3, 4), listOf(1, 2, 3, 4)).map { Need(Ingredient(text = "salt"), it).also })
     }
 
     @Test fun staysQuietWhenAStepNamesNothing() {

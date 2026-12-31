@@ -182,7 +182,7 @@ def cooking(w, a):
         return f"step 2 of the pot roast, timer at {left}"
 
     def leave():
-        w.key(3); time.sleep(4 * SLOW); shade = sh("dumpsys notification --noredact | grep -A3 -m2 'touchrecipe'"); sh("cmd statusbar expand-notifications"); time.sleep(1.5 * SLOW); w.shot("cook-notification"); seen = " ".join(n.words for n in w.nodes()); sh("cmd statusbar collapse")
+        w.key(3); time.sleep(4 * SLOW); sh("cmd statusbar expand-notifications"); time.sleep(1.5 * SLOW); w.shot("cook-notification"); seen = " ".join(n.words for n in w.nodes()); sh("cmd statusbar collapse")
         assert "Sunday Pot Roast" in seen or "Step 2" in seen, seen[:400]
         sh(f"am kill {w.p}"); w.start(); w.wait("#art:stove", "#step-text", seconds=60); w.home(); w.shot("kitchen-cooking"); w.tap("#art:stove"); w.wait("#step-text"); time.sleep(0.6 * SLOW); left = w.text_of("#clock-face"); w.shot("cook-back"); assert re.search(r"0[0-4]:\d\d", left), left
         return f"counting in the notifications; after the app was closed the stove leads back to the same step, {left} left"
@@ -283,7 +283,7 @@ def bringing_in(w, a):
         for y in (0.42, 0.5, 0.58, 0.66):                                       # one swipe to the right along a line keeps its words
             w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
         time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.inside("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
-        w.back(); w.wait("#browser-stay"); w.shot("browser-leave"); w.tap("#browser-stay"); time.sleep(0.6 * SLOW); assert w.inside("#browser-done") == said, "Back must not lose the words that were picked"
+        w.back(); w.wait("Leave this page?"); w.shot("browser-leave"); w.tap("Stay"); time.sleep(0.6 * SLOW); assert w.inside("#browser-done") == said, "Back must not lose the words that were picked"
         w.tap("#browser-done"); seen = w.wait("#result-continue", "#title-field", "#markup-done", seconds=60); w.shot("import-picked"); return f"{said}, then {seen}"
 
     def by_hand():

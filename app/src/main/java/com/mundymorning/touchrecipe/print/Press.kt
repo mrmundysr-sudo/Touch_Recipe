@@ -58,7 +58,7 @@ data class Sheet(val label: String, val width: Float, val height: Float, val sid
 class Shot(val file: File, val x: Float, val y: Float, val w: Float, val h: Float)
 
 /** One finished page: its letters and lines, and where its photographs go. They are read only while the page is drawn, so a book of hundreds of recipes needs no more memory than one page. */
-class Leaf internal constructor(val sheet: Sheet, val name: String, private val marks: List<(Canvas) -> Unit>, val shots: List<Shot>, private val pictures: Pictures) {
+class Leaf internal constructor(val sheet: Sheet, val name: String, private val marks: List<(Canvas) -> Unit>, val shots: List<Shot>, private val pictures: Pictures, /** The words poured onto it, for tests: nothing may be left off the paper. */ internal val told: List<String> = emptyList()) {
     /** Everything but the photographs. */
     fun letters(canvas: Canvas) = marks.forEach { it(canvas) }
 
@@ -143,13 +143,14 @@ internal object Print {
 /** Something that stands in a column. [before] is the room it wants above it, unless it is the first; [keep]: never the last thing on a page. */
 internal sealed class Part(val before: Float, val keep: Boolean) {
     abstract val height: Float
+    open val says: String? get() = null
     abstract fun draw(canvas: Canvas)
     open fun shots(x: Float, y: Float): List<Shot> = emptyList()
     /** The same in a column of another width. */
     open fun across(width: Float): Part = this
 }
 
-internal class Thing(override val height: Float, before: Float = 0f, keep: Boolean = false, private val photo: ((Float, Float) -> Shot)? = null, private val paint: (Canvas) -> Unit) : Part(before, keep) {
+internal class Thing(override val height: Float, before: Float = 0f, keep: Boolean = false, private val photo: ((Float, Float) -> Shot)? = null, override val says: String? = null, private val paint: (Canvas) -> Unit) : Part(before, keep) {
     override fun draw(canvas: Canvas) = paint(canvas)
     override fun shots(x: Float, y: Float) = listOfNotNull(photo?.invoke(x, y))
 }
@@ -172,6 +173,7 @@ internal class Words(
     }
     private fun broken(t: StaticLayout) = (1 until t.lineCount).any { i -> t.getLineStart(i).let { it > 0 && it < text.length && !text[it - 1].isWhitespace() && text[it - 1] != '-' } }
     override val height: Float get() = layout.lineCount * leading
+    override val says get() = text.toString()
     val lines: Int get() = layout.lineCount
 
     override fun draw(canvas: Canvas) {
@@ -194,9 +196,9 @@ internal class Words(
 
 /** A page being made. */
 internal class Page(val sheet: Sheet, val name: String, val number: Boolean = true) {
-    val marks = ArrayList<(Canvas) -> Unit>(); val shots = ArrayList<Shot>()
+    val marks = ArrayList<(Canvas) -> Unit>(); val shots = ArrayList<Shot>(); val told = ArrayList<String>()
     fun at(x: Float, y: Float, paint: (Canvas) -> Unit) { marks += { c -> c.save(); c.translate(x, y); paint(c); c.restore() } }
-    fun at(x: Float, y: Float, part: Part) { at(x, y) { c -> part.draw(c) }; shots += part.shots(x, y) }
+    fun at(x: Float, y: Float, part: Part) { at(x, y) { c -> part.draw(c) }; shots += part.shots(x, y); part.says?.let { told += it } }
     /** A photograph as it lies in an album: a white edge and a fine line around it. */
     fun album(file: File, x: Float, y: Float, w: Float, h: Float, edge: Float = 5f) { at(x, y) { Print.frame(it, w, h) }; shots += Shot(file, x + edge, y + edge, w - 2 * edge, h - 2 * edge) }
 
@@ -255,9 +257,10 @@ internal class Pictures(private val context: Context) {
     /** The still lifes of the grocery aisles stand in the corner of a card, where their table ends with it. In the middle of a page the table fades into the paper instead. */
     private fun faded(name: String, b: Bitmap): Bitmap = faded.getOrPut(name) {
         val out = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888); val c = Canvas(out); c.drawBitmap(b, 0f, 0f, null)
-        val w = b.width.toFloat(); val h = b.height.toFloat(); val reach = w * 0.075f; val clear = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+        val w = b.width.toFloat(); val h = b.height.toFloat(); val reach = w * if (name == "aisle_dairy") 0.24f else 0.075f; val foot = w * 0.075f          // the cheese goes on beyond the painting's edge
+        val clear = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
         clear.shader = android.graphics.LinearGradient(w - reach, 0f, w, 0f, 0xFF000000.toInt(), 0, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, clear)
-        clear.shader = android.graphics.LinearGradient(0f, h - reach, 0f, h, 0xFF000000.toInt(), 0, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, clear); out
+        clear.shader = android.graphics.LinearGradient(0f, h - foot, 0f, h, 0xFF000000.toInt(), 0, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, clear); out
     }
     private val faded = HashMap<String, Bitmap>()
     fun high(name: String, w: Float) = Pieces.info(context, name)?.let { w / it.ratio } ?: 0f
