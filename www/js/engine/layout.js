@@ -214,11 +214,13 @@ function joinStepNumbers(frags, h) {
     const value = parseInt(m[1], 10);
     if (!alone) { const words = after(l); found.push({ piece: l, value, alone: false, words, text: [afterNumber(t), ...words.map((w) => w.text.trim())].join(' ') }); continue; }
     if (width(l) > h * 3.2) continue;
-    // a large number can stand beside the first two lines of its step: the upper one is where the step begins
     const near = plain.filter((x) => x !== l && x.left >= l.right - h * 0.1 && x.left - l.right <= h * 4 && midY(x) > l.top - h * 0.6 && midY(x) < l.bottom + h * 0.6);
     if (!near.length) continue;
     const edge = Math.min(...near.map((x) => x.left));
-    const first = near.filter((x) => x.left <= edge + h * 0.6).sort((a, b) => midY(a) - midY(b))[0];
+    // a number as tall as the text belongs to the words on its own line, however close the line above is; a large one can stand beside the first
+    // two lines of its step, and then the upper one is where the step begins
+    const beside = height(l) < h * 1.35 ? near.filter((x) => Math.abs(midY(x) - midY(l)) < h * 0.45).sort((a, b) => a.left - b.left)[0] : null;
+    const first = beside ?? near.filter((x) => x.left <= edge + h * 0.6).sort((a, b) => midY(a) - midY(b))[0];
     const words = [first, ...after(first)];
     found.push({ piece: l, value, alone: true, words, text: words.map((w) => w.text.trim()).join(' ') });
   }
@@ -227,8 +229,9 @@ function joinStepNumbers(frags, h) {
   const centre = (n) => (n.alone ? midX(n.piece) : n.piece.left + h * 0.35);
   for (const start of found) {
     if (seen.has(start)) continue;
-    const run = [start];
-    for (const n of found) { const last = run[run.length - 1]; if (!seen.has(n) && n.piece.top > last.piece.top && n.value === last.value + 1 && Math.abs(centre(n) - centre(start)) <= h * 0.9) run.push(n); }
+    const run = [start], below = found.filter((n) => !seen.has(n) && n.piece.top > start.piece.top && Math.abs(centre(n) - centre(start)) <= h * 0.9);
+    // the same number once more means that another list begins there: the "1" of "1 cup sugar" does not open the steps "1. 2. 3." further down
+    for (const n of below) { const last = run[run.length - 1]; if (n.piece.top <= last.piece.top) continue; if (n.value === last.value) break; if (n.value === last.value + 1) run.push(n); }
     run.forEach((n) => seen.add(n));
     if (run.length < 2) continue;
     const under = start.value === 1 && plain.some((x) => STEPS_HEADING.test(x.text.trim()) && x.bottom <= start.piece.top + h * 0.2 && start.piece.top - x.bottom <= h * 4 && Math.abs(x.left - start.piece.left) <= h * 6);
@@ -237,7 +240,8 @@ function joinStepNumbers(frags, h) {
     for (const n of run) {
       if (!n.alone) { made.set(n.piece, ln({ ...n.piece, text: `${n.value}. ${afterNumber(n.piece.text)}` })); continue; }
       const first = n.words[0]; gone.add(n.piece);
-      made.set(first, joinTwo(n.piece, first, `${n.value}. ${first.text.trimStart()}`));
+      // the word stays on its line: as tall as a large number it would stand between two lines, and the rest of its own line would come before it
+      made.set(first, ln({ ...first, text: `${n.value}. ${first.text.trimStart()}`, left: Math.min(n.piece.left, first.left), confidence: minConf(n.piece.confidence, first.confidence) }));
     }
   }
   return made.size ? frags.filter((l) => !gone.has(l)).map((l) => made.get(l) || l) : frags;

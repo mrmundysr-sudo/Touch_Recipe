@@ -10,7 +10,7 @@ if (file === 'make') {
   const list = (tag, a) => `<${tag}>${a.map((t) => `<li>${t}</li>`).join('')}</${tag}>`, page = (cols) => `<!doctype html><meta charset="utf-8"><style>body{font:15px Georgia;margin:40px}main{display:${cols ? 'grid;grid-template-columns:1fr 1fr;gap:60px' : 'block'}}</style><h1>Lemon Bars</h1><p>Grandma’s own, from the blue notebook.</p><main><section><h2>Ingredients</h2>${list('ul', LEFT)}</section><section><h2>Directions</h2>${list('ol', RIGHT)}</section></main>`;
   writeFileSync(`${name}/browser.html`, page(false)); writeFileSync(`${name}/browser2.html`, page(true)); process.exit(0);
 }
-const lines = JSON.parse(readFileSync(file, 'utf8').split('\n').find((l) => l.startsWith(`${process.argv[4] ?? 'PIECES'} `)).slice(7)), text = Layout.read(lines), d = Text.parse(text).recipe;
+const lines = JSON.parse(readFileSync(file, 'utf8').split('\n').find((l) => l.startsWith('PIECES ')).slice(7)), text = Layout.read(lines), d = Text.parse(text).recipe;
 const plain = (s) => s.toLowerCase().replace(/½/g, '1/2').replace(/\s+/g, ' ').trim(), said = [d.title, ...d.ingredients.map((i) => i.text), ...d.directions.map((x) => x.text)].map(plain), want = ['Lemon Bars', ...LEFT, ...RIGHT].map(plain), lost = want.filter((w) => !said.some((s) => s.includes(w)));
 console.log(`${lost.length ? 'FAIL' : 'ok  '}  ${name}: ${want.length - lost.length} of ${want.length} lines right${lost.length ? `; not found: ${lost.join(' | ')}\n--- read as\n${text}\n---` : ''}`);
 process.exit(lost.length ? 1 : 0);

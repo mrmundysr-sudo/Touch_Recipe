@@ -286,10 +286,12 @@ object LayoutReader {
             val t = l.text.trim(); val alone = numberAlone.find(t); val v = (alone ?: numberFirst.find(t))?.groupValues?.get(1)?.toInt() ?: return@mapNotNull null
             if (alone == null) return@mapNotNull Numbered(l, v, false, after(l, h * 1.2f))
             if (l.width > h * 3.2f) return@mapNotNull null
-            // a large number can stand beside the first two lines of its step: the upper one is where the step begins
             val near = plain.filter { it !== l && it.left >= l.right - h * 0.1f && it.left - l.right <= h * 4 && it.midY > l.top - h * 0.6f && it.midY < l.bottom + h * 0.6f }
             val edge = near.minOfOrNull { it.left } ?: return@mapNotNull null
-            val first = near.filter { it.left <= edge + h * 0.6f }.minBy { it.midY }
+            // a number as tall as the text belongs to the words on its own line, however close the line above is; a large one can stand beside the first
+            // two lines of its step, and then the upper one is where the step begins
+            val beside = if (l.height < h * 1.35f) near.filter { abs(it.midY - l.midY) < h * 0.45f }.minByOrNull { it.left } else null
+            val first = beside ?: near.filter { it.left <= edge + h * 0.6f }.minBy { it.midY }
             Numbered(l, v, true, listOf(first) + after(first, h * 1.2f))
         }.sortedBy { it.piece.top }
         val made = HashMap<TextLine, TextLine>(); val gone = HashSet<TextLine>(); val seen = HashSet<Numbered>()
@@ -297,7 +299,12 @@ object LayoutReader {
             if (start in seen) continue
             fun centre(n: Numbered) = if (n.alone) n.piece.midX else n.piece.left + h * 0.35f
             val run = mutableListOf(start)
-            for (n in found) if (n !in seen && n.piece.top > run.last().piece.top && n.value == run.last().value + 1 && abs(centre(n) - centre(start)) <= h * 0.9f) run += n
+            // the same number once more means that another list begins there: the "1" of "1 cup sugar" does not open the steps "1. 2. 3." further down
+            for (n in found.filter { it !in seen && it.piece.top > start.piece.top && abs(centre(it) - centre(start)) <= h * 0.9f }) {
+                if (n.piece.top <= run.last().piece.top) continue
+                if (n.value == run.last().value) break
+                if (n.value == run.last().value + 1) run += n
+            }
             seen += run
             if (run.size < 2) continue
             val under = start.value == 1 && plain.any { stepsHeading.matches(it.text.trim()) && it.bottom <= start.piece.top + h * 0.2f && start.piece.top - it.bottom <= h * 4 && abs(it.left - start.piece.left) <= h * 6 }
@@ -306,7 +313,8 @@ object LayoutReader {
             for (n in run) {
                 if (!n.alone) { made[n.piece] = n.piece.copy(text = "${n.value}. " + n.piece.text.trim().substringAfter(' ').trimStart()); continue }
                 val first = n.words.first(); gone += n.piece
-                made[first] = joined(n.piece, first, "${n.value}. " + first.text.trimStart())
+                // the word stays on its line: as tall as a large number it would stand between two lines, and the rest of its own line would come before it
+                made[first] = first.copy(text = "${n.value}. " + first.text.trimStart(), left = min(n.piece.left, first.left), confidence = listOfNotNull(n.piece.confidence, first.confidence).minOrNull(), words = n.piece.words + first.words)
             }
         }
         return if (made.isEmpty()) pieces else pieces.filter { it !in gone }.map { made[it] ?: it }

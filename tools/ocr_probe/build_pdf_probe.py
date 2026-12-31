@@ -43,7 +43,7 @@ for n in 0..<doc.pageCount {
     if args.count > 2 {
         let s = (page.string ?? "") as NSString
         print("FACT page \(n): string \(s.length), numberOfCharacters \(page.numberOfCharacters), text \(json(String(s)))")
-        for i in 100..<min(s.length, 240) {
+        for i in 0..<min(s.length, 140) {
             let b = page.characterBounds(at: i), sel = page.selection(for: NSRange(location: i, length: 1)), sb = sel?.bounds(for: page) ?? .null
             print("FACT \(i) \(json(s.substring(with: NSRange(location: i, length: 1)))) characterBounds x \(Int(b.minX)) y \(Int(b.minY)) w \(Int(b.width)) | selection \(json(sel?.string ?? "nil")) x \(sb.isNull ? -1 : Int(sb.minX)) y \(sb.isNull ? -1 : Int(sb.minY)) w \(sb.isNull ? -1 : Int(sb.width))")
         }
@@ -54,29 +54,6 @@ for n in 0..<doc.pageCount {
 }
 print("PIECES \(json(pieces))")
 if args.count > 2 { for p in pieces { print("PIECE \(p["text"] ?? "") | left \(p["left"] ?? "") right \(p["right"] ?? "") top \(p["top"] ?? "") bottom \(p["bottom"] ?? "")") } }
-// a second way: the height of a row is that of its whole line
-var second: [[String: Any]] = []
-for n in 0..<doc.pageCount {
-    guard let page = doc.page(at: n), let all = page.string else { continue }
-    let ns = all as NSString, box = page.bounds(for: .mediaBox)
-    for line in page.selection(for: box)?.selectionsByLine() ?? [] {
-        let row = line.bounds(for: page)
-        for k in 0..<line.numberOfTextRanges(on: page) {
-            let whole = line.range(at: k, on: page); var i = whole.location; var text = "", from = CGFloat.nan, to = CGFloat.nan
-            func flush() { if !text.isEmpty && !from.isNaN { second.append(["text": text, "left": Double(from - box.minX), "right": Double(to - box.minX), "top": Double(box.maxY - row.maxY), "bottom": Double(box.maxY - row.minY), "page": n]) }; text = ""; from = .nan; to = .nan }
-            while i < min(NSMaxRange(whole), ns.length) {
-                let r = ns.rangeOfComposedCharacterSequence(at: i); i = NSMaxRange(r); let ch = ns.substring(with: r)
-                if ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { flush(); continue }
-                let b = page.selection(for: r)?.bounds(for: page) ?? .null
-                if b.isNull || b.isEmpty { text += ch; continue }
-                if !to.isNaN && (b.minX - to > row.height * 0.35 || b.minX - to < -row.height * 0.6) { flush() }
-                text += ch; from = from.isNaN ? b.minX : min(from, b.minX); to = to.isNaN ? b.maxX : max(to, b.maxX)
-            }
-            flush()
-        }
-    }
-}
-print("SECOND \(json(second))")
 '''
 
 Path(sys.argv[1]).write_text("import Foundation\nimport CoreText\nimport PDFKit\n\nfinal class Reader {\n" + method("textPieces") + "\n    func pieces(_ page: PDFPage, _ index: Int) -> [[String: Any]] { textPieces(page, index: index) }\n}\n" + MAIN)

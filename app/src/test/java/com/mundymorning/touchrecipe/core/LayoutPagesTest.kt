@@ -14,7 +14,7 @@ import java.io.File
 
 /** The pages in tests/fixtures/layout are read by both apps (the iPhone app in tests/layout-pages.test.mjs) and must give the same recipe. */
 class LayoutPagesTest {
-    private val names = listOf("amount-table.json", "amounts-that-count.json", "printed-page.json", "saved-web-page.json")
+    private val names = listOf("amount-table.json", "amounts-that-count.json", "close-rows-two-columns.json", "close-rows.json", "printed-page.json", "saved-web-page.json")
     private class Page(val name: String, val json: JsonObject) {
         val pieces = json.getValue("pieces").jsonArray.map { p -> val a = p.jsonArray; TextLine(a[0].jsonPrimitive.content, a[1].jsonPrimitive.float, a[2].jsonPrimitive.float, a[3].jsonPrimitive.float, a[4].jsonPrimitive.float, a.getOrNull(5)?.jsonPrimitive?.int ?: 0) }
         fun lines(key: String) = json.getValue(key).jsonArray.map { it.jsonPrimitive.content }
@@ -45,6 +45,32 @@ class LayoutPagesTest {
 
     @Test fun theOrderDoesNotDependOnTheOrderInTheFile() {
         for (p in pages) assertEquals(p.name, p.lines("text").joinToString("\n"), LayoutReader.read(p.pieces.shuffled(java.util.Random(7))))
+    }
+
+    /** Pages nobody printed, with rows of every distance, step numbers of every kind, one column or two, in whole lines or single words. (iPhone: layout-pages.test.mjs) */
+    @Test fun stepNumbersAndRowsOfEverySizeAndDistanceGiveTheSameRecipe() {
+        val f = 10f; val w = 0.5f; var pages = 0
+        val lists = listOf(listOf("1 cup sugar", "2 eggs, beaten", "3 tbsp melted butter", "4 cups flour", "Juice of 2 lemons"), listOf("2 cups flour", "1/2 cup butter", "3 eggs", "1 cup sugar", "1 pinch of salt"))
+        val steps = listOf(listOf("Heat the oven to 350 F and grease", "a square pan with some butter."), listOf("Press the crust into the pan."), listOf("Whisk the eggs with the sugar and", "the juice, pour them over the", "crust and bake for 25 minutes."), listOf("Cool completely before cutting."))
+        for (single in listOf(true, false)) for (k in listOf(0.7f, 1f, 1.28f)) for (pitch in listOf(1.25f, 1.5f, 1.8f)) for (extra in listOf(0f, 0.4f, 0.9f)) for (style in listOf("hanging", "column", "large", "inline")) for (beside in listOf(false, true)) for (list in lists) {
+            if (style == "large" && extra < 0.4f) continue                                             // nobody prints large numbers that touch each other
+            fun box(t: String, x: Float, y: Float, size: Float) = TextLine(t, x, y - size * k / 2, x + t.length * size * w, y + size * k / 2)
+            fun put(t: String, x: Float, y: Float, size: Float) = if (single) Regex("""\S+""").findAll(t).map { box(it.value, x + it.range.first * size * w, y, size) }.toList() else listOf(box(t, x, y, size))
+            val p = f * pitch; val all = put("Lemon Bars", 40f, 40f, 20f).toMutableList(); val col = if (beside) 300f else 40f; val text = col + mapOf("hanging" to 12f, "column" to 18f, "large" to 22f, "inline" to 14f).getValue(style); var y = 80f
+            all += put("Ingredients", 40f, y, 14f); y += p + 8; for (t in list) { all += put(t, 52f, y, f); y += p + extra * f }
+            y = if (beside) 80f else y + 16; all += put("Directions", col, y, 14f); y += p + 8
+            steps.forEachIndexed { i, lines ->
+                if (style == "inline") all += put("${i + 1}. ${lines[0]}", col + 2, y, f)
+                else {
+                    val t = if (style == "hanging") "${i + 1}." else "${i + 1}"; val large = style == "large"
+                    all += box(t, if (style == "hanging") text - 2.7f - t.length * f * w else col, if (large && lines.size > 1) y + p / 2 else y, if (large) 22f else f); all += put(lines[0], text, y, f)
+                }
+                lines.drop(1).forEachIndexed { j, l -> all += put(l, text, y + (j + 1) * p, f) }; y += lines.size * p + extra * f + if (style == "large") 8 else 0
+            }
+            val r = TextRecipeParser.parse(LayoutReader.read(all), ImportMethod.TEXT).recipe; val about = "$single $style $k $pitch $extra $beside"; pages++
+            assertEquals(about, "Lemon Bars", r.title); assertEquals(about, list, r.ingredients.map { it.text }); assertEquals(about, steps.map { it.joinToString(" ") }, r.directions.map { it.text })
+        }
+        assertEquals(792, pages)
     }
 
     @Test fun wordByWordPiecesGiveTheSameRecipe() { for (p in pages) check(p, p.pieces.flatMap(::asWords)) }
