@@ -46,6 +46,15 @@ def card(folder):
     return jpeg(im)
 
 
+def typed_card():
+    """A recipe somebody typed long ago, photographed: for trying the text recognition."""
+    im = Image.new("RGB", (1500, 1100), (250, 246, 235)); d = ImageDraw.Draw(im); font = lambda s: ImageFont.truetype(os.path.join(ROOT, "app/src/main/res/font/print_serif.ttf"), s)
+    d.text((90, 50), "Molasses Cookies", font=font(74), fill=(30, 30, 40))
+    for i, l in enumerate(["3/4 cup butter", "1 cup sugar", "1/4 cup molasses", "2 cups flour", "2 tsp baking soda", "Cream the butter and sugar.", "Stir in the flour and baking soda.", "Bake at 375 degrees for 10 minutes."]):
+        d.text((90, 200 + i * 91), l, font=font(52), fill=(30, 30, 40))
+    return jpeg(im, 90)
+
+
 def build(folder=None, more=0, today=None):
     today = today or datetime.date.today(); now = int(datetime.datetime.combine(today, datetime.time(8)).timestamp() * 1000)
     files = {"photos": {}, "originals": {}}

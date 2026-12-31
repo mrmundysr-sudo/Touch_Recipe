@@ -30,10 +30,13 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
       - name: Build this version (as for the store, and for testing)
+        env: { TR_VERSION_CODE: '160' }
         run: |
           set -euo pipefail
           ./gradlew :app:assemblePreview :app:assembleDebug :app:assembleDebugAndroidTest -PstudioAbi=x86_64 --console=plain | tail -5
           mkdir -p built; cp app/build/outputs/apk/preview/app-preview.apk built/; cp app/build/outputs/apk/debug/app-debug.apk built/new.apk; cp app/build/outputs/apk/androidTest/debug/*.apk built/new-test.apk
+          # the file a family gets: for the processors of real phones, new and old (docs/ANDROID_TEST_BUILD.md)
+          ./gradlew :app:assemblePreview -PstudioAbi=arm64-v8a,armeabi-v7a --console=plain | tail -3; cp app/build/outputs/apk/preview/app-preview.apk built/app-arm.apk; python3 tools/device/contents.py built/app-arm.apk
           tools/device/eyes/build.sh built/eyes.apk
       - name: Build 1.5.1 with the same test key
         run: |

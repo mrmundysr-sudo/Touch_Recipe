@@ -43,7 +43,9 @@ android {
             if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // -PsideBySide makes a test copy that installs next to an existing one, leaving its recipes alone.
+            if (providers.gradleProperty("sideBySide").isPresent) manifestPlaceholders["appLabel"] = "Recipe Beta"
+            applicationIdSuffix = if (providers.gradleProperty("sideBySide").isPresent) ".beta" else ".debug"
             versionNameSuffix = "-debug"
         }
         // What the store would get, for trying out: just as fast and just as small, but under a name of its own, so it installs next to
@@ -62,8 +64,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
-    // -PstudioAbi=arm64-v8a builds for one processor type (a much smaller APK).
-    providers.gradleProperty("studioAbi").orNull?.let { abi -> defaultConfig.ndk.abiFilters += abi }
+    // -PstudioAbi=arm64-v8a builds for one processor type (a much smaller APK); -PstudioAbi=arm64-v8a,armeabi-v7a for new and old phones alike.
+    providers.gradleProperty("studioAbi").orNull?.let { abis -> defaultConfig.ndk.abiFilters += abis.split(',').map(String::trim).filter(String::isNotEmpty) }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES",
             // Tables for post-quantum ciphers that come with the PDF reader's crypto library. The app never uses them; they add about 9 MB.

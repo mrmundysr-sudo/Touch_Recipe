@@ -18,6 +18,7 @@ upgrade trial removes the debug build.
 | `Amounts151.kt` | Shows on a phone which amounts 1.5.1 got wrong |
 | `ci.sh`, `run.txt` | The same on GitHub's virtual phones: `run.txt` lists what to try, and pushing it starts `.github/workflows/device-walk.yml` |
 | `pictures.py` | Puts the pictures into a job's log and gets them out again (`pictures.py read log.txt folder`) |
+| `contents.py` | Says what is in an APK (processors, the commit it was built from, one checksum over everything but the signature), or whether two of them hold the same |
 
 ## By hand
 
@@ -39,5 +40,6 @@ three animation scales back to 1 afterwards.
 ## On GitHub
 
 The virtual phones have the size of a Galaxy S26 Ultra (384 × 832 dp) unless `mode` in `run.txt` says otherwise: `dark`, `large`
-(Android's text at 150 percent), `tablet` and `tablet-wide`. The emulator is held at version 35.6.11, because 37.3.10 ends without a word
+(Android's text at 150 percent), `tablet` and `tablet-wide`. `arm64` and `arm32` try the file a family gets, which is built for the
+processors of real phones; Google's virtual phones translate it (`arm32` only up to Android 11). The emulator is held at version 35.6.11, because 37.3.10 ends without a word
 soon after the app draws its first picture. Nothing is published, and the built files are kept for one day.
