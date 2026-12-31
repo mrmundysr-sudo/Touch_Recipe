@@ -129,7 +129,9 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The text layer of one PDF page as pieces with positions (points, y growing downward). A piece is a run of characters on
     /// one baseline with no gap. PDFKit's own `string` follows the order the file draws things in, which on a page with columns
     /// or a table of amounts and ingredients is not the reading order; the app puts the pieces back in order (layout.js).
-    /// A rotated page returns nothing, and the app then uses the plain text.
+    /// Where a letter stands is asked of a selection holding just that letter. `characterBounds(at:)` does not count the line breaks that
+    /// `string` has, so from the second line on it answers for a later letter; tools/ocr_probe shows it.
+    /// A rotated page returns nothing, and so does one whose letters cannot be placed. The app then uses the plain text.
     private func textPieces(_ page: PDFPage, index: Int) -> [[String: Any]] {
         guard page.rotation == 0, let all = page.string else { return [] }
         let ns = all as NSString
@@ -138,7 +140,9 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
         var text = ""
         var rect = CGRect.null
         var prev = CGRect.null
+        var letters = 0, strange = 0, lost = false
         func flush() {
+            if !text.isEmpty && rect.isNull { lost = true }
             if !text.isEmpty && !rect.isNull {
                 pieces.append(["text": text,
                                "left": Double(rect.minX - box.minX), "right": Double(rect.maxX - box.minX),
@@ -149,11 +153,17 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
             rect = CGRect.null
             prev = CGRect.null
         }
-        for i in 0..<ns.length {
-            let ch = ns.substring(with: NSRange(location: i, length: 1))
+        var i = 0
+        while i < ns.length {
+            let range = ns.rangeOfComposedCharacterSequence(at: i)
+            i = NSMaxRange(range)
+            let ch = ns.substring(with: range)
             if ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { flush(); continue }
-            let r = page.characterBounds(at: i)
-            if r.isNull || r.isInfinite { continue }
+            letters += 1
+            let one = page.selection(for: range)
+            if one?.string != ch { strange += 1 }
+            let r = one?.bounds(for: page) ?? .null
+            if r.isNull || r.isInfinite || r.isEmpty { text += ch; continue }
             if !prev.isNull {
                 let h = max(prev.height, r.height)
                 let gap = r.minX - prev.maxX
@@ -164,7 +174,7 @@ public class TouchRecipeOcrPlugin: CAPPlugin, CAPBridgedPlugin {
             prev = r
         }
         flush()
-        return pieces
+        return lost || strange * 10 > letters ? [] : pieces
     }
 
     @objc func recognizeImage(_ call: CAPPluginCall) {

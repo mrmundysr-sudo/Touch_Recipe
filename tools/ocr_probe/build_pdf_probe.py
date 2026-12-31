@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds pdfprobe.swift: a command-line program that takes the words out of a PDF exactly the way the iPhone app does. The reading code is cut out of
 tools/patch_ios.py, so the probe cannot drift from the app. With "facts" it also prints what PDFKit itself says about every letter.
-python3 -I build_pdf_probe.py <out.swift>      pdfprobe <file.pdf> [facts]      pdfprobe make <out.pdf> writes a page with two columns the way a Mac does"""
+python3 -I build_pdf_probe.py <out.swift>      pdfprobe <file.pdf> [facts]      pdfprobe make <out.pdf> writes a page with two columns the way a Mac does,
+pdfprobe make <out.pdf> long one with four thousand letters, to see how long the reading takes"""
 import sys
 from pathlib import Path
 
@@ -28,6 +29,7 @@ if args.count > 2, args[1] == "make" {
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: t, attributes: [.init(kCTFontAttributeName as String): CTFontCreateWithName(font as CFString, size, nil)]))
         ctx.textPosition = CGPoint(x: x, y: y); CTLineDraw(line, ctx)
     }
+    if args.count > 3 { for i in 0..<60 { put("Stir the flour, the sugar and \(i) more eggs together, and let the dough rest a while.", 40, CGFloat(750 - i * 12), 10) }; ctx.endPDFPage(); ctx.closePDF(); exit(0) }
     put("Lemon Bars", 60, 720, 24)
     let left = ["Ingredients", "2 cups flour", "½ cup butter", "3 eggs", "1 cup sugar", "Juice of 2 lemons"], right = ["Directions", "1. Heat the oven to 350 F.", "2. Press the crust into a pan.", "3. Bake for 25 minutes."]
     for i in 0..<left.count { let y = CGFloat(670 - i * 24); put(left[i], 60, y); if i < right.count { put(right[i], 330, y) } }
@@ -47,7 +49,8 @@ for n in 0..<doc.pageCount {
         }
         for l in page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine() ?? [] { let b = l.bounds(for: page); print("FACT line \(json(l.string ?? "")) x \(Int(b.minX)) y \(Int(b.minY)) w \(Int(b.width)) h \(Int(b.height))") }
     }
-    pieces += reader.pieces(page, n)
+    let began = Date(); pieces += reader.pieces(page, n); let took = Date().timeIntervalSince(began)
+    if args.count > 2 { print("FACT read page \(n): \((page.string ?? "").count) letters in \(Int(took * 1000)) ms") }
 }
 print("PIECES \(json(pieces))")
 '''
