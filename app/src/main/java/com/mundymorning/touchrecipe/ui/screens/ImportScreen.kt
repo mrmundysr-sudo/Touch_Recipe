@@ -274,7 +274,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
         }
     }
     else Box(Modifier.fillMaxSize()) {
-        ArtScreen("import", "Import Recipe", safe = 0.014f..0.968f, dress = tag, describe = { t -> if (t.id == "url") "${t.label}. The easiest way when the recipe is on a website" else null }, onTarget = go) {
+        ArtScreen("import", "Import Recipe", safe = 0.008f..0.972f, dress = tag, describe = { t -> if (t.id == "url") "${t.label}. The easiest way when the recipe is on a website" else null }, onTarget = go) {
             // a slip over the painted phone and card, right above the envelope for web addresses. All six ways in stay as they are: a slip never lies on one of them
             if (waiting != null) PaperSlip(waiting.icon, waiting.lead, waiting.title, listOf(waiting.detail), waiting.open, Modifier.lyingAt(0.381f).padding(horizontal = 16.dp), "waiting-bar", away)
         }
@@ -365,7 +365,7 @@ private fun rememberWaiting(c: AppContainer, nav: NavController, before: () -> U
     val kept = counted ?: return null   // read in a moment; until then nobody can say whether one thing waits or several
     val o = open?.takeIf { !it.isEmpty }; val a = arrived?.takeIf { o?.isOf(it) != true }
     // one thing opens by itself; with more than one waiting, the page that lists them all is the honest place to land
-    val others = kept + (if (a != null && o != null) 1 else 0); val more = if (others > 0) "and $others more unfinished" else ""
+    val others = kept + (if (a != null && o != null) 1 else 0); val more = if (others > 0) "$others more waiting" else ""
     val all = { before(); nav.navigate(Routes.UNFINISHED) }
     return when {
         a != null -> Waiting(Glyph.Note, "Just brought in", a.recipe.title.ifBlank { "A new recipe" }, more.ifEmpty { "look it over and save it" }, if (others > 0) all else { { before(); nav.navigate(Routes.review()) } })

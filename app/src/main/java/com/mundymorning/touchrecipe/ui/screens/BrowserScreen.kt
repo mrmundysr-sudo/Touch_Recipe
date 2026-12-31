@@ -73,6 +73,9 @@ private const val SHIM = "window.webkit=window.webkit||{};window.webkit.messageH
 /** The question put to the open page: does it carry a complete recipe in its own data? It answers "yes", "wait" (the website is still making sure that a person is reading) or "". The iPhone app asks the same. */
 internal fun hasRecipeScript(context: Context): String = runCatching { context.assets.open("hasrecipe.js").bufferedReader().readText() }.getOrDefault("''")
 
+/** Does the open page speak of ingredients or steps? The pages of a search engine do too, but nobody picks a recipe there. */
+private const val TELLS = "(function(){try{if(/(^|\\.)(google|duckduckgo|bing|yahoo|ecosia|startpage)\\.|^search\\./.test(location.hostname))return'';var t=document.body?(document.body.innerText||'').slice(0,60000):'';return /\\b(ingredients?|directions?|instructions?|method|preparation|you.ll need|you will need)\\b/i.test(t)?'yes':'';}catch(e){return'';}})()"
+
 /** A page's own recipe data is good enough to skip picking the words when both halves of the recipe are there. */
 internal fun ImportDraft.isWhole() = recipe.title.isNotBlank() && recipe.ingredients.any { !it.header } && recipe.directions.any { !it.header }
 
@@ -99,6 +102,7 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     var loading by remember { mutableStateOf(true) }
     var page by remember { mutableIntStateOf(0) }           // counts finished pages
     var whole by remember { mutableStateOf(false) }         // this page carries the recipe as data
+    var told by remember { mutableStateOf(false) }          // this page tells its recipe in words only, so a finger is going to pick them
     var reading by remember { mutableStateOf(false) }; var tried by remember { mutableStateOf(false) }
     val liveJs = remember { runCatching { context.assets.open("livepage.js").bufferedReader().readText() }.getOrDefault("") }
     val hasRecipe = remember { hasRecipeScript(context) }
@@ -125,7 +129,7 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
                     if (selected == 0 || !request.isForMainFrame || !request.hasGesture()) return false
                     losing = { view.loadUrl(request.url.toString()) }; return true
                 }
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { loading = true; whole = false; canUndo = false; canRedo = false; boxOn = false; selected = 0; if (url != null && url.startsWith("http")) address = url }
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { loading = true; whole = false; told = false; canUndo = false; canRedo = false; boxOn = false; selected = 0; if (url != null && url.startsWith("http")) address = url }
                 override fun onPageFinished(view: WebView, url: String?) { loading = false; page++ }
             }
         }
@@ -166,6 +170,7 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
             val said = ask(hasRecipe); checking = "wait" in said; if ("yes" in said) whole = true
             // a website that is still making sure that a person is reading is left alone; the page it then shows gets the word picker
             if (!checking && !ready) { ready = true; webView.evaluateJavascript(SHIM + liveJs, null) }
+            told = !checking && !whole && "yes" in ask(TELLS)
         }
     }
     LaunchedEffect(whole) { if (whole && r.readIt && !tried) { tried = true; bringIn(false) } }
@@ -181,13 +186,14 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     val close = { c.browser.request.value = null; nav.popBackStack(); Unit }
     fun back() { if (webView.canGoBack()) webView.goBack() else if (selected > 0) close() else leave = true }
     BackHandler { if (selected > 0) losing = ::back else back() }
-    EdgesBelongToThePage()
+    val picking = !checking && (selected > 0 || boxOn || told && !whole)
+    if (picking) EdgesBelongToThePage()
 
     BrowserFrame(address, { address = it }, { go(address) }, { if (selected > 0) losing = close else leave = true }, loading, toast,
         bar = {
             if (checking) CheckingBar(r.readIt) else BrowserBar(whole && selected == 0, reading, selected, canUndo, canRedo, boxOn, onWhole = { bringIn(true) }, onBox = { js("window.__trLive&&window.__trLive.setBox(!window.__trLive.boxMode)") },
                 onUndo = { js("window.__trLive&&window.__trLive.undo()") }, onRedo = { js("window.__trLive&&window.__trLive.redo()") }, onDone = { finish() })
-        }) { AndroidView({ webView }, Modifier.fillMaxSize().systemGestureExclusion().testTag("browser-web")) }
+        }) { AndroidView({ webView }, Modifier.fillMaxSize().then(if (picking) Modifier.systemGestureExclusion() else Modifier).testTag("browser-web")) }
 
     losing?.let { go -> LosingWords(selected, { losing = null }) { losing = null; go() } }
     if (leave) AlertDialog(onDismissRequest = { leave = false }, title = { Text("Close the browser?") },
@@ -204,7 +210,8 @@ internal fun LosingWords(words: Int, onStay: () -> Unit, onLeave: () -> Unit) = 
 
 /**
  * A finger that picks words starts at the first letter, right where Android's own swipe from the edge means "back". Android leaves the edges to an app
- * only while the thin line at the foot of the screen has stepped aside, so it does for as long as the browser is open. Phones with a Back button keep it.
+ * only while the thin line at the foot of the screen has stepped aside, so it does where words can be picked and nowhere else: on every other page the
+ * swipe goes back. Phones with a Back button keep it. (A phone that has never shown anything in full screen explains that once, by itself.)
  */
 @Composable
 private fun EdgesBelongToThePage() {

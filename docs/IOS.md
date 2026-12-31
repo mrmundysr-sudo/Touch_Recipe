@@ -82,7 +82,7 @@ Ported to `www/` and verified by `npm test` (126 tests; the real-page benchmark 
 
 | Subject | What happens now | Where |
 |---|---|---|
-| Keeping recipes | Every change is written and only then counts as saved; a dropped database connection is opened again. The database is at version 4 with a history: earlier versions, recently deleted, safety copies. **A phone that goes back to an older build cannot open the library until it is updated again; nothing is lost.** | `data/{repo,idb,history,copies}.js` |
+| Keeping recipes | Every change is written and only then counts as saved; a dropped database connection is opened again. The database is at version 4 with a history: earlier versions, recently deleted, safety copies. **A phone that goes back to an older build cannot open the library until it is updated again; nothing is lost.** | `data/{repo,idb,copies}.js`, `engine/history.js` |
 | Second copy | iOS may clear a web view's storage when the phone runs out of space. A complete copy is kept as ordinary files in the app's Library folder and brings everything back by itself | `data/secondcopy.js` |
 | Photos | Until 1.5.1 every start deleted each picture that was not a recipe's cover (steps, for example). Fixed; the clean-up now knows every place that uses a picture | `data/housekeeping.js` |
 | Web address first | "On a website? Start here", the offer of a copied address (iOS only tells the app *that* an address was copied; the words are read when the person taps), one tap to bring a page in | `screens/import.js`, `tools/patch_ios.py` |

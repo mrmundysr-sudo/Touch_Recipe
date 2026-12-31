@@ -31,8 +31,9 @@ export const WEB_WORDS = {
 };
 /** A website's answer that is not the page. `wrongAddress`: nothing is wrong with the phone or the website, there just is no such page. */
 export function answered(status) {
-  if ([401, 403, 429, 451, 503].includes(status)) return { kind: 'blocked', status, message: WEB_WORDS.declined };
   if (status === 404 || status === 410) return { kind: 'failure', message: WEB_WORDS.noPage, wrongAddress: true };
+  // websites turn away what is not a browser with all kinds of answers (400, 402, 403, 406, 429, 503 ...); a real browser is what shows whether the page is there
+  if ((status >= 400 && status < 500) || status === 503) return { kind: 'blocked', status, message: WEB_WORDS.declined };
   return { kind: 'failure', message: status >= 500 ? WEB_WORDS.trouble : `The website answered with an error (${status}).` };
 }
 /** Why nothing came back at all. iOS says it in words; `online` is what the phone knows about its own connection. */

@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -105,7 +106,8 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
     }, { scope.launch { snack.say(it) } })
 
     val r = recipe
-    PageFrame("Family page", corner = "blossom_corner", cornerWidth = 172.dp, topBar = {
+    val place = rememberLazyListState()
+    PageFrame("Family page", corner = "blossom_corner", cornerWidth = 172.dp, scrolled = place::moved, topBar = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SealButton(Glyph.Back, "Back", { nav.goBackOr(Routes.detail(id)) }, Modifier.testTag("family-back"))
         }
@@ -114,7 +116,7 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
         val f = r.family ?: FamilyStory()
         val card = original?.source?.takeIf { it.kind == SourceKind.IMAGE && it.files.isNotEmpty() }
         val canKeepCard = original?.source.let { it == null || it.isEmpty || it.kind == SourceKind.IMAGE }
-        LazyColumn(Modifier.fillMaxSize().testTag("family-page"), contentPadding = PaddingValues(bottom = 40.dp)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("family-page"), place, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "head") {
                 Column(Modifier.fillMaxWidth().padding(end = if (largeText) 0.dp else 96.dp)) {
                     Text("The story of", color = p.soft, fontFamily = StoryFont, fontSize = 17.sp)

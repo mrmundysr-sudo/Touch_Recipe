@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,7 +61,8 @@ fun CookbooksScreen(c: AppContainer, nav: NavController) {
     val all = recipes.orEmpty()
     BackHandler(choosing) { choosing = false }
     if (choosing) { ChooseRecipes(c, all, chosen, { chosen = it }, { choosing = false }, "Choose recipes", "They stay in your collection as well.", "Make the book") { begin(all.filter { it.id in chosen }, BookMaker.titleFor(BookMaker.From.ALL, c.prefs.senderName)) }; return }
-    PlainPage("Family cookbooks", { nav.goBackOr(Routes.PRINT) }, corner = "lemon_corner", cornerWidth = 104.dp, bottomBar = if (books.isNullOrEmpty()) null else ({
+    val place = rememberLazyListState()
+    PlainPage("Family cookbooks", { nav.goBackOr(Routes.PRINT) }, corner = "lemon_corner", cornerWidth = 104.dp, scrolled = place::moved, bottomBar = if (books.isNullOrEmpty()) null else ({
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) { PaintedButton("Start another cookbook", { starting = true }, Modifier.fillMaxWidth().testTag("book-start"), icon = Glyph.Plus) }
     })) {
         val shelf = books ?: return@PlainPage; val library = recipes ?: return@PlainPage; val by = remember(library) { library.associateBy { it.id } }
@@ -73,7 +75,7 @@ fun CookbooksScreen(c: AppContainer, nav: NavController) {
                 Text("${count(library.size, "recipe")}, a cover, chapters and a dedication. Print it at home, save it as a PDF, or send the whole book to the family.", color = p.soft, fontSize = 17.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
                 PaintedButton("Start a cookbook", { starting = true }, Modifier.padding(top = 6.dp, bottom = 24.dp).testTag("book-start"), icon = Glyph.Book)
             }
-        } else LazyColumn(Modifier.fillMaxSize().testTag("book-shelf"), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        } else LazyColumn(Modifier.fillMaxSize().testTag("book-shelf"), place, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(shelf, key = { it.id }) { b ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Opens this cookbook", role = Role.Button) { nav.navigate(Routes.cookbook(b.id)) }.padding(6.dp).testTag("book:${b.id}"), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(104.dp).aspectRatio(612f / 792f)) { rememberFront(c, b)?.let { PagePicture(it, "Its cover", Modifier.fillMaxWidth()) } }
@@ -132,13 +134,14 @@ fun CookbookScreen(c: AppContainer, nav: NavController, id: String) {
     }
 
     var title by remember(id) { mutableStateOf(book.title) }; var subtitle by remember(id) { mutableStateOf(book.subtitle) }; var words by remember(id) { mutableStateOf(book.dedication) }
-    PlainPage(book.title.ifBlank { "Our Family Cookbook" }, { nav.goBackOr(Routes.COOKBOOKS) }, corner = "lemon_corner", cornerWidth = 104.dp, bottomBar = {
+    val place = rememberLazyListState()
+    PlainPage(book.title.ifBlank { "Our Family Cookbook" }, { nav.goBackOr(Routes.COOKBOOKS) }, corner = "lemon_corner", cornerWidth = 104.dp, scrolled = place::moved, bottomBar = {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             SealButton(Glyph.Gift, "Send the book to the family", { nav.navigate(Routes.sendBook(id)) }, Modifier.testTag("book-send"), size = 52.dp, enabled = book.recipeIds.any { it in by })
             PaintedButton("Look at the pages", { nav.navigate(Routes.pages(Paper.BOOK, id)) }, Modifier.weight(1f).testTag("book-pages"), icon = Glyph.Book)
         }
     }) {
-        LazyColumn(Modifier.fillMaxSize().testTag("book-page"), contentPadding = PaddingValues(bottom = 30.dp)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("book-page"), place, contentPadding = PaddingValues(bottom = 30.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

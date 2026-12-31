@@ -24,10 +24,12 @@ import com.mundymorning.touchrecipe.ui.art.*
 
 /** A page of the junk drawer: its name, the way back, and cards of paper one under the other. */
 @Composable
-fun UtilityPage(title: String, onBack: () -> Unit, corner: String? = "sage_sprig", cornerWidth: Dp = 96.dp, content: @Composable ColumnScope.() -> Unit) =
-    PlainPage(title, onBack, corner, cornerWidth) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 28.dp).testTag("utility:$title"), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+fun UtilityPage(title: String, onBack: () -> Unit, corner: String? = "sage_sprig", cornerWidth: Dp = 96.dp, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    PlainPage(title, onBack, corner, cornerWidth, scrolled = scroll::value) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 4.dp, bottom = 28.dp).testTag("utility:$title"), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
     }
+}
 
 /** One card of paper with what belongs together on it. */
 @Composable

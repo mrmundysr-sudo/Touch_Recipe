@@ -29,8 +29,9 @@ internal object WebWords {
     const val SLOW = "The website took too long to answer. Try again in a moment."
     const val DECLINED = "This website didn’t let the app read the page by itself."
     fun forStatus(code: Int): FetchOutcome = when {
-        code == 401 || code == 403 || code == 429 || code == 451 || code == 503 -> FetchOutcome.Blocked(code, DECLINED)
         code == 404 || code == 410 -> FetchOutcome.Failure(NO_PAGE, wrongAddress = true)
+        // websites turn away what is not a browser with all kinds of answers (400, 402, 403, 406, 429, 503 ...); a real browser is what shows whether the page is there
+        code in 400..499 || code == 503 -> FetchOutcome.Blocked(code, DECLINED)
         code >= 500 -> FetchOutcome.Failure(TROUBLE)
         else -> FetchOutcome.Failure("The website answered with an error ($code).")
     }

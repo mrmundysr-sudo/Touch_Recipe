@@ -40,7 +40,7 @@ export function deletedScreen(params, ctx, nav) {
     if (!list.length) { page.show(emptyPage('Nothing here', 'A recipe you delete waits here, with its story and photos, until you remove it for good.')); return; }
     page.show(h('p', { class: 'soft small' }, 'These stay until you remove them. Nothing is deleted by itself.'),
       list.map((k) => h('div', { class: 'torn', 'data-testid': `deleted:${k.recipeId}` }, h('button', { type: 'button', class: 'kept-row', onclick: () => look(k), 'aria-label': `Look at ${k.title}` }, recipePicture(ctx, { ...k.recipe, id: k.recipeId, photo: k.photo }, { cls: 'thumb' }), h('span', { class: 'words' }, h('strong', null, k.title.trim() || 'Untitled recipe'), h('small', { class: 'soft' }, `Deleted ${momentText(k.at)}`))),
-        h('div', { class: 'pair', style: 'margin-top:12px' }, painted('Bring back', () => back(k), { tone: 'green', icon: 'Undo', testid: 'bring-back' }), painted('Remove for good', () => forget([k]), { tone: 'paper', testid: 'remove-for-good' })))),
+        h('div', { class: 'pair', style: 'margin-top:12px' }, painted('Bring back', () => back(k), { tone: 'green', icon: 'Undo', testid: 'bring-back', cls: 'whole-words' }), painted('Remove for good', () => forget([k]), { tone: 'paper', testid: 'remove-for-good' })))),
       list.length > 1 ? inkLink(`Remove all ${list.length} for good`, () => forget(list), { icon: 'Trash' }) : null);
   });
   return page;

@@ -113,7 +113,7 @@ class ImportFixesTest {
     @Test fun anAnswerThatIsNotThePageIsToldApart() {
         val none = com.mundymorning.touchrecipe.data.WebWords.forStatus(404) as com.mundymorning.touchrecipe.data.FetchOutcome.Failure
         assertTrue(none.wrongAddress && !none.offline); assertEquals(none, com.mundymorning.touchrecipe.data.WebWords.forStatus(410))
-        for (code in listOf(401, 403, 429, 451, 503)) assertTrue("$code", com.mundymorning.touchrecipe.data.WebWords.forStatus(code) is com.mundymorning.touchrecipe.data.FetchOutcome.Blocked)
-        for (code in listOf(400, 418, 500, 502)) (com.mundymorning.touchrecipe.data.WebWords.forStatus(code) as com.mundymorning.touchrecipe.data.FetchOutcome.Failure).let { assertFalse("$code", it.wrongAddress || it.offline) }
+        for (code in listOf(400, 401, 402, 403, 406, 418, 429, 451, 503)) assertTrue("$code", com.mundymorning.touchrecipe.data.WebWords.forStatus(code) is com.mundymorning.touchrecipe.data.FetchOutcome.Blocked)
+        for (code in listOf(500, 502, 520)) (com.mundymorning.touchrecipe.data.WebWords.forStatus(code) as com.mundymorning.touchrecipe.data.FetchOutcome.Failure).let { assertFalse("$code", it.wrongAddress || it.offline) }
     }
 }

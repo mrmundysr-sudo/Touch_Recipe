@@ -113,7 +113,8 @@ fun PagesScreen(c: AppContainer, nav: NavController, what: Paper, id: String, se
         if (to != null) file { f -> withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(to, "w")!!.use { out -> f.inputStream().use { it.copyTo(out) } } }; scope.launch { snack.say("Saved as a PDF.") } }
     }
     val ready = !leaves.isNullOrEmpty() && busy == null
-    PlainPage("On paper", { nav.goBackOr(Routes.PRINT) }, corner = "rosemary", cornerWidth = 60.dp, bottomBar = {
+    val place = rememberLazyGridState()
+    PlainPage("On paper", { nav.goBackOr(Routes.PRINT) }, corner = "rosemary", cornerWidth = 60.dp, scrolled = { if (place.firstVisibleItemIndex > 0) 10_000 else place.firstVisibleItemScrollOffset }, bottomBar = {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             busy?.let { Text(it, Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("pages-busy"), color = p.soft, fontSize = 15.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -123,7 +124,7 @@ fun PagesScreen(c: AppContainer, nav: NavController, what: Paper, id: String, se
             }
         }
     }) {
-        LazyVerticalGrid(GridCells.Adaptive(300.dp), Modifier.fillMaxSize().testTag("pages"), contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 26.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(300.dp), Modifier.fillMaxSize().testTag("pages"), place, contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 26.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

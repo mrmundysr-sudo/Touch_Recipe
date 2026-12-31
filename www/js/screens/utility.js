@@ -117,10 +117,10 @@ export function aboutScreen(params, ctx, nav) {
     fetch(`licenses/${params.file}`).then((r) => r.text()).then((t) => page.show(h('div', { class: 'notice-text small', 'data-testid': 'notice-text' }, flowing(t).map((x) => words(x))))).catch(() => page.show(words('This text could not be opened.'))); return page;
   }
   const page = drawerPage('About', nav, { back: Routes.SETTINGS, corner: null }), list = h('div');
-  page.show(h('div', { class: 'imprint' }, artPiece('sage_sprig', '', 'width:104px'), h('h2', null, 'Touch Recipe'), handwritten('for the recipes that make a family'), words([ctx.appInfo?.version ? `Version ${ctx.appInfo.version}${ctx.appInfo.build ? ` (${ctx.appInfo.build})` : ''}` : null, 'Mundy Morning Studios'].filter(Boolean).join(' · '), 'soft small')),
+  page.show(h('div', { class: 'imprint' }, artPiece('sage_sprig', '', 'width:104px'), h('h2', null, 'Touch Recipe'), handwritten('for the recipes that make a family'), ctx.appInfo?.version ? words(`Version ${ctx.appInfo.version}${ctx.appInfo.build ? ` (${ctx.appInfo.build})` : ''}`, 'soft small') : null, words('Mundy Morning Studios', 'soft small')),
     actionRow('Lock', 'Privacy policy', 'What is kept, and when the internet is used', () => nav.go(Routes.PRIVACY)),
     group('Open-source notices', words('Touch Recipe is built with the work of many generous people. Tap a line to read its license. Pictures and PDFs are read with the iPhone’s own text recognition.', 'soft small'), list));
-  fetch('licenses/index.json').then((r) => r.json()).then((all) => mount(list, all.map((n) => actionRow('Book', n.name, [n.use, n.license].filter(Boolean).join(' · '), () => nav.go(Routes.LICENSES, { file: n.file }), { testid: `notice:${n.file}` })))).catch((e) => console.error(e));
+  fetch('licenses/index.json').then((r) => r.json()).then((all) => mount(list, all.map((n) => actionRow('Book', n.name, [n.use, n.license].filter(Boolean).join('\n'), () => nav.go(Routes.LICENSES, { file: n.file }), { testid: `notice:${n.file}` })))).catch((e) => console.error(e));
   return page;
 }
 

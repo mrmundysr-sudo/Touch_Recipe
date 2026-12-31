@@ -33,6 +33,14 @@ export const numberSeal = (n, { done = false } = {}) => h('span', { class: 'num-
 /** "Prep 20 min · Cook 3 hr 20 min": a line may only end between two facts, never inside one. */
 export const facts = (list) => h('span', { class: 'fact-line' }, h('span', null, list.filter(Boolean).map((f, i) => [i ? ' ' : null, h('span', null, String(f))])));
 export const paperBox = (checked) => h('span', { class: 'paper-box' + (checked ? ' on' : ''), 'aria-hidden': 'true' }, glyph('Check', 21));
+/** The beginning of something longer: it ends after a whole word, never in the middle of one. How many lines there is room for is up to the style sheet. */
+export function excerpt(text, cls = '') {
+  const words = text.trim().split(/\s+/), el = h('p', { class: `clamp ${cls}` }, words.join(' ')); let wide = 0;
+  const fits = (n) => { el.textContent = n < words.length ? `${words.slice(0, n).join(' ').replace(/[\s.,;:·–—-]+$/, '')}…` : words.join(' '); return el.scrollHeight <= el.clientHeight + 1; };
+  const fit = () => { if (fits(words.length)) return; let a = 1, b = words.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (fits(m)) a = m; else b = m - 1; } fits(a); };
+  new ResizeObserver(() => { if (el.clientWidth && el.clientWidth !== wide) { wide = el.clientWidth; fit(); } }).observe(el);
+  return el;
+}
 /** One of the cut-out paintings, laid on the page as decoration. */
 export const artPiece = (name, cls = '', style = null) => h('img', { class: `piece ${cls}`, src: `art/pieces/${name}.webp`, alt: '', draggable: 'false', style });
 
@@ -50,7 +58,9 @@ export function PaperPage({ title, onBack, actions = [], corner = null, cornerWi
   const head = h('div', { class: 'pp-head', style: corner && !floating && !actions.length ? `padding-right:${Math.round(cornerWidth * 0.8)}px` : null }, seal('Back', 'Back', onBack, { testid: 'back-chip' }), words, h('div', { class: 'pp-actions' }, actions));
   const body = h('div', { class: 'pp-body', 'data-testid': testid ? `${testid}-body` : null }), bar = h('div', { class: 'pp-bar', hidden: true }), inner = h('div', { class: 'pp-column' });
   body.append(inner);
-  const el = h('div', { class: 'pp' + (floating ? ' floating' : ''), role: 'main', 'aria-label': title, 'data-testid': testid, 'data-art-slot': slot }, corner && !floating ? artPiece(corner, 'pp-corner', `width:${cornerWidth}px`) : null, head, body, bar);
+  const sprig = corner && !floating ? artPiece(corner, 'pp-corner', `width:${cornerWidth}px`) : null, el = h('div', { class: 'pp' + (floating ? ' floating' : ''), role: 'main', 'aria-label': title, 'data-testid': testid, 'data-art-slot': slot }, sprig, head, body, bar);
+  // what hangs below the title of the sprig makes room, as soon as the page moves, for the words passing there
+  if (sprig) { let gone = 0; body.addEventListener('scroll', () => { const g = Math.min(1, Math.max(0, body.scrollTop / 48)); if (g === gone) return; gone = g; sprig.style.setProperty('--gone', g); sprig.style.setProperty('--end', `${head.offsetTop + head.offsetHeight}px`); }, { passive: true }); }
   return {
     el, body, inner, head, bar, destroy: null,
     setTitle(t) { words.textContent = t; el.setAttribute('aria-label', t); },
@@ -77,4 +87,6 @@ export function dayWords(ms, now = Date.now()) {
   if (days === 0) return 'today'; if (days === 1) return 'yesterday'; if (days > 1 && days < 7) return d.toLocaleDateString('en-US', { weekday: 'long' });
   return d.toLocaleDateString('en-US', d.getFullYear() === n.getFullYear() ? { month: 'long', day: 'numeric' } : { year: 'numeric', month: 'long', day: 'numeric' });
 }
+/** The first letter large, for a line that begins with it. */
+export const upper = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 export const clockWords = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });

@@ -5,7 +5,7 @@ import { Routes } from '../ui/nav.js';
 import { PaperPage, painted, inkLink, heading, handwritten, artPiece, glyph, seal, whileBusy, field } from '../ui/parts.js';
 import { sheet, say, undoable, chip } from '../ui/widgets.js';
 import { pickFile, live } from '../ui/shared.js';
-import { photoPrint, memoryRow, originalPrint, emptyPage } from './recipeparts.js';
+import { photoPrint, memoryRow, originalPrint, emptyPage, byHand } from './recipeparts.js';
 import { FamilyStory, FamilyPhoto, Memory, familyIsEmpty } from '../engine/models.js';
 import { byLine, dayText, memoriesByDate, withStory, withMemory } from '../engine/heritage.js';
 import * as Planner from '../engine/planner.js';
@@ -95,7 +95,7 @@ export function familyScreen(params, ctx, nav) {
     if (familyIsEmpty(f) && !card) { page.show(head, h('div', { class: 'empty-page' }, artPiece('kitchen_cat', '', 'width:230px'), h('h2', null, 'Every recipe came from someone.'), h('p', { class: 'story' }, 'Write down who taught it to you and when it’s made, while someone still remembers. Everything is optional, and it stays on this phone until you choose to share it.'),
       h('div', { class: 'stack' }, painted('Write its story', writeStory, { icon: 'Quill', testid: 'story-write' }), painted('Add a family photo', askPhoto, { icon: 'Picture', tone: 'paper', testid: 'story-photo' }), canKeepCard ? painted('Keep the handwritten card', askCard, { icon: 'Card', tone: 'paper', testid: 'story-card-add' }) : null))); return; }
     const about = [['Calendar', f.occasion], ['Pin', f.place]].filter(([, x]) => x.trim());
-    page.show(head, byLine(f) ? handwritten(byLine(f), { cls: 'who' }) : null, about.length ? h('div', { class: 'about' }, about.map(([icon, x]) => h('span', { class: 'story' }, glyph(icon, 20), x))) : null,
+    page.show(head, byLine(f) ? handwritten(byHand(f), { cls: 'who' }) : null, about.length ? h('div', { class: 'about' }, about.map(([icon, x]) => h('span', { class: 'story' }, glyph(icon, 20), x))) : null,
       f.photos.length ? h('div', null, h('div', { class: 'wall' + (f.photos.length === 1 ? ' one' : ''), 'data-testid': 'photo-wall' }, f.photos.map((p, i) => photoPrint(ctx, p.file, { caption: p.caption, turn: [0, 3].includes(i % 4) ? 'left' : 'right', testid: `family-photo:${i}`, onclick: () => view(p.file) }))), h('div', { style: 'text-align:center' }, inkLink('Add another photo', askPhoto, { icon: 'Plus', testid: 'story-photo' })))
         : invite('Picture', 'Add a family photo', 'The people behind it, or the table it was served at.', askPhoto, 'story-photo'),
       f.story.trim() ? h('p', { class: 'story told' + (/^\p{L}/u.test(f.story.trim()) ? ' initial' : ''), 'data-testid': 'story-text' }, f.story.trim()) : null, painted(!f.story.trim() && !f.from.trim() ? 'Write its story' : 'Edit the story', writeStory, { tone: 'paper', icon: 'Quill', testid: 'story-write', cls: 'edit-story' }),

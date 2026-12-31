@@ -255,6 +255,20 @@ abstract class PagesBase(private val tag: String) {
         rule.clickTag("markup-more"); shot("pick_more")
     }
 
+    /** The pages a family uses most, on a tablet that stands upright against the wall and on one that lies wide on the counter. */
+    private fun onATablet(size: String) {
+        val monday = java.time.LocalDate.of(2026, 12, 14); val c = testContainer(ctx, clock = TestClock(monday.plusDays(2).atTime(15, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())); c.fill(); c.selectedWeek.value = monday; c.prefs.welcomeSeen = true
+        runBlocking { for ((d, id) in listOf(0 to "soup", 1 to "tacos", 2 to "roast", 3 to "pasta", 5 to "salmon")) c.repo.addMeal(monday.plusDays(d.toLong()), c.repo.getRecipe(id)!!, 4) }
+        fun open(id: String, page: String) { rule.tapArt(id); rule.assertPage(page) }; fun back(to: String) { rule.systemBack(); rule.assertPage(to) }
+        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); shot("${size}_hub"); open("rolodex", "Recipe Collection"); rule.waitTag("recipe-list"); shot("${size}_collection"); back("Kitchen Hub")
+        c.go("detail/roast", "Sunday Pot Roast"); shot("${size}_recipe"); list("ingredient-list", hasTestTag("detail-notes")); shot("${size}_steps"); list("ingredient-list", hasTestTag("family-line")); rule.clickTag("family-line"); rule.waitTag("family-page"); shot("${size}_family"); back("Sunday Pot Roast")
+        rule.tapArt("cook"); rule.waitTag("step-number"); shot("${size}_cook"); back("Sunday Pot Roast"); rule.clickTag("detail-more"); shot("${size}_menu"); rule.onNodeWithText("Edit details").performClick(); rule.assertPage("Edit recipe"); shot("${size}_review"); back("Sunday Pot Roast"); back("Kitchen Hub")
+        open("calendar", "Meal Planner"); shot("${size}_plan"); back("Kitchen Hub"); open("new_recipe", "Import Recipe"); shot("${size}_import"); back("Kitchen Hub"); open("drawer", "Kitchen Junk Drawer"); shot("${size}_drawer")
+        open("settings", "Settings"); shot("${size}_settings"); back("Kitchen Junk Drawer"); open("backup", "Backup & Export"); shot("${size}_backup"); back("Kitchen Junk Drawer"); open("tools", "Timer & Tools"); shot("${size}_tools"); back("Kitchen Junk Drawer"); open("print", "Print & Share"); shot("${size}_print"); rule.clickTag("cookbooks"); rule.assertPage("Family cookbooks"); shot("${size}_books")
+    }
+    @Test @Config(qualifiers = "+w1280dp-h800dp-land-xhdpi") fun widePages() = onATablet("wide")
+    @Test @Config(qualifiers = "+w800dp-h1280dp-xhdpi") fun uprightPages() = onATablet("upright")
+
     @Test fun writingPages() {
         val c = start(); c.go("detail/roast", "Sunday Pot Roast"); rule.clickTag("detail-more"); shot("recipe_menu")
     }

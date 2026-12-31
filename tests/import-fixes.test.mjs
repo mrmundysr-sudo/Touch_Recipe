@@ -121,8 +121,8 @@ test('a card nobody’s reader can make out is kept as it was photographed, or n
 
 /** An address that leads nowhere is said in plain words, the same on both phones (Android: ImportFixesTest, data/Fetcher.kt). */
 test('why an address did not work: nothing there, no such website, no connection, trouble at the website', () => {
-  assert.deepEqual(answered(404), { kind: 'failure', message: WEB_WORDS.noPage, wrongAddress: true }); assert.equal(answered(410).wrongAddress, true); assert.equal(answered(403).kind, 'blocked'); assert.equal(answered(429).kind, 'blocked');
-  assert.equal(answered(500).message, WEB_WORDS.trouble); assert.equal(answered(502).wrongAddress, undefined); assert.match(answered(418).message, /\(418\)/);
+  assert.deepEqual(answered(404), { kind: 'failure', message: WEB_WORDS.noPage, wrongAddress: true }); assert.equal(answered(410).wrongAddress, true); assert.equal(answered(403).kind, 'blocked'); for (const code of [400, 402, 406, 418, 429, 451, 503]) assert.equal(answered(code).kind, 'blocked', `${code}: a real browser shows whether the page is there`);
+  assert.equal(answered(500).message, WEB_WORDS.trouble); assert.equal(answered(502).wrongAddress, undefined);
   assert.deepEqual(unreachable('A server with the specified hostname could not be found.', true), { kind: 'failure', message: WEB_WORDS.noSite, wrongAddress: true });
   assert.equal(unreachable('A server with the specified hostname could not be found.', false).offline, true, 'without a connection the address is not to blame'); assert.equal(unreachable('The Internet connection appears to be offline.', true).offline, true);
   assert.equal(unreachable('The request timed out.', true).message, WEB_WORDS.slow); assert.equal(unreachable('The request timed out.', true).offline, undefined); assert.match(unreachable('An SSL error has occurred', true).message, /secure connection/);

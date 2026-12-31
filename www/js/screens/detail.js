@@ -1,11 +1,11 @@
 // The recipe page: one continuous sheet under the photograph. Port of ui/screens/DetailScreen.kt.
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
-import { PaperPage, seal, painted, inkLink, heading, handwritten, sheetOf, numberSeal, paperBox, artPiece, actionRow, glyph } from '../ui/parts.js';
+import { PaperPage, seal, painted, inkLink, heading, sheetOf, numberSeal, paperBox, artPiece, actionRow, glyph, excerpt, facts as factLine } from '../ui/parts.js';
 import { sheet, say, undoable, confirmDialog, starRating, photoImg } from '../ui/widgets.js';
 import { rowsSheet } from '../ui/rows.js';
 import { recipeText, shareText, openLink, pickFile, groceryAddSheet, dayPickerSheet, live } from '../ui/shared.js';
-import { facts, stepWords, boldAmount, memoryRow, originalPrint, photoPrint, emptyPage } from './recipeparts.js';
+import { facts, stepWords, boldAmount, memoryRow, originalPrint, photoPrint, emptyPage, byHand } from './recipeparts.js';
 import { memorySheet } from './family.js';
 import { familyIsEmpty } from '../engine/models.js';
 import { editedIngredients, editedSteps, rowsOf } from '../engine/editrows.js';
@@ -80,9 +80,9 @@ export function detailScreen(params, ctx, nav) {
 
   function story(r) {
     const f = r.family; if (!f || !(f.story.trim() || f.photos.length || f.place.trim() || f.occasion.trim())) return null;
-    const about = [f.occasion, f.place].filter((x) => x.trim()).join(' · ');
-    return h('button', { type: 'button', class: 'torn story-card', 'data-testid': 'story-card', onclick: () => nav.go(Routes.FAMILY, { id: r.id }) },
-      h('span', { class: 'words' }, h('h3', null, 'The story behind it'), f.story.trim() ? h('p', { class: 'story clamp' }, f.story.trim()) : null, about ? handwritten(about) : null, h('span', { class: 'more' }, f.story.length > 180 ? 'Read the story' : 'Open', glyph('Chevron', 17))),
+    const about = [f.occasion, f.place].map((x) => x.trim()).filter(Boolean), tale = f.story.trim();
+    return h('button', { type: 'button', class: 'torn story-card', 'data-testid': 'story-card', 'aria-label': ['The story behind it', tale, ...about].filter(Boolean).join('. '), onclick: () => nav.go(Routes.FAMILY, { id: r.id }) },
+      h('span', { class: 'words' }, h('h3', null, 'The story behind it'), tale ? excerpt(tale, 'story') : null, about.length ? h('span', { class: 'hand' }, factLine(about)) : null, h('span', { class: 'more' }, f.story.length > 180 ? 'Read the story' : 'Open', glyph('Chevron', 17))),
       f.photos[0] ? photoPrint(ctx, f.photos[0].file, { turn: 'right', alt: f.photos[0].caption || 'Family photo' }) : null);
   }
 
@@ -110,9 +110,9 @@ export function detailScreen(params, ctx, nav) {
     let n = 0;
     page.show(top(r),
       h('h2', { class: 'r-title' + (r.title.length > 32 ? ' long' : ''), 'data-testid': 'detail-title' }, r.title.trim() || 'Untitled recipe'),
-      byLine(family) ? h('button', { type: 'button', class: 'hand', 'data-testid': 'family-line', 'aria-label': `${byLine(family)}. Opens the family page`, onclick: () => nav.go(Routes.FAMILY, { id: r.id }) }, byLine(family)) : null,
+      byLine(family) ? h('button', { type: 'button', class: 'hand', 'data-testid': 'family-line', 'aria-label': `${byLine(family)}. Opens the family page`, onclick: () => nav.go(Routes.FAMILY, { id: r.id }) }, byHand(family)) : null,
       r.variationOf ? h('div', null, inkLink(`A version of ${parent?.title ?? r.variationOfTitle ?? 'another recipe'}`, () => { if (parent) nav.go(Routes.DETAIL, { id: parent.id }); else say('That recipe isn’t on this phone.'); }, { icon: 'Copies', cls: 'quiet' })) : null,
-      r.description.trim() ? h('p', { class: 'story' }, r.description) : null, names.length ? h('p', { class: 'soft small', style: 'font-weight:600' }, names.join('  ·  ')) : null,
+      r.description.trim() ? h('p', { class: 'story' }, r.description) : null, names.length ? h('div', { class: 'soft small', style: 'font-weight:600;margin:6px 0' }, factLine(names)) : null,
       starRating({ value: r.rating, onChange: (v) => repo.setRating(r.id, v) }), facts(r),
       asked.length ? sheetOf([h('h3', { style: 'font-size:calc(18px * var(--ts))' }, `Still to check (${asked.length})`), asked.map((q) => h('button', { type: 'button', class: 'ing', role: 'checkbox', 'aria-checked': 'false', style: 'background:none;border-left:0;border-right:0;border-top:0;text-align:left;font:inherit;color:inherit', onclick: async () => { await ctx.drafts.updateHelp(r.id, (l) => l.map((x) => (x.id === q.id ? { ...x, resolved: true } : x))); await loadOriginal(); } }, paperBox(false), h('span', { class: 'words' }, q.text))), h('p', { class: 'soft small' }, 'Tick a question when it has been answered.')], { cls: 'apricot', testid: 'detail-questions' }) : null,
       story(r),

@@ -203,13 +203,13 @@ fun AboutScreen(c: AppContainer, nav: NavController) {
             ArtPiece("brand_sprig", Modifier.width(86.dp))
             Text("Touch Recipe", color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp)
             Handwritten("for the recipes that make a family", size = 23.sp, align = TextAlign.Center)
-            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Mundy Morning Studios", Modifier.padding(top = 6.dp), color = p.soft, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nMundy Morning Studios", Modifier.padding(top = 6.dp), color = p.soft, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
         }
         SheetAction(Glyph.Lock, "Privacy policy", { nav.navigate(Routes.PRIVACY) }, note = "What is kept, and when the internet is used")
         PaperGroup("Open-source notices", note = "Touch Recipe is built with the work of many generous people. Tap a line to read its license.", gap = 2.dp) {
             list.forEach { n ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Reads the license", role = Role.Button) { nav.navigate(Routes.notice(n.file)) }.padding(vertical = 7.dp).testTag("notice:${n.file}"), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(n.name, color = p.heading, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Text(listOf(n.use, n.license).filter { it.isNotBlank() }.joinToString(" · "), color = p.soft, fontSize = 14.sp, lineHeight = 18.sp) }
+                    Column(Modifier.weight(1f)) { Text(n.name, color = p.heading, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); listOf(n.use, n.license).filter { it.isNotBlank() }.forEach { Text(it, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp) } }
                     Ink(Glyph.Chevron, p.soft, 18.dp)
                 }
             }

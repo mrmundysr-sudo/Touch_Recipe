@@ -1,25 +1,9 @@
 # What .github/workflows/device-walk.yml tries when this file is pushed: a JSON list. "do" is walk, upgrade, measure or engines; each entry has a virtual phone of its own.
 # A walk goes through the "areas" named (see walk.py); first_start brings the sample kitchen onto the phone, so every walk begins with it. "mode": see ci.sh.
 # "websites" asks real websites for their recipe pages: what they answer to one of GitHub's computers is not what they answer to a phone at home.
-[{"do": "walk", "api": 36, "areas": "first_start collection recipe"},
- {"do": "walk", "api": 36, "areas": "first_start cooking"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries"},
- {"do": "walk", "api": 36, "areas": "first_start bringing_in"},
- {"do": "walk", "api": 36, "areas": "first_start safekeeping"},
- {"do": "walk", "api": 36, "areas": "first_start sharing"},
- {"do": "walk", "api": 36, "areas": "first_start printing drawer"},
+[{"do": "walk", "api": 36, "areas": "first_start bringing_in"},
  {"do": "walk", "api": 36, "areas": "first_start restart"},
- {"do": "walk", "api": 36, "areas": "first_start android_backup"},
- {"do": "walk", "api": 36, "areas": "first_start bell"},
- {"do": "walk", "api": 33, "areas": "first_start bell"},
  {"do": "walk", "api": 36, "areas": "first_start websites"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking planning groceries", "mode": "dark"},
- {"do": "walk", "api": 36, "areas": "first_start recipe cooking planning", "mode": "large"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking planning groceries drawer", "mode": "tablet"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking planning", "mode": "tablet-wide"},
- {"do": "walk", "api": 28, "areas": "first_start recipe cooking safekeeping"},
- {"do": "walk", "api": 33, "areas": "first_start cooking sharing"},
- {"do": "engines", "api": 36},
- {"do": "engines", "api": 28},
- {"do": "measure", "api": 36},
- {"do": "upgrade", "api": 36}]
+ {"do": "walk", "api": 36, "areas": "first_start planning groceries", "mode": "dark"},
+ {"do": "walk", "api": 36, "areas": "first_start planning groceries drawer", "mode": "tablet"},
+ {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking planning", "mode": "tablet-wide"}]

@@ -3,6 +3,8 @@ package com.mundymorning.eyes;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.graphics.Rect;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
@@ -56,6 +58,8 @@ public class Eyes extends Instrumentation {
             case "swipe": swipe(f(n[0]), f(n[1]), f(n[2]), f(n[3]), Integer.parseInt(n[4])); return "ok";
             case "key": key(Integer.parseInt(n[0])); return "ok";
             case "type": type(a[1]); return "ok";
+            case "put": return put(a[1]);
+            case "copy": copy(a[1]); return "ok";
             case "quit": return "ok";
             default: return "ERROR what?";
         }
@@ -150,6 +154,23 @@ public class Eyes extends Instrumentation {
         long now = SystemClock.uptimeMillis();
         ui.injectInputEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0), true);
         ui.injectInputEvent(new KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0), true);
+    }
+
+    /** Writes into the field that is being written in, at once and without the keyboard. */
+    private String put(String words) {
+        fresh();
+        for (AccessibilityWindowInfo w : ui.getWindows()) {
+            AccessibilityNodeInfo root = w.getRoot(), n = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (n == null || !n.isEditable()) continue;
+            Bundle b = new Bundle(); b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, words);
+            return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b) ? "ok" : "ERROR the field does not take it";
+        }
+        return "ERROR no field is being written in";
+    }
+
+    /** What "Copy link" in another app does. */
+    private void copy(final String words) {
+        runOnMainSync(new Runnable() { @Override public void run() { getContext().getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("link", words)); } });
     }
 
     private void type(String words) {

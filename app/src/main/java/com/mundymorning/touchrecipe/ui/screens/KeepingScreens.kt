@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -49,10 +50,13 @@ fun momentText(at: Long): String {
     return dayText(t.toLocalDate().toString()).replaceFirst(' ', '\u00A0') + ", " + t.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault())).replace(' ', '\u00A0')
 }
 
+/** The same inside a sentence: “Deleted today, 3:41 PM”, but “Deleted December 24, 2026, 3:41 PM”. */
+fun momentInside(at: Long): String = momentText(at).let { t -> if (t.startsWith("Today") || t.startsWith("Yesterday")) t.replaceFirstChar { it.lowercase() } else t }
+
 /** A page with a back button, its name in the magazine's lettering, and a list. */
 @Composable
-fun PlainPage(title: String, onBack: () -> Unit, corner: String? = "sage_sprig", cornerWidth: androidx.compose.ui.unit.Dp = 96.dp, bottomBar: (@Composable () -> Unit)? = null, backTag: String = "page-back", content: @Composable BoxScope.() -> Unit) =
-    PageFrame(title, corner = corner.takeIf { !largeText }, cornerWidth = cornerWidth, topBar = {
+fun PlainPage(title: String, onBack: () -> Unit, corner: String? = "sage_sprig", cornerWidth: androidx.compose.ui.unit.Dp = 96.dp, bottomBar: (@Composable () -> Unit)? = null, backTag: String = "page-back", scrolled: (() -> Int)? = null, content: @Composable BoxScope.() -> Unit) =
+    PageFrame(title, corner = corner.takeIf { !largeText }, cornerWidth = cornerWidth, scrolled = scrolled, topBar = {
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 18.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = headLine) {
             SealButton(Glyph.Back, "Back", onBack, Modifier.testTag(backTag)); Spacer(Modifier.width(13.dp))
             Text(title, Modifier.weight(1f).padding(end = if (corner != null && !largeText) (cornerWidth - 34.dp).coerceIn(0.dp, 62.dp) else 0.dp).wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 29.sp, color = paperNow.heading)
@@ -81,15 +85,16 @@ fun VersionsScreen(c: AppContainer, nav: NavController, id: String) {
     val versions by remember(id) { c.repo.versions(id) }.collectAsState(initial = null)
     val now by remember(id) { c.repo.recipe(id) }.collectAsState(initial = null)
     var open by remember { mutableStateOf<KeptVersion?>(null) }
-    PlainPage("Earlier versions", { nav.goBackOr(Routes.detail(id)) }) {
+    val place = rememberLazyListState()
+    PlainPage("Earlier versions", { nav.goBackOr(Routes.detail(id)) }, scrolled = place::moved) {
         val list = versions ?: return@PlainPage; val current = now ?: return@PlainPage
         if (list.isEmpty()) EmptyPage("Nothing has changed yet", "When this recipe is changed, the way it was is kept here.", Modifier.align(Alignment.Center))
-        else LazyColumn(Modifier.fillMaxSize().testTag("versions"), contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        else LazyColumn(Modifier.fillMaxSize().testTag("versions"), place, contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("“${current.title}” as it was before each change, newest first. The last ${com.mundymorning.touchrecipe.data.Repository.KEEP_VERSIONS} are kept.", color = p.soft, fontSize = 16.sp, lineHeight = 22.sp) }
             itemsIndexed(list, key = { _, v -> v.id }) { i, v ->
                 val next = if (i == 0) current else list[i - 1].recipe
                 Column(Modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = v.id.hashCode() and 0xff).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Shows this version", role = Role.Button) { open = v }.padding(16.dp).testTag("version:$i")) {
-                    Text((if (v.kind == Kept.REPLACED) "Replaced " else "Changed ") + momentText(v.at).replaceFirstChar { it.lowercase() }.replaceFirst("today", "today").replaceFirst("yesterday", "yesterday"), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.heading)
+                    Text((if (v.kind == Kept.REPLACED) "Replaced " else "Changed ") + momentInside(v.at), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.heading)
                     RecipeCompare.differences(v.recipe, next).ifEmpty { listOf("Small changes") }.take(5).forEach { Text("· $it", color = p.ink, fontSize = 15.sp, lineHeight = 21.sp) }
                     Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) { Text("See how it was", color = p.accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Ink(Glyph.Chevron, p.accent, 17.dp) }
                 }
@@ -97,7 +102,7 @@ fun VersionsScreen(c: AppContainer, nav: NavController, id: String) {
         }
     }
     open?.let { v ->
-        PaperSheet(v.recipe.title.ifBlank { "Untitled recipe" }, { open = null }, "As it was before the change ${momentText(v.at).replaceFirstChar { it.lowercase() }}") {
+        PaperSheet(v.recipe.title.ifBlank { "Untitled recipe" }, { open = null }, "As it was before the change ${momentInside(v.at)}") {
             PaintedButton("Go back to this version", {
                 open = null
                 scope.launch { val before = now; c.repo.returnTo(v.id); snack.undoable("This version is the recipe again") { before?.let { c.repo.saveRecipe(it) } } }
@@ -136,10 +141,11 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
         val r = c.repo.bringBack(k.id)
         if (r != null) { val a = snack.also { it.currentSnackbarData?.dismiss() }.showSnackbar("“${r.title}” is back in your collection.", "Open", true); if (a == androidx.compose.material3.SnackbarResult.ActionPerformed) nav.navigate(Routes.detail(r.id)) }
     }
-    PlainPage("Recently deleted", { nav.goBackOr(Routes.DRAWER) }) {
+    val place = rememberLazyListState()
+    PlainPage("Recently deleted", { nav.goBackOr(Routes.DRAWER) }, scrolled = place::moved) {
         val l = list ?: return@PlainPage
         if (l.isEmpty()) EmptyPage("Nothing here", "A recipe you delete waits here, with its story and photos, until you remove it for good.", Modifier.align(Alignment.Center))
-        else LazyColumn(Modifier.fillMaxSize().testTag("deleted-list"), contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        else LazyColumn(Modifier.fillMaxSize().testTag("deleted-list"), place, contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("These stay until you remove them. Nothing is deleted by itself.", color = p.soft, fontSize = 16.sp, lineHeight = 22.sp) }
             items(l, key = { it.id }) { k ->
                 Column(Modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = k.id.hashCode() and 0xff).clip(RoundedCornerShape(12.dp)).padding(14.dp).testTag("deleted:${k.recipeId}")) {
@@ -148,7 +154,7 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
                         Spacer(Modifier.width(13.dp))
                         Column(Modifier.weight(1f)) {
                             Text(k.title.ifBlank { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = p.heading)
-                            Text("Deleted ${momentText(k.at).replaceFirstChar { it.lowercase() }}", color = p.soft, fontSize = 14.sp)
+                            Text("Deleted ${momentInside(k.at)}", color = p.soft, fontSize = 14.sp)
                         }
                     }
                     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -178,9 +184,10 @@ fun UnfinishedScreen(c: AppContainer, nav: NavController) {
         val other = e.editId == null && waiting?.let { !e.isOf(it) } == true
         if (other && draftFromImport(c) == null) scope.launch { snack.say("It can’t be opened right now. The phone may be full. Nothing was lost.") } else nav.navigate(Routes.review(e.editId))
     }
-    PlainPage("Unfinished Recipes", { nav.goBackOr(Routes.IMPORT) }) {
+    val place = rememberLazyListState()
+    PlainPage("Unfinished Recipes", { nav.goBackOr(Routes.IMPORT) }, scrolled = place::moved) {
         if (drafts.isEmpty() && open == null && waiting == null) EmptyPage("Nothing is waiting", "When you put a recipe aside before it is finished, it is kept here together with its original.", Modifier.align(Alignment.Center).testTag("unfinished-empty"))
-        else LazyColumn(Modifier.fillMaxSize().testTag("unfinished-list"), contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        else LazyColumn(Modifier.fillMaxSize().testTag("unfinished-list"), place, contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             open?.takeIf { !it.isEmpty }?.let { e ->
                 item(key = "open") {
                     Begun(c, e.recipe, if (e.editId != null) "Changes that are not saved yet" else "Still being written", momentText(e.savedAt), null, "Carry on writing", Modifier.testTag("unfinished-open")) { open(e) }
@@ -214,7 +221,7 @@ private fun Begun(c: AppContainer, r: Recipe, state: String, at: String?, asks: 
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 RecipeName(r.title, 18.sp, 23.sp, 2)
-                Text(if (lines + steps == 0) "No ingredients or steps yet" else "${count(lines, "ingredient")}, ${count(steps, "step")}", color = p.ink, fontSize = 15.sp, lineHeight = 20.sp)
+                Text(if (lines + steps == 0) "No ingredients or steps yet" else if (steps == 0) "${count(lines, "ingredient")}, no steps yet" else if (lines == 0) "${count(steps, "step")}, no ingredients yet" else "${count(lines, "ingredient")}, ${count(steps, "step")}", color = p.ink, fontSize = 15.sp, lineHeight = 20.sp)
                 listOfNotNull(state.ifBlank { null }, at).forEach { Text(it, color = p.soft, fontSize = 14.sp, lineHeight = 19.sp) }
                 if (asks != null) Text(asks, color = p.accent, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
             }

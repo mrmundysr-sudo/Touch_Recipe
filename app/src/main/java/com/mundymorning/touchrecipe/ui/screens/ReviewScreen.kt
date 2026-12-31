@@ -233,7 +233,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     LaunchedEffect(ready) { if (ready && pages.isNotEmpty() && s.title.isBlank() && s.ingredients.none { it.text.isNotBlank() }) peek = true }   // a card kept as a picture: it is what the person types from
     val small = LocalConfiguration.current.screenHeightDp < 720 && WindowInsets.isImeVisible   // a small phone with its keyboard open needs the room
 
-    PageFrame(pageTitle, corner = if (largeText) null else "lemon_corner", cornerWidth = 128.dp,
+    PageFrame(pageTitle, corner = if (largeText) null else "lemon_corner", cornerWidth = 128.dp, scrolled = scroll::value,
         topBar = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = headLine) {
                 ArtButton("back", "Back", round = true, icon = Glyph.Back, onClick = { leave() })

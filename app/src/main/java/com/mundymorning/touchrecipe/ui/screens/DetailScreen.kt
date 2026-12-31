@@ -11,6 +11,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +20,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -31,6 +36,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -132,18 +138,19 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     // the buttons get their own strip of paper the moment the page reaches them, and the strip gets the recipe's name once the title itself has gone
     var bar by remember { mutableIntStateOf(0) }; var titleHeight by remember { mutableIntStateOf(0) }
     fun gone(key: String, height: (Int) -> Int = { it }) = listState.layoutInfo.let { l -> l.totalItemsCount > 0 && l.visibleItemsInfo.firstOrNull { it.key == key }.let { if (it == null) listState.firstVisibleItemIndex > 0 else it.offset + height(it.size) < bar } }
+    // on a wide screen the recipe lies open like a cookbook: the ingredients stay in view on the left while the steps move on the right
+    val screen = LocalConfiguration.current; val spread = screen.screenWidthDp >= if (largeText) 1100 else 840; val leftState = rememberLazyListState()
     val past by remember { derivedStateOf { gone("photo") } }; val untitled by remember { derivedStateOf { gone("photo") && gone("title") { titleHeight } } }
 
     Box(Modifier.fillMaxSize().paper(p.page).semantics { paneTitle = r.title.ifBlank { "Recipe" } }) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // one continuous page: it is exactly as long as this recipe needs
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ingredient-list"), state = listState, contentPadding = PaddingValues(bottom = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val dish: LazyListScope.() -> Unit = {
                 item(key = "photo") {
-                    if (hasPhoto) Hero(c, r, listState) { sheet = DetailSheet.PHOTO }
+                    if (hasPhoto) Hero(c, r, listState, if (spread) (screen.screenHeightDp * 0.38f).dp else 420.dp) { sheet = DetailSheet.PHOTO }
                     else Box(Modifier.fillMaxWidth().heightIn(min = 118.dp)) {
                         ArtPiece("lemon_corner", Modifier.align(Alignment.TopEnd).width(130.dp)); ClockVeil()   // its sprig ends where the title begins
                         Row(
-                            Modifier.widthIn(max = PAGE).fillMaxWidth().statusBarsPadding().padding(start = 18.dp, top = 66.dp, end = 170.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Adds a photo", role = Role.Button) { sheet = DetailSheet.PHOTO }.testTag("detail-photo").padding(vertical = 6.dp),
+                            Modifier.align(Alignment.TopCenter).widthIn(max = PAGE).fillMaxWidth().statusBarsPadding().padding(start = 18.dp, top = 66.dp, end = 170.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Adds a photo", role = Role.Button) { sheet = DetailSheet.PHOTO }.testTag("detail-photo").padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) { Ink(Glyph.Camera, p.accent, 24.dp); Spacer(Modifier.width(9.dp)); Text("Add a photo", color = p.accent, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
                     }
@@ -158,7 +165,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                     if (r.variationOf != null) InkLink("A version of ${parent?.title ?: r.variationOfTitle ?: "another recipe"}", { parent?.let { nav.navigate(Routes.detail(it.id)) } ?: scope.launch { snack.say("That recipe isn’t on this phone.") } }, icon = Glyph.Copies, color = p.soft)
                     if (r.description.isNotBlank()) Text(r.description, Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink, lineBreak = CalmLines))
                     val names = r.categoryIds.mapNotNull { id -> cats.firstOrNull { it.id == id }?.name }
-                    if (names.isNotEmpty()) Text(names.joinToString("  ·  "), Modifier.padding(top = 7.dp), color = p.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (names.isNotEmpty()) FactLine(names, Modifier.padding(top = 7.dp), weight = FontWeight.SemiBold)
                     StarRating(r.rating, { vm.setRating(it) }, Modifier.padding(top = 2.dp).offset(x = (-11).dp))
                     val known = listOf(Fact(Glyph.Timer, "Prep time", minutesLabel(r.prepMinutes), p.accent), Fact(Glyph.PotFull, "Cook time", minutesLabel(r.cookMinutes), p.heading), Fact(Glyph.Clock, "Total time", minutesLabel(r.effectiveTotal), p.accent), Fact(Glyph.ForkKnife, "Serves", r.servings?.toString(), p.heading)).filter { it.value != null }
                     if (known.isNotEmpty()) FactStrip(known, Modifier.padding(top = 4.dp))
@@ -175,7 +182,8 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                     }
                 } }
                 if (story != null) item(key = "story") { Page(16.dp) { StoryCard(c, story) { nav.navigate(Routes.family(r.id)) } } }
-
+            }
+            val needed: LazyListScope.() -> Unit = {
                 item(key = "ing-head") { Page(16.dp) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -191,13 +199,14 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                     val beside = if (r.ingredients.size >= 5 && !largeText) 4 else 0
                     if (beside > 0) Box(Modifier.fillMaxWidth()) {
                         // they run off the edge of a phone; on a tablet, where the page ends in the middle of the screen, a still life that is whole takes their place
-                        if (LocalConfiguration.current.screenWidthDp.dp <= PAGE) ArtPiece("vegetables", Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = 2.dp).width(118.dp))
+                        if (screen.screenWidthDp.dp <= PAGE) ArtPiece("vegetables", Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = 2.dp).width(118.dp))
                         else ArtPiece("grocery_bag", Modifier.align(Alignment.TopEnd).padding(top = 6.dp).width(124.dp))
                         Column(Modifier.fillMaxWidth().padding(end = 104.dp)) { r.ingredients.take(beside).forEach { ing -> key(ing.id) { IngredientRow(ing, shownIngredient(ing.text, if (ing.header) 1.0 else factor, measures), { vm.toggleIngredient(ing) }) } } }
                     } else r.ingredients.take(4).forEach { ing -> key(ing.id) { IngredientRow(ing, shownIngredient(ing.text, if (ing.header) 1.0 else factor, measures), { vm.toggleIngredient(ing) }) } }
                 } }
                 itemsIndexed(r.ingredients.drop(4), key = { _, i -> "ing:" + i.id }) { _, ing -> Page { IngredientRow(ing, shownIngredient(ing.text, if (ing.header) 1.0 else factor, measures), { vm.toggleIngredient(ing) }) } }
-
+            }
+            val work: LazyListScope.() -> Unit = {
                 item(key = "dir-head") { Page(18.dp) {
                     SectionHeading("Directions") { InkLink("Edit", { sheet = DetailSheet.DIRECTIONS }, Modifier.testTag("edit-directions"), Glyph.Pencil) }
                     if (r.directions.isEmpty()) Text("No directions yet. Tap Edit to add some.", color = p.soft, style = bodyStyle)
@@ -236,6 +245,13 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                     }
                 } }
             }
+            if (spread) Row(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(Modifier.width((screen.screenWidthDp * 0.4f).dp.coerceIn(340.dp, 480.dp)).fillMaxHeight().testTag("ingredient-page"), leftState, contentPadding = PaddingValues(bottom = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    item(key = "top") { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.systemBars.union(WindowInsets.displayCutout))); Spacer(Modifier.height(54.dp)) }
+                    needed()
+                }
+                LazyColumn(Modifier.weight(1f).fillMaxHeight().spine(p.dark).testTag("ingredient-list"), listState, contentPadding = PaddingValues(bottom = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) { dish(); work() }
+            } else LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ingredient-list"), listState, contentPadding = PaddingValues(bottom = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) { dish(); needed(); work() }   // one continuous page, exactly as long as this recipe needs
             PinnedBar {
                 Row(Modifier.widthIn(max = PAGE).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     ActionCard("cook", if (session != null) "Keep cooking" else "Cook Mode", "dutch_oven", p.sage, Modifier.weight(1f).fillMaxHeight(), seed = 3, note = session?.let { "Step ${it.stepIndex + 1}" }, hint = "Step by step cooking",
@@ -246,11 +262,12 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
             }
         }
         // the controls stay put; once the photo has scrolled away they stand on their own strip of paper with the recipe's name
-        val strip by androidx.compose.animation.core.animateFloatAsState(if (past) 1f else 0f, androidx.compose.animation.core.tween(120), label = "strip")
+        val movedLeft by remember { derivedStateOf { leftState.moved() > 0 } }
+        val strip by androidx.compose.animation.core.animateFloatAsState(if (past || (spread && movedLeft)) 1f else 0f, androidx.compose.animation.core.tween(120), label = "strip")
         val name by androidx.compose.animation.core.animateFloatAsState(if (untitled) 1f else 0f, androidx.compose.animation.core.tween(180), label = "name")
         Box(Modifier.fillMaxWidth().onSizeChanged { bar = it.height }) {
             Box(Modifier.matchParentSize().graphicsLayer { alpha = strip }.shadow(4.dp).paper(p.card))
-            Row(Modifier.widthIn(max = PAGE).fillMaxWidth().align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.widthIn(max = if (spread) Dp.Infinity else PAGE).fillMaxWidth().align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 ArtButton("back", "Back", round = true, icon = Glyph.Back, hint = "Returns to the Recipe Collection", onClick = { nav.goBackOr(Routes.collection()) })
                 Text(r.title, Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { alpha = name }.clearAndSetSemantics { }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 SealButton(Glyph.More, "More options", { sheet = DetailSheet.MENU }, Modifier.testTag("detail-more"))
@@ -318,12 +335,18 @@ internal val PAGE = 640.dp
 @Composable
 private fun Page(top: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.widthIn(max = PAGE).fillMaxWidth().padding(horizontal = 18.dp).padding(top = top), content = content)
 
+/** Where the two pages of an open cookbook meet: each of them bends away into a soft shadow. */
+private fun Modifier.spine(dark: Boolean) = drawWithContent {
+    drawContent(); val shade = Color(0xFF3A2A14).copy(alpha = if (dark) 0.5f else 0.16f); val w = 22.dp.toPx()
+    drawRect(Brush.horizontalGradient(listOf(shade, Color.Transparent), 0f, w), size = Size(w, size.height)); drawRect(Brush.horizontalGradient(listOf(Color.Transparent, shade), -w, 0f), Offset(-w, 0f), Size(w, size.height))
+}
+
 /** The dish, edge to edge, torn along the bottom like a picture from a magazine; it drifts a little as the page moves. */
 @Composable
-private fun Hero(c: AppContainer, r: Recipe, list: androidx.compose.foundation.lazy.LazyListState, onClick: () -> Unit) {
+private fun Hero(c: AppContainer, r: Recipe, list: androidx.compose.foundation.lazy.LazyListState, tallest: Dp, onClick: () -> Unit) {
     val p = paperNow; val still = com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val h = (maxWidth * 0.82f).coerceIn(230.dp, 420.dp)
+        val h = (maxWidth * 0.82f).coerceAtMost(tallest).coerceAtLeast(230.dp)
         Box(Modifier.fillMaxWidth().height(h).tornBottom(p.page, p.fiber, seed = r.title.length + 3).clip(androidx.compose.ui.graphics.RectangleShape).clickable(onClickLabel = "Shows, replaces or removes the photo", role = Role.Button, onClick = onClick).testTag("detail-photo")) {
             PhotoImage(c.photos, r.photo, Modifier.fillMaxSize().graphicsLayer { if (!still && list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * 0.35f }, r.title, maxEdge = 1600, description = "Photo of ${r.title}")
             Box(Modifier.fillMaxWidth().height(76.dp).graphicsLayer { if (list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset.toFloat() }.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf((if (p.dark) Color.Black else Color(0xFFFFF8EC)).copy(alpha = 0.62f), Color.Transparent))))

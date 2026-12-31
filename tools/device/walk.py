@@ -67,9 +67,16 @@ class Walk(Phone):
         nodes = self.nodes(); hit = self.find(what, nodes)
         return self.words_in(hit[0], nodes) if hit else ""
 
-    def address(self, url):
-        """Asks for the recipe at a web address, the way a person types or pastes one."""
-        self.hub("new_recipe", "#art:url"); self.shot("import"); self.tap("#art:url"); self.wait("#url-field"); self.shot("import-address"); self.tap("#url-field"); self.write(url); self.hide_keyboard(); self.reach("#url-import"); self.tap("#url-import")
+    def address(self, url, copied=False):
+        """Asks for the recipe at a web address: typed, or copied somewhere else and brought in with one tap, the way most people do it. Says how."""
+        if copied:
+            self.home(); self.eyes.ask("copy " + url)
+        self.hub("new_recipe", "#art:url"); time.sleep(0.8 * SLOW)
+        if copied and self.sees("#copied-go"):
+            self.shot("import-copied"); self.tap("#copied-go"); return "offered as soon as it was copied"
+        if copied:
+            self.tap("#art:url"); self.wait("#url-import"); self.shot("import-paste"); self.tap("#url-import"); return "pasted"
+        self.shot("import"); self.tap("#art:url"); self.wait("#url-field"); self.shot("import-address"); self.tap("#url-field"); self.write(url); self.hide_keyboard(); self.reach("#url-import"); self.tap("#url-import"); return "typed"
 
     def pick_file(self, name):
         """Android's own file picker: opens Downloads if needed and taps the file, until the picker has gone. It lists files a moment before it takes a tap. Every third try is made the way a screen reader does it."""
@@ -266,11 +273,13 @@ def bringing_in(w, a):
 
     def picked():
         """A page that keeps its recipe in plain sentences: the app's own browser opens, and a finger picks the words."""
-        w.address("https://en.wikibooks.org/wiki/Cookbook:Chocolate_Chip_Cookies")
+        w.address("https://en.wikibooks.org/wiki/Cookbook:Chocolate_Chip_Cookies", copied=True)
         seen = w.wait("#browser-done", "#result-continue", "#markup-done", seconds=60)
         if seen != "#browser-done":
             w.shot("import-picked"); return f"no picking needed: {seen}"
         time.sleep(4 * SLOW); w.shot("browser")
+        if w.sees("~Viewing full screen", "~Immersive mode"):                    # a phone that has never shown anything in full screen explains it, once
+            w.tap("Got it"); time.sleep(1 * SLOW); w.shot("browser-ready")
         for y in (0.42, 0.5, 0.58, 0.66):                                       # one swipe to the right along a line keeps its words
             w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
         time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.text_of("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
@@ -304,10 +313,10 @@ def websites(w, a):
     read = []
 
     def one(url):
-        name = re.sub(r"^https://(www\.)?|/.*", "", url); w.address(url); seen = w.wait("#result-continue", "#title-field", "#browser-done", "#browser-checking", "#import-error", seconds=70); time.sleep(1 * SLOW)
+        name = re.sub(r"^https://(www\.)?|/.*", "", url); how = w.address(url, copied=True); seen = w.wait("#result-continue", "#title-field", "#browser-done", "#browser-checking", "#import-error", seconds=70); time.sleep(1 * SLOW)
         if seen == "#title-field":                                              # everything was on the page: it opens to be looked over, and is saved
             title = w.text_of("#title-field"); w.shot(f"web-{name}"); w.tap("#art:save"); w.wait("#ingredient-list", seconds=60); time.sleep(1.5 * SLOW); w.shot(f"web-{name}-saved"); read.append(name)
-            nodes = w.nodes(); facts = [n.words for n in nodes if re.search(r"^(Prep|Cook|Total) time|^Serves|^Photo of", n.words)]; w.home(); return f"{title}: {'; '.join(facts)[:200]}"
+            nodes = w.nodes(); facts = [n.words for n in nodes if re.search(r"^(Prep|Cook|Total) time|^Serves|^Photo of", n.words)]; w.home(); return f"{how}; {title}: {'; '.join(facts)[:200]}"
         if seen == "#result-continue":
             w.shot(f"web-{name}"); nodes = w.nodes(); said = " ".join(n.words for n in nodes); facts = re.search(r"\d+ ingredients?.{0,40}", said); read.append(name)
             w.reach("Discard"); w.tap("Discard"); time.sleep(0.6 * SLOW); w.home(); return f"{w.text_of('#result-headline')} {facts[0] if facts else said[:80]}".strip()
@@ -430,7 +439,7 @@ def bell(w, a):
 def restart(w, a):
     """The phone is switched off and on again while a timer counts."""
     def reboot():
-        w.recipe(); w.tap("#art:cook"); w.wait("#step-text"); w.tap("#art:next"); time.sleep(0.6 * SLOW); w.start_timer(); time.sleep(2 * SLOW); left = w.text_of("#clock-face"); began = time.time(); assert "04:" in left, left
+        w.recipe(); w.tap("#art:cook"); w.wait("#step-text"); w.tap("#art:next"); time.sleep(0.6 * SLOW); w.start_timer(); time.sleep(2 * SLOW); asked = time.time(); left = w.text_of("#clock-face"); began = time.time(); assert "04:" in left, left
         adb("reboot"); time.sleep(12); adb("wait-for-device", timeout=240); end = time.time() + 240
         while sh("getprop sys.boot_completed").strip() != "1" and time.time() < end:
             time.sleep(2)

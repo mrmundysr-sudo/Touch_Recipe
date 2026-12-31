@@ -86,7 +86,7 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
                     Seal(if (auto.problem == null) Glyph.Check else Glyph.Warn, auto.problem == null, 42.dp); Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Into “${auto.folderName}”", color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-                        Text(auto.problem ?: if (auto.lastAt > 0) "Last one: ${momentText(auto.lastAt)}" else "The first one comes when there is a recipe to save.", Modifier.testTag("auto-state"), color = if (auto.problem != null) p.error else p.soft, fontSize = 15.sp, lineHeight = 20.sp)
+                        Text(auto.problem ?: if (auto.lastAt > 0) "Last one: ${momentInside(auto.lastAt)}" else "The first one comes when there is a recipe to save.", Modifier.testTag("auto-state"), color = if (auto.problem != null) p.error else p.soft, fontSize = 15.sp, lineHeight = 20.sp)
                     }
                 }
                 FlowLinks {
@@ -170,7 +170,7 @@ private fun Status(all: Int?, changed: Int, last: LastBackup, now: Long, work: B
     val (title, text) = when {
         all == null -> "" to ""
         last.at == 0L -> "Not backed up yet" to "Your ${count(all, "recipe")} ${if (all == 1) "is" else "are"} only on this phone. If it gets lost, so ${if (all == 1) "does" else "do"} ${if (all == 1) "it" else "they"}."
-        changed == 0 -> "Everything is backed up" to "Last backup: ${momentText(last.at)}, with ${count(last.recipes, "recipe")}."
+        changed == 0 -> "Everything is backed up" to "Last backup: ${momentInside(last.at)}, with ${count(last.recipes, "recipe")}."
         else -> "${count(changed, "recipe")} changed since your last backup" to "It was made ${daysAgo(last.at, now)}, with ${count(last.recipes, "recipe")}."
     }
     PaperGroup(null, Modifier.testTag("backup-status"), gap = 12.dp) {
@@ -197,7 +197,7 @@ private fun RestoreSheet(b: OpenedBackup, empty: Boolean, onDismiss: () -> Unit,
             val more = v.recipes - v.names.size
             if (v.names.isNotEmpty()) Handwritten(v.names.joinToString(", ") + if (more > 0) " and $more more" else "", size = 22.sp, maxLines = 4)
             FactLine(listOfNotNull(count(v.recipes, "recipe"), count(v.photos + v.originals, "picture").takeIf { v.photos + v.originals > 0 }, count(v.cookbooks, "cookbook").takeIf { v.cookbooks > 0 }, count(v.meals, "planned meal").takeIf { v.meals > 0 }), color = p.ink, size = 16.sp)
-            if (v.exportedAt > 0) Words("Made ${momentText(v.exportedAt)}", soft = true)
+            if (v.exportedAt > 0) Words("Made ${momentInside(v.exportedAt)}", soft = true)
             if (b.missing > 0) Text("${count(b.missing, "picture")} could not be found in the file.${if (b.unread > 0) "" else " The recipes are complete."}", color = p.error, fontSize = 15.sp, lineHeight = 20.sp)
             if (b.unread > 0) Text(notRead(b.unread), color = p.error, fontSize = 15.sp, lineHeight = 20.sp)
         }
@@ -215,7 +215,7 @@ private fun RestoreSheet(b: OpenedBackup, empty: Boolean, onDismiss: () -> Unit,
 @Composable
 internal fun FlowLinks(content: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) { content() }
 
-private fun daysAgo(at: Long, now: Long): String = when (val d = (now - at) / 86_400_000L) { 0L -> "today"; 1L -> "yesterday"; in 2L..60L -> "$d days ago"; else -> "on ${momentText(at)}" }
+private fun daysAgo(at: Long, now: Long): String = when (val d = (now - at) / 86_400_000L) { 0L -> "today"; 1L -> "yesterday"; in 2L..60L -> "$d days ago"; else -> "on ${momentInside(at)}" }
 
 private fun said(r: BackupReport): String {
     val what = listOfNotNull(count(r.recipes, "recipe"), count(r.photos + r.originals, "picture").takeIf { r.photos + r.originals > 0 }).joinToString(" and ")

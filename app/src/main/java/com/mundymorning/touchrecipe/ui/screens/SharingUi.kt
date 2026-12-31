@@ -4,7 +4,6 @@ import com.mundymorning.touchrecipe.core.search.SearchWords
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,6 +11,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -88,13 +88,14 @@ internal fun ChooseRecipes(
     val sorted = remember(recipes) { recipes.sortedBy { it.title.trim().lowercase() } }
     val family = remember(recipes) { recipes.count { it.family?.isEmpty == false } }; val hearts = remember(recipes) { recipes.count { it.favorite } }
     val shown = remember(sorted, only, find) { val asked = SearchWords.of(find); sorted.filter { r -> (only != "family" || r.family?.isEmpty == false) && (only != "hearts" || r.favorite) && SearchWords.allIn(r.searchText, asked) } }
-    PlainPage(title, onBack, corner = "thyme", cornerWidth = 58.dp, bottomBar = {
+    val place = rememberLazyListState()
+    PlainPage(title, onBack, corner = "thyme", cornerWidth = 58.dp, scrolled = place::moved, bottomBar = {
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             PaintedButton(if (chosen.isEmpty()) "Choose recipes" else "$verb: ${count(chosen.size, "recipe")}", onNext, Modifier.fillMaxWidth().testTag("send-next"), enabled = chosen.isNotEmpty(), trailing = if (chosen.isEmpty()) null else Glyph.Forward)
         }
     }) {
         if (recipes.isEmpty()) { EmptyPage("Nothing to send yet", "Save a recipe first. Then you can send it to anyone in the family who has Touch Recipe.", Modifier.align(Alignment.Center)); return@PlainPage }
-        LazyColumn(Modifier.fillMaxSize().testTag("send-list"), contentPadding = PaddingValues(bottom = 20.dp)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("send-list"), place, contentPadding = PaddingValues(bottom = 20.dp)) {
             item {
                 Text(words, Modifier.padding(end = if (largeText) 0.dp else 44.dp), color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)   // clear of the sprig in the corner
                 if (recipes.size > 12) PaperField(find, { find = it }, "Title, ingredient, person…", Modifier.padding(top = 10.dp), fieldTag = "send-find")
@@ -154,13 +155,14 @@ private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, b
             status = "Saved as a file."
         }
     }
-    PlainPage(if (book != null) "Send the cookbook" else if (recipes.size == 1) "Send this recipe" else "Send ${recipes.size} recipes", onBack, corner = "thyme", cornerWidth = 58.dp, bottomBar = {
+    val scroll = rememberScrollState()
+    PlainPage(if (book != null) "Send the cookbook" else if (recipes.size == 1) "Send this recipe" else "Send ${recipes.size} recipes", onBack, corner = "thyme", cornerWidth = 58.dp, scrolled = scroll::value, bottomBar = {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             SealButton(Glyph.Folder, "Save as a file", { keep.launch(RecipeShare.fileName(recipes, book)) }, Modifier.testTag("send-save"), hint = "Saves the parcel as a file you can send later", size = 52.dp, enabled = !busy)
             PaintedButton(if (busy) "Packing…" else "Send", { make { f -> send(context, f); status = "Sent it? You can send it to someone else too." } }, Modifier.weight(1f).testTag("send-go"), icon = Glyph.Share, enabled = !busy)
         }
     }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("send-parcel"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).testTag("send-parcel"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             status?.let { Text(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (problem) p.apricot else p.sage).padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("send-status"), color = p.heading, fontSize = 16.sp, lineHeight = 22.sp) }
             Column(Modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = 21).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val pictured = recipes.filter { c.photos.exists(it.photo) }.take(3)
@@ -181,8 +183,8 @@ private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, b
             }
             weight?.let { w ->
                 if (w.bytes > MAIL_LIMIT || smaller) SwitchRow(Glyph.Picture, "Make the photos smaller", smaller, { smaller = it }, Modifier.testTag("send-smaller"),
-                    note = if (smaller) "They stay sharp on a screen. Your own photos are not changed." else "This is about ${Formatter.formatShortFileSize(context, w.bytes)}. E-mail often refuses files that big; Quick Share and Google Drive don’t.")
-                else if (w.pictures > 0) Text("${count(w.pictures, "picture")}, about ${Formatter.formatShortFileSize(context, w.bytes)}.", color = p.soft, fontSize = 15.sp)
+                    note = if (smaller) "They stay sharp on a screen. Your own photos are not changed." else "This is about ${sizeText(w.bytes)}. E-mail often refuses files that big; Quick Share and Google Drive don’t.")
+                else if (w.pictures > 0) Text("${count(w.pictures, "picture")}, about ${sizeText(w.bytes)}.", color = p.soft, fontSize = 15.sp)
             }
             Row(Modifier.padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Ink(Glyph.Lock, p.soft, 20.dp)
@@ -264,7 +266,8 @@ fun ReceiveScreen(c: AppContainer, nav: NavController) {
             } catch (e: CancellationException) { throw e } catch (e: Exception) { adding = false; problem = msgOf(e) }
         }
     }
-    PlainPage(if (a.from.isBlank()) "Shared recipes" else "From ${a.from}", { notNow() }, corner = "thyme", cornerWidth = 58.dp, bottomBar = {
+    val place = rememberLazyListState()
+    PlainPage(if (a.from.isBlank()) "Shared recipes" else "From ${a.from}", { notNow() }, corner = "thyme", cornerWidth = 58.dp, scrolled = place::moved, bottomBar = {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PaintedButton(if (nothing) "Close" else "Not now", { notNow() }, Modifier.weight(1f).testTag("receive-close"), Tone.PAPER, enabled = !adding)
             if (!nothing) PaintedButton(
@@ -272,7 +275,7 @@ fun ReceiveScreen(c: AppContainer, nav: NavController) {
                 { add() }, Modifier.weight(1.6f).testTag("receive-add"), icon = Glyph.Check, enabled = !adding)
         }
     }) {
-        LazyColumn(Modifier.fillMaxSize().testTag("receive-list"), contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("receive-list"), place, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (a.message.isNotBlank()) Column(Modifier.fillMaxWidth().rotate(-0.6f).tornPaper(p.card, p.fiber, seed = 33).padding(horizontal = 18.dp, vertical = 16.dp).testTag("receive-message")) {
@@ -280,7 +283,7 @@ fun ReceiveScreen(c: AppContainer, nav: NavController) {
                     }
                     a.book?.let { b -> Row(verticalAlignment = Alignment.CenterVertically) { Ink(Glyph.Book, p.heading, 24.dp); Spacer(Modifier.width(10.dp)); Text("The cookbook “${b.title.ifBlank { "Family cookbook" }}” comes with these recipes.", color = p.ink, fontSize = 16.sp, lineHeight = 22.sp) } }
                     val new = a.rows.count { it.state == State.NEW }; val same = a.rows.count { it.state == State.SAME }
-                    Text(listOfNotNull("$new new".takeIf { new > 0 }, "${differ.size} different from yours".takeIf { differ.isNotEmpty() }, "$same you already have".takeIf { same > 0 }).joinToString(" · ") + ". Nothing is changed until you tap the button.", Modifier.testTag("receive-summary"), color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)
+                    Text(listOfNotNull("$new new".takeIf { new > 0 }, "${differ.size} different from yours".takeIf { differ.isNotEmpty() }, "$same you already have".takeIf { same > 0 }).joinToString(", ") + ". Nothing is changed until you tap the button.", Modifier.testTag("receive-summary"), color = p.soft, fontSize = 16.sp, lineHeight = 22.sp)
                     if (a.missing > 0) Text("${count(a.missing, "picture")} did not come through.${if (a.unread > 0) "" else " The recipes are complete."}", color = p.error, fontSize = 16.sp, lineHeight = 22.sp)
                     if (a.unread > 0) Text(notRead(a.unread), color = p.error, fontSize = 16.sp, lineHeight = 22.sp)
                     problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = p.error, fontSize = 16.sp, lineHeight = 22.sp) }

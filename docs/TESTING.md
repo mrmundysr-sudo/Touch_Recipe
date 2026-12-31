@@ -48,7 +48,7 @@ Measured 2026-11-11 (same pages, same scoring, before -> after): complete import
 | Android rules, data and pages | `./gradlew :app:testDebugUnitTest` | Compose's runtime 1.9.5 is used **for the tests only** (`testImplementation`): 1.8.2 loses about 6 percent of the changes that another thread reports (`ui/ChangesFromOtherThreadsTest.kt` provokes it). On a phone everything is reported from the main thread. |
 | iPhone engine and data | `npm test` | |
 | iPhone pages | `NODE_PATH=$(npm root -g) SHOTS=<folder> node tools/e2e*.cjs` (15 files, one at a time) | in a phone-sized Chromium; Chromium is no proof for WebKit, see the tour below |
-| Android 8.0 and 9 | part of the first row (`data/OldPhonesTest.kt` repeats the data tests on both) | on these versions every backup, restore and safety copy of 1.5.1 fails |
+| Android 8.0 and 9 | part of the first row (`data/OldPhonesTest.kt` repeats the data tests on both) | on these versions every backup and restore of 1.5.1 fails |
 
 New test classes worth knowing: `SafekeepingTest` (history, merging, restoring, interrupted work), `ShareTest`, `TimerAlarmTest`, `MealRemindersTest`, `PolishTest` (aisles, amounts), `KitchenNotesTest` (slip on the counter, holidays, still lifes), `PaperDetailsTest`, `BringingInTest`, `CookbookFlowsTest`, `DrawerTest`, `RegressionsTest` (faults that were in 1.5.1), `PagesShotsTest` (pictures of every page into `app/build/screens`); on the iPhone side `safekeeping`, `family`, `kitchen`, `paper`, `shopsay`, `awake`, `atwork`, `stepfit`, `import-fixes`.
 

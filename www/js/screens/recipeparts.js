@@ -37,6 +37,9 @@ export function facts(r) {
   return known.length ? h('div', { class: 'facts' }, known.map(([icon, name, value]) => h('div', { class: 'fact', role: 'img', 'aria-label': `${name}: ${value}` }, glyph(icon, 27), h('b', null, value), h('small', null, name)))) : null;
 }
 
+/** “From Grandma Rose, since 1962”: where the line has to end, it ends after the comma and not between two names. */
+export const byHand = (f) => byLine(f).split(/ (?=since )/).map((x, i) => [i ? ' ' : null, h('span', { class: 'whole' }, x)]);
+
 /** A photograph lying on the page: white border, soft shadow, turned a little, its caption in handwriting. */
 export function photoPrint(ctx, name, { caption = '', turn = 'left', onclick = null, testid = null, alt = null, cls = '' } = {}) {
   return h(onclick ? 'button' : 'div', { type: onclick ? 'button' : null, class: `print ${turn} ${cls}`, onclick, 'data-testid': testid, 'aria-label': onclick ? alt || caption || 'Family photo' : null }, photoImg(ctx.photos, name, { fallback: '', alt: onclick ? '' : alt || caption || 'Family photo' }), caption ? handwritten(caption) : null);
@@ -61,7 +64,7 @@ export function directionLines(list) { let n = 0; return list.map((d) => (d.head
 /** A recipe to look at, not to change: earlier versions, deleted recipes, and recipes someone has sent. */
 export function recipeGlance(ctx, r, { picture = null } = {}) {
   return h('div', { class: 'glance', 'data-testid': 'recipe-glance' },
-    picture ?? (r.photo ? photoImg(ctx.photos, r.photo, { fallback: '', alt: `Photo of ${r.title}`, cls: 'glance-photo' }) : null), byLine(r.family) ? handwritten(byLine(r.family)) : null, (r.description ?? '').trim() ? h('p', { class: 'story' }, r.description) : null, metaLine(r) ? h('p', { class: 'soft small' }, metaLine(r)) : null,
+    picture ?? (r.photo ? photoImg(ctx.photos, r.photo, { fallback: '', alt: `Photo of ${r.title}`, cls: 'glance-photo' }) : null), byLine(r.family) ? handwritten(byHand(r.family)) : null, (r.description ?? '').trim() ? h('p', { class: 'story' }, r.description) : null, metaLine(r) ? h('p', { class: 'soft small' }, metaLine(r)) : null,
     r.ingredients.length ? heading('Ingredients', { level: 3 }) : null, ingredientLines(r.ingredients), r.directions.length ? heading('Directions', { level: 3 }) : null, directionLines(r.directions),
     (r.notes ?? '').trim() ? [heading('Notes', { level: 3 }), h('p', { class: 'story' }, r.notes)] : null, (r.family?.story ?? '').trim() ? [heading('The story behind it', { level: 3 }), h('p', { class: 'story' }, r.family.story)] : null);
 }

@@ -32,8 +32,8 @@ export function format(kind, v, unit) {
   return `${s} ${unit}`;
 }
 
-export const equivalents = ['3 tsp = 1 tbsp', '2 tbsp = 1 fl oz', '4 tbsp = 1/4 cup', '5 1/3 tbsp = 1/3 cup', '8 tbsp = 1/2 cup', '16 tbsp = 1 cup',
-  '1 cup = 8 fl oz = 237 ml', '2 cups = 1 pint', '2 pints = 1 quart', '4 quarts = 1 gallon', '1 stick butter = 1/2 cup = 113 g',
+export const equivalents = ['3 tsp = 1 tbsp', '2 tbsp = 1 fl oz', '4 tbsp = ¼ cup', '5⅓ tbsp = ⅓ cup', '8 tbsp = ½ cup', '16 tbsp = 1 cup',
+  '1 cup = 8 fl oz = 237 ml', '2 cups = 1 pint', '2 pints = 1 quart', '4 quarts = 1 gallon', '1 stick butter = ½ cup = 113 g',
   '1 lb = 16 oz = 454 g', '1 oz = 28 g', '1 cup flour ≈ 120 g', '1 cup sugar ≈ 200 g', '1 cup butter = 227 g'];
 export const ovenTemps = ['Very slow: 250 °F / 120 °C', 'Slow: 300 °F / 150 °C (gas mark 2)', 'Moderate: 350 °F / 180 °C (gas mark 4)', 'Moderately hot: 400 °F / 200 °C (gas mark 6)', 'Hot: 450 °F / 230 °C (gas mark 8)'];
 

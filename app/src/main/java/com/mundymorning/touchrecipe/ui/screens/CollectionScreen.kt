@@ -246,7 +246,7 @@ private fun PlainCollection(tabs: List<ShelfTab>, searching: Boolean, onBack: ()
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp).testTag("category-tabs"), horizontalArrangement = Arrangement.spacedBy(8.dp)) { tabs.forEach { t -> Chip(t.name, t.on, t.pick) } }
         }
-    }, bottomBar = { ArtButton("new_recipe", "New Recipe", Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp).widthIn(max = 420.dp), primary = true, icon = Glyph.Plus, hint = "Opens Import Recipe", onClick = onAdd) }) { content() }
+    }, bottomBar = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ArtButton("new_recipe", "New Recipe", Modifier.padding(horizontal = 18.dp, vertical = 9.dp).widthIn(max = 460.dp).fillMaxWidth(), primary = true, icon = Glyph.Plus, hint = "Opens Import Recipe", onClick = onAdd) } }) { content() }
 }
 
 /** On a tablet, and at very large text, the recipes lie on plain paper instead of standing in the Rolodex. */

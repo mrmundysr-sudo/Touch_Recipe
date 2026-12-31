@@ -1,7 +1,7 @@
 // Backup & Export. It answers one question first: are my recipes safe? Port of ui/screens/BackupScreen.kt, with the iPhone's share sheet in the place of Android's file picker.
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
-import { PaperPage, painted, inkLink, heading, handwritten, sheetOf, numberSeal, glyph, actionRow, count } from '../ui/parts.js';
+import { PaperPage, painted, inkLink, heading, handwritten, sheetOf, numberSeal, glyph, actionRow, count, facts, upper } from '../ui/parts.js';
 import { sheet, say } from '../ui/widgets.js';
 import { pickFile } from '../ui/shared.js';
 import { BackupManager, BackupException, notRead } from '../data/backup.js';
@@ -58,7 +58,7 @@ export function backupScreen(params, ctx, nav) {
       const root = h('div', { 'data-testid': 'restore-inside' }), more = v.recipes - v.names.length;
       const choice = (m, title, detail, testid) => h('button', { type: 'button', class: 'torn choice' + (mode === m ? ' sage on' : ''), role: 'radio', 'aria-checked': String(mode === m), 'data-testid': testid, onclick: () => { mode = m; draw(); } }, h('strong', null, title), h('small', null, detail));
       const draw = () => mount(root, h('h2', { class: 'sheet-title' }, 'What’s in this backup'), v.names.length ? handwritten(v.names.join(', ') + (more > 0 ? ` and ${more} more` : '')) : null,
-        words([count(v.recipes, 'recipe'), v.photos + v.originals ? count(v.photos + v.originals, 'picture') : null, v.cookbooks ? count(v.cookbooks, 'cookbook') : null, v.meals ? count(v.meals, 'planned meal') : null].filter(Boolean).join(' · ')), v.exportedAt > 0 ? words(`Made ${momentText(v.exportedAt)}`, 'soft small') : null,
+        words(facts([count(v.recipes, 'recipe'), v.photos + v.originals ? count(v.photos + v.originals, 'picture') : null, v.cookbooks ? count(v.cookbooks, 'cookbook') : null, v.meals ? count(v.meals, 'planned meal') : null])), v.exportedAt > 0 ? words(`Made ${momentText(v.exportedAt)}`, 'soft small') : null,
         b.missing ? words(`${count(b.missing, 'picture')} could not be found in the file.${b.file.unread ? '' : ' The recipes are complete.'}`, 'form-error') : null, b.file.unread ? words(notRead(b.file.unread), 'form-error') : null,
         bare ? h('div', { class: 'stack' }, painted('Bring it all back', () => bring(close, 'REPLACE'), { icon: 'Check', testid: 'restore-go' })) : [h('div', { role: 'radiogroup', 'aria-label': 'What to do with it' }, choice('MERGE', 'Add to what I have', 'Brings in what is missing, and newer versions of what is here. Nothing of yours is removed.', 'restore-merge'),
           choice('REPLACE', 'Replace what I have', 'Your recipes, plans and lists become exactly those in the backup. A safety copy of today’s is made first.', 'restore-replace')), painted(mode === 'MERGE' ? `Add ${count(v.recipes, 'recipe')}` : 'Replace everything', () => bring(close, mode), { icon: 'Check', testid: 'restore-go', cls: 'wide' })],
@@ -68,7 +68,7 @@ export function backupScreen(params, ctx, nav) {
   }
 
   function copySheet(s) {
-    sheet({ label: SAFETY[s.reason], content: (close) => h('div', null, h('h2', { class: 'sheet-title' }, SAFETY[s.reason]), h('p', { class: 'sheet-note' }, `${momentText(s.at)} · ${count(s.recipes, 'recipe')}`),
+    sheet({ label: SAFETY[s.reason], content: (close) => h('div', null, h('h2', { class: 'sheet-title' }, SAFETY[s.reason]), h('p', { class: 'sheet-note' }, `${upper(momentText(s.at))} · ${count(s.recipes, 'recipe')}`),
       words('Going back to it makes your recipes, plans and lists what they were then. What you have now is kept as another copy, so you can change your mind.'),
       h('div', { class: 'stack' }, painted('Go back to this copy', () => { close(false); busyWith('Bringing everything back', async () => { const r = await ctx.copies.restore(s.id); if (!r) throw new BackupException('This copy is no longer there.'); return `Done. ${count(r.recipes, 'recipe')} as they were then.`; }); }, { tone: 'green', icon: 'Undo', testid: 'safety-restore' })),
       inkLink('Delete this copy', async () => { close(false); await ctx.backend.deleteCopy(s.id); refresh(); }, { icon: 'Trash', testid: 'safety-delete' })) });
@@ -98,7 +98,7 @@ export function backupScreen(params, ctx, nav) {
         painted('Send everything', () => busyWith('Packing everything', async (onProgress) => { const r = await backupManager(ctx).make('My recipes.touchrecipe', { onProgress, mime: 'application/octet-stream' }); if (!(await r.file.share('Send everything'))) await r.file.discard(); return null; }), { tone: 'paper', icon: 'Phone', testid: 'send-everything', cls: 'wide', disabled: !!work.doing })),
       bare ? null : group('Bring back a backup', words('You see what is inside first. Nothing changes until you say so.'), painted('Choose a backup file', choose, { tone: 'paper', icon: 'History', testid: 'backup-restore', cls: 'wide', disabled: !!work.doing })),
       copies.length || deleted ? group('Second chances', deleted ? actionRow('Trash', 'Recently deleted', `${count(deleted, 'recipe')} waiting there until you remove ${deleted === 1 ? 'it' : 'them'}.`, () => nav.go(Routes.DELETED), { testid: 'open-deleted' }) : null,
-        copies.map((s) => actionRow('Shield', SAFETY[s.reason], `${momentText(s.at)} · ${count(s.recipes, 'recipe')}`, () => copySheet(s), { testid: 'safety-copy' })), copies.length ? words('Touch Recipe makes these copies by itself. They stay on this phone.', 'soft small') : null) : null,
+        copies.map((s) => actionRow('Shield', SAFETY[s.reason], `${upper(momentText(s.at))} · ${count(s.recipes, 'recipe')}`, () => copySheet(s), { testid: 'safety-copy' })), copies.length ? words('Touch Recipe makes these copies by itself. They stay on this phone.', 'soft small') : null) : null,
       ctx.secondCopy?.available && !bare ? group('On this iPhone, twice', words(second ? `Everything is also kept a second time on this iPhone, apart from the app’s own storage. Last brought up to date ${momentText(second.at)}.` : 'Everything is also kept a second time on this iPhone, apart from the app’s own storage. The first time takes a moment.'),
         words('It helps if the app’s storage is ever damaged or cleared, and it goes with the iPhone’s own backup if you have that switched on. A lost phone takes both with it, so please make a backup as well.', 'soft small')) : null,
       bare ? null : group('Never locked in', words('A backup is an ordinary ZIP file: your photos as pictures, and the recipes as readable text. Other programs can use it too.', 'soft small'),

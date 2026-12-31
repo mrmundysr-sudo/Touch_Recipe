@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 
 export function zoomPicture({ alt = '', cls = '', testid = null } = {}) {
-  const img = h('img', { alt, draggable: 'false' }), el = h('div', { class: `zoom ${cls}`, 'data-testid': testid }, img), fingers = new Map(); let scale = 1, x = 0, y = 0, tap = 0;
+  const img = h('img', { alt, draggable: 'false', onload: () => { if (img.naturalWidth) el.style.setProperty('--shape', `${img.naturalWidth} / ${img.naturalHeight}`); } }), el = h('div', { class: `lens ${cls}`, 'data-testid': testid }, img), fingers = new Map(); let scale = 1, x = 0, y = 0, tap = 0;
   const middle = () => { const p = [...fingers.values()], n = p.length || 1; return { x: p.reduce((a, q) => a + q.x, 0) / n, y: p.reduce((a, q) => a + q.y, 0) / n, apart: p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0 }; };
   const place = () => { const w = el.clientWidth, t = el.clientHeight, mx = (w * (scale - 1)) / 2, my = (t * (scale - 1)) / 2; x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y)); img.style.transform = scale > 1 ? `translate(${x}px, ${y}px) scale(${scale})` : ''; };
   /** The spot under the fingers stays under them. */

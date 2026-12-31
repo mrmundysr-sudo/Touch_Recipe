@@ -244,7 +244,7 @@ export function importScreen(params, ctx, nav) {
   async function drawWaiting() {
     const mine = ++turn, kept = await drafts.count(); if (mine !== turn || !alive) return;
     offer.hidden = copy === null || vm.ui.s === 'done'; if (!offer.hidden) { waiting.hidden = true; return; }
-    const e = editor.open, o = e && (hasWords(e.recipe) || !sourceIsEmpty(e.source)) ? e : null, a = session.draft && !editor.isOf(session.draft) ? session.draft : null, others = kept + (a && o ? 1 : 0), more = others ? `and ${others} more unfinished` : '';
+    const e = editor.open, o = e && (hasWords(e.recipe) || !sourceIsEmpty(e.source)) ? e : null, a = session.draft && !editor.isOf(session.draft) ? session.draft : null, others = kept + (a && o ? 1 : 0), more = others ? `${others} more waiting` : '';
     const list = () => nav.go(Routes.UNFINISHED), show = (icon, small, title, note, act) => { waiting.hidden = false; waiting.onclick = () => { if (vm.ui.s === 'working') return; idle(); act(); }; mount(waiting, glyph(icon, 25), h('span', { class: 'words' }, h('small', { class: 'hand' }, small), h('strong', null, title), note ? h('small', { class: 'soft' }, note) : null), glyph('Chevron', 21, 'dim')); };
     if (vm.ui.s === 'done') waiting.hidden = true;
     else if (a) show('Note', 'Just brought in', a.recipe.title.trim() || 'A new recipe', more || 'look it over and save it', others ? list : () => nav.go(Routes.REVIEW, {}));

@@ -22,6 +22,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.ui.art.ArtPlace
+import com.mundymorning.touchrecipe.ui.screens.momentInside
+import com.mundymorning.touchrecipe.ui.screens.momentText
 import com.mundymorning.touchrecipe.ui.art.Excerpt
 import com.mundymorning.touchrecipe.ui.art.FactLine
 import com.mundymorning.touchrecipe.ui.art.drawArtPage
@@ -89,8 +91,16 @@ class PaperDetailsTest {
         touched++; after(100, true, "and on again with the next touch"); on = false; after(100, false, "switched off in the settings")
     }
 
+    /** "Deleted today, 3:41 PM", but never "Deleted december 24". */
+    @Test fun aMomentReadsRightInsideASentence() {
+        fun at(d: java.time.LocalDate) = d.atTime(9, 5).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val now = java.time.LocalDate.now()
+        assertTrue(momentInside(at(java.time.LocalDate.of(2024, 12, 24))).startsWith("December\u00A024, 2024, 9:05")); assertTrue(momentInside(at(now)).startsWith("today, 9:05"))
+        assertTrue(momentInside(at(now.minusDays(1))).startsWith("yesterday, 9:05")); assertTrue(momentText(at(now)).startsWith("Today, 9:05"))
+    }
+
     @Test fun aPreviewEndsAfterAWholeWordAndIsStillReadOutInFull() {
-        assertEquals(listOf("Brown the beef, then the…", "Brown the beef, then…", "Brown the beef…", "Brown the…", "Brown…"), shorter("Brown the beef, then the oni").toList()); assertTrue(shorter("Antidisestablishmentarianism").toList().isEmpty())
+        assertEquals(listOf("Brown the beef, then the…", "Brown the beef, then…", "Brown the beef…", "Brown the…", "Brown…"), shorter("Brown the beef, then the oni").toList()); assertEquals("no full stop before the dots", "Never lift the lid…", shorter("Never lift the lid. When").first()); assertTrue(shorter("Antidisestablishmentarianism").toList().isEmpty())
         val words = "Brown the beef well on every side, then lift it out and let the onions take on the colour that is left in the pot."
         rule.setContent { Column { Excerpt(words, 2, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.width(220.dp).testTag("two")); Excerpt("Short.", 2, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.testTag("one")) } }
         assertEquals(words, rule.onNodeWithTag("two").fetchSemanticsNode().config[SemanticsProperties.Text].single().text)
@@ -108,6 +118,15 @@ class PaperDetailsTest {
     @Test fun theSlipLeavesEveryWayInFree() = theSlipIsClear()
     @Test @Config(qualifiers = "w320dp-h568dp-mdpi") fun theSlipLeavesEveryWayInFreeOnASmallPhone() = theSlipIsClear()
     @Test @Config(qualifiers = "w800dp-h1280dp-xhdpi") fun theSlipLeavesEveryWayInFreeOnATablet() = theSlipIsClear()
+
+    /** On a wide tablet the recipe lies open like a cookbook: what is needed stays in view while the steps move. */
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun onAWideTabletTheIngredientsStayBesideTheSteps() {
+        start(); runBlocking { c.repo.editRecipe("r1") { r -> r.copy(directions = (1..20).map { Direction("w$it", "Step number $it goes on for a while, so that this page has to move to show it.") }) } }
+        open(); rule.waitTag("ingredient-page"); rule.onNodeWithTag("ingredient:i1").assertIsDisplayed(); rule.onNodeWithTag("direction:w1").assertExists()
+        rule.shot("wide_recipe"); rule.onNodeWithTag("ingredient-list").performScrollToNode(hasTestTag("direction:w20")); rule.onNodeWithTag("direction:w20").assertIsDisplayed(); rule.onNodeWithTag("ingredient:i1").assertIsDisplayed()
+        rule.shot("wide_recipe_steps"); val was = rule.textOf("servings-value"); rule.tapArt("serv_inc"); assertNotEquals(was, rule.textOf("servings-value"))
+        rule.onNodeWithTag("ingredient:i1").performClick(); rule.waitUntil(10000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); runBlocking { c.repo.getRecipe("r1") }!!.ingredients[0].checked }
+    }
 
     @Test fun anEditSheetThatIsSwipedAwayAsksBeforeAnythingIsLost() {
         start(); open(); rule.onNodeWithTag("ingredient-list").performScrollToNode(hasTestTag("edit-ingredients")); rule.clickTag("edit-ingredients"); rule.waitTag("editor-rows")

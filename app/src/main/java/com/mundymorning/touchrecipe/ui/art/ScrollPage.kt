@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -24,15 +26,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -51,6 +57,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -69,14 +76,14 @@ import com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion
  */
 @Composable
 fun PageFrame(
-    title: String, modifier: Modifier = Modifier, corner: String? = null, cornerWidth: Dp = 150.dp, maxWidth: Dp = 640.dp,
+    title: String, modifier: Modifier = Modifier, corner: String? = null, cornerWidth: Dp = 150.dp, maxWidth: Dp = 640.dp, scrolled: (() -> Int)? = null,
     topBar: @Composable () -> Unit, bottomBar: (@Composable () -> Unit)? = null, content: @Composable BoxScope.() -> Unit,
 ) {
-    val p = paperNow
+    val p = paperNow; val edges = WindowInsets.systemBars.union(WindowInsets.displayCutout); val bar = remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxSize().paper(p.page).semantics { paneTitle = title }) {
-        if (corner != null) { ArtPiece(corner, Modifier.align(Alignment.TopEnd).width(cornerWidth)); ClockVeil() }
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) { topBar() }
+        if (corner != null) { ArtPiece(corner, Modifier.align(Alignment.TopEnd).width(cornerWidth).then(if (scrolled == null) Modifier else Modifier.makesRoom(scrolled) { (edges.getTop(this) + bar.intValue).toFloat() })); ClockVeil() }
+        Column(Modifier.fillMaxSize().windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.widthIn(max = maxWidth).fillMaxWidth().onSizeChanged { bar.intValue = it.height }) { topBar() }
             Box(Modifier.weight(1f).widthIn(max = maxWidth).fillMaxWidth().padding(horizontal = 18.dp), content = content)
             if (bottomBar != null) PinnedBar { Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) { bottomBar() } }
             else Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
@@ -84,10 +91,20 @@ fun PageFrame(
     }
 }
 
-/** Where a sprig or a blossom reaches the top of the screen, a breath of paper lies over it, so that the phone's clock and signal stay readable. [shown]: how much of it, for a page that scrolls under the clock. */
+/** A sprig in the corner hangs a little below the title. As soon as the page moves, that part makes room for the words passing there; what stands beside the title stays. */
+private fun Modifier.makesRoom(scrolled: () -> Int, end: Density.() -> Float) =
+    graphicsLayer { compositingStrategy = if (scrolled() > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+        drawContent(); val gone = (scrolled() / 48.dp.toPx()).coerceIn(0f, 1f)
+        if (gone > 0f) drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Black.copy(alpha = 1f - gone), startY = end() - 16.dp.toPx(), endY = end()), blendMode = BlendMode.DstIn)
+    }
+
+/** How far a list has moved. Once its first line is out of sight that is far enough for everything that asks. */
+fun LazyListState.moved(): Int = if (firstVisibleItemIndex > 0) 10_000 else firstVisibleItemScrollOffset
+
+/** Where a sprig or a blossom reaches the top of the screen, a breath of paper lies over it, so that the phone's clock and signal stay readable. [shown]: how much of it, for a page that scrolls under the clock; words that pass there may not be read through the time, so that veil is a close one. */
 @Composable
 fun BoxScope.ClockVeil(page: Color = paperNow.page, shown: (androidx.compose.ui.unit.Density.() -> Float)? = null) {
-    Box(Modifier.align(Alignment.TopCenter).then(if (shown == null) Modifier else Modifier.graphicsLayer { alpha = shown() }).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(0f to page.copy(alpha = 0.84f), 0.72f to page.copy(alpha = 0.72f), 1f to page.copy(alpha = 0f))))
+    Box(Modifier.align(Alignment.TopCenter).then(if (shown == null) Modifier else Modifier.graphicsLayer { alpha = shown() }).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(if (shown == null) Brush.verticalGradient(0f to page.copy(alpha = 0.84f), 0.72f to page.copy(alpha = 0.72f), 1f to page.copy(alpha = 0f)) else Brush.verticalGradient(0f to page, 0.8f to page.copy(alpha = 0.97f), 1f to page.copy(alpha = 0f))))
 }
 
 /** The bar at the bottom of a page: a second sheet of paper lying over the first, down to the edge of the screen. */
@@ -290,7 +307,7 @@ fun Handwritten(text: String, modifier: Modifier = Modifier, size: TextUnit = 24
 
 /** What to try when something is too long, a word less each time: "Brown the beef well…", "Brown the beef…". */
 internal fun shorter(text: String): Sequence<String> = generateSequence(text.trimEnd()) { it.substringBeforeLast(' ', "").trimEnd() }.drop(1).takeWhile { it.isNotEmpty() }
-    .map { it.trimEnd(',', ';', ':', '·', '-', '–', '—', ' ') + "…" }
+    .map { it.trimEnd('.', ',', ';', ':', '·', '-', '–', '—', ' ') + "…" }
 
 /** The beginning of something longer, or the first of [instead] that fits whole. It ends after a whole word, never in the middle of one; a screen reader still reads all of it. */
 @Composable
