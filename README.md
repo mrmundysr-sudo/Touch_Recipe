@@ -19,7 +19,7 @@ An illustrated, local-first recipe app for Android and iPhone from Mundy Morning
 ./gradlew :app:assembleRelease            # R8-minified; unsigned unless TR_KEYSTORE* variables are set
 npm test                                  # rules and data of the iPhone app
 ```
-Requires JDK 17, the Android SDK (platform 36) and Node 22; the iPhone app is built on a Mac or by GitHub ([iOS](docs/IOS.md)). Regenerate artwork assets with `python3 tools/build_assets.py <extracted package>` (needs Pillow and psd-tools); `python3 tools/mapping_sheet.py` draws the touch-target overlay sheets in `docs/art-map/`.
+Requires JDK 17, the Android SDK (platform 36) and Node 20 or later; the iPhone app is built on a Mac or by GitHub ([iOS](docs/IOS.md)). Regenerate artwork assets with `python3 tools/build_assets.py <extracted package>` (needs Pillow and psd-tools); `python3 tools/mapping_sheet.py` draws the touch-target overlay sheets in `docs/art-map/`.
 
 ## Layout
 **Android:** `app/src/main/java/.../core` (pure Kotlin engines: model, quantity, importer, first guess, grocery, planner, categories, timer, backup, cookbook) · `data` (Room, repository, fetch, text recognition, backup, alarms) · `ui` (theme, art framework, components, screens) · `print` · `shop` · `app/src/main/assets/art` (wired artwork + manifest).

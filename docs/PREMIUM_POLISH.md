@@ -54,7 +54,8 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | In 1.5.1 | Now |
 |---|---|
 | On "Pick the words" the first sorting had 12 of 100 lines in the wrong place, and 30 of 100 when the text had no headings | None in the 24 test recipes |
-| With an author and an introduction above the ingredients, it found the whole name of the recipe on 4 to 12 of 100 pages | On 98 to nearly 100 of 100, tried with 904 real recipes that a script laid out as pages |
+| Of 904 real recipes, which a script laid out as pages, 71 of 100 needed no correction when they were pasted, and only 1 to 17 of 100 the way a picture shows them | 96 of 100, and 87 to 94 of 100 |
+| With an author and an introduction above the ingredients, the whole name of the recipe was found on 4 to 12 of 100 pages | On 98 to nearly 100 of 100 |
 | On a book's page the title of the chapter, a page number or the recipe next to it was taken for the name or mixed in. The name was right on 8 to 45 of 100 such pages | On 78 to 99 of 100 |
 | With two recipes on a page it colored the first, and on Android it did not say so. What the iPhone app advised for getting the other one did not work | It names the recipe it colored, and "Use the other one" is one tap |
 | A 1 that was read as the letter l joined two ingredients: "2 cups flour l cup butter" | "1 cup butter", in a line of its own |
@@ -76,7 +77,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 
 **The kitchen.** The calendar on the wall shows this month and the days you have planned. The Rolodex shows one of your own dishes. The bag says what is still to buy. A family photo hangs on the fridge. The pot steams while something is on the stove. A slip on the counter says the one thing worth saying right now.
 
-**Bringing recipes in.** The web address comes first, as you asked, and all the other ways are still there at their old size. A site that turns the app away opens in the app's own browser, where one tap brings the recipe in. A wrong address gets a plain sentence instead of "HTTP 404". On cards and long pages you can still pick the words yourself.
+**Bringing recipes in.** The web address comes first, as you asked, and all the other ways are still there at their old size. A site that turns the app away opens in the app's own browser, where one tap brings the recipe in. A wrong address gets a plain sentence instead of "HTTP 404". On cards and long pages you can still pick the words yourself, and the app’s first guess is right far more often. When a page holds two recipes, it says which one it took and offers the other.
 
 **The family.** Every recipe has a page for where it comes from; a plain recipe shows nothing of it. Sending a recipe sends its story, its photos and the picture of the card too. Receiving never overwrites.
 

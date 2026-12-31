@@ -15,7 +15,7 @@
 
 ## Putting it on a phone
 
-1. Get the file onto the phone, from the chat, by Quick Share or by cable, and tap it.
+1. Get the file onto the phone, from the chat, by Quick Share or by cable, and tap it. Until January 7 it also lies on GitHub, at the bottom of [this page](@@WALKURL@@), for whoever is signed in there. It comes as a ZIP file, which has to be opened first.
 2. Android asks whether this source may install apps. Allow it for the app you opened the file with.
 3. Android may add that it does not know this app. That is normal for a file that does not come from the Play Store.
 4. The new icon says **Recipe Preview**.

@@ -47,11 +47,11 @@ jobs:
         run: |
           set -o pipefail
           npm install
-          npm test 2>&1 | tee "$RUNNER_TEMP/npm-test.log"
-          grep -E "REAL-PAGE BENCHMARK|^# (tests|pass|fail|skipped)" "$RUNNER_TEMP/npm-test.log" | tee -a "$GITHUB_STEP_SUMMARY" || true
-          npx cap add ios
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install pillow
+          PATH="$RUNNER_TEMP/venv/bin:$PATH" npm test 2>&1 | tee "$RUNNER_TEMP/npm-test.log"   # with Pillow, for the test that sends a whole Android kitchen to the iPhone and back
+          grep -E "REAL-PAGE BENCHMARK|^# (tests|pass|fail|skipped)" "$RUNNER_TEMP/npm-test.log" | tee -a "$GITHUB_STEP_SUMMARY" || true
+          npx cap add ios
           npx cap sync ios
           "$RUNNER_TEMP/venv/bin/python" tools/patch_ios.py
       - name: CI-only - let the app walk through itself with a sample kitchen (only in this runner's generated copy)

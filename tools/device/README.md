@@ -43,5 +43,7 @@ The virtual phones have the size of a Galaxy S26 Ultra (384 × 832 dp) unless `m
 (Android's text at 150 percent), `tablet` and `tablet-wide`. `arm64` and `arm32` try the file a family gets, which is built for the
 processors of real phones; Google's virtual phones translate it (`arm32` only up to Android 11). `x86` is the same app as a program of
 32 bits that needs no translation: what fails with `arm32` and works there is the translator's fault. When something ends in machine code
-(text recognition is Google's own), the log says where, after "The first crash in machine code". The emulator is held at version 35.6.11, because 37.3.10 ends without a word
-soon after the app draws its first picture. Nothing is published, and the built files are kept for one day.
+(text recognition is Google's own), the log says where, after "The first crash in machine code". The emulator is held at version
+35.6.11, because 37.3.10 ends without a word soon after the app draws its first picture. Nothing is published. The built files are
+kept for one day. The file a family gets is also checked (name, version, processors, signature, memory pages) and kept by itself
+for seven.
