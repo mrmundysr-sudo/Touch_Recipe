@@ -30,7 +30,7 @@ export function guessPages(doc) { return guessRecipe(doc); }
  * The first guess for pasted text. A line that takes several rows is judged as the one line it is; its place is that of a plain page of 26 rows
  * of 46 letters, so the answer doesn't depend on how large the letters are.
  */
-function guessText(doc) {
+function guessText(doc, pick = 0) {
   const lines = []; let of = null, rows = 0;
   for (const f of doc.frames) for (const l of f.lines) {
     const had = lines[lines.length - 1];
@@ -40,9 +40,16 @@ function guessText(doc) {
     lines.push({ text: l.text, page: Math.floor(rows / 26), box: { ...l.box, y: 0.05 + (rows % 26) * 0.034, h: 0.026 }, rows: [l] }); of = l.of;
   }
   const pages = [...new Set(lines.map((l) => l.page))].map((n) => ({ lines: lines.filter((l) => l.page === n) }));
-  const g = guessRecipe({ frames: pages, noOverlap: true }, { written: true });
+  const g = guessRecipe({ frames: pages, noOverlap: true }, { written: true, pick });
   for (const l of lines) for (const r of l.rows) r.bubbled = !!l.bubbled;
   return g;
+}
+
+/** The lines of another recipe on the pages (0 is the first, which the guess colors), by their ids. The pages stay as they are. */
+export function linesOfRecipe(doc, pick) {
+  const all = doc.frames.flatMap((f) => f.lines), was = all.map((l) => l.bubbled);
+  if (all.every((l) => l.of != null)) guessText(doc, pick); else guessRecipe(doc, { pick });
+  const ids = all.filter((l) => l.bubbled).map((l) => l.id); all.forEach((l, i) => { l.bubbled = was[i]; }); return ids;
 }
 
 // ------------------------------------------------------------------------------------------------------------ pictures

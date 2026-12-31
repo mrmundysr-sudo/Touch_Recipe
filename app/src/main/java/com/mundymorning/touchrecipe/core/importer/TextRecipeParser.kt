@@ -318,8 +318,8 @@ object TextRecipeParser {
     private val howLong = Regex("""^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–—-]*(?:(?:to|or|more|full|additional)\s+[\d\s./⁄¼½¾⅐-⅞–—-]*)*(?:[°º]|(?:degrees?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|inch(?:es)?|times)\b)""", RegexOption.IGNORE_CASE)
     /** Words no step ends on, whatever the next line starts with. */
     private val stuck = Regex("""\b(?:the|a|an|and|or|of|with|at|into|from|than|until|between)$""", RegexOption.IGNORE_CASE)
-    /** Is this line the rest of the one above it? A semicolon is a clause break, not the end of a step. */
-    fun continues(prev: String, text: String): Boolean = prev.last() !in ".!?:" && (continuation.containsMatchIn(text) ||
+    /** Is this line the rest of the one above it? A semicolon is a clause break, not the end of a step; nothing goes on across an empty line. */
+    fun continues(prev: String, text: String): Boolean = prev.isNotEmpty() && text.isNotEmpty() && prev.last() !in ".!?:" && (continuation.containsMatchIn(text) ||
         if (prev.last() in ",;" || stuck.containsMatchIn(prev)) !namesAPart(text, open = true) else howLong.containsMatchIn(text) || (numberStart.containsMatchIn(text) && dangling.containsMatchIn(prev)))
 
     /** Joins wrapped lines into steps. A line continues the previous one when that one has no sentence ending and either stops on a comma or a

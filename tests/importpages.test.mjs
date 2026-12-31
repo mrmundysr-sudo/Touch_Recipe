@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mergeReads } from '../www/js/engine/readmerge.js';
 import { resolve, assemble, assembleLines } from '../www/js/engine/recstate.js';
 import { linesToText } from '../www/js/engine/livesel.js';
-import { plainDocument, layoutTextPages, buildTextDoc, buildPhotoDoc, buildPdfDoc, rowsForPage, rowsForText, PagesFailure } from '../www/js/data/pages.js';
+import { plainDocument, layoutTextPages, buildTextDoc, buildPhotoDoc, buildPdfDoc, linesOfRecipe, rowsForPage, rowsForText, PagesFailure } from '../www/js/data/pages.js';
 
 const H = 0.02;
 function mkLine(text, y) {
@@ -125,6 +125,23 @@ test('a name with a few sentences below it is the title and its introduction', (
   assert.deepEqual(soup.slice(0, 3), [{ cat: 'title', text: 'Tomato Soup' }, { cat: 'notes', text: 'This soup reminds me of rainy days at the lake.' }, { cat: 'time', text: 'Serves 4' }]);
   const essay = got(`Our Summer at the Lake\n${Array.from({ length: 9 }, (_, i) => `On day ${i + 1} we walked along the shore and talked about what we would cook in the evening.`).join('\n')}\nServes 4\nIngredients\n2 cups stock\n3 tomatoes`);
   assert.ok(essay.every((l) => !/^On day|^Our Summer/.test(l.text)));
+});
+test('an empty line ends the notes; of two recipes the first is colored and the other is known by its name', () => {
+  const pasted = (text) => buildTextDoc(rowsForText(text), { guess: true, measure, render: () => 'data:' }), lines = (m) => assembleLines(resolve(m.doc, [], W)).map((l) => l.text);
+  const soup = 'Tomato Soup\n\nServes 4\n\n2 cups stock\n3 tomatoes\n\nSimmer everything for 20 minutes.\n\nServe hot.\n\nNotes\nKeeps four days in the fridge.';
+  const one = pasted(`${soup}\n\nBlue folder on the shelf.`); assert.deepEqual(lines(one), soup.split('\n').filter(Boolean)); assert.equal(one.stats.guess.recipes, 1);
+  const two = pasted(`${soup}\n\nGarlic Bread\nServes 6\nIngredients\n1 loaf bread\n4 cloves garlic\nDirections\nBake at 400 for 10 minutes.`);
+  assert.deepEqual(two.stats.guess.starts.map((s) => s.title), ['Tomato Soup', 'Garlic Bread']); assert.deepEqual(lines(two), lines(one));
+});
+test('another recipe of the page takes the place of the first, and undo brings it back', () => {
+  const { doc } = buildTextDoc(rowsForText('Tomato Soup\nServes 4\nIngredients\n2 cups stock\n3 tomatoes\nDirections\nSimmer everything for 20 minutes.\n\nGarlic Bread\nServes 6\nIngredients\n1 loaf bread\n4 cloves garlic\nDirections\nBake at 400 for 10 minutes.'), { guess: true, measure, render: () => 'data:' });
+  const got = (...actions) => assembleLines(resolve(doc, actions, W)).map((l) => `${l.cat}: ${l.text}`), word = (text) => [...resolve(doc, [], W).view.words.values()].find((w) => w.text === text).id;
+  const soup = got(), other = { type: 'recipe', nth: 1, lines: linesOfRecipe(doc, 1) }, bread = ['title: Garlic Bread', 'time: Serves 6', 'ingredients: Ingredients', 'ingredients: 1 loaf bread', 'ingredients: 4 cloves garlic', 'steps: Directions', 'steps: Bake at 400 for 10 minutes.'];
+  assert.equal(soup[0], 'title: Tomato Soup'); assert.deepEqual(got(other), bread); assert.deepEqual(got(other, { type: 'recipe', nth: 0, lines: linesOfRecipe(doc, 0) }), soup, 'and back again'); assert.deepEqual(got(), soup, 'asking changes nothing on the pages');
+  // what was marked before belongs to the recipe that is no longer meant; what is marked afterwards counts
+  const before = { type: 'mark', mode: 'add', cat: 'notes', ids: [word('stock')], path: [] }, after = { type: 'mark', mode: 'remove', ids: [word('loaf')], path: [] };
+  assert.deepEqual(got(before, { type: 'typed', id: 'x1', fi: 0, y: 0.5, text: '2 bay leaves', replace: [] }, other), bread); assert.deepEqual(got(other, after), bread.map((l) => l.replace('1 loaf bread', '1 bread')));
+  assert.ok(got(other, { type: 'typed', id: 'x2', fi: 0, y: 0.5, text: '1 pinch salt', replace: [] }).some((l) => l.endsWith('1 pinch salt')));
 });
 test('words typed onto a pasted page stand below its last row, and the page grows', () => {
   const m = buildTextDoc(rowsForText(COFFEE_CAKE), { guess: true, letters: 80, measure: lettersOf(80), render: () => 'data:' });

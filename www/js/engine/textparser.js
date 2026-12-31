@@ -97,9 +97,9 @@ const DANGLING = /\b(?:at|to|for|in|on|of|and|or|the|a|an|with|until|about|into|
 const STUCK = /\b(?:the|a|an|and|or|of|with|at|into|from|than|until|between)$/i;
 // "20 minutes more.", "350°F", "1/4 inch thick": how long, how hot or how thick is never the beginning of a step
 const HOW_LONG = /^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–—-]*(?:(?:to|or|more|full|additional)\s+[\d\s./⁄¼½¾⅐-⅞–—-]*)*(?:[°º]|(?:degrees?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|inch(?:es)?|times)\b)/i;
-/** Is this line the rest of the one above it? */
+/** Is this line the rest of the one above it? Nothing goes on across an empty line. */
 export function continues(prev, text) {
-  if (/[.!?:]$/.test(prev)) return false;   // a semicolon is a clause break, not the end of a step
+  if (!prev || !text || /[.!?:]$/.test(prev)) return false;   // a semicolon is a clause break, not the end of a step
   return /^[a-z(\[,;)]/.test(text) || (/[,;]$/.test(prev) || STUCK.test(prev) ? !namesAPart(text, { open: true }) : HOW_LONG.test(text) || (/^[\d¼½¾⅐-⅞]/.test(text) && DANGLING.test(prev)));
 }
 function mergeWrapped(items) {

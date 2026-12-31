@@ -267,16 +267,18 @@ export function resolve(doc, actions, width) {
   const marks = [];
   const linked = (id) => { const w = view.words.get(id); return w && w.link ? w.link : null; };
   const withLinks = (ids) => { const out = []; for (const id of ids) for (const k of [id, linked(id)]) if (k) out.push(k); return out; };
-  // the app's guess is where the person starts: it is already kept, and already sorted into categories
+  // the app's guess is where the person starts: it is already kept, and already sorted into categories. When they ask for another recipe of the
+  // page they start from that one: its lines and what was typed since are kept, and what was marked before no longer counts
+  const at = actions.map((a) => a.type).lastIndexOf('recipe'), since = actions.slice(at + 1), mine = at < 0 ? null : new Set(actions[at].lines), typed = since.filter((a) => a.type === 'typed').map((a) => `.${a.id}.`);
   const guessed = [];
-  for (const F of view.frames) for (const l of F.lines) if (l.bubbled && !l.hidden) guessed.push(l);
+  for (const F of view.frames) for (const l of F.lines) if (!l.hidden && (mine ? mine.has(l.id) || (l.source === 'typed' && typed.some((id) => l.id.includes(id))) : l.bubbled)) guessed.push(l);
   const whole = wholeLines(guessed);
   const guessCats = catsForLines(whole.map((rows) => rows.map((l) => l.text).join(' ')), whole.map((rows) => (rows[0].of == null ? letterSize(rows[0]) : 0)));
   const initial = new Map();
   whole.forEach((rows, i) => { for (const l of rows) for (const w of l.words) if (!w.dim) for (const k of withLinks([w.id])) initial.set(k, guessCats[i]); });
   // the person's actions, in the shape the category rules read (ids filtered to words that are on screen, join words kept together)
   const steps = [];
-  for (const a of actions) {
+  for (const a of since) {
     if (a.type === 'mark' || a.type === 'box') {
       const mode = a.type === 'box' || a.mode !== 'remove' ? 'add' : 'remove';
       const ids = (a.ids || (a.type === 'box' ? boxWords(a, view, lay) : hitWords(a.path, view, lay))).filter((id) => view.words.has(id));

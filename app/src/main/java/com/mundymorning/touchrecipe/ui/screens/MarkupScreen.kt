@@ -141,6 +141,12 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft, priva
     fun undo() { val l = actions.lastOrNull() ?: return; actions = actions.dropLast(1); redo = redo + l; if ((l as? MAction.Box)?.id == pickerBox) pickerBox = null }
     fun redoIt() { val l = redo.lastOrNull() ?: return; redo = redo.dropLast(1); actions = actions + l }
 
+    /** Of several recipes on the pages the next one, and after the last the first again; a step of the history, like everything else. */
+    fun otherRecipe(doc: MDoc) {
+        val nth = ((actions.lastOrNull { it is MAction.Recipe } as? MAction.Recipe)?.nth ?: 0).let { (it + 1) % doc.recipes.size }
+        pickerBox = null; act(MAction.Recipe(nth, MarkupDocs.linesOf(doc, nth)))
+    }
+
     /** The category the picker shows for [boxId] now (its own, or the one the person last picked for it). */
     fun categoryOfBox(boxId: String): String = (actions.lastOrNull { it is MAction.Cat && it.boxId == boxId } as? MAction.Cat)?.cat ?: (actions.firstOrNull { it is MAction.Box && it.id == boxId } as? MAction.Box)?.cat ?: "title"
 
@@ -216,6 +222,9 @@ fun MarkupScreen(c: AppContainer, nav: NavController) {
         dismissButton = { Row { TextButton({ leave = false; useAutomatic() }) { Text("Use automatic reading") }; TextButton({ leave = false }) { Text("Stay") } } })
 }
 
+/** A short message at the lower edge. [other]: with the way to another recipe of the page, and time to read both. */
+private class Note(val text: String, val other: Boolean = false)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave: () -> Unit, onAutomatic: () -> Unit, onDone: (Resolved) -> Boolean) {
@@ -226,13 +235,14 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
     var preview by remember { mutableStateOf<MAction?>(null) }
     var trail by remember { mutableStateOf(listOf<Pt>()) }
     var boxRect by remember { mutableStateOf<PxRect?>(null) }
-    var toast by remember { mutableStateOf<String?>("Swipe right on a line to keep its words, left to drop them.") }
+    val several = st.doc.recipes.size > 1
+    var toast by remember { mutableStateOf<Note?>(Note(MarkupDocs.opening(st.doc), several)) }
     var more by remember { mutableStateOf(false) }
     var typeDialog by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var viewport by remember { mutableFloatStateOf(1000f) }
-    fun say(m: String) { toast = m }
-    LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(3500); toast = null } }
+    fun say(m: String) { toast = Note(m) }
+    LaunchedEffect(toast) { toast?.let { kotlinx.coroutines.delay(if (it.other) 15_000L else maxOf(3500L, it.text.length * 75L)); toast = null } }   // long enough to read it
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // a pasted page is read like a page of a book: on a tablet it keeps a book's width
@@ -258,6 +268,14 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
             val raw = Markup.finalize(MAction.Box(id, r, y0, "title"), resNow) as MAction.Box
             if (raw.ids.orEmpty().isEmpty()) return raw
             return raw.copy(cat = MarkupGuess.guessBoxCategory(Markup.linesOfIds(resNow, raw.ids.orEmpty()), if (resNow.chosen) resNow.active else null, resNow.medianH.toDouble()).id)
+        }
+        fun otherRecipe() { boxMode = false; vm.otherRecipe(st.doc) }
+        // another recipe of the page was asked for, or that was undone: which one is colored now, brought into view
+        val asked = vm.actions.lastOrNull { it is MAction.Recipe } as? MAction.Recipe; var shown by remember { mutableStateOf(asked) }
+        LaunchedEffect(asked) {
+            if (asked === shown) return@LaunchedEffect
+            shown = asked; toast = Note(MarkupDocs.coloredNow(st.doc, asked?.nth ?: 0), true)
+            resNow.view.lines.values.filter { l -> l.words.any { resNow.kept(it.id) } }.mapNotNull { resNow.layout.linePx[it.id]?.y }.minOrNull()?.let { top -> scroll.animateScrollTo(max(0f, top - with(density) { 60.dp.toPx() }).toInt()) }
         }
         fun finishNow() { if (res.keptWords == 0) say("Nothing is selected yet. Drag to the right along the recipe words, or use the box tool.") else onDone(res) }
 
@@ -361,7 +379,9 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = if (endShown) 104.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // a short message for what just happened: at the lower edge, because reading and picking start at the top
-                    toast?.let { m -> Box(Modifier.align(Alignment.CenterHorizontally).shadow(5.dp, RoundedCornerShape(12.dp)).background(paper.card, RoundedCornerShape(12.dp)).border(1.dp, paper.rule.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 9.dp).testTag("markup-toast")) { Text(m, color = paper.ink, fontSize = 16.sp, lineHeight = 21.sp) } }
+                    toast?.let { m -> Box(Modifier.align(Alignment.CenterHorizontally).shadow(5.dp, RoundedCornerShape(12.dp)).background(paper.card, RoundedCornerShape(12.dp)).border(1.dp, paper.rule.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 9.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("markup-toast")) {
+                        Column { Text(m.text, color = paper.ink, fontSize = 16.sp, lineHeight = 21.sp); if (m.other) InkLink(if (st.doc.recipes.size > 2) "Use the next one" else "Use the other one", { otherRecipe() }, Modifier.align(Alignment.End).testTag("markup-other")) }
+                    } }
                     // which page the tools act on, and moving it
                     val n = frames.indexOfFirst { it.fi == targetFi }
                     if (frames.size > 1 && n >= 0 && vm.pickerBox == null) Row(Modifier.align(Alignment.Start).shadow(4.dp, RoundedCornerShape(24.dp)).background(paper.card, RoundedCornerShape(24.dp)).alpha(if (boxMode) 0.5f else 1f).testTag("markup-pager"), verticalAlignment = Alignment.CenterVertically) {
@@ -397,6 +417,7 @@ private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave:
         }
         if (more) PaperSheet("Pick the words", { more = false }, "Swipe right along a line to keep its words, left to drop them. With the box tool you draw around a block and say what it is; swipe the label that appears to change it.") {
             SheetAction(Glyph.Check, "Make my recipe", { more = false; finishNow() }, Modifier.testTag("markup-make"))
+            if (several) SheetAction(Glyph.Book, if (st.doc.recipes.size > 2) "Use the next recipe on the page" else "Use the other recipe on the page", { more = false; otherRecipe() }, Modifier.testTag("markup-more-other"))
             SheetAction(Glyph.Pencil, "Type something onto this page", { more = false; typeDialog = true }, Modifier.testTag("markup-type"), "For words the page doesn’t show.")
             SheetAction(Glyph.Repeat, "Use the automatic reading instead", { more = false; onAutomatic() }, Modifier.testTag("markup-auto"))
         }

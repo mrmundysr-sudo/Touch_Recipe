@@ -19,7 +19,8 @@ data class MLine(val id: String, val text: String, val box: NBox, val words: Lis
 class Lettering(val size: Float, val measure: (String) -> Float)
 /** One page: a picture (a photo or a rendered PDF page) or a laid-out text page. [width]/[height] are its pixel size (only their ratio matters). */
 data class MPage(val id: String, val width: Int, val height: Int, val lines: List<MLine>, val letters: Lettering? = null) { val isText get() = letters != null }
-data class MDoc(val pages: List<MPage>)
+/** [recipes]: the names of the recipes the app saw on these pages, when it was asked for its first guess ("" for one whose name it doesn't know). */
+data class MDoc(val pages: List<MPage>, val recipes: List<String> = emptyList())
 
 data class Pt(val x: Float, val y: Float)
 data class PxRect(val x: Float, val y: Float, val w: Float, val h: Float)
@@ -32,6 +33,8 @@ sealed interface MAction {
     /** The person picked another category for a box; the words that box still owns follow. */
     data class Cat(val boxId: String, val cat: String) : MAction
     data class EraseFrame(val fi: Int) : MAction
+    /** Of several recipes on the pages the [nth] instead of the first: its [lines] are where the person starts from now, and what was marked before no longer counts. */
+    data class Recipe(val nth: Int, val lines: Set<String>) : MAction
     data class DeleteFrame(val fi: Int) : MAction
     data class MovePage(val fi: Int, val dir: Int) : MAction
     /** Text typed onto a page; it starts out kept, and replaces any lines named in [replace]. */
@@ -196,13 +199,16 @@ object Markup {
         val s = structural(actions, doc.pages.size)
         val view = buildView(doc, s)
         val lay = layout(view, width)
-        // the app's guess is where the person starts: it is already kept, and already sorted into categories
-        val guessed = wholeLines(view.frames.flatMap { f -> f.lines.filter { it.bubbled } })
-        val guessCats = MarkupGuess.catsForLines(guessed.map { rows -> rows.joinToString(" ") { it.text } }, guessed.map { rows -> if (rows[0].of < 0) rows[0].box.h.toDouble() else 0.0 })
+        // the app's guess is where the person starts: it is already kept, and already sorted into categories. When they ask for another recipe of the
+        // page they start from that one: its lines and what was typed since are kept, and what was marked before no longer counts
+        val at = actions.indexOfLast { it is MAction.Recipe }; val since = actions.drop(at + 1)
+        val mine = (actions.getOrNull(at) as? MAction.Recipe)?.lines; val typed = since.filterIsInstance<MAction.Typed>().map { ".${it.id}." }
+        val guessed = wholeLines(view.frames.flatMap { f -> f.lines.filter { l -> if (mine == null) l.bubbled else l.id in mine || typed.any { it in l.id } } })
+        val guessCats = MarkupGuess.catsForLines(guessed.map { rows -> rows.joinToString(" ") { it.text } }, guessed.map { rows -> rows[0].let { l -> if (l.of < 0) MarkupGuess.letterSize(l.words.map { it.box.h.toDouble() }, l.box.h.toDouble()) else 0.0 } })
         val initial = LinkedHashMap<String, String>()
         guessed.forEachIndexed { i, rows -> for (l in rows) for (w in l.words) initial[w.id] = guessCats[i] }
         val steps = ArrayList<MAction>()
-        for (a in actions) when (a) {
+        for (a in since) when (a) {
             is MAction.Mark -> { val ids = (a.ids ?: hitWords(a.path, view, lay)).filter { view.words.containsKey(it) }; if (ids.isNotEmpty()) steps.add(a.copy(ids = ids, mode = if (a.mode == "remove") "remove" else "add")) }
             is MAction.Box -> { val ids = (a.ids ?: boxWords(a, view, lay)).filter { view.words.containsKey(it) }; if (ids.isNotEmpty()) steps.add(a.copy(ids = ids)) }
             is MAction.Cat -> steps.add(a)

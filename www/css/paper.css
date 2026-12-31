@@ -159,6 +159,7 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 /* a message on a slip of paper */
 .snack { background: none; border: 1px solid transparent; border-image: var(--sheet-lifted) 20 fill / 20px / 7px round; color: var(--p-ink); box-shadow: none; font-weight: 600; padding: 13px 16px; }
 .snack-action { color: var(--p-accent); min-height: 44px; margin: -8px -6px -8px 0; }
+.snack.below { flex-direction: column; align-items: flex-end; gap: 0; } .snack.below .snack-text { align-self: stretch; } .snack.below .snack-action { margin: 0 -6px -8px 0; }   /* a long message, and its button under it */
 
 /* ---------- when the recipes can't be opened, or can't be saved ---------- */
 .start-page { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: calc(30px + var(--safe-t)) 26px calc(30px + var(--safe-b)); text-align: center; font-size: calc(17px * var(--ts)); line-height: 1.45; }

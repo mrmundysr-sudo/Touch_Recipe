@@ -39,8 +39,12 @@ object PictureGuess {
     /** A short title-like line: a few words, no sentence ending. */
     fun titleLike(t: String): Boolean { val s = t.trim(); return s.length in 3..60 && !Regex("""[.!?:;,]$""").containsMatchIn(s) && s.split(Regex("""\s+""")).size <= 8 }
 
-    /** "By Rose Miller", "Recipe from Aunt May": a credit that says so. */
-    fun byline(t: String): Boolean = creditLead.containsMatchIn(t.trim()) && looksLikeCredit(t)
+    private val creditIn = Regex("""\b(?:recipe (?:from|by|courtesy of)|(?:submitted|contributed|shared|sent in) by|courtesy of|adapted from)\s+(\S)""", I)
+    /** "By Rose Miller", "Recipe from Aunt May", "Olive Jacobson--recipe from Alfhild Peterson": a credit that says so. */
+    fun byline(t: String): Boolean {
+        val s = t.trim(); if (creditLead.containsMatchIn(s) && looksLikeCredit(s)) return true
+        return s.length in 1..60 && s.none { it.isDigit() } && s.last() !in ".!?" && creditIn.find(s)?.let { it.groupValues[1][0].isUpperCase() } == true
+    }
     private val dash = Regex("""^[–—~-]\s*(?=\p{Lu})""")
     /** "– Grandma Rose": who wrote the words above. */
     fun signed(t: String): Boolean = dash.containsMatchIn(t.trim()) && looksLikeCredit(dash.replace(t.trim(), "By "))
@@ -64,23 +68,19 @@ object PictureGuess {
      */
     fun recipeStarts(lines: List<String>, kind: (String) -> String): List<Int> = recipeStartsFromKinds(lines, lines.map { kind(it) })
 
-    /**
-     * Same, with each line's kind already worked out (so a phone-furniture line can be marked "junk" by its place on the page). [rest]: this line
-     * is the rest of the one above it and starts nothing. [nameFrom]: the first row of the name that ends in this row, or -1 when this row is no name.
-     */
-    fun recipeStartsFromKinds(lines: List<String>, kinds: List<String>, rest: (Int) -> Boolean = { false }, nameFrom: (Int) -> Int = { it }): List<Int> {
+    /** Same, with each line's kind already worked out (so a phone-furniture line can be marked "junk" by its place on the page). */
+    fun recipeStartsFromKinds(lines: List<String>, kinds: List<String>): List<Int> {
         fun next(i: Int, n: Int): List<Int> { val out = ArrayList<Int>(); var j = i + 1; while (j < lines.size && out.size < n) { if (kinds[j] != "blank" && kinds[j] != "junk") out.add(j); j++ }; return out }
         val starts = ArrayList<Int>(); var stepSeen = true
         for (i in lines.indices) {
             if (kinds[i] == "step") stepSeen = true
-            if (rest(i) || kinds[i] != "other" || !titleLike(lines[i]) || lines[i].any { it.isDigit() } || nutrition.containsMatchIn(lines[i]) || !stepSeen) continue
+            if (kinds[i] != "other" || !titleLike(lines[i]) || lines[i].any { it.isDigit() } || nutrition.containsMatchIn(lines[i]) || !stepSeen) continue
             val n = next(i, 4); if (n.isEmpty()) continue
             val k = n.map { kinds[it] }
             val credit = looksLikeCredit(lines[n[0]])
             val ok = (k[0] == "meta" && recipeMeta.containsMatchIn(lines[n[0]])) || (k[0] == "heading" && Regex("ingredient", I).containsMatchIn(lines[n[0]])) ||
                 (credit && k.size > 1 && (k[1] == "ingredient" || k[1] == "heading" || k[1] == "meta")) || k.count { it == "ingredient" } >= 3
-            val at = if (ok) nameFrom(i) else -1
-            if (at >= 0) { starts.add(at); stepSeen = false }
+            if (ok) { starts.add(i); stepSeen = false }
         }
         return starts
     }

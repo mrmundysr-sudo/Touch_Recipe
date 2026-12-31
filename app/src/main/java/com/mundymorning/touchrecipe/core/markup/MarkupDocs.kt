@@ -29,9 +29,21 @@ object MarkupDocs {
     fun withGuess(doc: MDoc, guess: Boolean = true): MDoc {
         if (!guess) return doc
         val (flat, lineOf) = asWritten(doc)
-        val (ids, _) = MarkupGuess.guessRecipe(flat, written = doc.pages.all { it.isText })
-        return MDoc(doc.pages.map { p -> p.copy(lines = p.lines.map { it.copy(bubbled = lineOf[it.id] in ids) }) })
+        val found = MarkupGuess.guessRecipe(flat, written = doc.pages.all { it.isText })
+        return MDoc(doc.pages.map { p -> p.copy(lines = p.lines.map { it.copy(bubbled = lineOf[it.id] in found.ids) }) }, found.names)
     }
+
+    /** The lines of another recipe on the pages (0 is the first, which the guess colors), by their ids. */
+    fun linesOf(doc: MDoc, nth: Int): Set<String> {
+        val (flat, lineOf) = asWritten(doc); val ids = MarkupGuess.guessRecipe(flat, written = doc.pages.all { it.isText }, pick = nth).ids
+        return lineOf.filterValues { it in ids }.keys
+    }
+
+    /** What a person reads first. Of several recipes only the first is colored, and this says so (the same words as on the iPhone). */
+    fun opening(doc: MDoc): String = if (doc.recipes.size < 2) "Swipe right on a line to keep its words, left to drop them."
+        else "There seem to be ${doc.recipes.size} recipes here. The first one, ${if (doc.recipes[0].isEmpty()) "at the top" else "“${doc.recipes[0]}”"}, is colored."
+    /** And after they asked for another one, or undid that. */
+    fun coloredNow(doc: MDoc, nth: Int): String = "${doc.recipes.getOrNull(nth).orEmpty().let { if (it.isEmpty()) "The one at the top" else "“$it”" }} is colored now."
 
     /**
      * The lines as somebody wrote them, for the guess, and which of them each row belongs to. A pasted line that takes several rows is judged as
@@ -41,17 +53,17 @@ object MarkupDocs {
         val flat = ArrayList<MarkupGuess.GLine>(); val lineOf = HashMap<String, String>(); var of = -1; var rows = 0
         doc.pages.forEachIndexed { pi, p ->
             for (l in p.lines) {
-                if (l.of < 0) { flat.add(MarkupGuess.GLine(l.id, l.text, l.box.y.toDouble(), l.box.h.toDouble(), pi)); lineOf[l.id] = l.id; of = -1; continue }
+                if (l.of < 0) { val h = l.box.h.toDouble(); flat.add(MarkupGuess.GLine(l.id, l.text, l.box.y.toDouble(), h, pi, MarkupGuess.letterSize(l.words.map { it.box.h.toDouble() }, h))); lineOf[l.id] = l.id; of = -1; continue }
                 if (l.of == of) { val had = flat.last(); flat[flat.lastIndex] = MarkupGuess.GLine(had.id, had.text + " " + l.text, had.y, had.h, had.page) }
-                else { if (of >= 0) rows += (flat.last().text.length + CHARS - 1) / CHARS; flat.add(MarkupGuess.GLine(l.id, l.text, 0.05 + (rows % ROWS) * 0.034, 0.026, rows / ROWS)); of = l.of }
+                else {
+                    if (of >= 0) { val had = flat.last(); rows += (had.text.length + CHARS - 1) / CHARS; if (l.of > of + 1) flat.add(MarkupGuess.GLine("", "", had.y, had.h, had.page)) }   // an empty line stood here
+                    flat.add(MarkupGuess.GLine(l.id, l.text, 0.05 + (rows % ROWS) * 0.034, 0.026, rows / ROWS)); of = l.of
+                }
                 lineOf[l.id] = flat.last().id
             }
         }
         return flat to lineOf
     }
-
-    /** How many recipes the app saw on these pages (for a "this picture may hold more than one recipe" note). */
-    fun recipeCount(doc: MDoc): Int = MarkupGuess.guessRecipe(asWritten(doc).first).second
 
     private fun max1(v: Int) = if (v < 1) 1 else v
 
@@ -89,7 +101,7 @@ object MarkupDocs {
      */
     fun fromText(text: String, guess: Boolean = true, maxPages: Int = 40, letters: Float = 46f, measure: (String) -> Float = { it.length * 0.5f }): MDoc {
         val look = Lettering(letters, measure)
-        val rows = text.lines().filter { it.isNotBlank() }.flatMapIndexed { of, line -> rowsOf(line, of, look) }
+        val rows = text.lines().flatMapIndexed { of, line -> rowsOf(line, of, look) }   // an empty line takes no row, but it counts: the numbers of its neighbours lie apart
         val pages = rows.chunked(ROWS).take(maxPages).mapIndexed { pi, chunk ->
             val high = (2 * PAD + chunk.size * STEP * letters).roundToInt()
             MPage("t$pi", TEXT_W, high, chunk.mapIndexed { li, row -> lineAt("t$pi.l$li", row, PAD + li * STEP * letters, high.toFloat(), look) }, look)

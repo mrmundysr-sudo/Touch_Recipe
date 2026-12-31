@@ -9,6 +9,10 @@ const HEADING = /^\W*(ingredients?|directions?|instructions?|method|preparation|
 // "Prep time 10 min", "Serves 4", "Ready in 20 minutes": time and servings. "Cook the rice for 15 minutes." and "Serve with rice." are steps
 const HOW_MANY = '(?:(?:about|approx(?:imately|\\.)?|around|up to|at least)\\s*)?(?:[\\d¼½¾⅐-⅞]|(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|half)\\b|an?\\s+(?:dozen|crowd|few)\\b)';
 const META = new RegExp(`^\\W*(?:(?:active|inactive|hands[- ]on|prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|total|rest(?:ing)?|chill(?:ing)?|rising|marinating)\\s+time\\b|ready\\s+in\\s+${HOW_MANY}|(?:serves|servings?|yields?|makes)\\s*(?::|${HOW_MANY})|servings?\\W*$)`, 'i');
+// "Frosting Ingredients", "Ingredients for the cake": another list. "Combine dry ingredients" is a step
+const LIST_HEAD = /^\W*(?:ingredients for .{2,40}|(?:[\p{L}'’&-]+\s+){1,3}ingredients)\W*$/iu;
+/** How many it is for: also at the end of the steps no part of them. */
+const SERVES = /^\W*(?:serves|servings?|yields?|makes)\b/i;
 const TIME_LABEL = /^\W*(?:prep(?:aration)?|cook(?:ing)?|bake|chill|rest|total|time|oven|temp(?:erature)?)\s*:/i;
 const TIME_UNIT = /minutes?|mins?\b|hours?|hrs?\b|[°º]|degrees?|serve|serving|\b(?:prep|cook|bake|total|oven)\b/i;
 const TIME_TALK = /\b(?:prep|cook|bake|total|rest|chill|oven|temperature|temp|time|at|for|about|to|or|and|serves?|servings?|people|minutes?|mins?|hours?|hrs?|h|m|days?|degrees?|fahrenheit|celsius|f|c)\b/g;
@@ -61,7 +65,8 @@ export function looksLikeCredit(t) {
 }
 
 /** "By Rose Miller", "Recipe from Aunt May": a credit that says so. */
-const byline = (t) => CREDIT_LEAD.test(t) && looksLikeCredit(t);
+const CREDIT_IN = /\b(?:recipe (?:from|by|courtesy of)|(?:submitted|contributed|shared|sent in) by|courtesy of|adapted from)\s+(\S)/i;
+const byline = (t) => (CREDIT_LEAD.test(t) && looksLikeCredit(t)) || (t.length <= 60 && !/\d|[.!?]$/.test(t) && /\p{Lu}/u.test(CREDIT_IN.exec(t)?.[1] ?? ''));
 /** "– Grandma Rose": who wrote the words above. */
 const signed = (t) => /^[–—~-]\s*\p{Lu}/u.test(t) && looksLikeCredit(t.replace(/^[–—~-]\s*/, 'By '));
 
@@ -79,6 +84,7 @@ export function lineKind(text) {
   if (!t) return 'blank';
   if (JUNK.test(t)) return 'junk';
   if (HEADING.test(t) && !/^\p{Ll}.*\.$/u.test(t)) return 'heading';   // "ingredients." is how a wrapped step ends
+  if (LIST_HEAD.test(t) && /^\P{L}*\p{Lu}/u.test(t) && !/\.$/.test(t) && !VERB_RE.test(t)) return 'heading';
   if (META.test(t) && t.length <= 90) return 'meta';
   if (NUMBERED.test(t)) return 'step';
   if (onlyTimes(t)) return 'meta';
@@ -89,7 +95,22 @@ export function lineKind(text) {
 
 /** The usual size of the letters. Letters 1.35 times as large are meant to be seen first, like the name of a recipe. */
 const usual = (hs) => { const v = hs.filter((h) => h > 0).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
-const TALL = 1.35;
+const TALL = 1.35, NAME_ROWS = 5;
+/** A chapter of a cookbook, or the book itself: "Soups & Salads", "The Smith Family Cookbook". It is no name when one stands below it. */
+const PARTS = 'appetizers?|starters|snacks|beverages|drinks|breads|breakfasts?|brunch|lunch(?:es)?|dinners|soups|stews|salads|dressings|sandwiches|dish(?:es)?|courses?|entr[eé]es|meats?|poultry|seafood|fish|vegetables|sides|sauces|desserts?|cakes|cookies|pies|candies|sweets|holidays?|miscellaneous';
+const CHAPTER = new RegExp(`^(?=.*\\b(?:${PARTS})\\b)\\W*(?:(?:hearty|easy|quick|holiday|christmas|family|our|favorite|main|side|first|sweet|savory|homemade|other)\\s+)*(?:(?:${PARTS}|rolls|biscuits|muffins|beef|pork|chicken|pasta|rice|eggs|cheese|casseroles|relishes|pickles|brownies|bars|pastries|puddings)(?:\\s*(?:,|&|\\band\\b|\\/|\\+|-)\\s*|\\W*$))+$|\\b(?:cook\\s?books?|recipes|recipe (?:book|box|collection))\\W*$`, 'i');
+/** Words that tell a dish from a person: "Beef Stew" and "Rose Miller". */
+const DISH = /\b(?:soups?|stews?|salads?|sandwich(?:es)?|cakes?|cupcakes?|pies?|tarts?|breads?|rolls?|buns?|biscuits?|muffins?|pancakes?|waffles?|cookies|brownies|bars|fudge|candy|pudding|custard|cobbler|crisp|casseroles?|chili|curry|pasta|spaghetti|noodles|lasagna|pizza|tacos|rice|beans|potatoes|slaw|dip|sauce|gravy|dressing|jam|jelly|relish|pickles|punch|tea|chicken|turkey|beef|pork|ham|lamb|meat\s?loaf|meatballs|fish|salmon|shrimp|eggs?|omelet|cheese|roast|steaks?|ribs|squares|balls|bake)\b/i;
+/** "20-Minute", "30 Minutes": a time without a word about what takes so long. Between rows in large letters it is part of a name. */
+const bareTime = (t) => onlyTimes(t) && !TIME_LABEL.test(t) && !META.test(t);
+/** "5 Cup Salad" at the very top, above "By Rose Miller", a few sentences, "Serves 8" or "Ingredients": a name, not food. Returns its row, or -1. */
+function numberedName(words, kinds) {
+  const there = []; for (let i = 0; i < kinds.length && there.length < 9; i++) if (kinds[i] !== 'blank' && kinds[i] !== 'junk') there.push(i);
+  const first = there[0]; if (first === undefined || kinds[first] !== 'ingredient' || words[first].length > 110) return -1;
+  const between = (i) => kinds[i] === 'meta' || byline(words[i]) || signed(words[i]) || (kinds[i] === 'other' && words[i].length >= 25 && /[.!?]$/.test(words[i]));
+  let j = 1; while (j < there.length && between(there[j])) j++;
+  return j < there.length && ((kinds[there[j]] === 'heading' && sectionOf(words[there[j]]) === 'ingredients') || (j > 1 && kinds[there[j]] === 'ingredient')) ? first : -1;
+}
 /** How tall the letters of a line are: its words say it better than the line, whose box grows when a page was photographed at a slant. */
 export const letterSize = (l) => usual((l.words || []).map((w) => w.box?.h ?? 0)) || l.box?.h || 0;
 /** Rows of one name: as tall as each other, and one right below the other. */
@@ -99,21 +120,23 @@ const alike = (a, b) => Math.abs(a - b) <= 0.25 * Math.max(a, b);
  * Marks `line.bubbled` on every visible line of the document in place and returns { first, last, count }.
  * Recipe lines cluster: the biggest cluster of heading/ingredient/step lines (positives no more than `gap` lines apart) becomes the
  * recipe. The lines between its ends are bubbled (junk lines excluded). Its name comes with it, and what is written between the two: a credit,
- * a few sentences about the dish. So do its last words: a short closing step, and what stands under "Notes".
+ * a few sentences about the dish. So do its last words: a short closing step, and what stands under "Notes". Of several recipes the first is
+ * the guess, or the one the person asked for (`pick`).
  */
-export function guessRecipe(doc, { gap = 4, written = false } = {}) {
+export function guessRecipe(doc, { gap = 4, written = false, pick = 0 } = {}) {
   const lines = [], pageOf = [];
   doc.frames.forEach((f, n) => { for (const l of f.lines) if (!l.hidden) { lines.push(l); pageOf.push(n); } });
   const words = lines.map((l) => String(l.text ?? '').trim()), kinds = lines.map((l) => (isDeviceChrome(l.text, l.box) ? 'junk' : lineKind(l.text)));
   const there = (i) => kinds[i] !== 'blank' && kinds[i] !== 'junk', rests = (i) => i > 0 && i < lines.length && continues(words[i - 1], words[i]);
   // how large the letters are; pasted words have only one size
   const tall = lines.map(letterSize), normal = written ? 0 : usual(tall.filter((h, i) => there(i))), size = (i) => (normal && tall[i] ? tall[i] / normal : 1), large = (i) => size(i) >= TALL;
-  // one to three rows in large letters are a name, whatever their words: "3 Ingredient Shortbread". A whole list in large letters is a list
+  // a few rows in large letters are a name, whatever their words: "3 Ingredient Shortbread". A whole list in large letters is a list
   for (let i = 0; i < lines.length; i++) {
     let j = i; while (j < lines.length && there(j) && large(j)) j++;
-    if (j > i && j - i <= 3) for (let k = i; k < j; k++) if (kinds[k] === 'ingredient' || kinds[k] === 'step') kinds[k] = 'other';
+    if (j > i && j - i <= NAME_ROWS) for (let k = i; k < j; k++) if (kinds[k] === 'ingredient' || kinds[k] === 'step' || (j - i > 1 && bareTime(words[k]))) kinds[k] = 'other';
     if (j > i) i = j;
   }
+  const numbered = numberedName(words, kinds); if (numbered >= 0) kinds[numbered] = 'other';
   // the rest of a wrapped step is no ingredient, whatever its words: "Handle it as little as you" and then "can!"
   for (let i = 0, cooking = false; i < lines.length; i++) {
     if (kinds[i] === 'ingredient' && cooking && rests(i)) kinds[i] = 'step';
@@ -122,44 +145,76 @@ export function guessRecipe(doc, { gap = 4, written = false } = {}) {
   let lo = 0, hi = lines.length;                                                       // between which lines the recipe is looked for
   const other = (i) => i >= lo && i < hi && kinds[i] === 'other', who = (i) => byline(words[i]) || signed(words[i]);
   const prev = (i) => { for (let j = i - 1; j >= lo; j--) if (there(j)) return j; return -1; };
-  /** A line that can be the name of a recipe, by its words or by its letters. */
-  const short = (i) => other(i) && (titleLike(words[i]) || (written ? longName(words[i]) : large(i) && words[i].length <= 60 && !/[.:;]$/.test(words[i])));
-  /** The first row of the name that ends in row i: a long name in large letters takes two or three. */
+  /** A line that can be the name of a recipe, by its words or by its letters. A page number has none. */
+  const short = (i) => other(i) && /\p{L}{2}/u.test(words[i]) && (titleLike(words[i]) || (written ? longName(words[i]) : large(i) && words[i].length <= 60 && !/[.:;]$/.test(words[i])));
+  /** The first row of the name that ends in row i: a long name in large letters takes several. */
   const nameFrom = (i) => {
-    let at = i; const above = (j) => other(j) && large(j) && words[j].length <= 60 && !/[.:;]$/.test(words[j]) && pageOf[j] === pageOf[j + 1] && alike(tall[j], tall[j + 1]) && lines[j + 1].box.y > lines[j].box.y && lines[j + 1].box.y - lines[j].box.y < 2.2 * lines[j + 1].box.h;
-    while (i - at < 2 && large(at) && above(at - 1)) at--; return at;
+    let at = i; const above = (j) => other(j) && large(j) && words[j].length <= 60 && !/[.:;]$/.test(words[j]) && !CHAPTER.test(words[j]) && pageOf[j] === pageOf[j + 1] && alike(tall[j], tall[j + 1]) && lines[j + 1].box.y > lines[j].box.y && lines[j + 1].box.y - lines[j].box.y < 2.2 * lines[j + 1].box.h;
+    while (i - at < NAME_ROWS - 1 && large(at) && above(at - 1)) at--; return at;
   };
+  /** Words of a text and not of a list: also a row in the middle of a paragraph that begins with a number, "two delicious layers that form while". */
+  const prose = (i) => other(i) || (i >= lo && i < hi && there(i) && kinds[i] !== 'heading' && !NUMBERED.test(words[i]) && (kinds[i] === 'step' || rests(i)));
+  /** The last row of a paragraph can look like a name: "... decorating these spooky" and then "Halloween". */
+  const tail = (i) => { const up = prev(i); return !large(i) && prose(up) && !large(up) && words[up].length >= 25 && !/[.!?:]$/.test(words[up]) && !named(words[up]); };
+  /** The rest of the line above it: "1 can beans," and then "drained and rinsed", "Total time: 1 hour 10" and then "minutes". */
+  const rest = (i) => { let up = i - 1; while (up >= 0 && kinds[up] === 'junk') up--; return up >= 0 && kinds[up] !== 'blank' && !large(i) && (/^\p{Ll}/u.test(words[i]) || continues(words[up], words[i])); };
   /**
    * The row the name ends in, when the recipe's first sure line comes after row i; -1 when there is none. Mostly it is row i itself. But between the
    * two there can be a credit and a few sentences, whose last row can look like a name: then it is the line in large letters, or the one above
    * "By Rose Miller", and in a pasted text the first short one.
    */
   const nameAt = (i) => {
-    const way = []; for (let j = i, said = 0; other(j) && way.length < (written ? 4 : 9) && said <= 500; j = prev(j)) { way.push(j); said += words[j].length; }
+    if (i < 0) return -1;
+    const plain = short(i) && !who(i) && named(words[i]) && !tail(i), up = prev(i);
+    // a page of a cookbook can say a lot between the two, and some of it sounds like a step: "Let your little monsters do their worst"
+    if (!written) for (let j = i, n = 0, said = 0, below = -1, steps = false; prose(j) && n < 24 && said <= 1200; below = j, j = prev(j), n++) {
+      if (large(j) && short(j)) {
+        if (CHAPTER.test(words[j]) && below >= 0 && !who(below) && (longName(words[below]) || (short(below) && (below === i || named(words[below]))))) return below;
+        return steps && plain ? i : j;                                                    // the steps of another recipe stand between the two
+      }
+      if (kinds[j] === 'step') steps = true; said += words[j].length;
+    }
+    const way = []; for (let j = i, said = 0; (written ? other(j) : prose(j)) && way.length < (written ? 4 : 9) && said <= 500; j = prev(j)) { way.push(j); said += words[j].length; }
     if (!way.length) return -1;
-    const big = way.find((j) => large(j) && short(j)); if (big !== undefined) return big;
-    const up = prev(i), near = !short(i) ? -1 : short(up) && looksLikeCredit(words[i]) && !/\d/.test(words[up]) ? up : i;   // "Potato Salad", then "Carmen & Bill Biddle"
-    if (near >= 0 && !who(near) && (size(near) >= 1.15 || named(words[near]))) return near;
+    // "Potato Salad", then "Carmen & Bill Biddle"
+    const credited = short(up) && (named(words[up]) || DISH.test(words[up])) && !/\d/.test(words[up]) && !CHAPTER.test(words[up]) && looksLikeCredit(words[i]) && !DISH.test(words[i]), near = !short(i) ? -1 : credited ? up : i;
+    if (near >= 0 && !who(near) && (size(near) >= 1.15 || (named(words[near]) && !tail(near)))) return near;
     for (const j of way) { const over = prev(j); if (short(over) && !/^\p{Ll}/u.test(words[over]) && (byline(words[j]) || (signed(words[j]) && named(words[over])))) return over; }
+    if (near === i && !who(i) && short(up) && named(words[up]) && !who(up) && !CHAPTER.test(words[up]) && (DISH.test(words[up]) || !DISH.test(words[i]))) return up;   // "Potato Salad", then "a family favorite"
     const first = written ? way.find((j) => short(j) && !who(j)) : undefined, top = way[way.length - 1];
     if (first !== undefined) return first;
-    return written && near < 0 && prev(top) < 0 && !who(top) && words[top].length <= 110 && !/\.$/.test(words[top]) ? top : near;   // the very first line of a pasted text
+    return written && (near < 0 || who(near)) && prev(top) < 0 && !who(top) && words[top].length <= 110 && !/\.$/.test(words[top]) ? top : near;   // the very first line of a pasted text
   };
-  // where each recipe on the picture starts: with its name, which is followed by its details (times, a credit and then ingredients, an Ingredients heading, or a run of ingredients)
+  // Where each recipe on the picture starts. It is noticed by where its list begins: "Serves 8", the heading "Ingredients", or several ingredients; its name stands above
   const next = (i, n) => { const out = []; for (let j = i + 1; j < lines.length && out.length < n; j++) if (there(j)) out.push(j); return out; };
-  const starts = [], names = []; let stepSeen = true, over = null, open = 0;            // open: how many steps it takes to be sure that a list of ingredients is over; "Kosher Salt" in it starts nothing
+  const list = (j) => kinds[j] === 'heading' && sectionOf(words[j]) === 'ingredients', food = (j) => kinds[j] === 'ingredient';
+  /** What comes after "Serves 8": the list of a recipe, first the name of the next one, or (at the end of a recipe) neither. */
+  const after = (i) => {
+    for (let j = i, n = 0; j < lines.length && n < 24; j++) {
+      if (!there(j)) continue; n++;
+      if (food(j) || list(j)) return 'list';
+      if ((kinds[j] === 'heading' && sectionOf(words[j])) || NUMBERED.test(words[j])) return null;
+      if (short(j) && !who(j) && (large(j) || named(words[j]))) { const [k] = next(j, 1); if (k !== undefined && (food(k) || list(k) || kinds[k] === 'meta')) return 'name'; }
+    }
+    return null;
+  };
+  /** Surely a name, not "Cool on a rack". */
+  const firm = (i) => large(i) || named(words[i]) || (DISH.test(words[i]) && !VERB_RE.test(words[i]));
+  const starts = [], names = [], from = []; let stepSeen = true, open = 0;               // from: where the list was noticed; open: how many steps it takes to be sure that a list of ingredients is over
   for (let i = 0; i < lines.length; i++) {
-    const k0 = kinds[i], t = words[i];
-    if (k0 === 'step') { stepSeen = true; open = NUMBERED.test(t) ? 0 : Math.max(0, open - 1); } else if (k0 === 'ingredient') open = Math.max(open, 1); else if (k0 === 'heading') open = sectionOf(t) === 'ingredients' ? 2 : sectionOf(t) ? 0 : open;
-    const rest = over !== null && !large(i) && (/^\p{Ll}/u.test(t) || continues(over, t));   // "1 can beans," and then "drained and rinsed": no new recipe
-    if (k0 !== 'junk') over = k0 === 'blank' ? null : t;
-    if (open > 1 || rest || !stepSeen || !short(i) || (/\d/.test(t) && !large(i) && !countedName(t)) || NUTRITION.test(t)) continue;
-    const n = next(i, 4); if (!n.length) continue;
-    const k = n.map((j) => kinds[j]), credit = looksLikeCredit(words[n[0]]);
-    const begins = (j) => (kinds[j] === 'meta' && RECIPE_META.test(words[j])) || (kinds[j] === 'heading' && sectionOf(words[j]) === 'ingredients');
-    const ok = begins(n[0]) || (credit && n.length > 1 && begins(n[1])) || (!open && ((credit && ['ingredient', 'heading', 'meta'].includes(k[1])) || k.filter((x) => x === 'ingredient').length >= 3));
-    const end = !ok ? -1 : !who(i) && (large(i) || (named(t) && !next(i - 10, 10).some((j) => j < i && other(j) && large(j)))) ? i : nameAt(i); if (end < 0 || who(end)) continue;                   // "By Rose Miller" alone is no name
-    const at = nameFrom(end); starts.push(at); names.push(words.slice(at, end + 1).join(' ')); stepSeen = false;
+    let up = prev(i); while (up >= 0 && (kinds[up] === 'meta' || (rests(up) && kinds[prev(up)] === 'meta'))) up = prev(up);   // "Oven: 425°F" can stand between the name and the list
+    const t = words[i], then = kinds[i] === 'meta' && RECIPE_META.test(t) ? after(i) : null, sure = list(i) || then === 'list' || (then === 'name' && !starts.length);
+    const several = () => 1 + next(i, 12).filter((j) => !rests(j)).slice(0, 3).filter(food).length >= 3 || (up >= 0 && looksLikeCredit(words[up]) && !DISH.test(words[up]) && short(prev(up)));
+    if (stepSeen && open < 2 && (sure || (!open && food(i) && several()) || (!open && kinds[i] === 'heading' && !sectionOf(t) && next(i, 1).some(food)))) {
+      const end = nameAt(up), no = end < 0 || who(end) || rest(end) || NUTRITION.test(words[end]) || (/\d/.test(words[end]) && !large(end) && !countedName(words[end]) && end !== numbered) || ((starts.length || then === 'name') && !firm(end)), at = no ? -1 : nameFrom(end);
+      if (at > (starts[starts.length - 1] ?? -1)) { starts.push(at); names.push(words.slice(at, end + 1).join(' ')); from.push(i); stepSeen = false; }
+    }
+    if (kinds[i] === 'step') { stepSeen = true; open = NUMBERED.test(t) ? 0 : Math.max(0, open - 1); } else if (food(i)) open = Math.max(open, 1); else if (kinds[i] === 'heading') open = sectionOf(t) === 'ingredients' ? 2 : sectionOf(t) ? 0 : open;
+  }
+  // Lines above the first name are the end of an earlier recipe. But with something written over it, a list and steps are a recipe of their own, whose name wasn't recognized
+  if (starts.length) {
+    const above = lines.map((l, j) => j).filter((j) => j < starts[0] && there(j)), a = above.findIndex(food);
+    if (a > 0 && above.filter(food).length >= 2 && above.slice(a).some((j) => kinds[j] === 'step')) { starts.unshift(0); names.unshift(''); from.unshift(-1); }
   }
   // a nutrition block belongs to the recipe before it, not to the recipe: it and the amounts under it are left out
   for (let i = 0; i < lines.length; i++) {
@@ -168,20 +223,23 @@ export function guessRecipe(doc, { gap = 4, written = false } = {}) {
     for (let j = i; j < end; j++) kinds[j] = 'junk';
   }
   for (const l of lines) l.bubbled = false;
-  // with several recipes on the picture the first one is the guess; the others are left for the person to box
-  if (starts.length) lo = starts[0]; if (starts.length >= 2) hi = starts[1];              // lines above the first name are the end of an earlier recipe
+  // with several recipes on the picture the first one is the guess, until the person asks for another
+  const nth = Math.min(pick, Math.max(0, starts.length - 1)); if (starts.length) { lo = starts[nth]; hi = starts[nth + 1] ?? hi; }
   const told = () => { const out = []; kinds.forEach((k, i) => { if (i >= lo && i < hi && (k === 'heading' || k === 'ingredient' || k === 'step' || k === 'meta')) out.push(i); }); return out; };
   let pos = told();
   // pages of a cookbook often look like several recipes (side notes, a how-to page): when the first one's lines hold nothing, look at everything
-  if (!pos.length && doc.noOverlap) { lo = 0; hi = lines.length; pos = told(); }
+  if (!pos.length && !nth && doc.noOverlap) { lo = 0; hi = lines.length; pos = told(); }
   const extra = { recipes: Math.max(1, starts.length), starts: starts.map((i, n) => ({ index: i, title: names[n] })) };
   if (!pos.length) return { first: -1, last: -1, count: 0, ...extra };
+  // between "Ingredients" and "Directions" a short line is on the list, also when it is only "Basil" or "Garlic". Sentences are not
+  const entry = (i) => words[i].length <= 60 && !rests(i) && !(/[.!?]$/.test(words[i]) && words[i].split(/\s+/).length >= 6);
+  const listed = new Set(); kinds.forEach((k, i) => { if (k !== 'heading' || sectionOf(words[i]) !== 'ingredients' || i < lo) return; let j = i + 1; while (j < hi && j - i <= 60 && !(kinds[j] === 'heading' && sectionOf(words[j]))) j++; if (j < hi && kinds[j] === 'heading' && sectionOf(words[j]) === 'steps') for (let n = i + 1; n < j; n++) if (entry(n)) listed.add(n); });
   const clusters = [[pos[0]]];
   for (let p = 1; p < pos.length; p++) {
     const c = clusters[clusters.length - 1];
     // junk between two lines does not count toward the distance: it is just in the way
     let between = 0; const steps = kinds[c[c.length - 1]] === 'step' && kinds[pos[p]] === 'step';
-    for (let i = c[c.length - 1] + 1; i < pos[p]; i++) if (kinds[i] !== 'junk' && kinds[i] !== 'blank' && !(steps && rests(i))) between++;   // between two steps the rest of a wrapped line is no line of its own
+    for (let i = c[c.length - 1] + 1; i < pos[p]; i++) if (kinds[i] !== 'junk' && kinds[i] !== 'blank' && !listed.has(i) && !(steps && rests(i))) between++;   // between two steps the rest of a wrapped line is no line of its own
     if (between <= gap) c.push(pos[p]); else clusters.push([pos[p]]);
   }
   const best = clusters.reduce((a, b) => (b.length > a.length ? b : a), clusters[0]);
@@ -207,7 +265,7 @@ export function guessRecipe(doc, { gap = 4, written = false } = {}) {
     for (let n = 0; n < 8 && other(j) && said + words[j].length <= 1000 && !(last !== under && (far(last, j) || (!written && pageOf[last] !== pageOf[j]))); n++, j++) { said += words[j].length; last = j; }
   }
   // the name above, and with it what is written between the two
-  const name = nameAt(prev(first)); if (name >= 0) first = Math.max(lo, nameFrom(name));
+  if (starts.length && lo === starts[nth] && first <= from[nth]) first = lo; else { const name = nameAt(prev(first)); if (name >= 0) first = Math.max(lo, nameFrom(name)); }
   let count = 0;
   const mark = (from, to) => { for (let i = from; i <= to; i++) if (kinds[i] !== 'junk' && kinds[i] !== 'blank' && !lines[i].bubbled) { lines[i].bubbled = true; count++; } };
   const head = many.length && many[0][0] < best[0] ? many[0] : best;                    // what is above the first cluster belongs to it
@@ -237,18 +295,19 @@ const plainAmount = (t) => !/[.!?]$/.test(t) || /\b(?:tbsps?|tsps?|oz|lbs?|pkgs?
 export function catsForLines(texts, sizes = null) {
   let section = null, titled = false, flow = null, above = null, name = -1;
   const normal = sizes ? usual(sizes) : 0, large = (i) => normal > 0 && sizes[i] >= TALL * normal;
+  const kinds = texts.map((t) => lineKind(t)), numbered = numberedName(texts.map((t) => String(t || '').trim()), kinds);
   /** Line i with the rest of it: "One hour later they are" and "ready." */
   const whole = (i) => { let t = String(texts[i] || '').trim(); for (let j = i + 1; j < texts.length && j <= i + 3 && continues(t, String(texts[j] || '').trim()); j++) t += ` ${String(texts[j]).trim()}`; return t; };
   const sort = (t, k, i) => {
     if (section === 'notes') return k === 'meta' && !onlyTimes(t) ? 'time' : 'notes';
     if (NOTE_LINE.test(t)) return 'notes';
-    if (!titled && !section && !flow && ((large(i) && k !== 'meta' && t.length <= 60) || named(t) || longName(t))) { titled = true; return 'title'; }
+    if (!titled && !section && !flow && (i === numbered || (large(i) && (k !== 'meta' || (bareTime(t) && large(i + 1))) && t.length <= 60) || named(t) || longName(t))) { titled = true; return 'title'; }
     if (k === 'step') return 'steps';
     if (above && (above.cat === 'steps' || above.cat === 'ingredients') && continues(above.text, t)) return above.cat;
     if (k === 'other' && (byline(t) || signed(t))) return 'notes';
     if (above?.cat === 'time' && !/\p{L}/u.test(t.toLowerCase().replace(TIME_TALK, ''))) return 'time';   // "Prep 10 minutes, cook 40" and then "minutes"
     const cooking = section === 'steps' || (!section && flow === 'steps');
-    if (k === 'meta') return cooking && onlyTimes(t) ? 'steps' : 'time';
+    if (k === 'meta') return cooking && onlyTimes(t) && !SERVES.test(t) ? 'steps' : 'time';
     if (k === 'ingredient' && (!cooking || plainAmount(whole(i)))) return 'ingredients';
     if (section) return section;
     if (flow) return flow === 'ingredients' && (/[.!?]$/.test(t) || t.split(/\s+/).length >= 8) ? 'steps' : flow;
@@ -256,8 +315,8 @@ export function catsForLines(texts, sizes = null) {
     return 'notes';
   };
   return texts.map((text, i) => {
-    const t = String(text || '').trim(), k = lineKind(t);
-    if (name >= 0 && i - name <= 2 && k !== 'heading' && k !== 'meta' && k !== 'blank' && large(i) && alike(sizes[i], sizes[i - 1]) && t.length <= 60) return 'title'; else name = -1;   // a name in two rows
+    const t = String(text || '').trim(), k = kinds[i];
+    if (name >= 0 && i - name < NAME_ROWS && k !== 'heading' && (k !== 'meta' || bareTime(t)) && k !== 'blank' && large(i) && alike(sizes[i], sizes[i - 1]) && t.length <= 60) return 'title'; else name = -1;   // a name in several rows
     if (k === 'heading' || k === 'blank') { const s = sectionOf(t); if (s) section = s; above = null; return section || flow || (k === 'blank' ? 'notes' : 'ingredients'); }
     const cat = sort(t, k, i); if (cat === 'steps' || cat === 'ingredients') flow = cat; above = { text: t, cat }; if (cat === 'title' && large(i)) name = i;
     return cat;

@@ -16,11 +16,11 @@ function flicked(el, away) {
   return el;
 }
 /** `low`: at the lower edge, for a page that is read and worked on from its first line. */
-export function say(message, { action = null, onAction = null, ms = 3800, low = false } = {}) {
+export function say(message, { action = null, onAction = null, ms = 3800, low = false, below = false } = {}) {
   if (!snackHost) return;
   clearTimeout(snackTimer); snackHost.classList.toggle('low', low);
   const away = () => { clearTimeout(snackTimer); mount(snackHost); };
-  mount(snackHost, flicked(h('div', { class: 'snack', role: 'status', 'data-testid': 'snack' },
+  mount(snackHost, flicked(h('div', { class: below ? 'snack below' : 'snack', role: 'status', 'data-testid': 'snack' },
     h('span', { class: 'snack-text' }, message),
     action ? h('button', { class: 'snack-action', type: 'button', onclick: () => { away(); onAction && onAction(); } }, action) : null), away));
   snackTimer = setTimeout(away, ms);

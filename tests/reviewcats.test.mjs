@@ -39,20 +39,44 @@ test('first sort: every line of recipes in many styles goes where it belongs', (
   }
   assert.deepEqual(wrong, []);
 });
+/** What the first guess makes of the rows of a page, each [text, what it is, how large its letters are]; width 0 is a pasted text, pick the recipe asked for. Says what is wrong. */
+const misread = (rows, width, names, pick = 0) => {
+  let y = 0.06; const lines = rows.map(([text, , size], i) => { const h = 0.008 * size, line = { id: `l${i}`, text, box: { x: 0.1, y, w: 0.6, h }, words: [] }; y += h * 1.45; return line; });
+  const { starts } = guessRecipe({ frames: [{ lines }], noOverlap: true }, { written: !width, pick });
+  const kept = lines.filter((l) => l.bubbled), cats = catsForLines(kept.map((l) => l.text), kept.map((l) => (width ? l.box.h : 0)));
+  const wrong = rows.flatMap(([text, want], i) => { const got = lines[i].bubbled ? cats[kept.indexOf(lines[i])] : 'left out'; return got === want ? [] : [`“${text}” is ${want}, not ${got}`]; });
+  const seen = starts.map((s) => s.title).join(' ¦ '); return seen === names.join(' ¦ ') ? wrong : [...wrong, `the recipes are ${names.join(' ¦ ')}, not ${seen}`];
+};
+/** Writes the rows of a page: add(lines, what they are, letters to a row or 0, how large). */
+const writing = () => { const rows = []; return { rows, add: (list, cat, n = 0, size = 1) => list.forEach((t) => (n ? wrapped(t, n) : [t]).forEach((l) => rows.push([l, cat, size]))) }; };
+const LARGE = 1.8, ABOUT = SORTED.around[4].above;
 /** The same recipes on pages of a cookbook (the name in large letters, narrow and wide columns) and as pasted text, with what can stand around them. */
 test('first guess: the whole recipe is kept and sorted, with its name, who it is from, the words about it and its notes', () => {
   const wrong = []; let pages = 0;
-  for (const r of SORTING) for (const { above, below } of SORTED.around) for (const heads of [true, false]) for (const [width, nameWidth] of [[0, 0], ...SORTED.widths.flatMap((w) => SORTED.nameWidths.map((n) => [w, n]))]) {
-    const rows = [], add = (list, cat, n) => list.forEach((t) => (n ? wrapped(t, n) : [t]).forEach((l) => rows.push([l, cat])));
-    add([r.title], 'title', nameWidth); const name = rows.length;
-    add(above, 'notes', width); add(r.times, 'time', width); if (heads) add(['Ingredients'], 'ingredients'); add(r.ingredients, 'ingredients', width);
+  const sizes = [[0, 0], ...SORTED.widths.flatMap((w) => SORTED.nameWidths.map((n) => [w, n]))], page = (title, r, { above, below }, heads, width, nameWidth) => {
+    const { rows, add } = writing(); add([title], 'title', nameWidth, width ? LARGE : 1); add(above, 'notes', width); add(r.times, 'time', width); if (heads) add(['Ingredients'], 'ingredients'); add(r.ingredients, 'ingredients', width);
     if (heads) add(['Directions'], 'steps'); add(r.steps.map((t, i) => (heads ? `${i + 1}. ${t}` : t)), 'steps', width); add(below, 'notes', width);
-    let y = 0.06; const lines = rows.map(([text], i) => { const h = width && i < name ? 0.026 : 0.014, line = { id: `l${i}`, text, box: { x: 0.1, y, w: 0.6, h }, words: [] }; y += h * 1.45; return line; });
-    guessRecipe({ frames: [{ lines }], noOverlap: true }, { written: !width }); pages++;
-    const kept = lines.filter((l) => l.bubbled), cats = catsForLines(kept.map((l) => l.text), kept.map((l) => (width ? l.box.h : 0)));
-    rows.forEach(([text, want], i) => { const got = lines[i].bubbled ? cats[kept.indexOf(lines[i])] : 'left out'; if (got !== want) wrong.push(`${r.title} (${width || 'pasted'}/${nameWidth}${heads ? '' : ', no headings'}, ${above.length}+${below.length}): “${text}” is ${want}, not ${got}`); });
-  }
+    pages++; misread(rows, width, [title]).forEach((x) => wrong.push(`${title} (${width || 'pasted'}/${nameWidth}${heads ? '' : ', no headings'}, ${above.length}+${below.length}): ${x}`));
+  };
+  for (const r of SORTING) for (const around of SORTED.around) for (const heads of [true, false]) for (const [w, n] of sizes) page(r.title, r, around, heads, w, n);
   assert.equal(pages, 3024); assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} lines`);
+  // names of other kinds, some of which read like food, a time or a step
+  SORTED.names.forEach((name, i) => { for (const around of [SORTED.around[0], SORTED.around[1], SORTED.around[4]]) for (const heads of [true, false]) for (const [w, n] of [[0, 0], [36, 16], [64, 30]]) page(name, SORTING[i % SORTING.length], around, heads, w, n); });
+  assert.equal(pages, 3024 + 26 * 18); assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} lines`);
+});
+/** Pages of a cookbook that hold more than the recipe: nothing of it is lost, and nothing else comes in. */
+test('first guess: the chapter, a page number, the recipe above and the next one stay out; the next one is known by its name and can be asked for', () => {
+  const wrong = []; let pages = 0;
+  SORTING.forEach((r, i) => { for (const p of SORTED.pages) for (const about of [[], ABOUT]) for (const heads of [true, false]) for (const width of [36, 64]) {
+    const { rows, add } = writing(), next = SORTING[(i + 1) % SORTING.length], nameWidth = p.name > 1 ? Math.round(width / p.name) : 0;
+    for (const [t, size] of p.above) add([t], 'left out', width, size);
+    add([r.title], 'title', nameWidth, p.name); add(about, 'notes', width); if (!p.end) add(r.times, 'time', width); if (heads) add(['Ingredients'], 'ingredients'); add(r.ingredients, 'ingredients', width); if (heads) add(['Directions'], 'steps'); add(r.steps, 'steps', width); add(p.end || [], 'time', width);
+    if (p.second) { add([p.second.head], 'ingredients'); add(p.second.ingredients, 'ingredients', width); if (heads) add(['Directions'], 'steps'); add(p.second.steps, 'steps', width); }
+    const theirs = writing(), names = p.next ? [r.title, next.title] : [r.title], out = (list) => list.map(([t, , size]) => [t, 'left out', size]), say = (x) => wrong.push(`${r.title}, ${p.what} (${width}${heads ? '' : ', no headings'}${about.length ? ', with an introduction' : ''}): ${x}`);
+    if (p.next) { theirs.add([next.title], 'title', nameWidth, p.name); theirs.add(next.times, 'time', width); if (heads) theirs.add(['Ingredients'], 'ingredients'); theirs.add(next.ingredients, 'ingredients', width); if (heads) theirs.add(['Directions'], 'steps'); theirs.add(next.steps, 'steps', width); }
+    pages++; misread([...rows, ...out(theirs.rows)], width, names).forEach(say); if (p.next) misread([...out(rows), ...theirs.rows], width, names, 1).forEach((x) => say(`asked for the next: ${x}`));
+  } });
+  assert.equal(pages, 1920); assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} lines`);
 });
 test('first sort: what looks like a time, a step number or a title and is none', () => {
   const kinds = { step: ['Cook the rice for 15 minutes.', 'Prep the vegetables the night before.', '1. Mix', '2) Fold in the berries', '3 - Bake', 'Step 4: Cool on a rack', 'Cream butter and sugar until light.'],

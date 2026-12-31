@@ -18,6 +18,7 @@ import { RecordingNative, processRecording, RecordingCancelled, RecordingFailure
 import { readingReport } from '../engine/readreport.js';
 import { resolve, finalize, wordLook, assembleLines, linesOfIds, strokeJson, signals, swipeMode } from '../engine/recstate.js';
 import { categoryOf, cycle, linesToText } from '../engine/livesel.js';
+import { linesOfRecipe } from '../data/pages.js';
 import { createPicker } from '../engine/catpicker.js';
 import { guessBoxCategory } from '../engine/recipeguess.js';
 import { newId } from '../engine/models.js';
@@ -216,8 +217,8 @@ export function recordingScreen(params, ctx, nav) {
 
   // ---- actions: every one is a single undo step
   function push(a) { actions.push(a); redo = []; rerender(); }
-  function undo() { if (!actions.length) return; redo.push(actions.pop()); rerender(); syncPicker(); }
-  function redoIt() { if (!redo.length) return; actions.push(redo.pop()); rerender(); syncPicker(); }
+  function undo() { if (!actions.length) return; const a = actions.pop(); redo.push(a); rerender(); syncPicker(); if (a.type === 'recipe') showRecipe(); }
+  function redoIt() { if (!redo.length) return; const a = redo.pop(); actions.push(a); rerender(); syncPicker(); if (a.type === 'recipe') showRecipe(); }
   function onDone() {
     if (!res || res.keptWords === 0) { say('Nothing is selected yet. Drag to the right along the recipe words, or use the box tool.'); return; }
     finish();
@@ -382,10 +383,26 @@ export function recordingScreen(params, ctx, nav) {
   scrub.addEventListener('pointerup', () => { scrub._on = false; }); scrub.addEventListener('pointercancel', () => { scrub._on = false; });
   function scrubTo(e) { if (boxMode) return; const r = scrub.getBoundingClientRect(); const f = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)); scrollEl.scrollTop = f * (scrollEl.scrollHeight - scrollEl.clientHeight); }
 
+  // ---- several recipes on one page: the first is colored, and the others are one tap away
+  const recipes = () => (model && model.stats && model.stats.guess && model.stats.guess.starts) || [];
+  const colored = () => (actions.filter((a) => a.type === 'recipe').pop() || { nth: 0 }).nth;
+  const sayRecipe = (message) => say(message, { ms: 15000, below: true, action: recipes().length > 2 ? 'Use the next one' : 'Use the other one', onAction: otherRecipe });
+  /** Which recipe is colored now, brought into view: after choosing another one, and after undoing or redoing that. */
+  function showRecipe() {
+    const { title } = recipes()[colored()], tops = [...res.view.lines.values()].filter((l) => l.words.some(res.kept)).map((l) => res.layout.linePx.get(l.id).y);
+    if (tops.length) scrollEl.scrollTop = Math.max(0, docEl.offsetTop + Math.min(...tops) - 60);
+    sayRecipe(`${title ? `“${title}”` : 'The one at the top'} is colored now.`);
+  }
+  function otherRecipe() {
+    const nth = (colored() + 1) % recipes().length;
+    setBox(false); hidePicker(); push({ type: 'recipe', nth, lines: linesOfRecipe(model.doc, nth) }); showRecipe();
+  }
+
   // ---- menus, leaving, finishing
   function moreSheet() {
     sheet({ label: 'More', content: (close) => h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, 'More'),
       h('p', { class: 'sheet-note' }, 'Drag to the right along words to add them to the recipe. Drag to the left to take them out. Scroll up and down as usual. The box tool draws one box; then choose what it holds (Title, Notes, Time, Ingredients or Steps) by swiping the label, and tap it to accept. Words you add afterwards take the category you chose last. The eraser clears the page most in view, and the page icon deletes it. Only colored words become the recipe.'),
+      recipes().length > 1 ? bigButton(recipes().length > 2 ? 'Use the next recipe on the page' : 'Use the other recipe on the page', () => { close(false); otherRecipe(); }, { primary: false, testid: 'rec-more-other' }) : null,
       model ? bigButton('Type text onto this page', () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'add'); }, { primary: false, testid: 'rec-more-type' }) : null,
       model ? bigButton("Retype this page’s text", () => { close(false); const lf = targetFrame(); if (lf) typeSheet(lf.fi, 'replace'); }, { primary: false, testid: 'rec-more-retype' }) : null,
       model && model.frames[0] && model.frames[0].reads ? bigButton('Share a reading report (for testing)', async () => { close(false); const ok = await shareText('Touch Recipe reading report', readingReport(model.frames, { label: 'picture' })); if (!ok) say('Sharing is not available here.'); }, { primary: false, testid: 'rec-more-report' }) : null,
@@ -457,8 +474,7 @@ export function recordingScreen(params, ctx, nav) {
       const out = params.build ? await params.build(o) : await processRecording(native, params.videoPath, o);
       if (!alive) { await native.cleanup([...(out.temp.files || []), out.temp.video]); return; }
       model = out; model.stats = out.stats; measure(); rerender(); busyHide();
-      const g = out.stats && out.stats.guess;
-      if (g && g.recipes > 1) say(`This picture seems to hold ${g.recipes} recipes. The first one, ${g.starts[0].title ? `“${g.starts[0].title}”` : 'at the top'}, is colored. Draw a box over another to use it instead.`, { ms: 10000 });
+      if (recipes().length > 1) sayRecipe(`There seem to be ${recipes().length} recipes here. The first one, ${recipes()[0].title ? `“${recipes()[0].title}”` : 'at the top'}, is colored.`);
       else say('Colored words become your recipe. Swipe right on a line to add words, left to remove them.', { ms: 8000 });
     } catch (e) {
       if (!alive || e instanceof RecordingCancelled || (e && e.name === 'PagesCancelled')) return;

@@ -114,6 +114,28 @@ Bake at 350 degrees for 45 minutes until a toothpick comes out clean."""
         assertTrue("$essay", essay.none { it.second.startsWith("On day") || it.second.startsWith("Our Summer") })
     }
 
+    @Test fun anEmptyLineEndsTheNotesAndOfTwoRecipesTheFirstIsColoredAndTheOtherNamed() {
+        fun lines(d: MDoc) = Markup.assembleLines(Markup.resolve(d, emptyList(), W)).map { it.text }
+        val soup = "Tomato Soup\n\nServes 4\n\n2 cups stock\n3 tomatoes\n\nSimmer everything for 20 minutes.\n\nServe hot.\n\nNotes\nKeeps four days in the fridge."
+        val one = MarkupDocs.fromText("$soup\n\nBlue folder on the shelf.")
+        assertEquals(soup.lines().filter { it.isNotEmpty() }, lines(one)); assertEquals("Swipe right on a line to keep its words, left to drop them.", MarkupDocs.opening(one))
+        val two = MarkupDocs.fromText("$soup\n\nGarlic Bread\nServes 6\nIngredients\n1 loaf bread\n4 cloves garlic\nDirections\nBake at 400 for 10 minutes.")
+        assertEquals(listOf("Tomato Soup", "Garlic Bread"), two.recipes); assertEquals(lines(one), lines(two))
+        assertEquals("There seem to be 2 recipes here. The first one, “Tomato Soup”, is colored.", MarkupDocs.opening(two)); assertEquals("“Garlic Bread” is colored now.", MarkupDocs.coloredNow(two, 1))
+    }
+
+    @Test fun anotherRecipeOfThePageTakesThePlaceOfTheFirstAndUndoBringsItBack() {
+        val doc = MarkupDocs.fromText("Tomato Soup\nServes 4\nIngredients\n2 cups stock\n3 tomatoes\nDirections\nSimmer everything for 20 minutes.\n\nGarlic Bread\nServes 6\nIngredients\n1 loaf bread\n4 cloves garlic\nDirections\nBake at 400 for 10 minutes.")
+        fun got(vararg a: MAction) = Markup.assembleLines(Markup.resolve(doc, a.toList(), W)).map { "${it.cat}: ${it.text}" }
+        fun word(text: String) = Markup.resolve(doc, emptyList(), W).view.words.values.first { it.text == text }.id
+        val soup = got(); val other = MAction.Recipe(1, MarkupDocs.linesOf(doc, 1)); val bread = listOf("title: Garlic Bread", "time: Serves 6", "ingredients: Ingredients", "ingredients: 1 loaf bread", "ingredients: 4 cloves garlic", "steps: Directions", "steps: Bake at 400 for 10 minutes.")
+        assertEquals("title: Tomato Soup", soup[0]); assertEquals(bread, got(other)); assertEquals("and back again", soup, got(other, MAction.Recipe(0, MarkupDocs.linesOf(doc, 0))))
+        // what was marked before belongs to the recipe that is no longer meant; what is marked afterwards counts
+        val before = MAction.Mark(emptyList(), "add", "notes", listOf(word("stock"))); val after = MAction.Mark(emptyList(), "remove", ids = listOf(word("loaf")))
+        assertEquals(bread, got(before, MAction.Typed(0, "x1", "2 bay leaves", 0.5f), other)); assertEquals(bread.map { if (it.endsWith("loaf bread")) "ingredients: 1 bread" else it }, got(other, after))
+        assertTrue(got(other, MAction.Typed(0, "x2", "1 pinch salt", 0.5f)).any { it.endsWith("1 pinch salt") })
+    }
+
     @Test fun aWordLetGoInTheMiddleOfALineDoesNotCutTheLineInTwo() {
         val base = Markup.resolve(doc(), emptyList(), W); val sugar = base.view.lines.values.first { it.text == "1 cup sugar" }
         val r = Markup.resolve(doc(), listOf(MAction.Mark(emptyList(), "remove", ids = listOf(sugar.words[1].id))), W)

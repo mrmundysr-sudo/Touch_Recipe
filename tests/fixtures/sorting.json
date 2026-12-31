@@ -1,5 +1,5 @@
 {
- "about": "Invented recipes in many styles of writing. Both apps sort their lines, whole and wrapped at 42 letters, with and without headings, and find each of them on a page with what can stand around it: tests/reviewcats.test.mjs and SortingTest.kt.",
+ "about": "Invented recipes in many styles of writing. Both apps sort their lines, whole and wrapped at 42 letters, with and without headings, and find each of them on a page with what can stand around it (around), under names of other kinds (names), and on pages that hold more than the recipe (pages; a number says how large the letters are, 1 = like the text): tests/reviewcats.test.mjs and SortingTest.kt.",
  "widths": [28, 36, 48, 64], "nameWidths": [16, 30],
  "around": [
   {"above": [], "below": []},
@@ -9,6 +9,25 @@
   {"above": ["By Rose Miller", "This is the dish everybody asks for when the whole family comes together. It is easy to make and tastes even better the next day."], "below": []},
   {"above": ["Recipe from Aunt May", "A classic with crisp edges and a soft middle."], "below": ["Cook's Notes", "It freezes well. Grandma always made two and gave one to the neighbors."]},
   {"above": ["We had this every Sunday after church, and nobody was ever late.", "– Grandma Rose"], "below": ["Variations", "Try it with rosemary."]}
+ ],
+ "names": [
+  "20-Minute Chipotle Chicken", "3 Ingredient Shortbread", "5 Cup Salad", "7-Up Pound Cake", "One Pan Crispy Rosemary Chicken", "Prosciutto, Apple, and Goat Cheese Salad with Fig Vinaigrette",
+  "The Best Chocolate Cake!", "Chicken Soup, Grandma's Way", "Pancakes", "Bake Sale Brownies", "Stir-Fry", "Mississippi Mud Pie (No Bake)",
+  "Cream of Tomato Soup", "Slow Cooker Beef Stew", "Baked Salmon", "Grilled Cheese", "Roast Beef with Gravy", "Preheat-Free Pizza",
+  "Mashed Potatoes", "Salt and Pepper Shrimp", "Rice Pudding", "Butter Chicken", "Garlic Bread", "Honey Mustard Dressing",
+  "Lemon Garlic Butter", "Bake-Off Beans"
+ ],
+ "pages": [
+  {"what": "a chapter title in large letters", "above": [["Soups & Salads", 1.8]], "name": 1.8},
+  {"what": "a chapter title in large letters, the name like the text", "above": [["MAIN DISHES", 1.8]], "name": 1},
+  {"what": "the title of the book", "above": [["The Smith Family Cookbook", 1]], "name": 1},
+  {"what": "a page number", "above": [["147", 2.2]], "name": 1.8},
+  {"what": "the end of the recipe above", "above": [["Fold in the nuts and pour into the pan.", 1], ["Bake for 40 minutes.", 1]], "name": 1.8},
+  {"what": "the end of the recipe above with its servings, the name like the text", "above": [["Bake for 40 minutes.", 1], ["Cool on a rack.", 1], ["Serves 6", 1]], "name": 1},
+  {"what": "the next recipe", "above": [], "name": 1.8, "next": true},
+  {"what": "the next recipe, the names like the text", "above": [], "name": 1, "next": true},
+  {"what": "how many it serves at the end, then the next recipe", "above": [], "name": 1.8, "end": ["Serves 4 to 6"], "next": true},
+  {"what": "a second list", "above": [], "name": 1.8, "second": {"head": "Frosting Ingredients", "ingredients": ["1 cup powdered sugar", "2 tablespoons soft butter", "1 tablespoon milk"], "steps": ["Beat until smooth.", "Spread over the top."]}}
  ],
  "recipes": [
   {"title": "Aunt Carol's Potato Salad", "times": ["Serves 8"], "ingredients": ["5 lbs. potatoes", "6 eggs, hard boiled", "1 c. mayonnaise", "2 T. mustard", "1/2 c. sweet relish", "salt & pepper", "paprika for the top"], "steps": ["Boil potatoes till tender.", "Peel and cube while warm.", "Mix mayo, mustard and relish.", "Fold in eggs and potatoes.", "Chill overnight.", "Serve cold."]},

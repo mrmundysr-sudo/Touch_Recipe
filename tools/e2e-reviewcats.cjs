@@ -83,6 +83,28 @@ const TEXT = ['Smoky Weeknight Chili', 'Prep Time: 15 minutes Cook Time: 45 minu
   assert.strictEqual(d.title, 'Smoky Weeknight Chili'); assert.strictEqual(d.prep, 15); assert.strictEqual(d.cook, 45); assert.strictEqual(d.ing, 3);   // "2 tablespoons", the onion, the garlic (the olive oil was moved to Steps by the test)
   assert.strictEqual(d.dir, 4); assert.ok(d.dirs.some((t) => /Blue folder on the shelf/.test(t)) && d.dirs.some((t) => /^olive oil$/.test(t)), 'the words the test moved to Steps are steps: ' + JSON.stringify(d.dirs));
   console.log('ok  Rescue has title, prep 15, cook 45, 3 ingredients, the 4 steps the person chose', JSON.stringify(d.dirs));
+
+  console.log('two recipes in one text: the first is coloured, and a note says so by name');
+  await page.evaluate(() => window.__app.nav.go('import')); await page.waitForTimeout(600);
+  await page.evaluate(() => document.querySelector('[data-art="text"]').dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true })));
+  await page.waitForSelector('[data-testid=text-field]'); await page.fill('[data-testid=text-field]', ['Tomato Soup', 'Serves 4', 'Ingredients', '2 cups stock', '3 tomatoes', 'Directions', 'Simmer everything for 20 minutes.', '', 'Garlic Bread', 'Serves 6', 'Ingredients', '1 loaf bread', '4 cloves garlic', 'Directions', 'Bake at 400 for 10 minutes.'].join('\n')); await page.locator('[data-testid=text-import]').click();
+  await page.waitForSelector('[data-testid=rec-doc] .rec-w'); await page.waitForTimeout(500);
+  const note = await page.locator('[data-testid=snack]').innerText(); assert.ok(note.includes('There seem to be 2 recipes here. The first one, “Tomato Soup”, is colored.'), note);
+  assert.strictEqual(await catOf('Tomato'), 'title'); assert.strictEqual(await catOf('stock'), 'ingredients'); assert.strictEqual(await catOf('Garlic'), null); assert.strictEqual(await catOf('cloves'), null);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/two-recipes.png` });
+  console.log('ok ', note.replace(/\n/g, ' | '));
+  const isColoured = async (name) => { const o1 = name === 'Tomato' ? 'Garlic' : 'Tomato'; assert.strictEqual(await catOf(name), 'title'); assert.strictEqual(await catOf(o1), null); assert.strictEqual(await catOf(name === 'Tomato' ? 'stock' : 'cloves'), 'ingredients'); assert.strictEqual(await catOf(name === 'Tomato' ? 'cloves' : 'stock'), null); };
+  await page.getByRole('button', { name: 'Use the other one' }).click(); await page.waitForTimeout(300); await isColoured('Garlic');
+  assert.ok((await page.locator('[data-testid=snack]').innerText()).includes('“Garlic Bread” is colored now.')); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/two-recipes-other.png` });
+  await page.locator('[data-testid=rec-undo]').click(); await page.waitForTimeout(200); await isColoured('Tomato'); await page.locator('[data-testid=rec-redo]').click(); await page.waitForTimeout(200); await isColoured('Garlic');
+  await page.locator('[data-testid=rec-more]').click(); await page.locator('[data-testid=rec-more-other]').click(); await page.waitForTimeout(600); await isColoured('Tomato');
+  await page.locator('[data-testid=rec-more]').click(); await page.locator('[data-testid=rec-more-other]').click(); await page.waitForTimeout(600); await isColoured('Garlic');
+  const had = await page.evaluate(async () => (await window.__app.ctx.drafts.list()).length);
+  await page.locator('[data-testid=rec-scroll]').evaluate((e) => { e.scrollTop = e.scrollHeight; }); await page.waitForTimeout(300); await page.locator('[data-testid=rec-check]').click();
+  await page.waitForFunction(() => window.__app.nav.current?.name === 'rescue', null, { timeout: 15000 }); await page.waitForTimeout(500);
+  const g = await page.evaluate(async () => (await window.__app.ctx.drafts.list()).map((x) => ({ title: x.recipe.title, servings: x.recipe.servings, ing: x.recipe.ingredients.filter((i) => !i.header).map((i) => i.text), dir: x.recipe.directions.filter((i) => !i.header).map((i) => i.text) })).find((x) => x.title === 'Garlic Bread'));
+  assert.deepStrictEqual(g, { title: 'Garlic Bread', servings: 6, ing: ['1 loaf bread', '4 cloves garlic'], dir: ['Bake at 400 for 10 minutes.'] }, `${had} drafts before`);
+  console.log('ok  one tap colours the other recipe instead; undo, redo and the menu do it too; it becomes the recipe:', JSON.stringify(g));
   assert.deepStrictEqual(errors, [], 'no console errors: ' + errors.join(' | '));
   await browser.close(); srv.close(); console.log('review categories e2e passed');
 })().catch((e) => { console.error(e); process.exit(1); });
