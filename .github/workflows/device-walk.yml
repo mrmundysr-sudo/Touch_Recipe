@@ -38,10 +38,11 @@ jobs:
       - name: Build 1.5.1 with the same test key
         run: |
           set -euo pipefail
-          git worktree add ../old d0f9d5a; cp tools/device/Seed151.kt ../old/app/src/androidTest/java/com/mundymorning/touchrecipe/
+          git worktree add ../old d0f9d5a; cp tools/device/Seed151.kt tools/device/Amounts151.kt ../old/app/src/androidTest/java/com/mundymorning/touchrecipe/
           cd ../old; ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain | tail -5
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/built/old.apk"; cp app/build/outputs/apk/androidTest/debug/*.apk "$GITHUB_WORKSPACE/built/old-test.apk"
           # for the comparison of speed and memory: built as for the store, signed with this machine's throw-away test key
+          python3 "$GITHUB_WORKSPACE"/tools/device/mark151.py .
           export TR_KEYSTORE=$HOME/.android/debug.keystore TR_KEYSTORE_PASSWORD=android TR_KEY_ALIAS=androiddebugkey TR_KEY_PASSWORD=android
           [ -f "$TR_KEYSTORE" ] || TR_KEYSTORE=$(find "$HOME" -name debug.keystore | head -1); ./gradlew :app:assembleRelease -PstudioAbi=x86_64 --console=plain | tail -5
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/built/old-release.apk"; ls -la "$GITHUB_WORKSPACE/built"
@@ -79,8 +80,8 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 6000M
-          emulator-build: 13610412   # 35.6.11; the 37.3.10 that is installed otherwise dies within seconds of the app's first picture
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-build: 13610412   # 35.6.11; the 37.3.10 that is installed otherwise dies within seconds of the app's first picture. swangle_indirect: 4 of 4 lived, with the other ways of drawing about half
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash tools/device/ci.sh ${{ matrix.do }} ${{ matrix.areas }}
       - name: The virtual phone died of itself, so once more with a new one
@@ -94,8 +95,8 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 6000M
-          emulator-build: 13610412   # 35.6.11; the 37.3.10 that is installed otherwise dies within seconds of the app's first picture
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-build: 13610412   # 35.6.11; the 37.3.10 that is installed otherwise dies within seconds of the app's first picture. swangle_indirect: 4 of 4 lived, with the other ways of drawing about half
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash tools/device/ci.sh ${{ matrix.do }} ${{ matrix.areas }}
       - name: Something on the walk went wrong

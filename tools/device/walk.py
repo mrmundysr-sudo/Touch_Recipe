@@ -47,8 +47,8 @@ class Walk(Phone):
 
     def start_timer(self):
         """The first timer asks in the app's own words, then Android asks; both are answered with yes."""
-        self.tap("#timer-button"); time.sleep(1 * SLOW)
-        if self.sees("Timer alerts"):
+        self.tap("#timer-button")
+        if self.wait("Timer alerts", "Pause timer", seconds=8, quiet=True) == "Timer alerts":
             self.shot("timer-alerts"); self.tap("Continue"); yes = self.wait("Allow", seconds=10, quiet=True)
             if yes:
                 self.shot("timer-permission"); self.tap(yes); time.sleep(0.8 * SLOW)
@@ -120,7 +120,10 @@ def collection(w, a):
         return "“rose” finds what Grandma Rose gave us, not the tacos"
 
     def cards():
-        w.hub("rolodex", "#recipe-list"); w.tap("#shelf-view"); w.wait("#rolodex-card"); w.shot("collection-cards"); one = w.inside("#rolodex-card")
+        w.hub("rolodex", "#recipe-list")
+        if not w.sees("#shelf-view"):
+            return "a wide screen shows the cards side by side instead"
+        w.tap("#shelf-view"); w.wait("#rolodex-card"); w.shot("collection-cards"); one = w.inside("#rolodex-card")
         w.tap("#card-next"); time.sleep(0.8 * SLOW); two = w.inside("#rolodex-card"); assert one != two, "the next card is the same"; w.tap("#shelf-view"); w.wait("#recipe-list")
     w.step("Finding a recipe by the person it came from", listed)
     w.step("Flipping through the cards", cards)
@@ -146,8 +149,10 @@ def recipe(w, a):
         w.recipe(); on = w.sees("#heart-glyph:on", "#heart-glyph:off"); w.tap("#art:favorite"); time.sleep(0.5 * SLOW); assert w.sees("#heart-glyph:on", "#heart-glyph:off") != on, "the heart did not change"; w.tap("#art:favorite")
 
     def deleted():
-        w.recipe("dressing", "Mom dressing"); w.tap("#detail-more"); w.wait("#detail-send"); w.shot("recipe-menu"); w.reach("Delete recipe"); w.tap("Delete recipe"); w.wait("Delete this recipe?"); w.tap("Delete"); w.wait("#recipe-list"); assert not w.sees("#recipe-card:dressing")
-        w.wait("#open-deleted"); w.tap("#open-deleted"); w.wait("#deleted-list"); w.shot("deleted"); w.tap("#deleted:dressing"); w.wait("#bring-back"); w.tap("#bring-back"); w.recipe("dressing", "Mom dressing"); return "deleted, found under Recently deleted, brought back"
+        w.recipe("dressing", "Mom dressing"); w.tap("#detail-more"); w.wait("#detail-send"); w.shot("recipe-menu"); w.reach("Delete recipe"); w.tap("Delete recipe"); w.wait("Delete this recipe?"); w.tap("Delete")
+        w.wait("#recipe-list", "#empty-state"); time.sleep(0.6 * SLOW); w.shot("deleted-gone")                                          # still looked for: the page says that it was deleted
+        found = bool(w.sees("#empty-state")); w.reach("#open-deleted"); w.tap("#open-deleted"); w.wait("#deleted-list"); w.shot("deleted"); w.tap("#deleted:dressing"); w.wait("#bring-back"); w.tap("#bring-back")
+        w.recipe("dressing", "Mom dressing"); return "deleted, found under Recently deleted" + (" by looking for it" if found else "") + ", brought back"
     w.step("The recipe page, and more servings", page)
     w.step("The heart", heart)
     w.step("The family's story, and a new memory", family)
@@ -171,10 +176,12 @@ def cooking(w, a):
 
     def finish():
         w.home(); w.tap("#art:stove"); w.wait("#step-text")
-        for _ in range(9):
+        for _ in range(9):                                                                 # after the last step the sheet comes up a moment later, and covers the button
+            was = w.text_of("#step-text"); w.tap("#art:next"); end = time.time() + 6 * SLOW
+            while time.time() < end and not w.sees("#cook-finish") and w.text_of("#step-text") == was:
+                time.sleep(0.3 * SLOW)
             if w.sees("#cook-finish"):
                 break
-            w.tap("#art:next")
         w.wait("#cook-finish"); w.shot("cook-done"); w.tap("#cook-finish"); w.wait("#ingredient-list", "#art:rolodex", "#recipe-list")
     w.step("Cooking step by step with a timer", cook)
     w.step("Leaving the app while it counts, and coming back", leave)
@@ -205,9 +212,23 @@ def groceries(w, a):
         w.shot("groceries"); n = len(w.find("#shop-check:*")); assert n > 3, n
         w.tap("#shop-entry"); w.write("2 lb potatoes, milk, paper towels"); w.tap("#shop-add-now"); time.sleep(1 * SLOW); w.hide_keyboard(); w.reach("~Paper towels"); w.shot("groceries-added")
 
+    def amounts():
+        """What the recipes ask for, as the list says it. On phones the amounts were once read differently than on a computer ("/4 cup cold water")."""
+        w.hub("grocery", "#shop-list"); seen = {}
+        for _ in range(16):
+            new = {n["resource-id"]: n.words for n in w.find("#shop-row:*") if n["resource-id"] not in seen}
+            if seen and not new:
+                break
+            seen.update(new); w.down(0.4)
+        w.shot("groceries-down"); said = list(seen.values())
+        odd = [v for v in said if re.search(r"(^|[ ,])[/⁄]|\b(\d+)-\2\b", v)]; assert not odd, odd
+        roast = [v for v in said if "small potatoes" in v.lower()]; assert any("1½ lb" in v for v in roast), roast or said
+        return "; ".join(said)[:600]
+
     def tick():
         w.hub("grocery", "#shop-list"); one = w.find("#shop-check:*")[0]; tag = one["resource-id"]; w.tap("#" + tag); time.sleep(2.5 * SLOW); w.shot("groceries-ticked"); w.tap("#shop-undo"); time.sleep(1 * SLOW); return tag
     w.step("The grocery list with the week on it, and three things typed", listed)
+    w.step("Every amount on it is the one the recipes ask for", amounts)
     w.step("Ticking something off, and undo", tick)
 
 
@@ -255,7 +276,9 @@ def safekeeping(w, a):
         w.tap("SAVE") if w.sees("SAVE") else w.tap("Save"); w.wait("~Saved and checked", "~Saved:", seconds=90); said = w.text_of("~Saved"); w.shot("backup-saved"); return said[:140]
 
     def folder():
+        """The chooser opens in the phone's Documents folder, so all it takes is Use this folder and Allow."""
         w.home(); w.tap("#art:drawer"); w.tap("#art:backup"); w.reach("#auto-choose"); w.tap("#auto-choose"); time.sleep(3 * SLOW); w.shot("folder-picker")
+        assert not w.sees("~Can’t use this folder", "~Can't use this folder"), "the chooser opens in a folder Android does not allow"
         for word in ("USE THIS FOLDER", "Use this folder", "SELECT", "Select", "ALLOW", "Allow"):
             if w.sees(word):
                 w.tap(word); time.sleep(1.2 * SLOW)

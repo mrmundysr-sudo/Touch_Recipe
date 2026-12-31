@@ -78,7 +78,7 @@ class RealPhoneTest {
             val words = PDFTextStripper().getText(d); val fonts = d.pages.flatMap { p -> p.resources.fontNames.map { p.resources.getFont(it) } }.map { "${it.name} (${it.subType})" }.distinct()
             note("roast.pdf: ${pdf.length() / 1024} KB, ${leaves.size} pages, $took ms; fonts: $fonts"); note("words in the file: ${words.replace('\n', ' ').take(400)}")
             val text = words.replace(Regex("\\s+"), " ")
-            for (w in listOf("From Grandma Rose, since 1962", "1 Season the roast and sear it", "Don’t lift the lid.", "every Sunday after church", "Rose’s kitchen, 1962", "1½ cups beef broth", "From the kitchen of Rose")) assertTrue("“$w” can be searched and copied", text.contains(w))
+            for (w in listOf("From Grandma Rose, since 1962", "1 Season the roast and sear it", "Don’t lift the lid.", "every Sunday after church", "Rose’s kitchen, 1962", "1½ cups beef broth", "From the kitchen of Rose", "PREP", "COOK", "SERVES")) assertTrue("“$w” can be searched and copied", text.contains(w))
             assertTrue("every letter comes from a real font: $fonts", fonts.none { "Type3" in it } && fonts.size <= 7); assertEquals("Sunday Pot Roast", d.documentInformation.title)
             // the gaps between words are as even as the font makes them, whatever the system does with whole pixels
             val gaps = ArrayList<Float>(); object : PDFTextStripper() {

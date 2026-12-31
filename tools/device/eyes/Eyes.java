@@ -63,9 +63,17 @@ public class Eyes extends Instrumentation {
 
     private static float f(String s) { return Float.parseFloat(s); }
 
-    private void fresh() {   // nodes are remembered between looks; every look here starts from nothing
+    private boolean clean;
+    /** Nodes are remembered between looks; every look here starts from nothing. The way to forget them has another name on Android 13 than before and after. */
+    private void fresh() {
+        clean = true;
         try { UiAutomation.class.getMethod("clearCache").invoke(ui); return; } catch (Throwable ignored) { }
-        try { Class<?> c = Class.forName("android.view.accessibility.AccessibilityInteractionClient"); Object o = c.getMethod("getInstance").invoke(null); c.getMethod("clearCache").invoke(o); } catch (Throwable ignored) { }
+        try {
+            Class<?> c = Class.forName("android.view.accessibility.AccessibilityInteractionClient"); Object o = c.getMethod("getInstance").invoke(null);
+            try { c.getMethod("clearCache").invoke(o); } catch (NoSuchMethodException e) { c.getMethod("clearCache", int.class).invoke(o, UiAutomation.class.getMethod("getConnectionId").invoke(ui)); }
+            return;
+        } catch (Throwable t) { android.util.Log.w("EYES", "asking for every node anew", t); }
+        clean = false;
     }
 
     private String look() {
@@ -79,7 +87,7 @@ public class Eyes extends Instrumentation {
     }
 
     private void node(AccessibilityNodeInfo n, StringBuilder b, int depth) {
-        if (depth > 90) return;
+        if (depth > 90 || !clean && !n.refresh()) return;
         if (n.isVisibleToUser()) {
             Rect r = new Rect(); n.getBoundsInScreen(r);
             b.append("<node");
@@ -111,7 +119,7 @@ public class Eyes extends Instrumentation {
     private long bestSize;
 
     private void pressable(AccessibilityNodeInfo n, int x, int y, int depth) {
-        if (depth > 90) return;
+        if (depth > 90 || !clean && !n.refresh()) return;
         Rect r = new Rect(); n.getBoundsInScreen(r); long size = (long) r.width() * r.height();
         if (n.isVisibleToUser() && r.contains(x, y) && size < bestSize && n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)) { best = n; bestSize = size; }
         for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); if (c != null) pressable(c, x, y, depth + 1); }

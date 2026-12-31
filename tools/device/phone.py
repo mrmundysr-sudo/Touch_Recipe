@@ -130,13 +130,18 @@ class Phone:
         self.eyes.ask(f"press {int(x)} {int(y)}")
         time.sleep(0.5 * SLOW)
 
+    def floor(self, nodes, box):
+        """Where the page ends for this thing: above the bar with the buttons, unless it is one of them."""
+        bar = [n.box for n in nodes if n.get("resource-id") == "pinned-bar"]
+        return bar[0][1] if bar and box[1] < bar[0][1] else self.h
+
     def tap(self, what, seconds=25, nth=0):
         end = time.time() + seconds * SLOW
         while True:
-            found = self.find(what)
+            nodes = self.nodes(); found = self.find(what, nodes)
             if len(found) > nth:
                 l, t, r, b = found[nth].box
-                t, b = max(t, 0), min(b, self.h)
+                t, b = max(t, 0), min(b, self.floor(nodes, found[nth].box))
                 if b - t >= 8 and t < self.h - 12:
                     self.at((l + r) / 2, (t + b) / 2)
                     return found[nth]
@@ -159,10 +164,10 @@ class Phone:
         """Scrolls down until it can be seen clear of the bottom edge. What is pinned there, or stands at the end of the page, counts as soon as scrolling no longer moves it."""
         was = None
         for _ in range(tries):
-            found = self.find(what); box = found[0].box if found else None
-            if box and self.h * 0.05 < box[1] and box[3] < self.h * 0.9:
+            nodes = self.nodes(); found = self.find(what, nodes); box = found[0].box if found else None; floor = self.floor(nodes, box) if box else self.h
+            if box and self.h * 0.05 < box[1] and box[3] < min(self.h * 0.9, floor):
                 return found[0]
-            if box and box == was and box[1] >= 0 and box[3] <= self.h:
+            if box and box == was and box[1] >= 0 and box[1] < floor - 20 and box[3] <= self.h:
                 return found[0]
             was = box
             self.up(0.25) if box and box[1] <= self.h * 0.05 else self.down(0.3, at)
@@ -175,6 +180,7 @@ class Phone:
             if i:
                 self.key(66)
             if part:
+                time.sleep(0.7 * SLOW)                                                    # the keyboard has just been asked for; a key that arrives before it is written twice, by it and by the app
                 self.eyes.ask("type " + part)
         time.sleep(0.5 * SLOW)
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# What the virtual phone in .github/workflows/device-walk.yml does. $1: walk | upgrade | measure; after walk: the areas to go through. The files are in ./built.
+# What the virtual phone in .github/workflows/device-walk.yml does. $1: walk | upgrade | measure | engines; after walk: the areas to go through. The files are in ./built.
 # MODE changes the phone first: dark, large (Android's text at 150 percent), tablet, tablet-wide (lying on its side).
 set -u
 export ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}; P=com.mundymorning.touchrecipe
@@ -26,14 +26,21 @@ walk)
     timeout 60 adb logcat -d > log.txt; grep -E "$P" log.txt | grep -E " [EF] " | cut -c1-260 | sort | uniq -c | sort -rn | head -40
     echo "ML Kit said:"; grep -iE "mlkit|firebase|datatransport|clearcut" log.txt | cut -c1-200 | sort | uniq -c | sort -rn | head -12
     timeout 60 adb logcat -d -b events | grep am_crash | cut -c1-260 | tail -5
-    grep -E "lowmemorykiller|lmkd|ANR in|Watchdog|system_server.*died" log.txt | cut -c1-220 | tail -12
+    grep -E "lowmemorykiller|lmkd|ANR in|Watchdog|system_server.*died|Timeout waiting for IME" log.txt | cut -c1-220 | tail -12
     python3 tools/device/pictures.py print shots 1000 ;;
 upgrade)
     bash tools/device/upgrade.sh built/old.apk built/old-test.apk built/new.apk built/new-test.apk; ok=$?
     adb logcat -c; adb shell am instrument -w -e class $P.RealPhoneTest $P.debug.test/androidx.test.runner.AndroidJUnitRunner | tee real.txt | cut -c1-900; grep -q '^OK (' real.txt || ok=1
     adb logcat -d -s REAL | grep REAL | cut -c1-300 ;;
+engines)                                                                                                                      # the tests of everything that reads and reckons, on a phone: its text patterns are not Java's
+    adb install -r -g built/old.apk; adb install -r -g built/old-test.apk; adb shell am instrument -w -e class $P.Amounts151 $P.debug.test/androidx.test.runner.AndroidJUnitRunner | tail -3; adb logcat -d -s AMOUNTS | grep AMOUNTS | cut -c1-200
+    adb uninstall $P.debug.test; adb uninstall $P.debug; adb install -r -g built/new.apk || exit 1; adb install -r -g built/new-test.apk || exit 1
+    for part in core shop; do
+        timeout 600 adb shell am instrument -w -e package $P.$part $P.debug.test/androidx.test.runner.AndroidJUnitRunner > engines.txt; grep -E "^(OK|FAILURES|Tests run|[0-9]+\) )" engines.txt; grep -A3 -E "^[0-9]+\) " engines.txt | cut -c1-300 | head -60
+        grep -q '^OK (' engines.txt || ok=1
+    done ;;
 measure)
-    adb install -r -g built/eyes.apk; adb install -r built/old-release.apk || exit 1; adb install -r built/app-preview.apk || exit 1
+    adb install -r built/old-release.apk || exit 1; adb install -r built/app-preview.apk || exit 1
     timeout 1200 python3 tools/device/measure.py $P $P.preview; ok=$?; ls -l built/old-release.apk built/app-preview.apk ;;
 esac
 gone; echo "RESULT $1 ${*:2} $ok"; exit $ok
