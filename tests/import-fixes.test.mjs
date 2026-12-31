@@ -87,6 +87,19 @@ test('wrapped lines: continuation rules', () => {
   const plain = Text.parse('Stew\nIngredients\n2 carrots\nDirections\nPreheat oven to 350\nMix dry ingredients\nBake 20 min').recipe.directions.map((d) => d.text);
   assert.equal(plain.length, 3, 'unpunctuated steps that each start a sentence are not glued together');
 });
+/** Printed pages keep "5 minutes" on one line, so the next line often begins with a number. It is still the same step. (Kotlin: ImportFixesTest) */
+const WRAPPED = [
+  [['Season the roast and sear it on all sides,', '5 minutes per side.'], ['Season the roast and sear it on all sides, 5 minutes per side.']],
+  [['Cover and simmer gently', '20 minutes more.', 'Serve warm.'], ['Cover and simmer gently 20 minutes more.', 'Serve warm.']],
+  [['Bake the cobbler', '1 1/2 hours, or until golden', 'Let it cool'], ['Bake the cobbler 1½ hours, or until golden', 'Let it cool']],
+  [['Roast the carrots and potatoes', '35–40 minutes.', 'Heat the oven', '350°F. Grease a pan.'], ['Roast the carrots and potatoes 35–40 minutes.', 'Heat the oven 350°F. Grease a pan.']],
+  [['Stir in the salt, the pepper,', 'Parmesan and basil.', 'Roll the dough', '1/4 inch thick'], ['Stir in the salt, the pepper, Parmesan and basil.', 'Roll the dough ¼ inch thick']],
+  [['Fry the onions,', 'For the sauce:', 'Whisk the broth and', '2 tbsp flour'], ['Fry the onions,', 'For the sauce', 'Whisk the broth and 2 tbsp flour']],
+  [['1. Chill the dough,', '2. Roll it out', '3. Bake 12 minutes'], ['Chill the dough,', 'Roll it out', 'Bake 12 minutes']],
+];
+test('a wrapped line that begins with a number stays in its step', () => {
+  for (const [lines, steps] of WRAPPED) assert.deepEqual(Text.parse(`Stew\nIngredients\n2 carrots\nDirections\n${lines.join('\n')}`).recipe.directions.map((d) => d.text), steps);
+});
 
 // ---------- 4. damaged text layer ----------
 test('looksGarbled flags web-font ligature damage but not ordinary text', () => {

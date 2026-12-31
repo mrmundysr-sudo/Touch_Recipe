@@ -89,17 +89,24 @@ export function looksLikeIngredient(line) {
 }
 const endsLikeSentence = (t) => t.endsWith('.') && t.split(' ').length > 8;
 
-/** Joins wrapped lines into steps. A line continues the previous one when that one has no sentence ending and it starts like a continuation
- *  (lowercase, an opening bracket or a comma); lines that carried their own bullet or number always start a new step. */
+/** Joins wrapped lines into steps. A line continues the previous one when that one has no sentence ending and either stops on a comma or a word
+ *  no sentence ends on, or this one starts like a continuation; lines that carried their own bullet or number always start a new step. */
 // words a sentence cannot end on: a line that stops on one continues on the next line, even when that line starts with a number
 const DANGLING = /\b(?:at|to|for|in|on|of|and|or|the|a|an|with|until|about|into|than|by|from|over|under|every|each|around|between)$/i;
+// words no step ends on, whatever the next line starts with
+const STUCK = /\b(?:the|a|an|and|or|of|with|at|into|from|than|until|between)$/i;
+// "20 minutes more.", "350°F", "1/4 inch thick": how long, how hot or how thick is never the beginning of a step
+const HOW_LONG = /^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–—-]*(?:(?:to|or|more|full|additional)\s+[\d\s./⁄¼½¾⅐-⅞–—-]*)*(?:[°º]|(?:degrees?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|inch(?:es)?|times)\b)/i;
+/** Is this line the rest of the one above it? */
+export function continues(prev, text) {
+  if (/[.!?:]$/.test(prev)) return false;   // a semicolon is a clause break, not the end of a step
+  return /^[a-z(\[,;)]/.test(text) || (/[,;]$/.test(prev) || STUCK.test(prev) ? !namesAPart(text, { open: true }) : HOW_LONG.test(text) || (/^[\d¼½¾⅐-⅞]/.test(text) && DANGLING.test(prev)));
+}
 function mergeWrapped(items) {
   const out = [];
   for (const { text, mark } of items) {
     const prev = out[out.length - 1];
-    const open = prev !== undefined && !/[.!?:]$/.test(prev);   // a semicolon is a clause break, not the end of a step
-    const joins = /^[a-z(\[,;)]/.test(text) || (/^[\d¼½¾⅐-⅞]/.test(text) && DANGLING.test(prev ?? ''));
-    if (!mark && open && joins) out[out.length - 1] = prev.endsWith('-') && /^[a-z]/.test(text) ? prev.slice(0, -1) + text : `${prev} ${text}`;
+    if (!mark && prev !== undefined && continues(prev, text)) out[out.length - 1] = prev.endsWith('-') && /^[a-z]/.test(text) ? prev.slice(0, -1) + text : `${prev} ${text}`;
     else out.push(text);
   }
   return out;

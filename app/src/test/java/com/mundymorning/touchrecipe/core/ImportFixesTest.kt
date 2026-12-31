@@ -104,6 +104,19 @@ class ImportFixesTest {
         assertEquals(3, TextRecipeParser.parse("Stew\nIngredients\n2 carrots\nDirections\nPreheat oven to 350\nMix dry ingredients\nBake 20 min").recipe.directions.size)
     }
 
+    /** Printed pages keep "5 minutes" on one line, so the next line often begins with a number. It is still the same step. (iPhone: tests/import-fixes.test.mjs) */
+    @Test fun aWrappedLineThatBeginsWithANumberStaysInItsStep() {
+        val wrapped = listOf(
+            listOf("Season the roast and sear it on all sides,", "5 minutes per side.") to listOf("Season the roast and sear it on all sides, 5 minutes per side."),
+            listOf("Cover and simmer gently", "20 minutes more.", "Serve warm.") to listOf("Cover and simmer gently 20 minutes more.", "Serve warm."),
+            listOf("Bake the cobbler", "1 1/2 hours, or until golden", "Let it cool") to listOf("Bake the cobbler 1½ hours, or until golden", "Let it cool"),
+            listOf("Roast the carrots and potatoes", "35–40 minutes.", "Heat the oven", "350°F. Grease a pan.") to listOf("Roast the carrots and potatoes 35–40 minutes.", "Heat the oven 350°F. Grease a pan."),
+            listOf("Stir in the salt, the pepper,", "Parmesan and basil.", "Roll the dough", "1/4 inch thick") to listOf("Stir in the salt, the pepper, Parmesan and basil.", "Roll the dough ¼ inch thick"),
+            listOf("Fry the onions,", "For the sauce:", "Whisk the broth and", "2 tbsp flour") to listOf("Fry the onions,", "For the sauce", "Whisk the broth and 2 tbsp flour"),
+            listOf("1. Chill the dough,", "2. Roll it out", "3. Bake 12 minutes") to listOf("Chill the dough,", "Roll it out", "Bake 12 minutes"))
+        for ((lines, steps) in wrapped) assertEquals(steps, TextRecipeParser.parse("Stew\nIngredients\n2 carrots\nDirections\n" + lines.joinToString("\n")).recipe.directions.map { it.text })
+    }
+
     @Test fun garbledTextLayersAreDetectedButOrdinaryTextIsNot() {
         assertTrue(TextRecipeParser.looksGarbled("Southern \"ied Chicken\nBy Paula Deen")); assertTrue(TextRecipeParser.looksGarbled("Di!iculty: Medium")); assertTrue(TextRecipeParser.looksGarbled("bad \uFFFD char"))
         assertFalse(TextRecipeParser.looksGarbled("Southern Fried Chicken\nDifficulty: Medium\nAdd \"extra\" hot sauce! Then serve.\n2 cups flour"))

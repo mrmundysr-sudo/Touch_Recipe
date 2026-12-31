@@ -312,14 +312,21 @@ object TextRecipeParser {
     /** A line that stops on one of these words continues on the next line, even when that line starts with a number. */
     private val dangling = Regex("""\b(?:at|to|for|in|on|of|and|or|the|a|an|with|until|about|into|than|by|from|over|under|every|each|around|between)$""", RegexOption.IGNORE_CASE)
     private val numberStart = Regex("""^[\d¼½¾⅐-⅞]""")
+    /** "20 minutes more.", "350°F", "1/4 inch thick": how long, how hot or how thick is never the beginning of a step. */
+    private val howLong = Regex("""^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–—-]*(?:(?:to|or|more|full|additional)\s+[\d\s./⁄¼½¾⅐-⅞–—-]*)*(?:[°º]|(?:degrees?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|inch(?:es)?|times)\b)""", RegexOption.IGNORE_CASE)
+    /** Words no step ends on, whatever the next line starts with. */
+    private val stuck = Regex("""\b(?:the|a|an|and|or|of|with|at|into|from|than|until|between)$""", RegexOption.IGNORE_CASE)
+    /** Is this line the rest of the one above it? A semicolon is a clause break, not the end of a step. */
+    fun continues(prev: String, text: String): Boolean = prev.last() !in ".!?:" && (continuation.containsMatchIn(text) ||
+        if (prev.last() in ",;" || stuck.containsMatchIn(prev)) !namesAPart(text, open = true) else howLong.containsMatchIn(text) || (numberStart.containsMatchIn(text) && dangling.containsMatchIn(prev)))
 
-    /** Joins wrapped lines into steps. A line continues the previous one when that one has no sentence ending and it starts like a
-     *  continuation (lowercase, an opening bracket or a comma); lines that carried their own bullet or number always start a new step. */
+    /** Joins wrapped lines into steps. A line continues the previous one when that one has no sentence ending and either stops on a comma or a
+     *  word no sentence ends on, or this one starts like a continuation; lines that carried their own bullet or number always start a new step. */
     private fun mergeWrapped(items: List<Pair<String, Boolean>>): List<String> {
         val out = mutableListOf<String>()
         for ((text, mark) in items) {
             val prev = out.lastOrNull()
-            if (!mark && prev != null && prev.last() !in ".!?:" && (continuation.containsMatchIn(text) || (numberStart.containsMatchIn(text) && dangling.containsMatchIn(prev))))
+            if (!mark && prev != null && continues(prev, text))
                 out[out.lastIndex] = if (prev.endsWith("-") && text.first().isLowerCase()) prev.dropLast(1) + text else "$prev $text"
             else out += text
         }

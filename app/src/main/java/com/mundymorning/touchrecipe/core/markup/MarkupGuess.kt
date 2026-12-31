@@ -21,10 +21,23 @@ object Cats {
 object MarkupGuess {
     private val I = RegexOption.IGNORE_CASE
     private val HEADING = Regex("""^\W*(ingredients?|directions?|instructions?|method|preparation|procedure|what you.?ll need|you will need|for the [a-z ,'-]{2,40}|notes?|tips?|steps?)\W*$""", I)
-    private val META = Regex("""^\W*(prep(aration)?( time)?|cook(ing)?( time)?|total( time)?|serves?|servings?|yields?|makes|oven|temperature)\b""", I)
+    // "Prep time 10 min", "Serves 4", "Ready in 20 minutes": time and servings. "Cook the rice for 15 minutes." and "Serve with rice." are steps
+    private const val HOW_MANY = """(?:(?:about|approx(?:imately|\.)?|around|up to|at least)\s*)?(?:[\d¼½¾⅐-⅞]|(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|half)\b|an?\s+(?:dozen|crowd|few)\b)"""
+    private val META = Regex("""^\W*(?:(?:active|inactive|hands[- ]on|prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|total|rest(?:ing)?|chill(?:ing)?|rising|marinating)\s+time\b|ready\s+in\s+$HOW_MANY|(?:serves|servings?|yields?|makes)\s*(?::|$HOW_MANY)|servings?\W*$)""", I)
+    private val TIME_LABEL = Regex("""^\W*(?:prep(?:aration)?|cook(?:ing)?|bake|chill|rest|total|time|oven|temp(?:erature)?)\s*:""", I)
+    private val TIME_UNIT = Regex("""minutes?|mins?\b|hours?|hrs?\b|[°º]|degrees?|serve|serving|\b(?:prep|cook|bake|total|oven)\b""", I)
+    private val TIME_TALK = Regex("""\b(?:prep|cook|bake|total|rest|chill|oven|temperature|temp|time|at|for|about|to|or|and|serves?|servings?|people|minutes?|mins?|hours?|hrs?|h|m|days?|degrees?|fahrenheit|celsius|f|c)\b""")
+    private val DIGITS = Regex("""[\d°º]+""")
+    /** "Prep 5 min", "350 degrees, 10 minutes": nothing but times, or a label in front of them. Among the steps it is part of a step. */
+    fun onlyTimes(t: String): Boolean = TIME_LABEL.containsMatchIn(t) ||
+        (t.any { it in '0'..'9' } && TIME_UNIT.containsMatchIn(t) && t.last() !in ".!" && t.lowercase().replace(DIGITS, " ").replace(TIME_TALK, "").none { it.isLetter() })
     private val JUNK = Regex("""(https?://|www\.|\.com\b|#\w|(^|\s)@\w|\bfollow\b|\bsubscribe\b|\bsponsored\b|\badd to cart\b|\bshop now\b|see more|view all|\bcomments?\b|\bshares?\b|\d+(\.\d+)?\s?[km]?\s+(likes|views)\b|\b\d+\s?(h|m|d|w|hr|min|mins|hours?|days?|weeks?)\s+ago\b|^\W*(like|reply|send|share|save)\W*$)""", I)
-    private val NUMBERED = Regex("""^\W*(step\s*)?\d{1,2}\s*[.):-]\s*\S""", I)
-    private val VERB_WORDS = listOf("add", "bake", "beat", "blend", "boil", "bring", "broil", "brown", "chill", "chop", "combine", "cook", "cover", "cream", "cut", "drain", "drizzle", "fold", "fry", "garnish", "grate", "grill", "heat", "knead", "let", "marinate", "mash", "melt", "mix", "place", "pour", "preheat", "put", "reduce", "remove", "rest", "roast", "roll", "saute", "sauté", "season", "serve", "set", "simmer", "slice", "spread", "sprinkle", "stir", "toss", "top", "transfer", "turn", "whisk", "wash", "dice", "mince", "rinse", "spoon", "layer", "repeat", "enjoy")
+    private val NUMBERED = Regex("""^\W*(?:step\s*)?\d{1,2}(?:\s*[.):](?!\d)|\s*-\s+(?!\d)|\s+-(?!\s*\d))\s*\S""", I)   // not "3-4 lb", "1.5 cups" or "2-inch"
+    private val COUNTED_NAME = Regex("""^\W*(?:one|two|three|four|five|half)-""", I)   // "Two-Cheese Baked Ziti" is a dish
+    private val SMALL_WORDS = setOf("with", "from", "and", "the", "of", "in", "on", "for", "to", "a", "an", "or", "de", "la", "al", "&")
+    /** "Roast Chicken with Lemon", "One-Pot Lasagna": written the way a dish is named. */
+    private fun named(t: String) = PictureGuess.titleLike(t) && t.none { it.isDigit() } && t.split(Regex("""[\s-]+""")).withIndex().all { (i, w) -> w.isNotEmpty() && (!w[0].isLowerCase() || (i > 0 && w in SMALL_WORDS)) }
+    private val VERB_WORDS = listOf("add", "bake", "beat", "blend", "boil", "bring", "broil", "brown", "chill", "chop", "combine", "cook", "cover", "cream(?! (?:cheese|of))", "cut", "drain", "drizzle", "fold", "fry", "garnish", "grate", "grill", "heat", "knead", "let", "marinate", "mash", "melt", "mix", "place", "pour", "preheat", "prep", "put", "reduce", "remove", "rest", "roast", "roll", "saute", "sauté", "season", "serve", "set", "simmer", "slice", "spread", "sprinkle", "stir", "toss", "top", "transfer", "turn", "whisk", "wash", "dice", "mince", "rinse", "spoon", "layer", "repeat", "enjoy", "arrange", "assemble", "brush", "crush", "discard", "dissolve", "divide", "fill", "flip", "form", "grease", "halve", "lay", "lift", "line", "lower", "pat(?! of)", "peel(?! of)", "press", "rub", "scoop", "scrape", "sear", "shape", "shred", "sift", "skim", "soak", "soften", "squeeze", "steam", "strain", "stuff", "trim", "tuck", "warm(?! (?:water|milk))")
     private val VERB_RE = Regex("""^\W*(?:then\s+)?(?:${VERB_WORDS.joinToString("|")})\b""", I)
 
     /** "blank" | "junk" | "heading" | "meta" | "step" | "ingredient" | "other" */
@@ -34,9 +47,11 @@ object MarkupGuess {
             t.isEmpty() -> "blank"
             JUNK.containsMatchIn(t) -> "junk"
             HEADING.matches(t) -> "heading"
-            META.containsMatchIn(t) -> "meta"
-            NUMBERED.containsMatchIn(t) || (VERB_RE.containsMatchIn(t) && t.length >= 18) -> "step"
-            TextRecipeParser.looksLikeIngredient(t) || PageScan.ingredientLike(t) -> "ingredient"
+            META.containsMatchIn(t) && t.length <= 90 -> "meta"
+            NUMBERED.containsMatchIn(t) -> "step"
+            onlyTimes(t) -> "meta"
+            VERB_RE.containsMatchIn(t) && t.length >= 18 && !named(t) -> "step"
+            (TextRecipeParser.looksLikeIngredient(t) || PageScan.ingredientLike(t)) && !(COUNTED_NAME.containsMatchIn(t) && named(t)) -> "ingredient"
             else -> "other"
         }
     }
@@ -103,19 +118,39 @@ object MarkupGuess {
         else -> null
     }
 
-    /** A category for each kept line, in reading order. A heading sets the section that follows; the first short line before any section is the title. */
+    private val NOTE_LINE = Regex("""^\W*(?:notes?|tips?|variations?|storage|make[- ]ahead)\s*[:–—-]""", I)
+    private val SHORT_FORM = Regex("""\b(?:tbsps?|tsps?|oz|lbs?|pkgs?|pt|qt|doz|c|t)\.$""", I)
+    /** An amount and nothing that sounds like a sentence. The dot of "2 tbsp." ends no sentence. */
+    private fun plainAmount(t: String) = t.last() !in ".!?" || SHORT_FORM.containsMatchIn(t)
+
+    /**
+     * A category for each kept line, in reading order. A heading sets the section that follows; the first short line before anything else is the
+     * title; lines that read like a step or an ingredient say so, and the rest of a wrapped line stays with its beginning. A line that is none
+     * of these stays in the section it is in. Without headings the first sentence after the ingredients begins the steps, and what stands
+     * before the ingredients is a note.
+     */
     fun catsForLines(texts: List<String>): List<String> {
-        var section: String? = null; var titled = false
-        return texts.map { text ->
-            val k = lineKind(text); val t = text.trim()
-            when {
-                k == "heading" -> { sectionOf(t)?.let { section = it }; section ?: "ingredients" }
-                k == "meta" -> "time"
-                k == "step" -> if (section == "notes") "notes" else "steps"
-                k == "ingredient" -> if (section == "notes") "notes" else "ingredients"
-                !titled && section == null && t.length <= 70 && !Regex("""[.!?]$""").containsMatchIn(t) -> { titled = true; "title" }
-                else -> section ?: "notes"
+        var section: String? = null; var titled = false; var flow: String? = null; var above: Pair<String, String>? = null
+        fun sort(t: String, k: String): String {
+            val over = above; val cooking = section == "steps" || (section == null && flow == "steps")
+            return when {
+                section == "notes" -> if (k == "meta" && !onlyTimes(t)) "time" else "notes"
+                NOTE_LINE.containsMatchIn(t) -> "notes"
+                !titled && section == null && flow == null && named(t) -> { titled = true; "title" }
+                k == "step" -> "steps"
+                over != null && (over.second == "steps" || over.second == "ingredients") && TextRecipeParser.continues(over.first, t) -> over.second
+                k == "meta" -> if (cooking && onlyTimes(t)) "steps" else "time"
+                k == "ingredient" && (!cooking || plainAmount(t)) -> "ingredients"
+                section != null -> section!!
+                flow != null -> if (flow == "ingredients" && (t.last() in ".!?" || t.split(Regex("""\s+""")).size >= 8)) "steps" else flow!!
+                !titled && t.length <= 70 && t.last() !in ".!?" -> { titled = true; "title" }
+                else -> "notes"
             }
+        }
+        return texts.map { text ->
+            val t = text.trim(); val k = lineKind(t)
+            if (k == "heading" || k == "blank") { sectionOf(t)?.let { section = it }; above = null; section ?: flow ?: if (k == "blank") "notes" else "ingredients" }
+            else sort(t, k).also { cat -> if (cat == "steps" || cat == "ingredients") flow = cat; above = t to cat }
         }
     }
 

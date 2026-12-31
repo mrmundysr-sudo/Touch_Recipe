@@ -2,10 +2,11 @@
 // boxes / category changes / swipes / erases, and the text handed to the importer. Synthetic pages only: no photos, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mergeReads } from '../www/js/engine/readmerge.js';
 import { resolve, assembleLines, linesOfIds, wordLook } from '../www/js/engine/recstate.js';
 import { plainDocument } from '../www/js/data/pages.js';
-import { catsForLines, guessBoxCategory } from '../www/js/engine/recipeguess.js';
+import { catsForLines, guessBoxCategory, lineKind } from '../www/js/engine/recipeguess.js';
 import { linesToText, resolve as resolveCats } from '../www/js/engine/livesel.js';
 import * as Text from '../www/js/engine/textparser.js';
 
@@ -24,6 +25,28 @@ test('first sort: headings set the section, the first short line is the title, m
   assert.deepEqual(catsForLines(RECIPE), ['title', 'time', 'time', 'ingredients', 'ingredients', 'ingredients', 'steps', 'steps', 'steps', 'notes', 'notes']);
   assert.deepEqual(catsForLines(['Ingredients', '1 cup flour', 'For the sauce', '2 eggs']), ['ingredients', 'ingredients', 'ingredients', 'ingredients'], 'a sub-heading keeps the section');
   assert.deepEqual(catsForLines(['Method', 'Mix well and set aside for ten minutes until it thickens.', 'then stir again']), ['steps', 'steps', 'steps'], 'a wrapped line stays in its section');
+});
+
+/** Twenty-four invented recipes in many styles, as they come from a pasted text and from a narrow photo, with and without headings. (Kotlin: SortingTest) */
+const SORTING = JSON.parse(readFileSync(new URL('./fixtures/sorting.json', import.meta.url))).recipes;
+const wrapped = (t, n) => t.split(' ').reduce((out, w) => { const l = out[out.length - 1]; if (out.length && `${l} ${w}`.length <= n) out[out.length - 1] = `${l} ${w}`; else out.push(w); return out; }, []);
+test('first sort: every line of recipes in many styles goes where it belongs', () => {
+  assert.equal(SORTING.length, 24); const wrong = [];
+  for (const r of SORTING) for (const width of [999, 42]) for (const heads of [true, false]) {
+    const of = (list, cat) => list.flatMap((t) => wrapped(t, width).map((l) => [l, cat]));
+    const lines = [[r.title, 'title'], ...r.times.map((t) => [t, 'time']), ...(heads ? [['Ingredients', 'ingredients']] : []), ...of(r.ingredients, 'ingredients'), ...(heads ? [['Directions', 'steps']] : []), ...of(r.steps, 'steps')];
+    const got = catsForLines(lines.map(([t]) => t)); lines.forEach(([t, want], i) => { if (got[i] !== want) wrong.push(`${r.title} (${width}${heads ? '' : ', no headings'}): “${t}” is ${want}, not ${got[i]}`); });
+  }
+  assert.deepEqual(wrong, []);
+});
+test('first sort: what looks like a time, a step number or a title and is none', () => {
+  const kinds = { step: ['Cook the rice for 15 minutes.', 'Prep the vegetables the night before.', '1. Mix', '2) Fold in the berries', '3 - Bake', 'Step 4: Cool on a rack', 'Cream butter and sugar until light.'],
+    ingredient: ['3-4 lb chuck roast', '1.5 cups milk', '2-inch piece ginger', '3 - 4 carrots', '1 1/2 tsp salt', '½ cup oats'],
+    meta: ['Prep 5 min', 'Prep time: 10 minutes', 'Cook: 45 min', 'Serves 4 to 6', 'Servings: 4', 'Makes 12 muffins', 'Yield: 1 loaf', 'Ready in 20 minutes', '350 degrees, 10 minutes', 'Oven: 425°F', 'Chill time 2 hours'],
+    other: ['Serve cold.', 'Makes a fine present for the neighbors', 'Total Fat 18g 23%', 'Roast Chicken with Lemon', 'Two-Cheese Baked Ziti', 'Cooking runs in the family'] };
+  for (const [kind, lines] of Object.entries(kinds)) for (const l of lines) assert.equal(lineKind(l), kind, l);
+  assert.deepEqual(catsForLines(['Directions', 'Bake', '20 minutes', 'Note: it keeps for a week.', 'Cool on a rack.']), ['steps', 'steps', 'steps', 'notes', 'steps']);
+  assert.deepEqual(catsForLines(['', 'Tomato Soup', '', 'Our rainy day soup since 1980.', '2 cans tomatoes']), ['notes', 'title', 'notes', 'notes', 'ingredients'], 'an empty line is no title, and what is said before the ingredients is a note');
 });
 
 test('box guess: reads the lines in the box', () => {

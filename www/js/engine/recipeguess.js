@@ -2,14 +2,24 @@
 // else is left as the original picture. The person's swipe is the final word: this guess only decides what is drawn first.
 // Pure logic: no DOM.
 import { ingredientLike } from './pagescan.js';
-import { looksLikeIngredient } from './textparser.js';
+import { looksLikeIngredient, continues } from './textparser.js';
 import { guessCategory } from './livesel.js';
 
 const HEADING = /^\W*(ingredients?|directions?|instructions?|method|preparation|procedure|what you.?ll need|you will need|for the [a-z ,'-]{2,40}|notes?|tips?|steps?)\W*$/i;
-const META = /^\W*(prep(aration)?( time)?|cook(ing)?( time)?|total( time)?|serves?|servings?|yields?|makes|oven|temperature)\b/i;
+// "Prep time 10 min", "Serves 4", "Ready in 20 minutes": time and servings. "Cook the rice for 15 minutes." and "Serve with rice." are steps
+const HOW_MANY = '(?:(?:about|approx(?:imately|\\.)?|around|up to|at least)\\s*)?(?:[\\d¼½¾⅐-⅞]|(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|half)\\b|an?\\s+(?:dozen|crowd|few)\\b)';
+const META = new RegExp(`^\\W*(?:(?:active|inactive|hands[- ]on|prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|total|rest(?:ing)?|chill(?:ing)?|rising|marinating)\\s+time\\b|ready\\s+in\\s+${HOW_MANY}|(?:serves|servings?|yields?|makes)\\s*(?::|${HOW_MANY})|servings?\\W*$)`, 'i');
+const TIME_LABEL = /^\W*(?:prep(?:aration)?|cook(?:ing)?|bake|chill|rest|total|time|oven|temp(?:erature)?)\s*:/i;
+const TIME_UNIT = /minutes?|mins?\b|hours?|hrs?\b|[°º]|degrees?|serve|serving|\b(?:prep|cook|bake|total|oven)\b/i;
+const TIME_TALK = /\b(?:prep|cook|bake|total|rest|chill|oven|temperature|temp|time|at|for|about|to|or|and|serves?|servings?|people|minutes?|mins?|hours?|hrs?|h|m|days?|degrees?|fahrenheit|celsius|f|c)\b/g;
+/** "Prep 5 min", "350 degrees, 10 minutes": nothing but times, or a label in front of them. Among the steps it is part of a step. */
+export function onlyTimes(t) {
+  if (TIME_LABEL.test(t)) return true;
+  return /\d/.test(t) && TIME_UNIT.test(t) && !/[.!]$/.test(t) && !/\p{L}/u.test(t.toLowerCase().replace(/[\d°º]+/g, ' ').replace(TIME_TALK, ''));
+}
 const JUNK = /(https?:\/\/|www\.|\.com\b|#\w|(^|\s)@\w|\bfollow\b|\bsubscribe\b|\bsponsored\b|\badd to cart\b|\bshop now\b|see more|view all|\bcomments?\b|\bshares?\b|\d+(\.\d+)?\s?[km]?\s+(likes|views)\b|\b\d+\s?(h|m|d|w|hr|min|mins|hours?|days?|weeks?)\s+ago\b|^\W*(like|reply|send|share|save)\W*$)/i;
-const NUMBERED = /^\W*(step\s*)?\d{1,2}\s*[.):-]\s*\S/i;
-const VERBS = ['add', 'bake', 'beat', 'blend', 'boil', 'bring', 'broil', 'brown', 'chill', 'chop', 'combine', 'cook', 'cover', 'cream', 'cut', 'drain', 'drizzle', 'fold', 'fry', 'garnish', 'grate', 'grill', 'heat', 'knead', 'let', 'marinate', 'mash', 'melt', 'mix', 'place', 'pour', 'preheat', 'put', 'reduce', 'remove', 'rest', 'roast', 'roll', 'saute', 'sauté', 'season', 'serve', 'set', 'simmer', 'slice', 'spread', 'sprinkle', 'stir', 'toss', 'top', 'transfer', 'turn', 'whisk', 'wash', 'dice', 'mince', 'rinse', 'spoon', 'layer', 'repeat', 'enjoy'];
+const NUMBERED = /^\W*(?:step\s*)?\d{1,2}(?:\s*[.):](?!\d)|\s*-\s+(?!\d)|\s+-(?!\s*\d))\s*\S/i;   // not "3-4 lb", "1.5 cups" or "2-inch"
+const VERBS = ['add', 'bake', 'beat', 'blend', 'boil', 'bring', 'broil', 'brown', 'chill', 'chop', 'combine', 'cook', 'cover', 'cream(?! (?:cheese|of))', 'cut', 'drain', 'drizzle', 'fold', 'fry', 'garnish', 'grate', 'grill', 'heat', 'knead', 'let', 'marinate', 'mash', 'melt', 'mix', 'place', 'pour', 'preheat', 'prep', 'put', 'reduce', 'remove', 'rest', 'roast', 'roll', 'saute', 'sauté', 'season', 'serve', 'set', 'simmer', 'slice', 'spread', 'sprinkle', 'stir', 'toss', 'top', 'transfer', 'turn', 'whisk', 'wash', 'dice', 'mince', 'rinse', 'spoon', 'layer', 'repeat', 'enjoy', 'arrange', 'assemble', 'brush', 'crush', 'discard', 'dissolve', 'divide', 'fill', 'flip', 'form', 'grease', 'halve', 'lay', 'lift', 'line', 'lower', 'pat(?! of)', 'peel(?! of)', 'press', 'rub', 'scoop', 'scrape', 'sear', 'shape', 'shred', 'sift', 'skim', 'soak', 'soften', 'squeeze', 'steam', 'strain', 'stuff', 'trim', 'tuck', 'warm(?! (?:water|milk))'];
 const VERB_RE = new RegExp(`^\\W*(?:then\\s+)?(?:${VERBS.join('|')})\\b`, 'i');
 
 export const isJunk = (t) => JUNK.test(t);
@@ -50,14 +60,19 @@ export function looksLikeCredit(t) {
   return w.length >= 2 && w.length <= 6 && w.every((x) => cap(x) || /^(&|and|de|van|von|la|le)$/i.test(x));
 }
 
+/** "Roast Chicken with Lemon", "One-Pot Lasagna": written the way a dish is named. */
+const named = (t) => titleLike(t) && !/\d/.test(t) && t.split(/[\s-]+/).every((w, i) => /^\P{Ll}/u.test(w) || (i > 0 && /^(?:with|from|and|the|of|in|on|for|to|a|an|or|de|la|al|&)$/.test(w)));
+
 export function lineKind(text) {
   const t = String(text || '').trim();
   if (!t) return 'blank';
   if (JUNK.test(t)) return 'junk';
   if (HEADING.test(t)) return 'heading';
-  if (META.test(t)) return 'meta';
-  if (NUMBERED.test(t) || (VERB_RE.test(t) && t.length >= 18)) return 'step';
-  if (looksLikeIngredient(t) || ingredientLike(t)) return 'ingredient';
+  if (META.test(t) && t.length <= 90) return 'meta';
+  if (NUMBERED.test(t)) return 'step';
+  if (onlyTimes(t)) return 'meta';
+  if (VERB_RE.test(t) && t.length >= 18 && !named(t)) return 'step';
+  if ((looksLikeIngredient(t) || ingredientLike(t)) && !(/^\W*(?:one|two|three|four|five|half)-/i.test(t) && named(t))) return 'ingredient';   // "Two-Cheese Baked Ziti" is a dish
   return 'other';
 }
 
@@ -137,21 +152,37 @@ export function guessRecipe(doc, { gap = 4, written = false } = {}) {
 /** Which part of the recipe a heading line starts ("Ingredients" → ingredients), or null for a sub-heading ("For the sauce"). */
 const sectionOf = (t) => (/ingredient|what you.?ll need|you will need/i.test(t) ? 'ingredients' : /direction|instruction|method|preparation|procedure|steps?\b/i.test(t) ? 'steps' : /\b(notes?|tips?)\b/i.test(t) ? 'notes' : null);
 
+const NOTE_LINE = /^\W*(?:notes?|tips?|variations?|storage|make[- ]ahead)\s*[:–—-]/i;
+/** An amount and nothing that sounds like a sentence. The dot of "2 tbsp." ends no sentence. */
+const plainAmount = (t) => !/[.!?]$/.test(t) || /\b(?:tbsps?|tsps?|oz|lbs?|pkgs?|pt|qt|doz|c|t)\.$/i.test(t);
+
 /**
- * A category for each of the kept lines, in reading order (texts = the lines' text). A heading sets the section that follows it; the
- * first short line before any section is the title; lines that read like a step or an ingredient say so; a line that is neither
- * stays in the section it is in (a wrapped line carries on its item) and, before any section, is a note.
+ * A category for each of the kept lines, in reading order (texts = the lines' text). A heading sets the section that follows it; the first
+ * short line before anything else is the title; lines that read like a step or an ingredient say so, and the rest of a wrapped line stays with
+ * its beginning. A line that is none of these stays in the section it is in. Without headings the first sentence after the ingredients
+ * begins the steps, and what stands before the ingredients is a note.
  */
 export function catsForLines(texts) {
-  let section = null, titled = false;
+  let section = null, titled = false, flow = null, above = null;
+  const sort = (t, k) => {
+    if (section === 'notes') return k === 'meta' && !onlyTimes(t) ? 'time' : 'notes';
+    if (NOTE_LINE.test(t)) return 'notes';
+    if (!titled && !section && !flow && named(t)) { titled = true; return 'title'; }
+    if (k === 'step') return 'steps';
+    if (above && (above.cat === 'steps' || above.cat === 'ingredients') && continues(above.text, t)) return above.cat;
+    const cooking = section === 'steps' || (!section && flow === 'steps');
+    if (k === 'meta') return cooking && onlyTimes(t) ? 'steps' : 'time';
+    if (k === 'ingredient' && (!cooking || plainAmount(t))) return 'ingredients';
+    if (section) return section;
+    if (flow) return flow === 'ingredients' && (/[.!?]$/.test(t) || t.split(/\s+/).length >= 8) ? 'steps' : flow;
+    if (!titled && t.length <= 70 && !/[.!?]$/.test(t)) { titled = true; return 'title'; }
+    return 'notes';
+  };
   return texts.map((text) => {
-    const k = lineKind(text); const t = String(text || '').trim();
-    if (k === 'heading') { const s = sectionOf(t); if (s) section = s; return section || 'ingredients'; }
-    if (k === 'meta') return 'time';
-    if (k === 'step') return section === 'notes' ? 'notes' : 'steps';
-    if (k === 'ingredient') return section === 'notes' ? 'notes' : 'ingredients';
-    if (!titled && !section && t.length <= 70 && !/[.!?]$/.test(t)) { titled = true; return 'title'; }
-    return section || 'notes';
+    const t = String(text || '').trim(), k = lineKind(t);
+    if (k === 'heading' || k === 'blank') { const s = sectionOf(t); if (s) section = s; above = null; return section || flow || (k === 'blank' ? 'notes' : 'ingredients'); }
+    const cat = sort(t, k); if (cat === 'steps' || cat === 'ingredients') flow = cat; above = { text: t, cat };
+    return cat;
   });
 }
 
