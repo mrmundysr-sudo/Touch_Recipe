@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
+import com.mundymorning.touchrecipe.core.kitchen.StillLife
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.Category
 import com.mundymorning.touchrecipe.core.model.Recipe
@@ -56,11 +57,13 @@ data class Shelving(val query: String = "", val category: String? = null, val fa
 }
 
 class CollectionViewModel(private val c: AppContainer, query: String = "") : ViewModel() {
-    val want = MutableStateFlow(Shelving(query = query, sort = runCatching { Sort.valueOf(c.prefs.sortOrder) }.getOrDefault(Sort.RECENT)))
+    /** What the page shows of the wish, at once: a search field whose words come back through a flow doubles or drops letters under a fast keyboard. */
+    var want by mutableStateOf(Shelving(query = query, sort = runCatching { Sort.valueOf(c.prefs.sortOrder) }.getOrDefault(Sort.RECENT))); private set
+    private val wanted = MutableStateFlow(want)
     val all = c.repo.recipes()
     val categories = c.repo.categories()
-    val visible = combine(all, categories, want) { r, cats, w -> RecipeSearch.filter(r, cats, w.query, w.category, w.favorites, w.sort, w.family) }.flowOn(Dispatchers.Default)
-    fun show(w: Shelving) { if (w.sort != want.value.sort) c.prefs.sortOrder = w.sort.name; want.value = w }
+    val visible = combine(all, categories, wanted) { r, cats, w -> RecipeSearch.filter(r, cats, w.query, w.category, w.favorites, w.sort, w.family) }.flowOn(Dispatchers.Default)
+    fun show(w: Shelving) { if (w.sort != want.sort) c.prefs.sortOrder = w.sort.name; want = w; wanted.value = w }
 }
 
 fun minutesLabel(m: Int?): String? = m?.let { if (it >= 60) "${it / 60} hr" + (if (it % 60 != 0) " ${it % 60} min" else "") else "$it min" }
@@ -78,7 +81,7 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, q
     val all by vm.all.collectAsState(initial = null)
     val cats by vm.categories.collectAsState(initial = emptyList())
     val visible by vm.visible.collectAsState(initial = null)
-    val want by vm.want.collectAsState()
+    val want = vm.want
     val deleted by remember { c.repo.deletedRecipes() }.collectAsState(initial = emptyList())
     val books by remember { c.repo.cookbooks() }.collectAsState(emptyList())
     var searchOpen by rememberSaveable { mutableStateOf(openSearch) }
@@ -106,12 +109,16 @@ fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, q
     val shelf: @Composable (Modifier, Boolean, Dp) -> Unit = { m, wide, foot ->
         val list = visible
         Column(m) {
-            if (searchOpen) SearchField(want.query, { vm.show(want.copy(query = it)) }, "Title, ingredient, person, place…", Modifier.padding(top = 2.dp, bottom = 4.dp), tag = "search-field", focus = want.query.isEmpty())
+            if (searchOpen) SearchField(want.query, { vm.show(vm.want.copy(query = it)) }, "Title, ingredient, person, place…", Modifier.padding(top = 2.dp, bottom = 4.dp), tag = "search-field", focus = want.query.isEmpty())
             if (list != null && !all.isNullOrEmpty()) ShelfHeader(list.size, want, tabCats) { filters = true }
             when {
                 all == null || list == null -> Unit   // read in a few milliseconds: an empty shelf must never flash by
-                all!!.isEmpty() -> EmptyShelf(Modifier.weight(1f), "Your Rolodex is ready", "Found a recipe online? Paste its web address and it writes itself down, photo and all. A photo of an old card, a PDF or your own words work too.", "Add the first recipe", Glyph.Plus, add)
-                list.isEmpty() -> EmptyShelf(Modifier.weight(1f), "No recipes match", if (want.query.isNotBlank()) "Nothing here mentions “${want.query.trim()}”." else "No recipe is filed here yet.", "Show all recipes", null) { vm.show(Shelving(sort = want.sort)) }
+                all!!.isEmpty() -> EmptyShelf(Modifier.weight(1f), "Your Rolodex is ready", "Found a recipe online? Paste its web address and it writes itself down, photo and all. A photo of an old card, a PDF or your own words work too.", "Add the first recipe", Glyph.Plus, onAction = add)
+                list.isEmpty() -> EmptyShelf(Modifier.weight(1f), "No recipes match", if (want.query.isNotBlank()) "Nothing here mentions “${want.query.trim()}”." else "No recipe is filed here yet.", "Show all recipes", null, below = {
+                    // looked for and not found, because it was deleted: then this is the place to say so
+                    val gone = remember(deleted, want.query) { val words = want.query.trim().lowercase().split(' ').filter { it.isNotEmpty() }; if (words.isEmpty()) emptyList() else deleted.filter { k -> words.all { it in k.recipe.searchText } } }
+                    if (gone.isNotEmpty()) InkLink(if (gone.size == 1) "“${gone[0].recipe.title.ifBlank { "Untitled recipe" }}” is among the recently deleted" else "${gone.size} recently deleted recipes match", { nav.navigate(Routes.DELETED) }, Modifier.padding(top = 10.dp).testTag("open-deleted"), Glyph.Trash)
+                }) { vm.show(Shelving(sort = want.sort)) }
                 else -> ShelfList(c, list, cats, want.sort, wide, foot, Modifier.weight(1f), open, heart, { categoryFor = it.id }) {
                     if (!want.narrowed && all!!.size >= 5) InkLink(if (books.isEmpty()) "Make a cookbook from your recipes" else "Your cookbooks", { nav.navigate(Routes.COOKBOOKS) }, Modifier.testTag("open-cookbooks"), Glyph.Book)
                     if (deleted.isNotEmpty() && !want.narrowed) InkLink("Recently deleted (${deleted.size})", { nav.navigate(Routes.DELETED) }, Modifier.testTag("open-deleted"), Glyph.Trash, paperNow.soft)
@@ -218,10 +225,10 @@ private fun LetterRail(letters: List<Pair<Char, Int>>, onJump: (Int) -> Unit) {
 }
 
 @Composable
-private fun EmptyShelf(modifier: Modifier, title: String, text: String, action: String, icon: ImageVectorOrNull, onAction: () -> Unit) {
+private fun EmptyShelf(modifier: Modifier, title: String, text: String, action: String, icon: ImageVectorOrNull, below: @Composable () -> Unit = {}, onAction: () -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val cat = ((maxHeight - 290.dp * LocalDensity.current.fontScale) * 1.15f).coerceIn(90.dp, 210.dp)   // on a short phone the picture makes room, so the button is in sight
-        Box(Modifier.fillMaxWidth().heightIn(min = maxHeight).verticalScroll(rememberScrollState()).testTag("empty-state"), contentAlignment = Alignment.Center) { EmptyPage(title, text, action = action, icon = icon, artWidth = cat, onAction = onAction) }
+        Box(Modifier.fillMaxWidth().heightIn(min = maxHeight).verticalScroll(rememberScrollState()).testTag("empty-state"), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { EmptyPage(title, text, action = action, icon = icon, artWidth = cat, onAction = onAction); below() } }
     }
 }
 private typealias ImageVectorOrNull = androidx.compose.ui.graphics.vector.ImageVector?
@@ -244,14 +251,17 @@ private fun PlainCollection(tabs: List<ShelfTab>, searching: Boolean, onBack: ()
 /** On a tablet, and at very large text, the recipes lie on plain paper instead of standing in the Rolodex. */
 internal val plainShelf: Boolean @Composable get() = LocalConfiguration.current.screenWidthDp >= 600 || largeText
 
-/** The dish; or, until there is a photograph, a small still life on coloured paper. */
+/** The dish; or, until there is a photograph, a still life that fits it on coloured paper. */
 @Composable
-fun DishPicture(c: AppContainer, r: Recipe, modifier: Modifier, maxEdge: Int = 700) = PhotoImage(c.photos, r.photo, modifier, r.title, maxEdge) {
-    val p = paperNow; val k = Math.floorMod(r.id.hashCode(), 4)
-    // the tomatoes and the vegetables were painted running off the page, so here they come in from an edge as well; the pot and the herbs are whole
-    val at = when (k) { 0 -> Alignment.BottomStart; 3 -> Alignment.CenterStart; else -> Alignment.Center }
-    Box(Modifier.fillMaxSize().paper(when (k) { 0 -> p.sage; 1 -> p.apricot; 2 -> p.butter; else -> p.line }), contentAlignment = at) {
-        ArtPiece(listOf("tomatoes", "dutch_oven", "thyme", "vegetables")[k], Modifier.fillMaxWidth(if (k == 1) 0.68f else 0.82f).fillMaxHeight(if (k == 0) 0.7f else 0.62f).wrapContentSize(at), mirror = k == 3, alpha = if (p.dark) 0.85f else 1f)
+fun DishPicture(c: AppContainer, r: Recipe, modifier: Modifier, maxEdge: Int = 700) = DishPicture(c, r.photo, r.title, r.categoryIds, r.id, modifier, maxEdge)
+
+@Composable
+fun DishPicture(c: AppContainer, photo: String?, title: String, categoryIds: List<String>, id: String, modifier: Modifier, maxEdge: Int = 700) = PhotoImage(c.photos, photo, modifier, title, maxEdge) {
+    val p = paperNow; val still = remember(title, categoryIds, id) { StillLife.of(title, categoryIds, id) }
+    // most of them were painted running off the page, so here they stand in that corner as well; the pot is whole
+    val at = when (still) { StillLife.POT -> Alignment.Center; StillLife.LEMON -> Alignment.TopEnd; else -> Alignment.BottomEnd }
+    Box(Modifier.fillMaxSize().paper(when (Math.floorMod(id.hashCode(), 4)) { 0 -> p.sage; 1 -> p.apricot; 2 -> p.butter; else -> p.line }), contentAlignment = at) {
+        ArtPiece(still.piece, Modifier.fillMaxWidth(if (still == StillLife.POT) 0.72f else 1f).fillMaxHeight(0.9f).wrapContentSize(at), alpha = if (p.dark) 0.85f else 1f)
     }
 }
 

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.data.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -58,12 +59,20 @@ fun sampleRecipe(id: String = "r1", title: String = "Spaghetti al Pomodoro", pho
     ),
 )
 
+/** For a test that waited in vain: whether the page is still being kept up to date, and what every thread of ours is doing. */
+fun ComposeContentTestRule.whyNothingHappens(): String {
+    val alive = androidx.compose.runtime.Recomposer.runningRecomposers.value.joinToString("; ") { r -> "state ${runBlocking { r.state.first() }}, work waiting ${r.hasPendingWork}, changes ${r.changeCount}" }
+    val threads = Thread.getAllStackTraces().entries.filter { (_, s) -> s.any { f -> "touchrecipe" in f.className } }.joinToString("\n") { (t, s) -> "${t.name} ${t.state}\n" + s.take(40).joinToString("\n") { "    $it" } }
+    return "Clock ${mainClock.currentTime}, pictures being read ${com.mundymorning.touchrecipe.ui.art.ArtLoader.loading.get()}. Page: ${alive.ifEmpty { "nothing keeps it up to date any more" }}. Threads at work:\n$threads"
+}
+
 fun ComposeContentTestRule.assertPage(title: String) {
     try {
         waitUntil(25000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)).fetchSemanticsNodes().isNotEmpty() }
     } catch (e: Throwable) {
         println("ASSERT PAGE '$title' FAILED. Panes: " + onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle), useUnmergedTree = true).fetchSemanticsNodes().map { it.config[SemanticsProperties.PaneTitle] })
-        println(onRoot(useUnmergedTree = true).printToString(maxDepth = 12).take(6000))
+        println(whyNothingHappens())
+        println(runCatching { onAllNodes(isRoot(), useUnmergedTree = true).printToString(maxDepth = 12).take(6000) }.getOrElse { "no page to print: $it" })
         throw e
     }
 }

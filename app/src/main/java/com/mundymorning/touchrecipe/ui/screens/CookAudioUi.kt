@@ -49,15 +49,20 @@ private fun AudioPill(label: String, icon: ImageVector, onClick: () -> Unit, mod
     }
 }
 
-/** Read aloud and voice control controls for Cook Mode: one row, however large the text. */
+/** Read aloud and voice control controls for Cook Mode: one row, however large the text. For large text the timer stands in this row too ([lead]), so the step keeps its room. */
 @Composable
-fun CookAudioBar(st: AudioState, onPlayPause: () -> Unit, onRepeat: () -> Unit, onVoices: () -> Unit, onToggleVoice: () -> Unit, onDismiss: () -> Unit, compact: Boolean = false) {
+fun CookAudioBar(st: AudioState, onPlayPause: () -> Unit, onRepeat: () -> Unit, onVoices: () -> Unit, onToggleVoice: () -> Unit, onDismiss: () -> Unit, compact: Boolean = false, lead: (@Composable RowScope.() -> Unit)? = null) {
     val p = paperNow
     var details by rememberSaveable { mutableStateOf(false) }   // the voice feedback is one line; tapping it shows the rest
     Column(Modifier.fillMaxWidth()) {
-        val words = !largeText
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            val playLabel = when (st.speech) { "speaking" -> "Pause"; "paused" -> "Resume"; else -> "Read aloud" }
+        val words = !largeText; val playLabel = when (st.speech) { "speaking" -> "Pause"; "paused" -> "Resume"; else -> "Read aloud" }
+        if (lead != null) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            lead()
+            SealButton(if (st.speech == "speaking") Glyph.Pause else Glyph.Speaker, playLabel, onPlayPause, Modifier.testTag("audio-play"))
+            SealButton(Glyph.Repeat, "Repeat the step", onRepeat, Modifier.testTag("audio-repeat"))
+            SealButton(Glyph.Mic, "Voice control", onToggleVoice, Modifier.semantics { role = Role.Switch; stateDescription = if (st.voiceOn) "On" else "Off" }.testTag("voice-toggle"), tint = if (st.voiceOn) p.accent else null)
+        }
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AudioPill(playLabel, if (st.speech == "speaking") Glyph.Pause else Glyph.Speaker, onPlayPause, Modifier.weight(if (words && !compact) 1.32f else 1.5f).semantics { contentDescription = playLabel }.testTag("audio-play"), words = words)
             AudioPill("Repeat", Glyph.Repeat, onRepeat, Modifier.weight(1f).semantics { contentDescription = "Repeat the step" }.testTag("audio-repeat"), words = words && !compact)
             val on = st.voiceOn

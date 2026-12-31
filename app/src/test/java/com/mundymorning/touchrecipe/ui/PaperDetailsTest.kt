@@ -1,0 +1,120 @@
+package com.mundymorning.touchrecipe.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.ui.art.Excerpt
+import com.mundymorning.touchrecipe.ui.art.asFacts
+import com.mundymorning.touchrecipe.ui.art.shorter
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Small things about the pages that were wrong once and are easily broken again: seen on a phone, so checked here. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w384dp-h832dp-xxhdpi")
+class PaperDetailsTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private lateinit var c: AppContainer
+    private fun start(r: Recipe = sampleRecipe()) { c = testContainer(ctx); runBlocking { c.repo.saveRecipe(r) }; rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub") }
+    private fun open() { rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.openCard("r1"); rule.assertPage("Spaghetti al Pomodoro") }
+    private fun boundsOf(tag: String): Rect = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    @Test fun factsStayInOnePiece() {
+        assertEquals("3\u00A0hr\u00A040\u00A0min\u00A0· 6\u00A0servings", listOf("3 hr 40 min", "6 servings").asFacts()); assertEquals("", emptyList<String>().asFacts())
+    }
+
+    @Test fun aPrintedTitleIsSetInLinesOfAboutTheSameLength() {
+        val faces = com.mundymorning.touchrecipe.print.Faces(ctx)
+        for ((title, wide) in listOf("The Rose Family Table" to 330f, "Sunday Pot Roast" to 250f, "Grandma Rose’s Molasses Cookies" to 520f, "Our Family Cookbook" to 300f)) {
+            val words = com.mundymorning.touchrecipe.print.Words(title, faces.display(46f), wide, 52f, align = android.text.Layout.Alignment.ALIGN_CENTER, whole = true); val l = words.layout
+            assertTrue("$title takes ${words.lines} lines", words.lines in 2..3)
+            val lines = (0 until l.lineCount).map { title.substring(l.getLineStart(it), l.getLineVisibleEnd(it)) }; val long = (0 until l.lineCount).map { l.getLineMax(it) }
+            assertEquals("no word is broken", title, lines.joinToString(" ") { it.trim() })
+            // no other way of breaking it in as many lines has a shorter longest line
+            val w = title.split(' '); fun wide(a: Int, b: Int) = faces.display(46f).paint.measureText(w.subList(a, b).joinToString(" "))
+            val best = if (l.lineCount == 2) (1 until w.size).minOf { maxOf(wide(0, it), wide(it, w.size)) } else (1 until w.size - 1).minOf { a -> (a + 1 until w.size).minOf { b -> maxOf(wide(0, a), wide(a, b), wide(b, w.size)) } }
+            assertTrue("$lines: ${long.max()} instead of $best", long.max() <= best + 32f)
+        }
+    }
+
+    @Test fun aPreviewEndsAfterAWholeWordAndIsStillReadOutInFull() {
+        assertEquals(listOf("Brown the beef, then the…", "Brown the beef, then…", "Brown the beef…", "Brown the…", "Brown…"), shorter("Brown the beef, then the oni").toList()); assertTrue(shorter("Antidisestablishmentarianism").toList().isEmpty())
+        val words = "Brown the beef well on every side, then lift it out and let the onions take on the colour that is left in the pot."
+        rule.setContent { Column { Excerpt(words, 2, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.width(220.dp).testTag("two")); Excerpt("Short.", 2, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.testTag("one")) } }
+        assertEquals(words, rule.onNodeWithTag("two").fetchSemanticsNode().config[SemanticsProperties.Text].single().text)
+        rule.onNodeWithTag("two").assertHeightIsAtLeast(38.dp); assertTrue(boundsOf("two").height <= 44 * ctx.resources.displayMetrics.density); assertTrue(boundsOf("one").height <= 24 * ctx.resources.displayMetrics.density)
+    }
+
+    /** "You copied a web address" and "Still being written" are offers. They may never cover one of the ways a recipe can come in. */
+    private fun theSlipIsClear() {
+        start(); rule.runOnUiThread { c.importSession.draft.value = ImportDraft(Recipe(title = "Porch Lemonade with a Name That Goes On", ingredients = listOf(Ingredient(text = "6 lemons"))), ImportMethod.JSON_LD, Confidence.HIGH) }
+        rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.waitTag("waiting-bar"); val slip = boundsOf("waiting-bar"); val page = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
+        assertTrue("the slip is cut off: $slip in $page", slip.top >= page.top && slip.bottom <= page.bottom)
+        for (way in listOf("back", "url", "text", "scan", "file", "share", "browse")) { val b = boundsOf("art:$way"); assertFalse("the slip ($slip) lies on $way ($b)", slip.overlaps(b)) }
+        rule.tapArt("text"); rule.waitTag("write-blank")
+    }
+    @Test fun theSlipLeavesEveryWayInFree() = theSlipIsClear()
+    @Test @Config(qualifiers = "w320dp-h568dp-mdpi") fun theSlipLeavesEveryWayInFreeOnASmallPhone() = theSlipIsClear()
+    @Test @Config(qualifiers = "w800dp-h1280dp-xhdpi") fun theSlipLeavesEveryWayInFreeOnATablet() = theSlipIsClear()
+
+    @Test fun anEditSheetThatIsSwipedAwayAsksBeforeAnythingIsLost() {
+        start(); open(); rule.onNodeWithTag("ingredient-list").performScrollToNode(hasTestTag("edit-ingredients")); rule.clickTag("edit-ingredients"); rule.waitTag("editor-rows")
+        val row = hasSetTextAction() and hasText("1 lb spaghetti"); rule.onNode(row).performTextReplacement("2 lb rigatoni"); rule.waitForIdle()
+        rule.sheetBack(); rule.waitText("Save your changes?"); rule.onNodeWithText("Keep editing").performClick(); rule.waitForIdle(); rule.onNode(hasSetTextAction() and hasText("2 lb rigatoni")).assertExists()
+        rule.onAllNodesWithText("Ingredients", useUnmergedTree = true).onLast().performTouchInput { swipeDown(startY = 0f, endY = 1800f, durationMillis = 120) }; rule.waitText("Save your changes?")
+        rule.onAllNodesWithText("Save").onLast().performClick(); rule.waitForIdle()
+        rule.waitUntil(10000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); runBlocking { c.repo.getRecipe("r1") }!!.ingredients[0].text == "2 lb rigatoni" }; assertEquals(5, runBlocking { c.repo.getRecipe("r1") }!!.ingredients.size)
+    }
+
+    @Test fun theTimerFollowsTheTimeWrittenInAStep() {
+        val r = sampleRecipe().let { it.copy(directions = it.directions.mapIndexed { i, d -> if (i == 1) d.copy(timerSeconds = 777, image = "sauce.jpg") else d }) }
+        fun edited(f: (EditRow) -> EditRow) = r.withDirectionRows(r.directionRows().map(f)).directions
+        assertEquals("nothing was changed", r.directions, edited { it })
+        edited { if (it.id == "d1") it.copy(text = "Boil the spaghetti for 12 minutes.") else it }.let { assertEquals(720, it[0].timerSeconds); assertEquals("a time set by hand stays while the words do", 777, it[1].timerSeconds) }
+        edited { if (it.id == "d2") it.copy(text = "Warm the oil and stir everything in.") else it }.let { assertNull("no time in the step any more, so no timer", it[1].timerSeconds); assertEquals("sauce.jpg", it[1].image) }
+        assertNull("a section title has no timer", edited { if (it.id == "d1") it.copy(header = true) else it }[0].timerSeconds)
+    }
+
+    /** With Android's largest letters the buttons used to push the step itself off the page, the one thing a cook has to read. */
+    private fun theStepHasRoom(name: String, least: Int) {
+        start(); open(); rule.tapArt("cook"); rule.assertPage("Cook Mode: Spaghetti al Pomodoro"); rule.waitTag("step-text"); val dp = ctx.resources.displayMetrics.density
+        fun room() = boundsOf("step-paper").height / dp
+        assertTrue("the first step has ${room()} dp", room() >= least); assertEquals("09:00", rule.textOf("clock-face")); val row = listOf("timer-change", "timer-button", "audio-play", "audio-repeat", "voice-toggle").map(::boundsOf)
+        assertTrue("$row", row.zipWithNext().all { (a, b) -> a.right <= b.left + 1 } && row.last().right <= ctx.resources.displayMetrics.widthPixels); rule.shot("page_cook_$name")
+        rule.clickTag("timer-button"); rule.waitText("Timer alerts"); rule.onNodeWithText("Not now").performClick(); rule.waitForIdle(); rule.onNodeWithTag("timer-button").assertContentDescriptionEquals("Pause timer"); rule.onNodeWithTag("timer-button").performClick()
+        repeat(2) { rule.tapArt("next") }; rule.waitTag("timer-add"); rule.shot("page_cook_${name}_last"); rule.onNodeWithTag("art:next").assertContentDescriptionEquals("Finish cooking"); assertTrue("the last step has ${room()} dp", room() >= least); assertTrue("its words are there", boundsOf("step-text").height > 30 * dp)
+        rule.tapArt("prev"); rule.waitTag("clock-face"); assertEquals("15:00", rule.textOf("clock-face")); rule.tapArt("next"); rule.tapArt("next"); rule.waitText("All steps done")
+    }
+    @Test @Config(fontScale = 2.0f) fun atTheLargestTextTheStepBeingCookedKeepsItsRoom() = theStepHasRoom("largest", 170)
+    @Test @Config(fontScale = 1.3f) fun atLargeTextTheStepBeingCookedKeepsItsRoom() = theStepHasRoom("large", 170)
+    @Test @Config(fontScale = 2.0f, qualifiers = "w320dp-h568dp-xhdpi") fun onASmallPhoneWithTheLargestTextTheStepCanBeRead() = theStepHasRoom("largest_small", 90)
+
+    @Test fun theMenuOfARecipeBeginsWithFourTilesSideBySide() {
+        start(); open(); rule.clickTag("detail-more"); val tiles = listOf("detail-plan", "detail-send", "detail-print").map { rule.waitTag(it); boundsOf(it) }
+        assertEquals(1, tiles.map { it.top.toInt() }.distinct().size); assertTrue(tiles.zipWithNext().all { (a, b) -> a.right <= b.left }); assertTrue(tiles.all { it.width >= 60 * ctx.resources.displayMetrics.density })
+    }
+    @Test @Config(fontScale = 1.6f) fun atLargeTextTheTilesBecomeAList() {
+        start(); open(); rule.clickTag("detail-more"); val rows = listOf("detail-plan", "detail-send", "detail-print").map { rule.waitTag(it); boundsOf(it) }
+        assertTrue(rows.zipWithNext().all { (a, b) -> a.bottom <= b.top + 1 }); assertEquals(1, rows.map { it.left.toInt() }.distinct().size)
+    }
+}

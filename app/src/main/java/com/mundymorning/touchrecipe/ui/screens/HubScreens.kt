@@ -40,11 +40,14 @@ import com.mundymorning.touchrecipe.core.kitchen.Counter
 import com.mundymorning.touchrecipe.core.kitchen.CounterFacts
 import com.mundymorning.touchrecipe.core.kitchen.CounterNote
 import com.mundymorning.touchrecipe.core.model.Recipe
+import com.mundymorning.touchrecipe.core.model.MealEntry
 import com.mundymorning.touchrecipe.core.planner.MealSlot
+import com.mundymorning.touchrecipe.data.Repository
 import com.mundymorning.touchrecipe.shop.allHave
 import com.mundymorning.touchrecipe.shop.openShopping
 import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.ui.Routes
+import com.mundymorning.touchrecipe.ui.StartClock
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
@@ -56,8 +59,11 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 fun NavController.goBackOr(route: String) { if (!popBackStack()) navigate(route) }
 
@@ -66,12 +72,15 @@ fun SplashScreen(c: AppContainer, onDone: () -> Unit) {
     var skip by remember { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
     LaunchedEffect(Unit) {
-        // The kitchen's picture, its decorations and the first data are read while the opening picture is up, but nobody is kept waiting: a hard 1.6 s ceiling and tap-to-skip.
-        c.scope.launch(Dispatchers.IO) { Pieces.loadAll(context); c.art.warm("hub") }
-        val minShow = launch { delay(900) }
-        runCatching { kotlinx.coroutines.withTimeout(1600) { c.repo.ensureSeeded() } }
+        StartClock.mark("splash")
+        // The kitchen's picture and all that will lie in it are read while the opening picture is up, but nobody is kept waiting: a hard 1.6 s ceiling and tap-to-skip.
+        // The first time the picture says hello; after that it stays only as long as people do not notice it as a wait.
+        val minShow = launch { delay(if (c.prefs.welcomeSeen) 600 else 900) }
+        val ready = c.scope.launch(Dispatchers.IO) { launch { c.art.warm("hub"); StartClock.mark("hub read") }; launch { runCatching { c.repo.ensureSeeded(); c.kitchen = KitchenNow.look(c) }; StartClock.mark("kitchen known") } }
+        withTimeoutOrNull(1600) { ready.join() }
+        c.scope.launch(Dispatchers.IO) { Pieces.loadAll(context); StartClock.mark("pieces read") }
         minShow.join()
-        withContext(Dispatchers.Main.immediate) { if (!skip) { skip = true; onDone() } }
+        withContext(Dispatchers.Main.immediate) { if (!skip) { skip = true; StartClock.mark("splash over"); onDone() } }
     }
     ArtScreen("splash", title = "Touch Recipe", safe = 0.06f..0.36f, onTarget = {}, modifier = Modifier.clickable(onClickLabel = "Continue") { if (!skip) { skip = true; onDone() } })
 }
@@ -80,6 +89,31 @@ private class FridgePicture(val file: String, val caption: String, val recipe: R
 
 private fun fridgePictures(recipes: List<Recipe>): List<FridgePicture> = recipes.flatMap { r ->
     r.family?.let { f -> f.photos.map { FridgePicture(it.file, it.caption.ifBlank { f.since }, r) } + f.memories.mapNotNull { m -> m.photo?.let { FridgePicture(it, m.date.take(4), r) } } }.orEmpty()
+}
+
+private fun fridgePrint(c: AppContainer, recipes: List<Recipe>, today: LocalDate): FridgePicture? =
+    fridgePictures(recipes).let { all -> all.firstOrNull { it.file == c.prefs.fridgePinned } ?: all.getOrNull(Math.floorMod(today.toEpochDay(), maxOf(1, all.size).toLong()).toInt()) }
+
+/**
+ * All that the kitchen shows of this family's day, so the page opens complete: the dish on the Rolodex, the planned days, the photograph
+ * on the fridge, the tag on the bag. Without it the kitchen would open empty and fill up piece by piece, and be painted anew for each.
+ */
+internal class KitchenNow(val today: LocalDate, val recipes: List<Recipe>, val cooking: Repository.CookSession?, val meals: List<MealEntry>, val toBuy: Int, val books: Int, val unsaved: Int) {
+    private val at = android.os.SystemClock.elapsedRealtime()
+    /** Only for the opening it was read for: a minute later the family may have cooked, shopped or deleted something. */
+    fun isFresh(day: LocalDate) = today == day && android.os.SystemClock.elapsedRealtime() - at < 4000
+    companion object {
+        suspend fun look(c: AppContainer): KitchenNow = withContext(Dispatchers.IO) {
+            val today = LocalDateTime.ofInstant(Instant.ofEpochMilli(c.clock()), ZoneId.systemDefault()).toLocalDate()
+            val all = c.repo.recipes().first(); val meals = c.repo.mealsFor(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()))
+            Counter.dishOfTheDay(today, all, meals)?.photo?.let { warmPhoto(c.photos, it, DISH_EDGE) }
+            if (c.prefs.fridgePhoto.value) fridgePrint(c, all, today)?.let { warmPhoto(c.photos, it.file, PRINT_EDGE) }
+            KitchenNow(today, all, c.repo.activeCookSession(), meals, stillToBuy(c), c.repo.cookbooks().first().size, c.repo.recipesChangedSince(c.prefs.lastBackup.value.at).first())
+        }
+        fun stillToBuy(c: AppContainer): Int = runCatching { c.shoppingList().live().count { !it.checked && !it.allHave() } }.getOrDefault(0)
+        const val DISH_EDGE = 700
+        const val PRINT_EDGE = 480
+    }
 }
 
 /** Home: the kitchen, with what this family's own day adds to it. */
@@ -92,31 +126,30 @@ fun HubScreen(c: AppContainer, nav: NavController) {
     LifecycleResumeEffect(Unit) { visit++; onPauseOrDispose { } }
     val now = remember(visit) { LocalDateTime.ofInstant(Instant.ofEpochMilli(c.clock()), ZoneId.systemDefault()) }
     val today = now.toLocalDate()
+    val first = remember { StartClock.mark("hub"); c.kitchen.also { c.kitchen = null }?.takeIf { it.isFresh(today) } }
 
-    val recipes by remember { c.repo.recipes() }.collectAsState(null)
-    val cooking by remember { c.repo.observeActiveCook() }.collectAsState(null)
-    val meals by remember(today) { c.repo.meals(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth())) }.collectAsState(emptyList())
+    val recipes by remember { c.repo.recipes() }.collectAsState(first?.recipes)
+    val cooking by remember { c.repo.observeActiveCook() }.collectAsState(first?.cooking)
+    val meals by remember(today) { c.repo.meals(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth())) }.collectAsState(first?.meals ?: emptyList())
     val writing by c.editor.open.collectAsState(); val checking by c.importSession.draft.collectAsState()
     val backup by c.prefs.lastBackup.collectAsState(); val sunday by c.prefs.sundayStart.collectAsState()
-    val unsaved by remember(backup.at) { c.repo.recipesChangedSince(backup.at) }.collectAsState(0)
+    val unsaved by remember(backup.at) { c.repo.recipesChangedSince(backup.at) }.collectAsState(first?.unsaved ?: 0)
     val hidden by c.prefs.hiddenNotes.collectAsState(); val fridgeOn by c.prefs.fridgePhoto.collectAsState(); val names by c.prefs.kitchenNames.collectAsState()
-    val toBuy by produceState(0, visit) { value = withContext(Dispatchers.IO) { runCatching { c.shoppingList().live().count { !it.checked && !it.allHave() } }.getOrDefault(0) } }
+    val toBuy by produceState(first?.toBuy ?: 0, visit) { value = withContext(Dispatchers.IO) { KitchenNow.stillToBuy(c) } }
 
     // a recipe left on the stove for days is not being cooked any more
     val active = cooking?.takeIf { c.clock() - it.updatedAt < 14 * 3_600_000L }
     val dish = remember(recipes, meals, today) { Counter.dishOfTheDay(today, recipes.orEmpty(), meals) }
-    val print = remember(recipes, today, fridgeOn) {
-        if (!fridgeOn) null else fridgePictures(recipes.orEmpty()).let { all -> all.firstOrNull { it.file == c.prefs.fridgePinned } ?: all.getOrNull(Math.floorMod(today.toEpochDay(), maxOf(1, all.size).toLong()).toInt()) }
-    }
+    val print = remember(recipes, today, fridgeOn) { if (!fridgeOn) null else fridgePrint(c, recipes.orEmpty(), today) }
     val copiedAt = rememberCopiedAddress(c)
-    val books by remember { c.repo.cookbooks() }.collectAsState(null).let { l -> remember { derivedStateOf { l.value?.size } } }
+    val books by remember { c.repo.cookbooks().map { it.size } }.collectAsState(first?.books)
     val note = remember(recipes, meals, active, writing, checking, unsaved, hidden, now, copiedAt, books) {
         recipes?.let { all ->
             Counter.choose(CounterFacts(now, all, meals, copiedAt, active?.recipeId, active?.stepIndex ?: 0, writing?.recipe, checking?.recipe, unsaved, dayOf(backup.at), dayOf(all.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt } ?: 0L), Locale.getDefault().country, books) { c.prefs.isHidden(it.key, today) })
         }
     }
     val planned = remember(meals) { meals.mapNotNull { m -> runCatching { LocalDate.parse(m.date) }.getOrNull() }.toSet() }
-    val dishImage = rememberPhoto(c.photos, dish?.photo, 700); val printImage = rememberPhoto(c.photos, print?.file, 480)
+    val dishImage = rememberPhoto(c.photos, dish?.photo, KitchenNow.DISH_EDGE); val printImage = rememberPhoto(c.photos, print?.file, KitchenNow.PRINT_EDGE)
     val dress = rememberKitchenDress(remember(today, sunday, planned, dishImage, toBuy, printImage, print) {
         KitchenDress(today, sunday, planned, dishImage, toBuy, printImage, print?.caption.orEmpty(), null)
     })
@@ -189,16 +222,20 @@ private fun dayOf(at: Long): LocalDate? = if (at <= 0L) null else Instant.ofEpoc
 /** The first time: what the things in the kitchen are for, in three lines, and a way in for people who bring their recipes from another phone. */
 @Composable
 private fun Welcome(onDone: () -> Unit, onRestore: () -> Unit) = Dialog({}, DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
-    val p = paperNow
-    Column(Modifier.namedForTests().padding(18.dp).widthIn(max = 460.dp).fillMaxWidth().tornPaper(p.card, p.fiber, seed = 3).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        ArtPiece("kitchen_cat", Modifier.width(150.dp))
+    val p = paperNow; val words = rememberScrollState()
+    Column(Modifier.namedForTests().padding(18.dp).widthIn(max = 460.dp).fillMaxWidth().tornPaper(p.card, p.fiber, seed = 3).padding(start = 22.dp, end = 22.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      // in large letters the words are longer than the screen: they scroll, and the two ways on stay in sight below them
+      Column(Modifier.weight(1f, fill = false).verticalScroll(words).padding(top = 20.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        ArtPiece("kitchen_cat", Modifier.width(if (largeText) 104.dp else 150.dp))
         Text("Welcome to your kitchen", Modifier.wholeWords().padding(top = 8.dp).semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp, textAlign = TextAlign.Center)
         BrassRule(Modifier.width(150.dp).padding(top = 8.dp, bottom = 6.dp))
         WelcomeLine(Glyph.Book, "The Rolodex", "holds your recipes.")
         WelcomeLine(Glyph.Note, "The card on the fridge", "brings new ones in. Found one online? Just paste its web address. A photo of an old card or your own writing works too.")
         WelcomeLine(Glyph.PotFull, "The stove", "starts cooking, one step at a time.")
         WelcomeLine(Glyph.Lock, "Only yours.", "Everything stays on this phone. No account, no ads.")
-        PaintedButton("Let's cook", onDone, Modifier.fillMaxWidth().padding(top = 14.dp).testTag("welcome-done"))
+      }
+        Box(Modifier.fillMaxWidth().height(1.5.dp).background(p.rule.copy(alpha = if (words.canScrollForward) 0.7f else 0f)))
+        PaintedButton("Let's cook", onDone, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("welcome-done"))
         InkLink("Bring my recipes from another phone", onRestore, Modifier.testTag("welcome-restore"), Glyph.Phone, size = 15.sp)
     }
 }

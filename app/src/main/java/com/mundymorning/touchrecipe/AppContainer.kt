@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -75,6 +76,8 @@ class AppContainer(
     /** Work that must outlive the screen that started it (a backup, tidying up). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     init { scope.launch(Dispatchers.IO) { importSession.keep() } }
+    /** What the kitchen will show, read while the opening picture is up. The kitchen takes it once; after that it asks the database itself. */
+    @Volatile internal var kitchen: com.mundymorning.touchrecipe.ui.screens.KitchenNow? = null
     /** The week shown by both the Meal Planner and the Grocery List. */
     val selectedWeek = MutableStateFlow(com.mundymorning.touchrecipe.core.planner.Planner.weekStart(java.time.LocalDate.now(), if (prefs.sundayStart.value) java.time.DayOfWeek.SUNDAY else java.time.DayOfWeek.MONDAY))
     /** A web address copied a moment ago, to offer it for the import. */
@@ -109,12 +112,17 @@ class TouchRecipeApplication : Application() {
         if (tight) { container.art.trim(); com.mundymorning.touchrecipe.ui.components.forgetPictures() }
     }
 
+    /** Never called on a phone; test environments end an app this way, and what it still meant to do in the background must end with it. */
+    override fun onTerminate() { container.scope.cancel(); super.onTerminate() }
+
     override fun onCreate() {
         super.onCreate()
+        com.mundymorning.touchrecipe.ui.StartClock.mark("app")
         // Alarms can be lost (force stop, some phones' battery savers): opening the app puts them back.
         val times = com.mundymorning.touchrecipe.data.Prefs(this).reminders.value
         if (times.isNotEmpty()) com.mundymorning.touchrecipe.data.MealReminders.sync(this, times)
         // Tidying up and automatic backups wait until the person is already in the kitchen.
         container.scope.launch { kotlinx.coroutines.delay(12_000); container.housekeeping.upkeep() }
+        com.mundymorning.touchrecipe.ui.StartClock.mark("app ready")
     }
 }

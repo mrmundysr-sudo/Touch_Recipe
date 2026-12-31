@@ -38,6 +38,7 @@ import com.mundymorning.touchrecipe.core.model.Recipe
 import com.mundymorning.touchrecipe.core.share.RecipeShare
 import com.mundymorning.touchrecipe.core.share.RecipeShare.Choice
 import com.mundymorning.touchrecipe.core.share.RecipeShare.State
+import com.mundymorning.touchrecipe.data.ImportInput
 import com.mundymorning.touchrecipe.data.Arrival
 import com.mundymorning.touchrecipe.data.ShareFile
 import com.mundymorning.touchrecipe.data.ShareWeight
@@ -112,11 +113,11 @@ internal fun ChooseRecipes(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PaperCheck(on); Spacer(Modifier.width(13.dp))
-                    PhotoImage(c.photos, r.photo, Modifier.size(54.dp).clip(RoundedCornerShape(9.dp)), r.title, 300)
+                    DishPicture(c, r, Modifier.size(54.dp).clip(RoundedCornerShape(9.dp)), 300)
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f)) {
                         Text(r.title.trim().ifEmpty { "Untitled recipe" }, color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp)
-                        r.family?.fromLine()?.let { Handwritten(it, size = 20.sp, maxLines = 1) }
+                        r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true), size = 20.sp, maxLines = 2) }
                     }
                 }
             }
@@ -212,8 +213,11 @@ fun ReceiveShareHost(c: AppContainer, nav: NavController, ready: Boolean) {
         opening = true
         // the marker is cleared only when reading has finished: clearing it first would restart (and cancel) this very effect
         try {
+            // a PDF or a photo that was handed over as "some file" is a recipe to read, not one of ours to unwrap
+            val kind = c.importer.kindOf(u)
+            if (kind != null) c.pendingShare.value = ImportInput.File(u, kind)
             // the whole collection of another phone, not a few recipes: the Backup page knows what to do with it
-            if (c.backup.isBackup(u)) { c.pendingBackup.value = u; opened = true } else { val a = c.sharing.open(u); c.arrival.value?.close(); c.arrival.value = a }
+            else if (c.backup.isBackup(u)) { c.pendingBackup.value = u; opened = true } else { val a = c.sharing.open(u); c.arrival.value?.close(); c.arrival.value = a }
         }
         catch (e: CancellationException) { throw e } catch (e: Exception) { problem = msgOf(e) }
         finally { opening = false; if (c.pendingRecipeFile.value == u) c.pendingRecipeFile.value = null }
@@ -302,11 +306,11 @@ private fun ReceivedRow(c: AppContainer, a: Arrival, row: RecipeShare.Row, choic
             if (new) Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).toggleable(choice != Choice.SKIP, role = Role.Checkbox) { onChoice(if (it) Choice.ADD else Choice.SKIP) }.semantics { contentDescription = "Add $title" }.testTag("receive-pick:${r.id}"), contentAlignment = Alignment.Center) { PaperCheck(choice != Choice.SKIP) }
             Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Shows this recipe", role = Role.Button, onClick = onLook).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val picture = a.picture(r.photo)
-                if (picture != null) FileImage(picture, Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)), 300, scale = androidx.compose.ui.layout.ContentScale.Crop) else PhotoImage(c.photos, null, Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)), title, 300)
+                if (picture != null) FileImage(picture, Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)), 300, scale = androidx.compose.ui.layout.ContentScale.Crop) else DishPicture(c, null, title, r.categoryIds, r.id, Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)), 300)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     RecipeName(title, 18.sp, 22.sp, 3)
-                    r.family?.fromLine()?.let { Handwritten(it, size = 20.sp, maxLines = 1) }
+                    r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true), size = 20.sp, maxLines = 2) }
                     Text(when (row.state) {
                         State.NEW -> "New to you" + if (a.hasCard(r.id)) ", with the original card" else ""
                         State.SAME -> "You already have this recipe, just the same"

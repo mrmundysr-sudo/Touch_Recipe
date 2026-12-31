@@ -43,6 +43,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 
+/** Where Android's folder chooser opens. Left to itself it begins at the top of the phone's storage, the one place it does not allow ("Can't use this folder"), and people give up there. */
+private val Documents: Uri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
+
 /** Everything that keeps the family's recipes safe, on one page and in plain words. */
 @Composable
 fun BackupScreen(c: AppContainer, nav: NavController) {
@@ -77,7 +80,7 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
         PaperGroup("Every day, by itself") {
             if (!auto.on) {
                 Words("Choose a folder once: on this phone, a memory card or a USB stick. On every day something changes, a fresh backup is saved there. The last three are kept.")
-                PaintedButton("Choose a folder", { folder.launch(null) }, Modifier.fillMaxWidth().testTag("auto-choose"), Tone.GREEN, Glyph.Folder, enabled = !busy)
+                PaintedButton("Choose a folder", { folder.launch(Documents) }, Modifier.fillMaxWidth().testTag("auto-choose"), Tone.GREEN, Glyph.Folder, enabled = !busy)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Seal(if (auto.problem == null) Glyph.Check else Glyph.Warn, auto.problem == null, 42.dp); Spacer(Modifier.width(13.dp))
@@ -87,7 +90,7 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
                     }
                 }
                 FlowLinks {
-                    InkLink("Another folder", { folder.launch(null) }, Modifier.testTag("auto-choose"), Glyph.Folder)
+                    InkLink("Another folder", { folder.launch(Documents) }, Modifier.testTag("auto-choose"), Glyph.Folder)
                     InkLink("Stop", { c.autoBackup.stop() }, Modifier.testTag("auto-stop"), Glyph.Close, hint = "Stops the daily backups. The files already saved stay where they are.")
                 }
             }

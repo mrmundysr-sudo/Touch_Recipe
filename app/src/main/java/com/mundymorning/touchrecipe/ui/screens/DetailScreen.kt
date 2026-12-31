@@ -141,7 +141,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                 item(key = "photo") {
                     if (hasPhoto) Hero(c, r, listState) { sheet = DetailSheet.PHOTO }
                     else Box(Modifier.fillMaxWidth().heightIn(min = 118.dp)) {
-                        ArtPiece("lemon_corner", Modifier.align(Alignment.TopEnd).width(168.dp)); ClockVeil()
+                        ArtPiece("lemon_corner", Modifier.align(Alignment.TopEnd).width(130.dp)); ClockVeil()   // its sprig ends where the title begins
                         Row(
                             Modifier.widthIn(max = PAGE).fillMaxWidth().statusBarsPadding().padding(start = 18.dp, top = 66.dp, end = 170.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Adds a photo", role = Role.Button) { sheet = DetailSheet.PHOTO }.testTag("detail-photo").padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,

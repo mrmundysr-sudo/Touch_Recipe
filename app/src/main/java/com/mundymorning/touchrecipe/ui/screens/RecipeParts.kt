@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.core.cook.StepNeeds
@@ -164,7 +165,7 @@ fun ActionCard(id: String, title: String, piece: String, color: Color, modifier:
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!largeText) { ArtPiece(piece, Modifier.width(if (piece == "dutch_oven") 54.dp else 44.dp)); Spacer(Modifier.width(7.dp)) }
+        if (!largeText) { val narrow = LocalConfiguration.current.screenWidthDp < 400; ArtPiece(piece, Modifier.width(if (piece == "dutch_oven") (if (narrow) 45.dp else 54.dp) else (if (narrow) 38.dp else 44.dp))); Spacer(Modifier.width(7.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 15.sp, lineHeight = 18.sp)
             if (note != null) Text(note, color = p.soft, fontSize = 12.sp, lineHeight = 15.sp)

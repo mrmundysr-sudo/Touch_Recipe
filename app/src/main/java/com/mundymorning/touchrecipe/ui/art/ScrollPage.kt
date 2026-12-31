@@ -82,11 +82,10 @@ fun PageFrame(
     }
 }
 
-/** Where a sprig or a blossom reaches the top of the screen, a breath of paper lies over it, so that the phone's clock and signal stay readable. */
+/** Where a sprig or a blossom reaches the top of the screen, a breath of paper lies over it, so that the phone's clock and signal stay readable. [shown]: how much of it, for a page that scrolls under the clock. */
 @Composable
-fun BoxScope.ClockVeil() {
-    val page = paperNow.page
-    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(0f to page.copy(alpha = 0.84f), 0.72f to page.copy(alpha = 0.72f), 1f to page.copy(alpha = 0f))))
+fun BoxScope.ClockVeil(page: Color = paperNow.page, shown: (androidx.compose.ui.unit.Density.() -> Float)? = null) {
+    Box(Modifier.align(Alignment.TopCenter).then(if (shown == null) Modifier else Modifier.graphicsLayer { alpha = shown() }).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(0f to page.copy(alpha = 0.84f), 0.72f to page.copy(alpha = 0.72f), 1f to page.copy(alpha = 0f))))
 }
 
 /** The bar at the bottom of a page: a second sheet of paper lying over the first, down to the edge of the screen. */
@@ -94,7 +93,7 @@ fun BoxScope.ClockVeil() {
 fun PinnedBar(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val p = paperNow
     Box(
-        modifier.fillMaxWidth().shadow(10.dp, ambientColor = Color(0x553A2A14), spotColor = Color(0x553A2A14)).paper(p.card)
+        modifier.fillMaxWidth().testTag("pinned-bar").shadow(10.dp, ambientColor = Color(0x553A2A14), spotColor = Color(0x553A2A14)).paper(p.card)
             .drawBehind { drawLine(p.rule.copy(alpha = 0.55f), Offset(0f, 0.5.dp.toPx()), Offset(size.width, 0.5.dp.toPx()), 1.dp.toPx()) }
             .navigationBarsPadding(), contentAlignment = Alignment.TopCenter,
     ) { content() }
@@ -132,7 +131,7 @@ fun PaintedButton(
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Ink(icon, ink, 22.dp)
-        Text(label, labelModifier.weight(1f, fill = false).wholeWords(), color = ink, fontWeight = FontWeight.SemiBold, fontSize = fontSize, lineHeight = fontSize * 1.18f, textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        if (label.isNotEmpty()) Text(label, labelModifier.weight(1f, fill = false).wholeWords(), color = ink, fontWeight = FontWeight.SemiBold, fontSize = fontSize, lineHeight = fontSize * 1.18f, textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         if (trailing != null) Ink(trailing, ink, 22.dp)
     }
 }
@@ -259,7 +258,7 @@ fun NumberSeal(n: Int, modifier: Modifier = Modifier, size: Dp = 34.dp, done: Bo
 }
 
 /** "Prep 20 min · Cook 3 hr 20 min": a line may end between two facts, never inside one. */
-fun List<String>.asFacts(): String = joinToString(" · ") { it.replace(' ', '\u00A0') }
+fun List<String>.asFacts(): String = joinToString("\u00A0· ") { it.replace(' ', '\u00A0') }
 
 /** A line in the family's own handwriting. */
 @Composable
@@ -267,6 +266,10 @@ fun Handwritten(text: String, modifier: Modifier = Modifier, size: TextUnit = 24
     val style = TextStyle(color = color ?: paperNow.accent, fontFamily = HandFont, fontSize = size, lineHeight = size * 1.08f, textAlign = align ?: TextAlign.Unspecified, lineBreak = EvenLines)
     if (maxLines == Int.MAX_VALUE) Text(text, modifier, style = style) else Excerpt(text, maxLines, style, modifier)
 }
+
+/** What to try when something is too long, a word less each time: "Brown the beef well…", "Brown the beef…". */
+internal fun shorter(text: String): Sequence<String> = generateSequence(text.trimEnd()) { it.substringBeforeLast(' ', "").trimEnd() }.drop(1).takeWhile { it.isNotEmpty() }
+    .map { it.trimEnd(',', ';', ':', '·', '-', '–', '—', ' ') + "…" }
 
 /** The beginning of something longer. It ends after a whole word, never in the middle of one; a screen reader still reads all of it. */
 @Composable
@@ -276,8 +279,7 @@ fun Excerpt(text: String, lines: Int, style: TextStyle, modifier: Modifier = Mod
         val room = Constraints(minWidth = c.minWidth, maxWidth = c.maxWidth); fun set(t: String, s: TextStyle = full) = measurer.measure(t, s, maxLines = lines, constraints = room)
         val all = set(text, full.copy(lineBreak = LineBreak.Simple))
         val r = if (!all.hasVisualOverflow) set(text)
-        else generateSequence(text.take(all.getLineEnd(lines - 1, visibleEnd = true)).trimEnd()) { it.substringBeforeLast(' ', "").trimEnd() }.drop(1).takeWhile { it.isNotEmpty() }
-            .map { set(it.trimEnd(',', ';', ':', '·', '-', '–', '—', ' ') + "…", full.copy(lineBreak = LineBreak.Simple)) }.firstOrNull { !it.hasVisualOverflow } ?: all
+        else shorter(text.take(all.getLineEnd(lines - 1, visibleEnd = true))).map { set(it, full.copy(lineBreak = LineBreak.Simple)) }.firstOrNull { !it.hasVisualOverflow } ?: all
         laid = r; layout(r.size.width, r.size.height) { }
     }
 }

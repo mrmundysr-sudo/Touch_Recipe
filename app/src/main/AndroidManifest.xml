@@ -71,6 +71,12 @@
                 <data android:pathPattern=".*\\..*\\.touchrecipe" />
                 <data android:pathPattern=".*\\..*\\..*\\.touchrecipe" />
             </intent-filter>
+            <!-- Mail programs and Android's own Files app hand a file over without its name, only as "some file": the same file, tapped in an email. What is inside is checked before anything is shown. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" /><data android:mimeType="application/octet-stream" />
+            </intent-filter>
         </activity>
 
         <!-- Shows as "Import to Touch Recipe" in Android's Share sheet. -->

@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        com.mundymorning.touchrecipe.ui.StartClock.mark("activity")
         if (savedInstanceState == null) handleIntent(intent)
         setContent { TouchRecipeRoot(container, activity = this) }
     }
@@ -52,7 +53,7 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
             else -> null
         }
-        if (fileUri != null && isRecipeShare(fileUri, intent.type)) { container.pendingRecipeFile.value = fileUri; intent.action = null; return }
+        if (fileUri != null && isRecipeShare(contentResolver, fileUri, intent.type, intent.action == Intent.ACTION_VIEW)) { container.pendingRecipeFile.value = fileUri; intent.action = null; return }
         val input: ImportInput? = when (intent.action) {
             Intent.ACTION_SEND -> {
                 val type = intent.type.orEmpty()
@@ -71,12 +72,14 @@ class MainActivity : ComponentActivity() {
         }
         if (input != null) { container.pendingShare.value = input; intent.action = null }
     }
+}
 
-    private fun isRecipeShare(uri: Uri, type: String?): Boolean {
-        if (type == com.mundymorning.touchrecipe.core.share.RecipeShare.MIME) return true
-        val ext = ".${com.mundymorning.touchrecipe.core.share.RecipeShare.EXT}"
-        if (uri.lastPathSegment?.lowercase()?.endsWith(ext) == true) return true
-        if (uri.scheme != "content") return false
-        return runCatching { contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.lowercase()?.endsWith(ext) else false } }.getOrNull() == true
-    }
+/** Whether a file from another app belongs on the page for shared recipes. [opened]: it was tapped, not shared to the app. */
+internal fun isRecipeShare(resolver: android.content.ContentResolver, uri: Uri, type: String?, opened: Boolean): Boolean {
+    if (type == com.mundymorning.touchrecipe.core.share.RecipeShare.MIME) return true
+    if (opened && type == "application/octet-stream") return true   // a file without a name, tapped in an email: the page that receives it looks inside and passes on what is something else
+    val ext = ".${com.mundymorning.touchrecipe.core.share.RecipeShare.EXT}"
+    if (uri.lastPathSegment?.lowercase()?.endsWith(ext) == true) return true
+    if (uri.scheme != "content") return false
+    return runCatching { resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.lowercase()?.endsWith(ext) else false } }.getOrNull() == true
 }

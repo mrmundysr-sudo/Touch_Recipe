@@ -4,6 +4,7 @@ import com.mundymorning.touchrecipe.core.kitchen.*
 import com.mundymorning.touchrecipe.core.model.*
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -78,5 +79,13 @@ class KitchenNotesTest {
         assertEquals(listOf("Easter at the long", "Easter"), short("Easter at the long table"))
         assertEquals(listOf("Rose’s"), short("Rose’s kitchen"))
         assertEquals("never nothing, even when only small words are left", listOf("The"), short("The one"))
+    }
+
+    /** tests/fixtures/stills.json is read by both apps (the iPhone app in tests/family.test.mjs), so a shared recipe keeps its picture. */
+    @Test fun aRecipeWithoutAPhotographShowsAPaintingThatFitsIt() {
+        val examples = Json.parseToJsonElement(javaClass.classLoader!!.getResourceAsStream("stills.json")!!.readBytes().toString(Charsets.UTF_8)).jsonArray.map { it.jsonObject }
+        fun JsonObject.word(k: String) = getValue(k).jsonPrimitive.content
+        val wrong = examples.map { e -> Triple(e.word("title"), e.word("piece"), StillLife.of(e.word("title"), e.getValue("categories").jsonArray.map { it.jsonPrimitive.content }, e.word("id")).piece) }.filter { it.second != it.third }
+        assertEquals("title, expected, chosen", emptyList<Any>(), wrong); assertTrue(examples.size > 25)
     }
 }

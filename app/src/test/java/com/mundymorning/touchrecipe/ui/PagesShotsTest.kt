@@ -82,6 +82,19 @@ abstract class PagesBase(private val tag: String) {
         rule.clickTag("memory-add"); rule.waitTag("memory-text"); shot("family_memory")
     }
 
+    /** A kitchen whose recipes were written by hand: no photograph anywhere, and every page still has something to look at. */
+    @Test fun barePages() {
+        val c = testContainer(ctx); val month = java.time.LocalDate.of(2023, 11, 14)
+        runBlocking {
+            for ((id, title) in listOf("a" to "Grandma Rose’s Sunday Pot Roast", "b" to "Banana Bread", "c" to "Buttermilk Pancakes", "d" to "Spaghetti al Pomodoro", "e" to "Garden Salad", "f" to "Key Lime Pie", "g" to "Meatloaf", "h" to "Skillet Cornbread", "i" to "Aunt Clara’s Secret"))
+                c.repo.saveRecipe(sampleRecipe().copy(id = id, title = title, photo = null, categoryIds = if (id == "i") listOf("b_cookies_and_bars") else emptyList(), family = if (id == "a") FamilyStory(from = "Grandma Rose") else null))
+            c.repo.addMeals(listOf(MealEntry("$month", "c", slot = "BREAKFAST", id = "m1"), MealEntry("$month", "a", slot = "DINNER", id = "m2"), MealEntry("${month.plusDays(1)}", "e", slot = "DINNER", id = "m3")))
+        }
+        rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); shot("bare_home"); rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitText("9 recipes"); shot("bare_list")
+        rule.onNodeWithTag("recipe-list").performTouchInput { swipeUp() }; rule.waitForIdle(); shot("bare_list_2"); rule.clickTag("shelf-view"); rule.waitTag("rolodex-card"); shot("bare_card")
+        c.go("detail/c", "Buttermilk Pancakes"); shot("bare_recipe"); rule.systemBack(); rule.systemBack(); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); shot("bare_plan")
+    }
+
     @Test fun cookingPages() {
         val c = start(); c.go("detail/roast", "Sunday Pot Roast"); rule.tapArt("cook"); rule.waitTag("step-number"); shot("cook_1")
         rule.clickTag("timer-button"); rule.waitForIdle(); if (rule.onAllNodesWithText("Not now").fetchSemanticsNodes().isNotEmpty()) { rule.onNodeWithText("Not now").performClick(); rule.waitForIdle() }

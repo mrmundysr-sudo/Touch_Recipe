@@ -100,6 +100,37 @@ class DrawerTest {
         rule.runOnUiThread { c.pendingRecipeFile.value = Uri.fromFile(f) }; rule.waitTag("receive-list")
     }
 
+    @Test fun aFileWithoutANameIsLookedInto() {
+        val mail = Uri.parse("content://mail/attachments/12"); val some = "application/octet-stream"
+        fun ours(uri: Uri, type: String?, opened: Boolean) = com.mundymorning.touchrecipe.isRecipeShare(ctx.contentResolver, uri, type, opened)
+        assertTrue("tapped in an email", ours(mail, some, true)); assertFalse("shared to the importer", ours(mail, some, false)); assertFalse(ours(mail, "application/pdf", true))
+        assertTrue(ours(Uri.parse("content://files/download/soup.touchrecipe"), some, false)); assertTrue(ours(mail, "application/x-touchrecipe", false))
+        start(); val f = File(ctx.cacheDir, "12")
+        f.writeBytes(ByteArray(900) { (it * 37 % 251).toByte() }); rule.runOnUiThread { c.pendingRecipeFile.value = Uri.fromFile(f) }
+        rule.waitTag("receive-problem"); assertTrue(rule.textOf("receive-problem"), rule.textOf("receive-problem").startsWith("This is not a Touch Recipe file")); rule.clickTag("receive-ok")
+        f.writeText(LD_PAGE); rule.runOnUiThread { c.pendingRecipeFile.value = Uri.fromFile(f) }   // a saved web page: a recipe to read, not a parcel of ours
+        rule.assertPage("Review and save"); rule.waitText("Imported Carbonara"); assertEquals("nothing is kept before it was looked over", 2, titles().size)
+    }
+
+    @Test fun lookingForADeletedRecipeSaysWhereItIs() {
+        start(); runBlocking { c.repo.deleteRecipe("r2") }; rule.tapArt("search"); rule.waitTag("search-field")
+        rule.onNodeWithTag("search-field").performTextInput("lemon"); rule.waitText("“Lemon Cake” is among the recently deleted")
+        rule.clickTag("open-deleted"); rule.assertPage("Recently deleted"); rule.waitTag("deleted:r2"); assertEquals(listOf("Spaghetti al Pomodoro"), titles())
+    }
+
+    @Test fun theKitchenOpensWithWhatItNeedsToKnow() {
+        val clock = TestClock(); val k = testContainer(ctx, clock = clock); val today = java.time.Instant.ofEpochMilli(clock.now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        runBlocking {
+            k.repo.saveRecipe(sampleRecipe()); k.repo.saveRecipe(sampleRecipe("r2", "Lemon Cake")); k.repo.addMeals(listOf(MealEntry("$today", "r2", slot = "DINNER", id = "m1")))
+            k.shoppingList().add(com.mundymorning.touchrecipe.shop.Parse.quick("12 eggs, milk"))
+        }
+        val now = runBlocking { com.mundymorning.touchrecipe.ui.screens.KitchenNow.look(k) }
+        assertEquals(today, now.today); assertEquals(setOf("r1", "r2"), now.recipes.map { it.id }.toSet()); assertEquals(listOf("r2"), now.meals.map { it.recipeId }); assertEquals(2, now.toBuy); assertEquals(2, now.unsaved); assertNull(now.cooking)
+        assertTrue(now.isFresh(today)); assertFalse("never yesterday's kitchen", now.isFresh(today.plusDays(1)))
+        c = k; rule.setContent { TouchRecipeRoot(k) }; rule.assertPage("Kitchen Hub"); rule.waitText("Lemon Cake", substring = true); assertNull("used once, then the kitchen looks for itself", k.kitchen)
+        runBlocking { k.repo.deleteRecipe("r2") }; rule.waitUntil(20000) { rule.onAllNodesWithText("Lemon Cake", substring = true).fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun replacingAsksFirstAndASafetyCopyBringsMineBack() {
         start(); val other = File(ctx.cacheDir, "other.zip")
         runBlocking { val b = testContainer(ctx, clock = TestClock(5)); b.repo.saveRecipe(sampleRecipe("x", "Somebody’s Soup")); b.backup.save(Uri.fromFile(other)); b.db.close() }

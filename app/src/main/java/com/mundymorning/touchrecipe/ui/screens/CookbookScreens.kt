@@ -164,7 +164,7 @@ fun CookbookScreen(c: AppContainer, nav: NavController, id: String) {
                 }
                 items(ch.recipeIds.distinct().mapNotNull(by::get), key = { "${ch.id}:${it.id}" }) { r ->
                     Row(Modifier.fillMaxWidth().ruled(p.line).heightIn(min = 62.dp).clickable(onClickLabel = "Moves it or takes it out", role = Role.Button) { sheet = BookSheet.InBook(ch.id, r.id) }.padding(vertical = 6.dp).testTag("book-row:${r.id}"), verticalAlignment = Alignment.CenterVertically) {
-                        PhotoImage(c.photos, r.photo, Modifier.size(50.dp).clip(RoundedCornerShape(9.dp)), r.title, 220)
+                        DishPicture(c, r, Modifier.size(50.dp).clip(RoundedCornerShape(9.dp)), 220)
                         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
                             Text(r.named(), color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp)
                             r.family?.fromLine()?.let { Handwritten(it, size = 19.sp, maxLines = 1) }

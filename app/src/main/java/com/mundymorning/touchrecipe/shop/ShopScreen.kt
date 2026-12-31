@@ -285,9 +285,9 @@ private fun WeekLine(plan: WeekPlan?, color: Color, light: Color, act: ShopActio
     if (plan == null || on) Row(
         modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(8.dp)).then(if (plan == null) Modifier else Modifier.clickable(role = Role.Button, onClick = act::week))
             .semantics(mergeDescendants = true) { if (plan != null) contentDescription = "This week’s ${plan.meals} planned ${if (plan.meals == 1) "meal is" else "meals are"} on the list. ${plan.range}" }.testTag("shop-week"),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (plan != null) { Ink(Glyph.Check, color, 15.dp); Text(plan.days.uppercase(), Modifier.wholeWords(line = true), color = color, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, letterSpacing = 0.8.sp, maxLines = 1, softWrap = false, style = TextStyle(shadow = Shadow(light, blurRadius = with(LocalDensity.current) { 7.dp.toPx() }))) }
+        if (plan != null) { Ink(Glyph.Check, color, 13.dp); Text(plan.days.uppercase(), Modifier.wholeWords(line = true), color = color, fontWeight = FontWeight.SemiBold, fontSize = 10.5.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false, style = TextStyle(shadow = Shadow(light, blurRadius = with(LocalDensity.current) { 7.dp.toPx() }))) }
     } else {
         val (label, whole) = when {
             plan.meals == 0 -> "Plan meals" to "Plan this week’s meals"

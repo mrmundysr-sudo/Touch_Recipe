@@ -139,9 +139,11 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
     val thisWeek = Planner.weekStart(today, firstDay); val m = month; val large = largeText
     val step: (Long) -> Unit = { n -> if (m == null) c.selectedWeek.value = week.plusWeeks(n) else month = m.plusMonths(n) }
 
+    val scroll = rememberScrollState()
     TourHost("planner") {
         Column(Modifier.fillMaxSize().kitchenTable().semantics { paneTitle = "Meal Planner" }) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("planner-list"), horizontalAlignment = Alignment.CenterHorizontally) {
+          Box(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).testTag("planner-list"), horizontalAlignment = Alignment.CenterHorizontally) {
                 PlannerTop(
                     if (m == null) Planner.rangeLabel(week) else m.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())), m != null, dateHere = !large, says = catSays(week, today, days, entries, recipes, ready),
                     onBack = { nav.goBackOr(Routes.HUB) }, onWeek = { sheet = PlanSheet.PickWeek }, onGrocery = { sheet = PlanSheet.Shop }, onStep = step,
@@ -172,6 +174,9 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
                 }
                 TableEnd()
             }
+            // once the painting has gone by, the days pass under the phone's clock
+            ClockVeil(if (paperNow.dark) Color(0xFF34271B) else Color(0xFFD0A978)) { ((scroll.value - 60.dp.toPx()) / 60.dp.toPx()).coerceIn(0f, 1f) }
+          }
             // ---- the plan becomes the shopping list ----
             val signature = Meals.shoppingSignature(entries)
             val kinds = entries.filter { it.recipeId in recipes && !it.leftover }.distinctBy { it.recipeId }.size
@@ -279,7 +284,7 @@ private fun RangeRow(range: String, monthly: Boolean, onStep: (Long) -> Unit, on
     val p = paperNow
     Row(Modifier.fillMaxWidth().tornPaper(p.lifted, p.fiber, seed = 3), verticalAlignment = Alignment.CenterVertically) {
         IconButtonBox(if (monthly) "Previous month" else "Previous week", Glyph.ChevronLeft, p.heading, size = 56.dp, iconSize = 30.dp) { onStep(-1) }
-        Text(range, Modifier.weight(1f).clickable(onClickLabel = "Choose a week", role = Role.Button, onClick = onWeek).padding(vertical = 12.dp).wholeWords().semantics { liveRegion = LiveRegionMode.Polite }.testTag("range-label"),
+        Text(range.split(" – ").joinToString(" – ") { it.replace(' ', '\u00A0') }, Modifier.weight(1f).clickable(onClickLabel = "Choose a week", role = Role.Button, onClick = onWeek).padding(vertical = 12.dp).wholeWords().semantics { liveRegion = LiveRegionMode.Polite }.testTag("range-label"),
             color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
         IconButtonBox(if (monthly) "Next month" else "Next week", Glyph.Chevron, p.heading, size = 56.dp, iconSize = 30.dp) { onStep(1) }
     }
@@ -408,7 +413,7 @@ private fun DishRow(c: AppContainer, e: MealEntry, recipes: Map<String, Recipe>,
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (r != null && !e.leftover) "Open recipe" else "Options", onClick = onClick)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = if (r != null && main) Alignment.Top else Alignment.CenterVertically) {
             if (r != null) Box(Modifier.size(if (main) DISH_W else 74.dp, if (main) DISH_H else 56.dp)) {
-                PhotoImage(c.photos, r.photo, Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp)).alpha(if (e.cooked) 0.5f else 1f), r.title, maxEdge = 420)
+                DishPicture(c, r, Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp)).alpha(if (e.cooked) 0.5f else 1f), 420)
                 if (e.cooked) Box(Modifier.align(Alignment.Center).size(34.dp).clip(CircleShape).background(p.green), contentAlignment = Alignment.Center) { Ink(Glyph.Check, p.onGreen, 22.dp) }
             } else Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Ink(if (e.cooked) Glyph.Check else Glyph.Quill, if (e.cooked) p.heading else p.rule, 20.dp) }
             Column(Modifier.weight(1f).padding(start = if (r != null) 10.dp else 6.dp, end = if (main) 25.dp else 34.dp)) {

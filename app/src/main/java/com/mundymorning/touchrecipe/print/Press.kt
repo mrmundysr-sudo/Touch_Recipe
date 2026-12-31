@@ -88,8 +88,8 @@ internal class Faces(private val context: Context) {
     fun italic(size: Float, color: Int = Print.SOFT) = pen(R.font.print_serif_italic, size, color)
     fun sans(size: Float, color: Int = Print.INK, heavy: Boolean = false) = pen(if (heavy) R.font.print_sans_bold else R.font.print_sans, size, color, R.font.print_sans_bold)
     fun hand(size: Float, color: Int = Print.PENCIL) = pen(R.font.print_hand, size, color)
-    /** Small spaced capitals, for labels. */
-    fun caps(size: Float, color: Int = Print.GREEN) = sans(size, color, heavy = true).apply { paint.letterSpacing = 0.14f }
+    /** Small spaced capitals, for labels. Spaced wider than this, a program that reads the file takes every letter for a word ("S E R V E S"). */
+    fun caps(size: Float, color: Int = Print.GREEN) = sans(size, color, heavy = true).apply { paint.letterSpacing = 0.085f }
 }
 
 /**
@@ -158,14 +158,25 @@ internal class Words(
     private val text: CharSequence, private val pen: Pen, private val width: Float, private val leading: Float, before: Float = 0f, private val indent: Float = 0f,
     keep: Boolean = false, private val align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, private val whole: Boolean = false, private val mark: ((Canvas) -> Unit)? = null,
 ) : Part(before, keep) {
-    val layout: StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, pen.paint, max(1, ((width - indent) * Pen.FINE).toInt())).setAlignment(align).setIncludePad(false)
+    private val room = max(1, ((width - indent) * Pen.FINE).toInt())
+    private fun set(room: Int): StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, pen.paint, room).setAlignment(align).setIncludePad(false)
         .setLineSpacing((leading - pen.drop - pen.rise) * Pen.FINE, 1f).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
+    val layout: StaticLayout = set(room).let { if (whole && it.lineCount in 2..4) even(it) else it }
+
+    /** A title in lines of about the same length: "The Rose / Family Table", never "The Rose Family / Table". It is set in the narrowest column that needs no further line. */
+    private fun even(wide: StaticLayout): StaticLayout {
+        var low = room / wide.lineCount; var high = room
+        while (high - low > Pen.FINE) { val mid = (low + high) / 2; val t = set(mid); if (t.lineCount > wide.lineCount || broken(t)) low = mid else high = mid }
+        return if (high == room) wide else set(high)
+    }
+    private fun broken(t: StaticLayout) = (1 until t.lineCount).any { i -> t.getLineStart(i).let { it > 0 && it < text.length && !text[it - 1].isWhitespace() && text[it - 1] != '-' } }
     override val height: Float get() = layout.lineCount * leading
     val lines: Int get() = layout.lineCount
 
     override fun draw(canvas: Canvas) {
         mark?.invoke(canvas)
-        Pen.small(canvas, indent, 0f) { layout.draw(canvas) }
+        val aside = (room - layout.width) / Pen.FINE * (when (align) { Layout.Alignment.ALIGN_CENTER -> 0.5f; Layout.Alignment.ALIGN_OPPOSITE -> 1f; else -> 0f })
+        Pen.small(canvas, indent + aside, 0f) { layout.draw(canvas) }
     }
 
     override fun across(width: Float): Part = Words(text, pen, width, leading, before, indent, keep, align, whole, mark)

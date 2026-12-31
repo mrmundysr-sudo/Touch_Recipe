@@ -69,7 +69,8 @@ data class ReviewState(
 )
 
 class ReviewViewModel(private val c: AppContainer, private val editId: String?) : ViewModel() {
-    val state = MutableStateFlow(ReviewState())
+    /** What is written on the page. Read and written at once, not through a flow: words that come back a moment later meet a fast keyboard halfway, and letters are doubled or lost. */
+    val state = mutableStateOf(ReviewState())
     val ready = MutableStateFlow(false)
     val saved = MutableStateFlow<String?>(null)
     val failed = MutableStateFlow(false)
@@ -189,7 +190,7 @@ private fun WarnBadge(label: String, messages: List<String>, modifier: Modifier 
 @Composable
 fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     val vm = vmOf("review-${editId ?: "new"}") { ReviewViewModel(c, editId) }
-    val s by vm.state.collectAsState()
+    val s by vm.state
     val ready by vm.ready.collectAsState()
     val saved by vm.saved.collectAsState()
     val failed by vm.failed.collectAsState()

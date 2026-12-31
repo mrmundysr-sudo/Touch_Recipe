@@ -1,8 +1,8 @@
 package com.mundymorning.touchrecipe.ui
 
 import androidx.compose.ui.test.*
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mundymorning.touchrecipe.AppContainer

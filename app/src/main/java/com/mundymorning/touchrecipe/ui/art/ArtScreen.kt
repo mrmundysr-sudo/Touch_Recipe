@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
+import com.mundymorning.touchrecipe.ui.StartClock
 import com.mundymorning.touchrecipe.ui.theme.LocalGlowGuide
 import com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.Dispatchers
@@ -180,7 +181,9 @@ fun ArtScreen(
         val top = bars.getTop(density).toFloat(); val bottom = bars.getBottom(density).toFloat()
         val place = remember(fullW, fullH, top, bottom, safe) { placeArt(fullW, fullH, top, bottom, art.manifest.aspect, safe) }
         val around = if (clean != null) art.blurred(page.clean) else null
-        Canvas(Modifier.fillMaxSize()) {
+        // a layer of its own: while something glows or gets the focus above it, the picture and all that hangs in it is not drawn anew
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+            if (clean != null) StartClock.mark("drawn $pageKey")
             drawArtPage(clean, around, place)
             if (clean != null) dress?.let { d -> withTransform({ translate(place.x, place.y); scale(place.w / 841f, place.w / 841f, Offset.Zero) }) { d() } }
             light?.invoke(this) ?: if (dark) lampLight() else Unit

@@ -144,7 +144,7 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
             items(l, key = { it.id }) { k ->
                 Column(Modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = k.id.hashCode() and 0xff).clip(RoundedCornerShape(12.dp)).padding(14.dp).testTag("deleted:${k.recipeId}")) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Shows this recipe", role = Role.Button) { open = k }, verticalAlignment = Alignment.CenterVertically) {
-                        PhotoImage(c.photos, k.photo, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp)), k.title, 300)
+                        DishPicture(c, k.photo, k.title, k.recipe.categoryIds, k.recipeId, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp)), 300)
                         Spacer(Modifier.width(13.dp))
                         Column(Modifier.weight(1f)) {
                             Text(k.title.ifBlank { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = p.heading)
@@ -210,7 +210,7 @@ private fun Begun(c: AppContainer, r: Recipe, state: String, at: String?, asks: 
     Column(modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = r.id.hashCode() and 0xff).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = go, role = Role.Button, onClick = onOpen).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val photo = r.photo?.takeIf { c.photos.exists(it) }; val card = page?.takeIf { photo == null && c.originals.exists(it) }
-            if (card != null) OriginalThumb(c, card, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp))) else PhotoImage(c.photos, photo, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp)), r.title, 300)
+            if (card != null) OriginalThumb(c, card, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp))) else DishPicture(c, photo, r.title, r.categoryIds, r.id, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp)), 300)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 RecipeName(r.title, 18.sp, 23.sp, 2)

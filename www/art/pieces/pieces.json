@@ -94,14 +94,14 @@
    "file": "art/pieces/lemon_corner.webp",
    "size": [
     289,
-    250
+    327
    ],
    "from": "page_07_import_review/clean.png",
    "box": [
     548,
     0,
     841,
-    250
+    330
    ]
   },
   "parsley_left": {
@@ -191,8 +191,8 @@
   "vegetables": {
    "file": "art/pieces/vegetables.webp",
    "size": [
-    309,
-    445
+    308,
+    444
    ],
    "from": "page_04_recipe_detail/clean.png",
    "box": [
@@ -261,7 +261,7 @@
   "day_garlic": {
    "file": "art/pieces/day_garlic.webp",
    "size": [
-    60,
+    63,
     69
    ],
    "from": "page_08_meal_planner/other_1.png",

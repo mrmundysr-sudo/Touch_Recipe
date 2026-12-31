@@ -370,7 +370,7 @@ private fun AddDishesSheet(c: AppContainer, date: LocalDate, startSlot: MealSlot
                 items(list, key = { it.id }) { r ->
                     val on = r.id in chosen
                     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).ruled(p.line).toggleable(on, role = Role.Checkbox) { v -> chosen = if (v) chosen + r.id else chosen - r.id }.padding(vertical = 8.dp).testTag("pick:${r.id}"), verticalAlignment = Alignment.CenterVertically) {
-                        PhotoImage(c.photos, r.photo, Modifier.size(74.dp, 56.dp).clip(RoundedCornerShape(10.dp)), r.title, maxEdge = 240)
+                        DishPicture(c, r, Modifier.size(74.dp, 56.dp).clip(RoundedCornerShape(10.dp)), 240)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RecipeName(r.title, 17.sp, 21.sp, 3, Modifier.weight(1f, fill = false), FontWeight.SemiBold)
@@ -430,7 +430,7 @@ private fun AutoFillSheet(c: AppContainer, week: LocalDate, days: List<LocalDate
         if (kept.isEmpty()) Text("Nothing to suggest. Those meals may be full, or no recipes fit. Recipes in the Breakfast category are used for breakfast.", color = paperNow.ink, fontSize = 16.sp, lineHeight = 23.sp)
         kept.forEach { s ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().ruled(paperNow.line).padding(vertical = 5.dp).testTag("suggest:${s.date}:${s.slot.name}")) {
-                PhotoImage(c.photos, s.recipe.photo, Modifier.size(74.dp, 56.dp).clip(RoundedCornerShape(10.dp)), s.recipe.title, maxEdge = 240)
+                DishPicture(c, s.recipe, Modifier.size(74.dp, 56.dp).clip(RoundedCornerShape(10.dp)), 240)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text("${Planner.dayLabel(s.date)} · ${s.slot.label}", color = paperNow.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(s.recipe.title.ifBlank { "Untitled recipe" }, color = paperNow.heading, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp)

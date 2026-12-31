@@ -47,8 +47,9 @@ fun StepTextArea(text: String, range: Spoken.Range?, wholeStep: Boolean, modifie
         fun styleFor(sp: Int) = TextStyle(fontFamily = com.mundymorning.touchrecipe.ui.theme.BodyFont, fontSize = sp.sp, lineHeight = (sp * StepFit.LINE_HEIGHT).sp)
         fun fits(sp: Int) = measurer.measure(plain, styleFor(sp), constraints = Constraints(maxWidth = availW), density = density).size.height <= availH
         // recomputed whenever something that changes the fit changes: the step, the area, the Text size setting
-        val fitSp = remember(text, availW, availH, density.fontScale, density.density) { StepFit.largest(fits = ::fits) }
-        val overflow = remember(text, availW, availH, density.fontScale, density.density) { !fits(StepFit.MIN_SP) }
+        val least = StepFit.smallest(density.fontScale)
+        val fitSp = remember(text, availW, availH, density.fontScale, density.density) { StepFit.largest(min = least, fits = ::fits) }
+        val overflow = remember(text, availW, availH, density.fontScale, density.density) { !fits(least) }
         val shown = highlightedStep(text, range, wholeStep, p.accent, p.rule)
         Box(Modifier.fillMaxSize(), contentAlignment = if (overflow) Alignment.TopStart else Alignment.CenterStart) {
             Text(shown, Modifier.fillMaxWidth()
