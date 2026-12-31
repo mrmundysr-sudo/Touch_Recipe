@@ -12,6 +12,8 @@ upgrade trial removes the debug build.
 | `phone.py` | What a person can do with a phone: find, tap, reach, write, swipe, look |
 | `walk.py` | The walk through the app, area by area |
 | `upgrade.sh`, `Seed151.kt` | Version 1.5.1 with a full kitchen, this version installed over it, every recipe and picture compared afterwards |
+| `move.py`, `same.py`, `Kitchen151.kt` | Both versions side by side: 1.5.1 saves its backup through its own page, this version brings it in and saves one of its own, and `same.py` compares the two files value by value and picture by picture |
+| `compare.py` | The same kitchen in 1.5.1 and in this version, photographed page by page |
 | `measure.py`, `mark151.py` | Starting time and memory of several builds, taking turns on the same phone; `mark151.py` puts the same marks into a copy of 1.5.1 so both are measured alike |
 | `Amounts151.kt` | Shows on a phone which amounts 1.5.1 got wrong |
 | `ci.sh`, `run.txt` | The same on GitHub's virtual phones: `run.txt` lists what to try, and pushing it starts `.github/workflows/device-walk.yml` |
