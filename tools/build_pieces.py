@@ -35,6 +35,8 @@ PAGES = {"detail": "page_04_recipe_detail", "cook": "page_05_cook_mode", "review
 #   again  look at the paper twice, for paper that darkens towards an edge
 #   shadow how far a soft shadow may reach from the drawing (page pixels)
 #   dial   centre and radius of a face that code draws on (stored as fractions of the piece)
+#   outline, openings   for things with a clear edge that code also shows large: exactly this outline, drawn as a smooth curve
+#          `zoom` times as fine as the page; what the owner painted around it stays as a shadow only, so it also stands on dark paper
 PETALS = [
     [(655, 57), (664, 54), (675, 60), (685, 66), (676, 67), (664, 62)],
     [(655, 84), (655, 77), (664, 71), (676, 69), (681, 73), (670, 81), (661, 85)],
@@ -55,6 +57,15 @@ TOMATOES = [(0, 1762), (12, 1764), (24, 1772), (32, 1784), (35, 1797), (40, 1803
             (86, 1829), (94, 1834), (98, 1833), (102, 1822), (103, 1812), (106, 1814), (108, 1824), (113, 1826), (119, 1821), (131, 1818),
             (145, 1820), (157, 1827), (167, 1837), (175, 1851), (178, 1870), (0, 1870)]
 KNOB = [(196, 1746), (214, 1737), (243, 1734), (274, 1737), (298, 1746), (302, 1757), (284, 1767), (276, 1785), (292, 1806), (292, 1816), (200, 1816), (200, 1806), (214, 1785), (208, 1767), (188, 1757)]
+
+POT = [(110.7, 1368.5), (111.0, 1366.8), (112.5, 1365.0), (115, 1363.8), (118, 1363.2), (122, 1363.0), (127, 1363.0), (131, 1363.4), (134, 1364.6), (136, 1366.5), (136.4, 1368.5), (135.3, 1370.5), (133, 1372), (131.8, 1373.0),
+       (134, 1372.9), (140, 1373.1), (146, 1373.9), (152, 1375.2), (158, 1377), (163, 1378.6), (168, 1380.4), (173, 1382.8), (177.5, 1385.4), (180.5, 1388), (182.5, 1390.3), (186, 1389.9), (190, 1390.0), (194, 1390.8), (197, 1392.6),
+       (199, 1395.3), (199.9, 1398.5), (199.7, 1402), (198.6, 1405.2), (196.5, 1407.4), (193, 1408.9), (189, 1410), (185, 1411), (182.6, 1412.6), (181.4, 1415), (181, 1418), (180.4, 1423), (179.6, 1429), (178.6, 1435), (177.6, 1440),
+       (176.8, 1445), (175.6, 1448.6), (173.5, 1451.8), (170, 1455.4), (165, 1459), (159, 1462), (152, 1464.4), (145, 1466.2), (137, 1467.6), (129, 1468.1), (120, 1468.1), (112, 1467.4), (104, 1466.1), (97, 1464.4), (90, 1462.2),
+       (83.5, 1459.4), (78, 1456.2), (73.8, 1452.4), (70.9, 1448.5), (69.5, 1444), (68.2, 1438), (66.9, 1431), (65.9, 1424), (65.2, 1417), (65, 1413.6), (63.5, 1412.3), (60, 1411), (55, 1409.6), (51, 1408), (48.2, 1405.5), (46.8, 1402),
+       (46.3, 1398), (47, 1394.8), (49, 1392.6), (52.5, 1391.0), (57, 1390.4), (62, 1390.2), (64.6, 1389.8), (66, 1387.6), (68.8, 1385), (73, 1382.6), (78, 1380.3), (84, 1378.2), (90, 1376.4), (97, 1374.8), (104, 1373.6), (110, 1373.0),
+       (114.0, 1372.8), (112.0, 1370.9)]
+HANDLES = [[(53, 1399.7), (55, 1398.3), (58, 1397.7), (61.5, 1397.8), (63.4, 1398.8), (63.9, 1400.6), (62.6, 1402.2), (60, 1402.4), (56.5, 1401.3)], [(183.2, 1397.4), (187, 1397.1), (190, 1397.4), (192.2, 1398.6), (191.5, 1399.9), (188, 1400.7), (185, 1401.6), (183, 1402)]]
 
 RINGS = {"ring_left": (212, 1655, 270, 1746), "ring_right": (564, 1655, 622, 1746)}   # down to the edge of the card only: below it the page itself shows them
 
@@ -100,7 +111,7 @@ PIECES = {
     "thyme": ("detail", "clean", (612, 400, 786, 662), dict(tol=15)),
     "vegetables": ("detail", "clean", (524, 880, 841, 1332), dict(tol=20, again=True, fill=[(664, 1076, 70, 58), (694, 1160, 66, 56), (720, 1236, 34, 34), [(780, 1100), (841, 1080), (841, 1300), (812, 1325), (796, 1300), (770, 1180)]], edge="r")),
     "rosemary": ("detail", "clean", (676, 1570, 812, 1756), dict(tol=16)),
-    "dutch_oven": ("detail", "clean", (42, 1360, 208, 1478), dict(tol=16, fill=[(124, 1391, 60, 19), [(70, 1400), (178, 1400), (173, 1458), (150, 1468), (98, 1468), (76, 1458)]])),
+    "dutch_oven": ("detail", "clean", (42, 1360, 208, 1478), dict(tol=16, outline=POT, openings=HANDLES, zoom=3)),
     "grocery_bag": ("detail", "clean", (452, 1344, 600, 1496), dict(tol=16, fill=[[(492, 1397), (567, 1397), (565, 1471), (534, 1474), (493, 1467)]])),
     # one herb for every day of the planner's week, in the order the finished picture has them
     "day_sage": ("planner", "other_1", (694, 584, 806, 672), dict(tol=9, fill=SAGE)),
@@ -214,6 +225,41 @@ def lift(rgb, box, opt):
     colour = np.where(solid[..., None] > 0.97, c, np.clip(colour, 0, 255))
     out = np.dstack([colour, alpha * 255]).round().clip(0, 255).astype(np.uint8)
     out[out[..., 3] < 4] = 0
+    return Image.fromarray(out, "RGBA")
+
+
+def drawn_round(rgb, box, opt):
+    """A thing with a clear edge: cut along its traced outline at `zoom` times the page's fineness, over the shadow the owner painted under it."""
+    l, t, r, b = box
+    k, (h, w) = opt["zoom"], rgb.shape[:2]
+
+    def area(polys):
+        m = np.zeros((h * k * 4, w * k * 4), np.uint8)
+        for poly in polys:
+            p = np.array(poly, np.float64)
+            for _ in range(3):   # cut every corner three times: a smooth curve
+                n = np.roll(p, -1, 0)
+                p = np.stack([p * 0.75 + n * 0.25, p * 0.25 + n * 0.75], 1).reshape(-1, 2)
+            cv2.fillPoly(m, [np.round((p - (l, t)) * k * 4).astype(np.int32)], 255)
+        return cv2.resize(m, (w * k, h * k), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+
+    solid = ndi.gaussian_filter(np.clip(area([opt["outline"]]) - area(opt["openings"]), 0, 1), 0.7)
+    fine = cv2.resize(rgb, (w * k, h * k), interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
+    # a light line runs around the drawing on the page; at the edge the colour just inside is taken wherever it is darker
+    inner = ndi.distance_transform_edt(solid > 0.5) > 1.5 * k
+    near = ndi.distance_transform_edt(~inner, return_distances=False, return_indices=True)
+    within = ndi.gaussian_filter(fine[near[0], near[1]], (1, 1, 0))
+    colour = np.where((~inner & (fine.mean(-1) > within.mean(-1)))[..., None], within, fine)
+    # the painted shadow: how much of the paper's light is missing
+    paper = paper_behind(rgb.astype(np.float32), ndi.binary_dilation(cv2.resize(solid, (w, h), interpolation=cv2.INTER_AREA) > 0.02, iterations=2) | (np.asarray(rgb).min(-1) < 170))
+    paper = np.maximum(cv2.resize(paper, (w * k, h * k), interpolation=cv2.INTER_CUBIC), 1)
+    missing = np.clip((1 - (fine / paper).min(-1) - 0.05) / 0.95, 0, 1)
+    wash = np.maximum(ndi.gaussian_filter(missing, k * 0.6), 0) * (1 - ndi.gaussian_filter(area(opt["openings"]), k * 0.5))
+    dark = np.clip((fine - (1 - wash[..., None]) * paper) / np.maximum(wash[..., None], 0.05), 0, 70)
+    a = solid + wash * (1 - solid)
+    mix = (colour * solid[..., None] + dark * (wash * (1 - solid))[..., None]) / np.maximum(a, 1e-3)[..., None]
+    out = np.dstack([mix, a * 255]).round().clip(0, 255).astype(np.uint8)
+    out[out[..., 3] < 6] = 0
     return Image.fromarray(out, "RGBA")
 
 
@@ -405,7 +451,7 @@ def main():
         key = (page, pic)
         if key not in pages:
             pages[key] = Image.open(src / PAGES[page] / f"{pic}.png").convert("RGB")
-        im, (dx, dy) = trim(lift(np.asarray(pages[key].crop(box)), box, opt), opt.get("edge", ""))
+        im, (dx, dy) = trim((drawn_round if "outline" in opt else lift)(np.asarray(pages[key].crop(box)), box, opt), opt.get("edge", ""))
         im.save(out / f"{name}.webp", "WEBP", quality=88, alpha_quality=92, method=6)
         info[name] = {"file": f"art/pieces/{name}.webp", "size": list(im.size), "from": f"{PAGES[page]}/{pic}.png", "box": list(box)}
         if "dial" in opt:

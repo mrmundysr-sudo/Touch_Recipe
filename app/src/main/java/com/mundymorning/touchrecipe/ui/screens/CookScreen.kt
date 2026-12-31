@@ -29,12 +29,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
@@ -127,7 +129,7 @@ class CookViewModel(private val c: AppContainer, val id: String, private val ask
 }
 
 /** Each step's timer has its own alarm. */
-private fun alarmKey(id: String, step: Int) = "$id#$step"
+private fun alarmKey(id: String, step: Int? = null) = "$id#${step ?: ""}"   // without a step: the beginning of all of them
 
 @Composable
 fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: Int? = null) {
@@ -209,18 +211,17 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
     val counting = u?.timers?.values?.any { it.running } == true
     fun title(step: Int) = "${u?.recipe?.title.orEmpty()}: step ${step + 1}"
     fun setAlarm(step: Int, t: CookTimer?) { if (t?.endAtMs != null) TimerAlarm.schedule(context, alarmKey(id, step), title(step), t.endAtMs, "cook/$id") else TimerAlarm.cancel(context, alarmKey(id, step)) }
+    val life = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(counting) {
-        while (counting) {
+        if (counting) TimerAlarm.whileSeen(life, alarmKey(id)) {
             clock.longValue = c.clock()
-            val done = vm.ui.value?.timers.orEmpty().filter { (_, t) -> t.running && t.remaining(clock.longValue) == 0L }
+            val done = vm.ui.value?.timers.orEmpty().filter { (_, t) -> t.running && t.remaining(clock.longValue) == 0L }.keys
             if (done.isNotEmpty()) {
-                // one that ended long ago (the app was away) has already rung through its notification
-                val fresh = done.values.any { clock.longValue - (it.endAtMs ?: 0L) < 20_000 }
-                done.keys.forEach { vm.timerFinished(it); TimerAlarm.rangHere(context, alarmKey(id, it)) }
-                rang = (rang + done.keys).distinct()
-                if (fresh) { KitchenBell.ring(context); if (vibrate) buzz(context) }
+                // one that ended while the app was away has already rung through its notification
+                val silent = done.map { vm.timerFinished(it); TimerAlarm.rangHere(context, alarmKey(id, it)) }.any { it }
+                rang = (rang + done).distinct()
+                if (silent) { KitchenBell.ring(context); if (vibrate) buzz(context) }
             }
-            kotlinx.coroutines.delay(250)
         }
         clock.longValue = c.clock()
     }
@@ -274,7 +275,9 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
         if (kotlin.math.abs(i - from) > 1) note = CookNote("Moved to step ${i + 1}.", "Undo") { vm.jump(from) }   // a wet sleeve on the list is one tap to put right
     }
 
-    val top: @Composable (Modifier) -> Unit = { m ->
+    val top: @Composable (Modifier, Boolean) -> Unit = { m, beside ->
+        // on a short phone, as with large letters, the timer stands in the row for reading aloud, so that the step itself has room
+        val lean = largeText || (compact && !beside)
         Column(m) {
             // the step and the read-aloud row share what is left; the timer and Previous / Next are measured first, so they can never be pushed out of this half
             Column(Modifier.weight(1f).fillMaxWidth()) {
@@ -283,10 +286,10 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
                     if (factor != 1.0 && StepNeeds.namesAmounts(u.step.text)) Text(if (largeText) "Written for ${u.recipe.servings}, not ${u.servings}" else "Amounts in these words are for ${u.recipe.servings}. The list below is for ${u.servings}.", Modifier.padding(horizontal = 12.dp).padding(bottom = 5.dp).testTag("amounts-note"), color = paperNow.accent, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
                 CookAudioBar(au, onPlayPause = { audio.playPause() }, onRepeat = { audio.repeat() }, onVoices = { chooser = audio.voices() }, onToggleVoice = { toggleVoice() }, onDismiss = { audio.dismissMessage() }, compact = compact,
-                    lead = if (!largeText) null else { { TimerInRow(u, { clock.longValue }, { pressTimer(it) }, { editTimer = it }) } })
+                    lead = if (!lean) null else { { TimerInRow(u, { clock.longValue }, { pressTimer(it) }, { editTimer = it }) } })
             }
             if (!largeText) note?.let { n -> NoteRow(n) { note = null } }
-            if (largeText) OtherTimers(u, { clock.longValue }) { jumpTo(it) }
+            if (lean) OtherTimers(u, { clock.longValue }) { jumpTo(it) }
             else TimerRow(u, { clock.longValue }, compact, onPress = { pressTimer(it) }, onChange = { editTimer = it }, onOpenStep = { jumpTo(it) })
             val last = u.index >= u.steps.lastIndex
             if (largeText) Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -365,9 +368,9 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
             // two equal halves under the title bar: the step being read on top, the whole recipe below; each scrolls on its own. On a tablet lying down they sit side by side.
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (maxWidth > maxHeight && maxWidth >= 600.dp) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    top(Modifier.weight(1f).fillMaxHeight()); Box(Modifier.width(1.dp).fillMaxHeight().background(paperNow.rule.copy(alpha = 0.6f))); bottom(Modifier.weight(1f).fillMaxHeight())
+                    top(Modifier.weight(1f).fillMaxHeight(), true); Box(Modifier.width(1.dp).fillMaxHeight().background(paperNow.rule.copy(alpha = 0.6f))); bottom(Modifier.weight(1f).fillMaxHeight())
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    top(Modifier.weight(1f).widthIn(max = PAGE).fillMaxWidth()); HorizontalDivider(color = paperNow.rule, thickness = 1.5.dp); bottom(Modifier.weight(1f).widthIn(max = PAGE).fillMaxWidth())
+                    top(Modifier.weight(1f).widthIn(max = PAGE).fillMaxWidth(), false); HorizontalDivider(color = paperNow.rule, thickness = 1.5.dp); bottom(Modifier.weight(1f).widthIn(max = PAGE).fillMaxWidth())
                 }
             }
         }
@@ -420,7 +423,7 @@ private fun CookTopBar(u: CookUi, compact: Boolean, onBack: () -> Unit, onLock: 
             ArtButton("back", "Back", round = true, icon = Glyph.Back, hint = "Returns to the recipe; progress is kept", onClick = onBack)   // progress and timers are saved continuously
             Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
                 val large = largeText                        // the recipe's name opens the lower half; large letters leave no room to say it twice
-                if (!compact && !large) Text(u.recipe.title.ifBlank { "Recipe" }, fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp, color = p.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!compact && !large) Excerpt(u.recipe.title.ifBlank { "Recipe" }, 1, TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp, color = p.soft))
                 Row(if (large) Modifier.semantics(mergeDescendants = true) { contentDescription = "Step ${u.index + 1} of ${u.steps.size}" } else Modifier, verticalAlignment = Alignment.CenterVertically) {
                     val s = if (compact || large) 18.sp else 21.sp
                     if (!large) Text("Step ", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = s, color = p.heading)
@@ -474,7 +477,7 @@ private fun OtherTimers(u: CookUi, now: () -> Long, onOpenStep: (Int) -> Unit) {
 private fun whatItDoes(t: CookTimer) = when { t.running -> "Pause timer"; t.remainingMs == 0L -> "Restart timer"; t.remainingMs in 1 until t.totalMs -> "Resume timer"; else -> "Start timer" }
 private fun shownTime(t: CookTimer, now: Long) = CookTimer.format(t.remaining(now).takeIf { t.running || t.remainingMs > 0 } ?: t.totalMs)
 
-/** For large text: the time that is left and one round button, in the same row as reading aloud. The figures are as large as the row allows. */
+/** For large text and short phones: the time that is left and one round button, in the same row as reading aloud. The figures are as large as the row allows. */
 @Composable
 private fun RowScope.TimerInRow(u: CookUi, now: () -> Long, onPress: (Int) -> Unit, onChange: (Int) -> Unit) {
     val p = paperNow; val t = u.timer

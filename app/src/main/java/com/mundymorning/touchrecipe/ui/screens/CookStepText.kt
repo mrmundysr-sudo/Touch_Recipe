@@ -45,11 +45,12 @@ fun StepTextArea(text: String, range: Spoken.Range?, wholeStep: Boolean, modifie
         val p = paperNow
         val plain = remember(text) { highlightedStep(text, null, false, p.accent, p.rule) }
         fun styleFor(sp: Int) = TextStyle(fontFamily = com.mundymorning.touchrecipe.ui.theme.BodyFont, fontSize = sp.sp, lineHeight = (sp * StepFit.LINE_HEIGHT).sp)
-        fun fits(sp: Int) = measurer.measure(plain, styleFor(sp), constraints = Constraints(maxWidth = availW), density = density).size.height <= availH
+        // the whole step has room, and no word is broken in the middle because it is wider than the page
+        fun fits(sp: Int) = measurer.measure(plain, styleFor(sp), constraints = Constraints(maxWidth = availW), density = density).let { it.size.height <= availH && it.multiParagraph.minIntrinsicWidth <= availW }
         // recomputed whenever something that changes the fit changes: the step, the area, the Text size setting
         val least = StepFit.smallest(density.fontScale)
         val fitSp = remember(text, availW, availH, density.fontScale, density.density) { StepFit.largest(min = least, fits = ::fits) }
-        val overflow = remember(text, availW, availH, density.fontScale, density.density) { !fits(least) }
+        val overflow = remember(text, availW, availH, density.fontScale, density.density) { measurer.measure(plain, styleFor(least), constraints = Constraints(maxWidth = availW), density = density).size.height > availH }
         val shown = highlightedStep(text, range, wholeStep, p.accent, p.rule)
         Box(Modifier.fillMaxSize(), contentAlignment = if (overflow) Alignment.TopStart else Alignment.CenterStart) {
             Text(shown, Modifier.fillMaxWidth()

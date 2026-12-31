@@ -490,7 +490,6 @@ private fun RemindersSheet(c: AppContainer, onDismiss: () -> Unit) {
                 if (on != null) InkLink("At ${clock(on)}", { picking = kind }, Modifier.padding(start = 52.dp).testTag("remind-time:${kind.name}").semantics { contentDescription = "${kind.label} reminder time, ${clock(on)}. Change" }, Glyph.Clock, size = 17.sp)
             }
         }
-        Text("Reminders can arrive a few minutes late when the phone is saving battery.", color = p.soft, fontSize = 14.5.sp, lineHeight = 20.sp)
         BigButton("Done", onDismiss, Modifier.fillMaxWidth())
     }
     picking?.let { kind ->

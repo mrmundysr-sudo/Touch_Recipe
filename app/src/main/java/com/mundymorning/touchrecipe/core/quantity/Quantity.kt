@@ -136,6 +136,8 @@ object Quantities {
     private val spoons = doubleArrayOf(0.0, 1 / 8.0, 1 / 4.0, 1 / 3.0, 3 / 8.0, 1 / 2.0, 5 / 8.0, 2 / 3.0, 3 / 4.0, 7 / 8.0, 1.0)
     private val quarters = doubleArrayOf(0.0, 1 / 4.0, 1 / 3.0, 1 / 2.0, 2 / 3.0, 3 / 4.0, 1.0)
     private val halves = doubleArrayOf(0.0, 1 / 2.0, 1.0)
+    /** Once there are a few of these, nobody cuts a third off the last one: 5 cloves of garlic, not 5 1/3. */
+    private val takenWhole = Regex("""^\s*(?:(?:small|medium|large|big|whole|fresh|thin|thick)\s+)?(?:cloves?|sprigs?|stalks?|ribs?|slices?|strips?|leaf|leaves|handfuls?|pinch(?:es)?|dash(?:es)?)\b""", RegexOption.IGNORE_CASE)
 
     /**
      * An amount as a kitchen can measure it: nobody has a cup for 2.9, but everybody has one for 2 7/8. Small metric amounts are whole numbers.
@@ -144,6 +146,7 @@ object Quantities {
     private fun measured(value: Double, rest: String): Double {
         if (value <= 0.0 || value >= 100) return value
         metric.find(rest)?.let { return if (value >= 10 && it.groupValues[1].lowercase().first() in "gm") value.roundToInt().toDouble() else value }
+        if (value >= 3 && takenWhole.containsMatchIn(rest)) value.roundToInt().toDouble().let { if (abs(it - value) <= value * 0.12) return it }
         val whole = floor(value); val part = value - whole
         val near = (if (value < 10) spoons else if (value < 20) quarters else halves).minBy { abs(it - part) }
         return if (abs(near - part) > value * 0.12) value else whole + near

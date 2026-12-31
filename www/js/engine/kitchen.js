@@ -82,7 +82,7 @@ const notes = {
   },
   copied: (f) => (f.copied == null ? null : { kind: 'COPIED', key: `copied:${f.copied}`, lead: 'You copied a web address', title: 'Bring in its recipe?', detail: '' }),
   writing: (f) => (f.writing ? { kind: 'WRITING', key: `writing:${f.writing.id}`, lead: 'Not saved yet', title: titled(f.writing, 'A recipe without a name'), detail: 'Carry on writing' } : null),
-  checking: (f) => (f.checking ? { kind: 'CHECKING', key: `checking:${f.checking.id}`, lead: 'Just brought in', title: titled(f.checking, 'A new recipe'), detail: 'Look it over and save it' } : null),
+  checking: (f) => (f.checking ? { kind: 'CHECKING', key: `checking:${f.checking.id}`, lead: 'Just brought in', title: titled(f.checking, 'A new recipe'), detail: 'Look it over' } : null),
   /** Only once there is something to lose, and only while it is not in any backup. */
   backup(f) {
     const since = f.backedUp ?? f.firstRecipe; if (!since) return null; const days = between(since, f.today);

@@ -36,7 +36,13 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -57,6 +63,8 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -67,6 +75,8 @@ import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.EvenLines
 import com.mundymorning.touchrecipe.ui.theme.HandFont
 import com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * A page whose content decides its own length: a pinned top bar, a pinned bottom bar and, between them, whatever
@@ -139,7 +149,8 @@ fun PaintedButton(
     val (fill, ink) = when (tone) {
         Tone.MAIN -> p.button to p.onButton; Tone.GREEN -> p.green to p.onGreen; Tone.PAPER -> p.lifted to p.heading; Tone.SAGE -> p.sage to p.heading; Tone.APRICOT -> p.apricot to p.heading
     }
-    Row(
+    ButtonFace(
+        icon != null, label.isNotEmpty(), trailing != null,
         modifier.asWideAsItsWords().pressed(source).tour().heightIn(min = minHeight).graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .painted(fill, seed = label.length * 7 + tone.ordinal, lift = if (tone == Tone.MAIN || tone == Tone.GREEN) 1.5.dp else 1.dp, strength = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.55f else 0.4f, pool = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.075f else 0.022f)
             .then(if (tone == Tone.PAPER) Modifier.border(1.2.dp, p.rule, TornShape(label.length * 7 + tone.ordinal, 1.1.dp, 14.dp)) else Modifier)
@@ -147,12 +158,25 @@ fun PaintedButton(
             .clickable(source, LocalIndication.current, enabled = enabled, onClickLabel = hint ?: label, role = Role.Button, onClick = onClick)
             .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = padding, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Ink(icon, ink, 22.dp)
-        if (label.isNotEmpty()) Text(label, labelModifier.weight(1f, fill = false).wholeWords(), color = ink, fontWeight = FontWeight.SemiBold, fontSize = fontSize, lineHeight = fontSize * 1.18f, textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        if (label.isNotEmpty()) Text(label, labelModifier.wholeWords(line = maxLines == 1), color = ink, fontWeight = FontWeight.SemiBold, fontSize = fontSize, lineHeight = fontSize * 1.18f, textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         if (trailing != null) Ink(trailing, ink, 22.dp)
     }
+}
+
+/** A button's picture, words and arrow, in the middle. The picture stays away where the words would have to go on two lines because of it. */
+@Composable
+private fun ButtonFace(picture: Boolean, words: Boolean, arrow: Boolean, modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { all, c ->
+    val gap = 9.dp.roundToPx(); val free = c.copy(minWidth = 0, minHeight = 0); val label = if (words) all[if (picture) 1 else 0] else null
+    // widths are asked for, not read off what was measured: a row that wants to know the height beforehand gets no real widths
+    val before = if (picture) all.first().maxIntrinsicWidth(Constraints.Infinity) + gap else 0; val beside = if (arrow) all.last().maxIntrinsicWidth(Constraints.Infinity) + gap else 0
+    val one = label?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+    val shown = if (picture && (label == null || !c.hasBoundedWidth || one + before + beside <= c.maxWidth || one + beside > c.maxWidth)) all.first().measure(free) else null
+    val last = if (arrow) all.last().measure(free) else null
+    val said = label?.measure(if (c.hasBoundedWidth) free.copy(maxWidth = (c.maxWidth - beside - (if (shown != null) before else 0)).coerceAtLeast(0)) else free)
+    val row = listOfNotNull(shown, said, last); val wide = row.sumOf { it.width } + gap * (row.size - 1).coerceAtLeast(0); val high = row.maxOfOrNull { it.height } ?: 0
+    layout(c.constrainWidth(wide), c.constrainHeight(high)) { var x = (c.constrainWidth(wide) - wide) / 2; row.forEach { it.placeRelative(x, (c.constrainHeight(high) - it.height) / 2); x += it.width + gap } }
 }
 
 /** In a row that scrolls sideways there is no width to share out, and a label that only takes its share would get none: there the button is as wide as its words. */
@@ -205,7 +229,7 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier, size: TextUnit =
             val to = this.size.width - 10.dp.toPx()
             if (to - x > 20.dp.toPx()) brassRule(p.rule, x, to, y)
         }, contentAlignment = Alignment.CenterStart) {
-            Text(text, Modifier.wholeWords().semantics { heading() }, onTextLayout = { l -> end = if (l.lineCount == 1) l.getLineRight(0) else l.size.width.toFloat() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.2f, color = p.heading, lineBreak = EvenLines))
+            Text(text, Modifier.wholeWords().semantics { heading() }, onTextLayout = { l -> end = if (l.lineCount == 1) l.getLineRight(0) else l.size.width.toFloat() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.2f, color = p.heading, lineBreak = EvenLines, fontFeatureSettings = "lnum"))
         }
         action?.invoke()
     }
@@ -240,8 +264,9 @@ fun BrassRule(modifier: Modifier = Modifier, color: Color = paperNow.rule) {
 @Composable
 fun InkLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color? = null, hint: String? = null, size: TextUnit = 16.sp) {
     val tint = color ?: paperNow.accent
-    Row(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = hint ?: label, role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (icon != null) Ink(icon, tint, 20.dp)
+    val small = size.value < 15   // several beside each other: closer together, so that they fit in one row
+    Row(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = hint ?: label, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 5.dp else 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 5.dp else 7.dp)) {
+        if (icon != null) Ink(icon, tint, if (small) 17.dp else 20.dp)
         Text(label, color = tint, fontSize = size, lineHeight = size * 1.25f, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -278,20 +303,22 @@ fun NumberSeal(n: Int, modifier: Modifier = Modifier, size: Dp = 34.dp, done: Bo
 
 /**
  * "Prep 20 min · Cook 3 hr 20 min". A row may end between two facts, never inside one, and where it ends the dot between them goes too.
- * Facts beyond the last of [rows] are left out, and a single row with room for no more than a word of the first fact stays empty.
+ * Facts beyond the last of [rows] are left out, and a single row stays empty where the first fact has no room.
  */
 @Composable
-fun FactLine(facts: List<String>, modifier: Modifier = Modifier, color: Color = paperNow.soft, size: TextUnit = 15.sp, weight: FontWeight? = null, rows: Int = Int.MAX_VALUE) {
+fun FactLine(facts: List<String>, modifier: Modifier = Modifier, color: Color = paperNow.soft, size: TextUnit = 15.sp, weight: FontWeight? = null, rows: Int = Int.MAX_VALUE, hand: Boolean = false) {
+    val line = size * if (hand) 1.08f else 1.34f; val style = LocalTextStyle.current.merge(TextStyle(color = color, fontSize = size, lineHeight = line, fontWeight = weight, fontFamily = if (hand) HandFont else null))
     Layout({
-        facts.forEach { Text(it, maxLines = if (rows == 1) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, color = color, fontSize = size, lineHeight = size * 1.34f, fontWeight = weight) }
-        repeat(facts.size - 1) { Text("·", Modifier.clearAndSetSemantics { }, color = color, fontSize = size, lineHeight = size * 1.34f, fontWeight = FontWeight.Bold) }
+        facts.forEach { if (rows in 2..9) Excerpt(it, rows, style) else Text(it, maxLines = if (rows == 1) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, style = style) }
+        repeat(facts.size - 1) { Text("·", Modifier.clearAndSetSemantics { }, style = style.copy(fontWeight = FontWeight.Bold)) }
     }, modifier.semantics(mergeDescendants = true) { }) { all, given ->
-        if (rows == 1 && given.maxWidth < size.toPx() * 6.4f && all[0].maxIntrinsicWidth(Constraints.Infinity) > given.maxWidth) return@Layout layout(given.minWidth, 0) { }
+        if (rows == 1 && all[0].maxIntrinsicWidth(Constraints.Infinity) > given.maxWidth) return@Layout layout(given.minWidth, 0) { }
         val free = given.copy(minWidth = 0, minHeight = 0); val laid = all.map { it.measure(free) }; val words = laid.take(facts.size); val dots = laid.drop(facts.size); val gap = (size.toPx() * 0.3f).toInt()
-        var x = 0; var y = 0; var row = 0; var widest = 0; var at = 1; val places = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+        var x = 0; var y = 0; var row = 0; var widest = 0; var above = 0; val places = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+        fun lines(high: Int) = (high / line.toPx()).roundToInt().coerceAtLeast(1)          // a long fact can take more than one
         for ((i, w) in words.withIndex()) {
-            if (i > 0) dots[i - 1].let { d -> if (x + d.width + 2 * gap + w.width <= given.maxWidth) { places += Triple(d, x + gap, y); x += d.width + 2 * gap } else { x = 0; y += row; row = 0; at++ } }
-            if (at > rows) break
+            if (i > 0) dots[i - 1].let { d -> if (x + d.width + 2 * gap + w.width <= given.maxWidth) { places += Triple(d, x + gap, y); x += d.width + 2 * gap } else { x = 0; y += row; above += lines(row); row = 0 } }
+            if (above + lines(w.height) > rows) break
             places += Triple(w, x, y); x += w.width; row = maxOf(row, w.height); widest = maxOf(widest, x)
         }
         layout(maxOf(widest, given.minWidth), y + row) { places.forEach { (p, left, top) -> p.placeRelative(left, top) } }
@@ -306,28 +333,39 @@ fun Handwritten(text: String, modifier: Modifier = Modifier, size: TextUnit = 24
 }
 
 /** What to try when something is too long, a word less each time: "Brown the beef well…", "Brown the beef…". */
-internal fun shorter(text: String): Sequence<String> = generateSequence(text.trimEnd()) { it.substringBeforeLast(' ', "").trimEnd() }.drop(1).takeWhile { it.isNotEmpty() }
-    .map { it.trimEnd('.', ',', ';', ':', '·', '-', '–', '—', ' ') + "…" }
+internal fun shorter(text: String): Sequence<String> = generateSequence(text.trimEnd()) { it.substringBeforeLast(' ', "").trimEnd() }.drop(1).takeWhile { it.isNotEmpty() }.map(::andMore)
+private fun andMore(words: String) = words.trimEnd('.', ',', ';', ':', '·', '-', '–', '—', ' ') + "…"
 
-/** The beginning of something longer, or the first of [instead] that fits whole. It ends after a whole word, never in the middle of one; a screen reader still reads all of it. */
+/** The words that fit, if they end where a word ends; then a word less each time. */
+internal fun beginnings(text: String, end: Int): Sequence<String> = (if (end in 1 until text.length && (text[end].isWhitespace() || text[end - 1].isWhitespace())) sequenceOf(andMore(text.take(end))) else emptySequence()) + shorter(text.take(end))
+
+/** The beginning of something longer, or the first of [instead] that fits whole. It ends after a whole word, never in the middle of one, and shows whole lines only: where there is no room for one, nothing. A screen reader still reads all of it. */
 @Composable
 fun Excerpt(text: String, lines: Int, style: TextStyle, modifier: Modifier = Modifier, instead: List<String> = emptyList()) {
     val measurer = rememberTextMeasurer(8); val full = LocalTextStyle.current.merge(style); var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Layout(modifier.semantics { this.text = AnnotatedString(text) }.drawBehind { laid?.let { drawText(it) } }) { _, c ->
-        val room = Constraints(minWidth = c.minWidth, maxWidth = c.maxWidth); fun set(t: String, s: TextStyle = full) = measurer.measure(t, s, maxLines = lines, constraints = room)
+    val words = asWideAsWords({ measurer.measure(text, full).multiParagraph }, { w -> measurer.measure(text, full, maxLines = lines, constraints = Constraints(maxWidth = w)).size.height }) { c ->
+        val most = if (c.hasBoundedHeight && full.lineHeight.isSp) minOf(lines.toFloat(), (c.maxHeight + 1) / full.lineHeight.toPx()).toInt() else lines
+        if (most < 1) { laid = null; return@asWideAsWords layout(c.minWidth, c.minHeight) { } }
+        val room = Constraints(minWidth = c.minWidth, maxWidth = c.maxWidth); fun set(t: String, s: TextStyle = full) = measurer.measure(t, s, maxLines = most, constraints = room)
         val all = set(text, full.copy(lineBreak = LineBreak.Simple))
         val r = if (!all.hasVisualOverflow) set(text)
-        else instead.firstNotNullOfOrNull { t -> set(t).takeIf { !it.hasVisualOverflow } } ?: shorter(text.take(all.getLineEnd(lines - 1, visibleEnd = true))).map { set(it, full.copy(lineBreak = LineBreak.Simple)) }.firstOrNull { !it.hasVisualOverflow } ?: all
+        else instead.firstNotNullOfOrNull { t -> set(t).takeIf { !it.hasVisualOverflow } }
+            ?: beginnings(text, all.getLineEnd(most - 1, visibleEnd = true)).map { set(it, full.copy(lineBreak = LineBreak.Simple)) }.firstOrNull { !it.hasVisualOverflow } ?: all
         laid = r; layout(r.size.width, r.size.height) { }
     }
+    Layout(modifier.semantics { this.text = AnnotatedString(text) }.drawBehind { laid?.let { drawText(it) } }, words)
 }
 
-/** A recipe's name: in even lines when it fits, and as much of it as there is room for when it does not. */
-@Composable
-fun RecipeName(name: String, size: TextUnit, lineHeight: TextUnit, maxLines: Int, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Bold) {
-    var long by remember(name) { mutableStateOf(false) }
-    Text(
-        name.ifBlank { "Untitled recipe" }, modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) long = true },
-        style = TextStyle(color = paperNow.heading, fontFamily = DisplayFont, fontWeight = weight, fontSize = size, lineHeight = lineHeight, lineBreak = if (long) LineBreak.Simple else EvenLines),
-    )
+/** Tells whoever asks beforehand how wide the longest word is and how wide all of them are, as plain text does; [set] does the rest. */
+private fun asWideAsWords(words: () -> androidx.compose.ui.text.MultiParagraph, high: (Int) -> Int, set: MeasureScope.(Constraints) -> MeasureResult) = object : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints) = set(constraints)
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = ceil(words().minIntrinsicWidth).toInt()
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = ceil(words().maxIntrinsicWidth).toInt()
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = high(width)
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = high(width)
 }
+
+/** A recipe's name: in even lines when it fits, and as many whole words of it as there is room for when it does not. */
+@Composable
+fun RecipeName(name: String, size: TextUnit, lineHeight: TextUnit, maxLines: Int, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Bold) =
+    Excerpt(name.ifBlank { "Untitled recipe" }, maxLines, TextStyle(color = paperNow.heading, fontFamily = DisplayFont, fontWeight = weight, fontSize = size, lineHeight = lineHeight, lineBreak = EvenLines), modifier)

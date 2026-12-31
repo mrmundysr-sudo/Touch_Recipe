@@ -2,6 +2,7 @@ package com.mundymorning.touchrecipe.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,11 +22,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.core.planner.MealSlot
 import com.mundymorning.touchrecipe.ui.art.ArtPlace
 import com.mundymorning.touchrecipe.ui.screens.momentInside
 import com.mundymorning.touchrecipe.ui.screens.momentText
 import com.mundymorning.touchrecipe.ui.art.Excerpt
 import com.mundymorning.touchrecipe.ui.art.FactLine
+import com.mundymorning.touchrecipe.ui.art.beginnings
 import com.mundymorning.touchrecipe.ui.art.drawArtPage
 import com.mundymorning.touchrecipe.ui.art.shorter
 import kotlinx.coroutines.runBlocking
@@ -101,8 +104,11 @@ class PaperDetailsTest {
 
     @Test fun aPreviewEndsAfterAWholeWordAndIsStillReadOutInFull() {
         assertEquals(listOf("Brown the beef, then the…", "Brown the beef, then…", "Brown the beef…", "Brown the…", "Brown…"), shorter("Brown the beef, then the oni").toList()); assertEquals("no full stop before the dots", "Never lift the lid…", shorter("Never lift the lid. When").first()); assertTrue(shorter("Antidisestablishmentarianism").toList().isEmpty())
+        assertEquals("a line that ends with a word keeps it", listOf("Spaghetti al…", "Spaghetti…"), beginnings("Spaghetti al Pomodoro", 12).toList()); assertEquals("a cut word goes", listOf("Spaghetti al…", "Spaghetti…"), beginnings("Spaghetti al Pomodoro", 17).toList())
         val words = "Brown the beef well on every side, then lift it out and let the onions take on the colour that is left in the pot."
-        rule.setContent { Column { Excerpt(words, 2, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.width(220.dp).testTag("two")); Excerpt("Short.", 2, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.testTag("one")) } }
+        rule.setContent { Column { Excerpt(words, 2, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.width(220.dp).testTag("two")); Excerpt("Short.", 2, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.testTag("one"))
+            for (h in listOf(65, 12)) Column(Modifier.height(h.dp).width(220.dp)) { Excerpt(words, 9, TextStyle(fontSize = 16.sp, lineHeight = 20.sp), Modifier.testTag("in$h")) } } }
+        val line = 20 * ctx.resources.displayMetrics.density; assertEquals("as many whole lines as there is room for", 3, Math.round(boundsOf("in65").height / line)); assertEquals("no half lines", 0f, boundsOf("in12").height)
         assertEquals(words, rule.onNodeWithTag("two").fetchSemanticsNode().config[SemanticsProperties.Text].single().text)
         rule.onNodeWithTag("two").assertHeightIsAtLeast(38.dp); assertTrue(boundsOf("two").height <= 44 * ctx.resources.displayMetrics.density); assertTrue(boundsOf("one").height <= 24 * ctx.resources.displayMetrics.density)
     }
@@ -159,6 +165,27 @@ class PaperDetailsTest {
     @Test @Config(fontScale = 2.0f) fun atTheLargestTextTheStepBeingCookedKeepsItsRoom() = theStepHasRoom("largest", 170)
     @Test @Config(fontScale = 1.3f) fun atLargeTextTheStepBeingCookedKeepsItsRoom() = theStepHasRoom("large", 170)
     @Test @Config(fontScale = 2.0f, qualifiers = "w320dp-h568dp-xhdpi") fun onASmallPhoneWithTheLargestTextTheStepCanBeRead() = theStepHasRoom("largest_small", 90)
+
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun onASmallPhoneTheStepBeingCookedKeepsItsRoom() = theStepHasRoom("small", 78)
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun onAShortPhoneTheStepBeingCookedKeepsItsRoom() = theStepHasRoom("short", 115)
+
+    /** Many phones are 360 dp wide, narrower than the one these pages were drawn on: nothing may drop to a second line there. */
+    @Test @Config(qualifiers = "w360dp-h800dp-xxhdpi") fun onANarrowPhoneButtonsAndMealsStayOnOneLine() {
+        start(); val dp = ctx.resources.displayMetrics.density; open(); rule.tapArt("cook"); rule.assertPage("Cook Mode: Spaghetti al Pomodoro"); rule.waitTag("timer-button")
+        assertTrue("the timer's button is ${boundsOf("timer-button").height / dp} dp high", boundsOf("timer-button").height <= 56 * dp); rule.onNodeWithText("Start timer").assertIsDisplayed()
+        rule.tapArt("back"); rule.tapArt("back"); rule.backChip(); rule.assertPage("Kitchen Hub"); rule.runOnIdle { runBlocking<Unit> { c.repo.addMeals(listOf(MealEntry(c.selectedWeek.value.plusDays(1).toString(), slot = MealSlot.LUNCH.name, title = "Soup and bread"))) } }
+        rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.waitTag("planner-list"); rule.onNodeWithTag("planner-list").performScrollToNode(hasTestTag("add:1:DINNER")); rule.waitForIdle()
+        assertEquals("breakfast, lunch and dinner side by side", 1, listOf("BREAKFAST", "LUNCH", "DINNER").map { boundsOf("add:1:$it").top.toInt() }.distinct().size); rule.shot("page_planner_360")
+    }
+
+    /** Websites tell a long story before the recipe: its beginning is shown, and the times, the servings and the ingredients stay close. What a family wrote in a few lines is never folded. */
+    @Test fun aLongIntroductionIsFoldedAndOpensWithATap() {
+        val tale = "The first time I made this was on a rainy Tuesday. ".repeat(14).trim(); start(sampleRecipe().copy(description = tale)); open(); rule.waitTag("introduction-more"); val folded = boundsOf("introduction").height
+        rule.shot("page_introduction"); rule.onNodeWithText("Read more", useUnmergedTree = true).assertIsDisplayed(); rule.clickTag("introduction-more"); rule.onNodeWithTag("introduction-more").assertDoesNotExist(); assertTrue("$folded, then ${boundsOf("introduction").height}", boundsOf("introduction").height > folded * 1.8f)
+    }
+    @Test fun aShortIntroductionIsShownWhole() {
+        start(sampleRecipe().copy(description = "Our Sunday dinner since I can remember. Grandpa grated the cheese and nobody was allowed to help him. It tastes best on the second day.")); open(); rule.waitTag("introduction"); rule.onNodeWithTag("introduction-more").assertDoesNotExist()
+    }
 
     @Test fun theMenuOfARecipeBeginsWithFourTilesSideBySide() {
         start(); open(); rule.clickTag("detail-more"); val tiles = listOf("detail-plan", "detail-send", "detail-print").map { rule.waitTag(it); boundsOf(it) }

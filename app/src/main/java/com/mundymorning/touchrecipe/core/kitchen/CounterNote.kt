@@ -56,7 +56,7 @@ object Counter {
         cooking(f)?.let { yield(it) }
         f.copiedAt?.let { yield(CounterNote(CounterNote.Kind.COPIED, "copied:$it", "You copied a web address", "Bring in its recipe?", "")) }
         f.writing?.let { yield(CounterNote(CounterNote.Kind.WRITING, "writing:${it.id}", "Not saved yet", it.title.ifBlank { "A recipe without a name" }, "Carry on writing")) }
-        f.checking?.let { yield(CounterNote(CounterNote.Kind.CHECKING, "checking:${it.id}", "Just brought in", it.title.ifBlank { "A new recipe" }, "Look it over and save it")) }
+        f.checking?.let { yield(CounterNote(CounterNote.Kind.CHECKING, "checking:${it.id}", "Just brought in", it.title.ifBlank { "A new recipe" }, "Look it over")) }
         backup(f)?.let { yield(it) }
         meal(f)?.let { yield(it) }
         memory(f)?.let { yield(it) }

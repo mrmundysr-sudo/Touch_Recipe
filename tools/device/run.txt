@@ -3,7 +3,6 @@
 # "websites" asks real websites for their recipe pages: what they answer to one of GitHub's computers is not what they answer to a phone at home.
 [{"do": "walk", "api": 36, "areas": "first_start bringing_in"},
  {"do": "walk", "api": 36, "areas": "first_start restart"},
- {"do": "walk", "api": 36, "areas": "first_start websites"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries", "mode": "dark"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries drawer", "mode": "tablet"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking planning", "mode": "tablet-wide"}]
+ {"do": "walk", "api": 36, "areas": "first_start bell"},
+ {"do": "walk", "api": 33, "areas": "first_start bell"},
+ {"do": "walk", "api": 36, "areas": "first_start planning groceries drawer", "mode": "tablet"}]

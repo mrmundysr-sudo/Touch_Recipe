@@ -368,7 +368,7 @@ private fun rememberWaiting(c: AppContainer, nav: NavController, before: () -> U
     val others = kept + (if (a != null && o != null) 1 else 0); val more = if (others > 0) "$others more waiting" else ""
     val all = { before(); nav.navigate(Routes.UNFINISHED) }
     return when {
-        a != null -> Waiting(Glyph.Note, "Just brought in", a.recipe.title.ifBlank { "A new recipe" }, more.ifEmpty { "look it over and save it" }, if (others > 0) all else { { before(); nav.navigate(Routes.review()) } })
+        a != null -> Waiting(Glyph.Note, "Just brought in", a.recipe.title.ifBlank { "A new recipe" }, more.ifEmpty { "look it over" }, if (others > 0) all else { { before(); nav.navigate(Routes.review()) } })
         o != null -> Waiting(Glyph.Pencil, "Still being written", o.recipe.title.ifBlank { "A new recipe" }, more, if (others > 0) all else { { nav.navigate(Routes.review(o.editId)) } })
         kept > 0 -> Waiting(Glyph.Folder, "To finish", count(kept, "unfinished recipe"), "") { nav.navigate(Routes.UNFINISHED) }
         else -> null

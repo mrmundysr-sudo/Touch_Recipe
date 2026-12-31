@@ -5,9 +5,15 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.Looper
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mundymorning.touchrecipe.core.timer.OnTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -69,6 +75,24 @@ class TimerAlarmTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6)); assertTrue(shown.isEmpty())
         TimerAlarm.schedule(app, "k", "Biscuits", now + 5_000); TimerAlarm.arrived(app, "k", now) { end }; TimerAlarm.schedule(app, "k", "Biscuits", now + 300_000)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6)); assertEquals("the new time counts", listOf(COUNTING_CHANNEL), shown)
+    }
+
+    /** A page that is open rings by itself, but the bell never depends on it. */
+    @Test fun ifTheOpenPageDoesNotRingTheNotificationDoes() {
+        val owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }; owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        val now = System.currentTimeMillis(); TimerAlarm.schedule(app, "r1#2", "Roast: step 3", now); TimerAlarm.schedule(app, "kt-7", "Tea", now); var looked = 0
+        val page = CoroutineScope(Dispatchers.Main.immediate).launch { TimerAlarm.whileSeen(owner.lifecycle, "r1#") { looked++ } }; assertEquals(1, looked)
+        TimerAlarm.arrived(app, "kt-7", now) { {} }; assertEquals("another page's timer", listOf(COUNTING_CHANNEL, BELL_CHANNEL), shown.sortedBy { it == BELL_CHANNEL })
+        TimerAlarm.arrived(app, "r1#2", now) { {} }; assertEquals("left to the page", 1, shown.count { it == BELL_CHANNEL })
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600)); assertEquals("the page did nothing", listOf(BELL_CHANNEL, BELL_CHANNEL), shown); assertTrue(TimerAlarm.running(app).isEmpty())
+        // behind another app the page looks no more, and the notification rings at once
+        owner.lifecycle.currentState = Lifecycle.State.CREATED; val was = looked; TimerAlarm.schedule(app, "r1#4", "Roast: step 5", now); TimerAlarm.arrived(app, "r1#4", now) { {} }
+        assertEquals(3, shown.count { it == BELL_CHANNEL }); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)); assertEquals(was, looked); page.cancel()
+    }
+
+    @Test fun thePageKnowsWhetherItsTimerHasRungAlready() {
+        val now = System.currentTimeMillis(); TimerAlarm.schedule(app, "r1#2", "Roast", now); assertTrue("nothing rang yet", TimerAlarm.rangHere(app, "r1#2")); assertTrue(shown.isEmpty())
+        TimerAlarm.schedule(app, "r1#2", "Roast", now); TimerAlarm.arrived(app, "r1#2", now) { {} }; assertFalse(TimerAlarm.rangHere(app, "r1#2")); assertTrue("read, so gone", shown.isEmpty())
     }
 
     @Test fun withPermissionTheAlarmIsSetForTheVeryMoment() {

@@ -26,6 +26,8 @@ const ok = (c, m) => { if (c) console.log('  ok  ', m); else { failed++; console
   const total = await L(() => window.__trLive.words.length);
   ok(total > 90, `found the page's words (${total})`);
   ok(!(await L(() => window.__trLive.words.some((w) => w.text === 'STICKY'))), 'words in a fixed banner are left out');
+  ok(await L(() => !window.__trLive.words.some((w) => /^(UNSEEN|FOLDED|CUTAWAY|OFFSIDE|tab|tip)$/.test(w.text))), 'words nobody can see (for screen readers, folded away) are left out');
+  ok(await L(() => ['diced', 'minced', 'beans'].every((t) => window.__trLive.words.some((w) => w.text === t))), '…and their visible neighbours stay');
   ok(await L(() => document.documentElement.style.touchAction === 'pan-y'), 'touch-action is pan-y (vertical drags scroll the page)');
 
   console.log('box tool: ingredients');

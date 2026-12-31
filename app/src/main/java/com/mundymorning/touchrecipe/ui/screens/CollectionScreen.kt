@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -360,10 +361,11 @@ private fun RolodexScope.CardFace(c: AppContainer, r: Recipe) {
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         Box(Modifier.lie(at.box(46f, 248f, 505f, 922f)).clip(PrintShape)) { DishPicture(c, r, Modifier.fillMaxSize(), 1000) }
         Box(Modifier.offset(dp(at.w) - 62.dp, dp(at.y(236f))).size(48.dp), contentAlignment = Alignment.Center) { Ink(if (r.favorite) Glyph.HeartFull else Glyph.Heart, p.accent, 24.dp) }
-        Column(Modifier.lie(at.box(524f, 330f, 812f, 772f)).then(fade).wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(cardTitle(r.title.ifBlank { "Untitled recipe" }, p.accent), Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 25.sp, color = p.heading)
-            r.family?.fromLine()?.let { Handwritten(it, size = 20.sp) }
-            if (r.description.isNotBlank()) Text(r.description.trim(), color = p.soft, fontFamily = StoryFont, fontStyle = FontStyle.Italic, fontSize = 13.sp, lineHeight = 18.sp)
+        // in whole lines: a long title leaves the words about the recipe less room, or none
+        Column(Modifier.lie(at.box(524f, 330f, 812f, 772f)), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(cardTitle(r.title.ifBlank { "Untitled recipe" }, p.accent), Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 25.sp, color = p.heading, maxLines = 7, overflow = TextOverflow.Ellipsis)
+            r.family?.fromLine()?.let { Handwritten(it, size = 20.sp, maxLines = 2) }
+            if (r.description.isNotBlank()) Excerpt(r.description.trim(), 20, TextStyle(color = p.soft, fontFamily = StoryFont, fontStyle = FontStyle.Italic, fontSize = 13.sp, lineHeight = 18.sp))
         }
         Row(Modifier.lie(at.box(398f, 786f, 822f, 926f)), horizontalArrangement = Arrangement.SpaceEvenly) {
             val facts = listOfNotNull(r.prepMinutes?.let { Triple(Glyph.Clock, "Prep", minutesLabel(it)!!) }, r.cookMinutes?.let { Triple(Glyph.PotFull, "Cook", minutesLabel(it)!!) },

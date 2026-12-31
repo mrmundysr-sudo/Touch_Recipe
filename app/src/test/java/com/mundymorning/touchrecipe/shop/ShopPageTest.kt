@@ -151,6 +151,17 @@ class ShopPageTest : ShopBase() {
             assertTrue(c.simpleName, c.declaredMethods.none { it.name == "onBackPressed" })
     }
 
+    /** "Clear checked" stands beside the cart's sign where both have room, and below it, as wide as the card, on a narrow phone. Its words never break over two lines and never go under the sign. */
+    private fun clearCheckedHasRoom() {
+        fill(); open(); to("shop-clear"); val button = rule.onNodeWithTag("shop-clear").fetchSemanticsNode().boundsInRoot; val sign = rule.onNodeWithContentDescription("In the cart, 1 item").fetchSemanticsNode().boundsInRoot
+        val dp = app.resources.displayMetrics.density; val beside = button.left >= sign.right && button.center.y in sign.top..sign.bottom; val below = button.top >= sign.bottom && button.width >= 250 * dp
+        assertTrue("$button and $sign", beside || below); assertTrue("${button.height / dp} dp high", button.height <= 56 * dp)
+        val words = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); rule.onNodeWithText("Clear checked", useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(words); assertEquals(1, words[0].lineCount); assertFalse("cut off", words[0].isLineEllipsized(0))
+    }
+    @Test @Config(qualifiers = "w360dp-h800dp-xxhdpi") fun clearCheckedHasRoomOnANarrowPhone() = clearCheckedHasRoom()
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi") fun clearCheckedHasRoomOnAWidePhone() = clearCheckedHasRoom()
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.5f) fun clearCheckedHasRoomOnASmallPhoneWithLargeText() = clearCheckedHasRoom()
+
     @Test fun clearingTheCartAsksFirstAndCanBeUndone() {
         fill(); open(); to("shop-clear"); tap("shop-clear")
         val d = ShadowDialog.getLatestDialog() as AlertDialog; assertFalse(line("butter").trashed)

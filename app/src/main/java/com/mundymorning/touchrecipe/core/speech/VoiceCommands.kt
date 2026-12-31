@@ -12,6 +12,18 @@ object VoiceCommands {
 
     fun timeSpans(text: String): List<Span> = TIME_RE.findAll(text).map { Span(it.range.first, it.range.last + 1) }.toList()
 
+    /**
+     * The same letters, but a number stays on one line with its "minutes": the spaces between them don't let a line end there. "15 to 20 minutes" may
+     * still end after "to". As long as before, so a place in the one is the same place in the other.
+     */
+    fun together(text: String): String {
+        val spans = timeSpans(text); if (spans.isEmpty()) return text
+        val out = StringBuilder(text)
+        for (s in spans) for (i in (LAST_PART.find(text.substring(s.start, s.end))?.range?.let { s.start + it.last + 1 } ?: s.start) until s.end) if (out[i] == ' ') out[i] = '\u00A0'
+        return out.toString()
+    }
+    private val LAST_PART = Regex("^.*\\s(?:to|or|-|–|—)\\s", RegexOption.IGNORE_CASE)
+
     /** Cuts the text into consecutive pieces; joining them gives back the text. [hl] = (start, length) of the word being read. */
     fun segments(text: String, hl: Spoken.Range? = null): List<Piece> {
         if (text.isEmpty()) return emptyList()

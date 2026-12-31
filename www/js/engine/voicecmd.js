@@ -6,15 +6,18 @@ const AMT = '(?:\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+|\\s*[¼½¾⅐-⅞])?|\\d+\\
 const UNIT = '(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)';
 const TIME_RE = `${AMT}(?:\\s*(?:-|–|—|to|or)\\s*${AMT})?\\s*-?\\s*${UNIT}\\b|\\b(?:half\\s+an?|an?)\\s+(?:hour|minute)\\b`;
 
-/** [{start,end}] of every time amount in a direction (character offsets into the untouched text). */
+/**
+ * [{start,end,keep}] of every time amount in a direction (character offsets into the untouched text). From `keep` on, it stays on one line: a number
+ * with its "minutes". "15 to 20 minutes" may still end after "to".
+ */
 export function timeSpans(text) {
   const out = [];
-  for (const m of String(text ?? '').matchAll(new RegExp(TIME_RE, 'gi'))) out.push({ start: m.index, end: m.index + m[0].length });
+  for (const m of String(text ?? '').matchAll(new RegExp(TIME_RE, 'gi'))) out.push({ start: m.index, end: m.index + m[0].length, keep: m.index + (/^.*\s(?:to|or|-|–|—)\s/i.exec(m[0])?.[0].length ?? 0) });
   return out;
 }
 
 /**
- * Cuts the text into consecutive pieces: { text, time, spoken }. `time` marks a time amount, `spoken` marks the word being read
+ * Cuts the text into consecutive pieces: { text, time, keep, spoken }. `time` marks a time amount (`keep`: on one line), `spoken` marks the word being read
  * (hl = { start, length } in UTF-16 units, exactly what AVSpeechSynthesizer and Web Speech report). Joining the pieces gives back the text.
  */
 export function segments(text, hl = null) {
@@ -22,14 +25,14 @@ export function segments(text, hl = null) {
   if (!t) return [];
   const spans = timeSpans(t);
   const cuts = new Set([0, t.length]);
-  for (const s of spans) { cuts.add(s.start); cuts.add(s.end); }
+  for (const s of spans) { cuts.add(s.start); cuts.add(s.keep); cuts.add(s.end); }
   let h0 = -1, h1 = -1;
   if (hl && Number.isFinite(hl.start) && hl.length > 0) { h0 = Math.max(0, Math.min(t.length, hl.start)); h1 = Math.max(h0, Math.min(t.length, hl.start + hl.length)); cuts.add(h0); cuts.add(h1); }
   const pts = [...cuts].sort((a, b) => a - b), out = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1];
     if (b <= a) continue;
-    out.push({ text: t.slice(a, b), time: spans.some((s) => a >= s.start && b <= s.end), spoken: h1 > h0 && a >= h0 && b <= h1 });
+    out.push({ text: t.slice(a, b), time: spans.some((s) => a >= s.start && b <= s.end), keep: spans.some((s) => a >= s.keep && b <= s.end), spoken: h1 > h0 && a >= h0 && b <= h1 });
   }
   return out;
 }

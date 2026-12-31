@@ -20,11 +20,19 @@ let words = [], byId = new Map(), lay = 0;
 const serials = new WeakMap(); let serial = 0;
 const sid = (n) => { let s = serials.get(n); if (!s) { s = ++serial; serials.set(n, s); } return s; };
 const styleCache = new Map();
+/** Text that only screen readers are meant to find ("opens in a new tab"), or that is folded away: nobody sees it, so no finger may pick it up. */
+function cutAway(el, cs) {
+  if (el === document.body || el === root) return false;
+  const c = /absolute|fixed/.test(cs.position) && /^rect\(([-\d.]+)px,? ([-\d.]+)px,? ([-\d.]+)px,? ([-\d.]+)px\)$/.exec(cs.clip || ''); if (c && (c[2] - c[4] <= 1 || c[3] - c[1] <= 1)) return true;
+  const inset = /^inset\(([\d.]+)%\)/.exec(cs.clipPath || ''); if (inset && inset[1] >= 50) return true;
+  if (cs.display === 'inline' || cs.display === 'contents' || (cs.overflowX === 'visible' && cs.overflowY === 'visible')) return false;
+  const b = el.getBoundingClientRect(); return b.width <= 2 || b.height <= 2;
+}
 function lookOf(el) {
   let o = styleCache.get(el); if (o) return o;
   const cs = getComputedStyle(el);
   const parent = el.parentElement ? lookOf(el.parentElement) : { hidden: false, fixed: false };
-  o = { hidden: parent.hidden || cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || parseFloat(cs.opacity) === 0,
+  o = { hidden: parent.hidden || cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || parseFloat(cs.opacity) === 0 || cutAway(el, cs),
     fixed: parent.fixed || cs.position === 'fixed' || cs.position === 'sticky', inline: /^inline/.test(cs.display) || cs.display === 'contents', cs };
   styleCache.set(el, o); return o;
 }
@@ -43,7 +51,7 @@ function scan() {
     const re = /\S+/g; let m; const text = node.nodeValue;
     while ((m = re.exec(text))) {
       range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
-      const r = range.getClientRects()[0]; if (!r || r.width < 1 || r.height < 1) continue;
+      const r = range.getClientRects()[0]; if (!r || r.width < 1 || r.height < 1 || r.right + sx <= 0 || r.bottom + sy <= 0) continue;
       out.push({ id: `${sid(node)}:${m.index}`, text: m[0], x: r.left + sx, y: r.top + sy, w: r.width, h: r.height, order: order++, blk, head, h1 });
     }
   }

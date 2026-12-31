@@ -14,7 +14,7 @@
     {"now": "2026-12-18T16:00", "use": ["nameless"], "cooking": "nameless", "step": 7, "expect": {"kind": "COOKING", "key": "cooking:nameless", "lead": "On the stove", "title": "Untitled recipe", "detail": "Step 1 of 1", "recipeId": "nameless"}},
     {"now": "2026-12-18T16:00", "use": ["roast"], "cooking": "gone", "copied": 7, "writing": "Aunt Jo’s Pickles", "expect": {"kind": "COPIED", "key": "copied:7", "lead": "You copied a web address", "title": "Bring in its recipe?", "detail": ""}},
     {"now": "2026-12-18T16:00", "use": ["roast"], "writing": "", "checking": "Pancakes", "expect": {"kind": "WRITING", "key": "writing:w", "lead": "Not saved yet", "title": "A recipe without a name", "detail": "Carry on writing"}},
-    {"now": "2026-12-18T16:00", "use": ["roast"], "checking": "Pancakes", "unsaved": 9, "firstRecipe": "2026-09-01", "expect": {"kind": "CHECKING", "key": "checking:c", "lead": "Just brought in", "title": "Pancakes", "detail": "Look it over and save it"}},
+    {"now": "2026-12-18T16:00", "use": ["roast"], "checking": "Pancakes", "unsaved": 9, "firstRecipe": "2026-09-01", "expect": {"kind": "CHECKING", "key": "checking:c", "lead": "Just brought in", "title": "Pancakes", "detail": "Look it over"}},
     {"now": "2026-12-18T16:00", "use": ["roast"], "meals": [{"date": "2026-12-18", "recipeId": "roast"}], "unsaved": 9, "firstRecipe": "2026-09-01", "expect": {"kind": "BACKUP", "key": "backup", "lead": "Keep them safe", "title": "9 recipes are not in a backup", "detail": "Make a copy now"}},
     {"now": "2026-12-18T16:00", "use": ["roast"], "unsaved": 9, "firstRecipe": "2026-12-18", "expect": null},
     {"now": "2026-12-18T16:00", "use": ["roast"], "unsaved": 9, "backedUp": "2026-12-10", "firstRecipe": "2026-09-01", "expect": null},

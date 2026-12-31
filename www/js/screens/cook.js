@@ -75,7 +75,7 @@ export function cookScreen(params, ctx, nav) {
   const goJump = (i) => { if (!ui) return; const before = ui.index; vm.jump(i); if (ui.index !== before) audio.stepChanged(); };
   const curStep = () => ui.steps[Math.min(Math.max(ui.index, 0), ui.steps.length - 1)];
   // Direction text is never rewritten: it is only cut into pieces so time amounts (and the word being read) can be styled.
-  const textNodes = (text, hl = null) => segments(text, hl).map((p) => (p.time || p.spoken ? h('span', { class: `${p.time ? 'tr-time' : ''}${p.spoken ? ' tr-spoken' : ''}`.trim() }, p.text) : p.text));
+  const textNodes = (text, hl = null) => segments(text, hl).map((p) => (p.time || p.spoken ? h('span', { class: `${p.time ? 'tr-time' : ''}${p.keep ? ' one-line' : ''}${p.spoken ? ' tr-spoken' : ''}`.trim() }, p.text) : p.text));
   const audio = createCookAudio({ prefs: ctx.prefs, stepText: () => curStep().text, actions: { next: goNext, previous: goPrev },
     onChange: () => { if (alive && ui) render(); },
     onDiag: () => { const el = page.body.querySelector('[data-testid=voice-diag]'); if (alive && ui && el) el.replaceChildren(...diagNodes().filter(Boolean)); },
@@ -224,14 +224,15 @@ export function cookScreen(params, ctx, nav) {
     tick();
   }
 
-  /** Chooses the font size of the step: the largest whole size (44 down to 22 at Normal text, scaled by the Text size setting) at which all of it fits; otherwise the smallest, and it scrolls. */
+  /** Chooses the font size of the step: the largest whole size (44 down to 22 at Normal text, scaled by the Text size setting) at which all of it fits and no word is broken; otherwise the smallest, and it scrolls. */
   function fitStep() {
     const scroller = page.body.querySelector('[data-testid=step-scroll]'); if (!scroller || !scroller.clientHeight) return;
     const ts = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ts')) || 1;
     const { min, max } = limitsFor(ts);
     scroller.style.lineHeight = String(LINE_HEIGHT);
-    const size = largestFit(min, max, (px) => { scroller.style.fontSize = `${px}px`; return scroller.scrollHeight <= scroller.clientHeight + 1; });
-    scroller.style.fontSize = `${size}px`; scroller.dataset.size = String(size);
+    const words = scroller.firstElementChild, narrow = () => words.scrollWidth > words.clientWidth + 1; words.classList.remove('breaks');
+    const size = largestFit(min, max, (px) => { scroller.style.fontSize = `${px}px`; return scroller.scrollHeight <= scroller.clientHeight + 1 && !narrow(); });
+    scroller.style.fontSize = `${size}px`; scroller.dataset.size = String(size); words.classList.toggle('breaks', narrow());
     const over = scroller.scrollHeight > scroller.clientHeight + 1;
     scroller.parentElement.classList.toggle('overflow', over); scroller.dataset.overflow = String(over);
     updateBar();
@@ -260,7 +261,8 @@ export function cookScreen(params, ctx, nav) {
       live.clock.textContent = T.formatMs(u.timer.endAtMs != null || u.timer.remainingMs > 0 ? rem : u.timer.totalMs);
       live.label.textContent = T.timerRunning(u.timer) ? 'Pause timer' : rem === 0 && u.timer.remainingMs === 0 ? 'Restart timer' : u.timer.remainingMs > 0 && u.timer.remainingMs < u.timer.totalMs ? 'Resume timer' : 'Start timer';
     }
-    if (T.timerRunning(u.timer) && rem === 0 && !timeUpShown) {
+    // while the app is behind another one, the notification rings, and stays until someone looks
+    if (T.timerRunning(u.timer) && rem === 0 && !timeUpShown && document.visibilityState !== 'hidden') {
       const late = now - u.timer.endAtMs; timeUpShown = true; vm.timerFinished(); notifier.cancel(id);
       if (late < 5000) ringBell(ctx.prefs);   // a timer that ended while the app was away has already rung as a notification
       dialog({ title: "Time’s up!", text: `The timer for step ${u.timerStep + 1} has finished.`, confirm: 'Reset timer', cancel: 'OK', onConfirm: () => { timeUpShown = false; vm.reset(); }, onCancel: () => { timeUpShown = false; } });

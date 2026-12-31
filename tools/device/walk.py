@@ -282,8 +282,8 @@ def bringing_in(w, a):
             w.tap("Got it"); time.sleep(1 * SLOW); w.shot("browser-ready")
         for y in (0.42, 0.5, 0.58, 0.66):                                       # one swipe to the right along a line keeps its words
             w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
-        time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.text_of("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
-        w.back(); w.wait("#browser-stay"); w.shot("browser-leave"); w.tap("#browser-stay"); time.sleep(0.6 * SLOW); assert w.text_of("#browser-done") == said, "Back must not lose the words that were picked"
+        time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.inside("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
+        w.back(); w.wait("#browser-stay"); w.shot("browser-leave"); w.tap("#browser-stay"); time.sleep(0.6 * SLOW); assert w.inside("#browser-done") == said, "Back must not lose the words that were picked"
         w.tap("#browser-done"); seen = w.wait("#result-continue", "#title-field", "#markup-done", seconds=60); w.shot("import-picked"); return f"{said}, then {seen}"
 
     def by_hand():
@@ -410,16 +410,28 @@ def drawer(w, a):
 
 @area
 def bell(w, a):
-    """How punctual is the bell when the app is gone and the screen dark, on a phone where nobody has allowed exact alarms?"""
-    def once(asleep):
+    """How punctual is the bell when the app is gone and the screen dark, on a phone where nobody has allowed exact alarms? And does it stay when another app is in front?"""
+    def begin():
+        """Starts the timer of a step and says when it is due."""
         w.recipe(); w.tap("#art:cook"); w.wait("#step-text")
         if not w.sees("#clock-face"):
             w.tap("#art:next"); time.sleep(0.6 * SLOW)
         sh("logcat -b events -c"); w.start_timer(); time.sleep(2 * SLOW); left = w.text_of("#clock-face"); now = float(sh("date +%s.%3N")); m, s = (int(x) for x in re.search(r"(\d+):(\d\d)", left).groups()); due = now + m * 60 + s
         exact = re.search(r"channel=timer_counting.*?when=(\d{13})", sh("dumpsys notification --noredact"), re.S)
-        if exact and abs(int(exact[1]) / 1000 - due) < 30:
-            due = int(exact[1]) / 1000
-        w.key(3); time.sleep(2); sh(f"am kill {w.p}"); gone = not sh(f"pidof {w.p}").strip(); sh("input keyevent 223")
+        return int(exact[1]) / 1000 if exact and abs(int(exact[1]) / 1000 - due) < 30 else due
+
+    def behind():
+        """Someone reads their mail while the pot simmers: Cook Mode is still open behind the other app. The bell rings, and its notification waits until somebody looks."""
+        due = begin(); w.key(3); time.sleep(1); sh("am start -a android.settings.SETTINGS"); rang = ""
+        while not rang and float(sh("date +%s.%3N")) < due + 60:
+            time.sleep(3); rang = sh("logcat -b events -v epoch -d | grep notification_enqueue | grep timer_bell | tail -1").strip()
+        assert rang, "no bell a minute after it was due"; time.sleep(12); assert sh(f"pidof {w.p}").strip(), "the app was to stay open behind the other one"
+        waits = "channel=timer_bell" in sh("dumpsys notification --noredact"); sh("cmd statusbar expand-notifications"); time.sleep(1.5 * SLOW); w.shot("bell-behind"); sh("cmd statusbar collapse"); assert waits, "the notification had gone twelve seconds after the bell"
+        late = float(rang.split()[0]) - due; print(f"BELL behind another app: {late:+.1f} s", flush=True); w.start(); w.wait("~Time’s up", seconds=30); w.shot("bell-behind-back"); assert abs(late) < 5, f"{late:+.1f} s"
+        w.tap("OK"); time.sleep(1 * SLOW); return f"the bell came {late:+.1f} s from when it was due, its notification waited, and Cook Mode said so too"
+
+    def once(asleep):
+        due = begin(); w.key(3); time.sleep(2); sh(f"am kill {w.p}"); gone = not sh(f"pidof {w.p}").strip(); sh("input keyevent 223")
         if asleep:
             sh("dumpsys battery unplug"); sh("dumpsys deviceidle force-idle deep")
         how = f"app {'gone' if gone else 'still there'}, {sh('dumpsys deviceidle get deep').strip().lower() if asleep else 'screen dark'}"; rang = ""
@@ -433,6 +445,7 @@ def bell(w, a):
         return f"{how}: the bell came {late:+.1f} s from when it was due"
     w.step("The bell with the app closed", lambda: once(False))
     w.step("The bell while the phone is fast asleep", lambda: once(True))
+    w.step("The bell while another app is open", behind)
 
 
 @area
@@ -457,7 +470,7 @@ def restart(w, a):
     def rings():
         time.sleep(max(0, w.until - time.time()) + 8); shade = sh("dumpsys notification --noredact"); mine = [x.strip() for x in shade.splitlines() if "android.title" in x or "android.text" in x]
         sh("cmd statusbar expand-notifications"); time.sleep(1.5 * SLOW); w.shot("restart-rings"); seen = " ".join(n.words for n in w.nodes()); sh("cmd statusbar collapse"); assert re.search(r"[Tt]ime.s up|is done|finished", seen), seen[:300] + " | " + " ".join(mine)[:300]
-        return "it rings with the app closed: " + next((x for x in mine if re.search(r"[Tt]ime.s up|done|finished", x)), "")[:90]
+        return "it rings while something else is on the screen: " + next((x for x in mine if re.search(r"[Tt]ime.s up|done|finished", x)), "")[:90]
     if w.step("A timer lives through a restart of the phone", reboot):
         w.step("It rings when its time is up", rings)
 

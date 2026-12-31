@@ -285,7 +285,7 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .cook-done { color: var(--forest); font-weight: 700; }
 .cook-stepwrap { position: relative; flex: 1 1 0; min-height: 0; }
 .cook-steptext { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; padding: 4px 16px; line-height: 1.3; }
-.cook-stepinner { margin: auto 0; width: 100%; overflow-wrap: anywhere; }
+.cook-stepinner { margin: auto 0; width: 100%; } .cook-stepinner.breaks { overflow-wrap: anywhere; } .cook-stepinner.breaks .one-line { white-space: normal; }
 .cook-stepwrap.below::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; pointer-events: none; background: linear-gradient(to bottom, rgba(251, 244, 230, 0), var(--surface, #FBF4E6)); }
 .cook-scrollbar { position: absolute; right: 3px; top: 0; width: 5px; border-radius: 3px; background: var(--forest); opacity: .55; display: none; pointer-events: none; z-index: 2; }
 .cook-controls { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 4px 16px 8px; background: var(--cream-deep, #F0E3C8); }

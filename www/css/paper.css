@@ -38,7 +38,7 @@ body, button, input, select, textarea { font-variant-numeric: lining-nums; }
 /* a page that opens under a photograph */
 .pp.floating { padding-top: 0; }
 .pp.floating .pp-head { position: absolute; left: 0; right: 0; top: 0; padding-top: calc(8px + var(--safe-t)); }
-.pp.floating .pp-title { opacity: 0; font-size: calc(18px * var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .15s; }
+.pp.floating .pp-title { opacity: 0; font-size: calc(18px * var(--ts)); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; text-wrap: wrap; transition: opacity .15s; }   /* one line of whole words: "Sunday Pot…" */
 .pp.floating.past .pp-head { background: var(--p-page); box-shadow: 0 1px 0 color-mix(in srgb, var(--p-rule) 45%, transparent); max-width: none; }
 .pp.floating.past .pp-title { opacity: 1; }
 .pp.floating .pp-body { padding-top: 0; }
@@ -345,7 +345,7 @@ h1, h2, h3, .hand, .pp-title, .dialog-title, .sheet-title, .action-words, .switc
 .tr-audio-btn[aria-pressed='false']::after { content: ''; position: absolute; left: 50%; top: 50%; width: 2px; height: 29px; margin: -14.5px 0 0 -1px; border-radius: 1px; background: currentColor; box-shadow: 0 0 0 2px var(--p-lifted); transform: rotate(-45deg); }
 .tr-listen, .tr-msg, .tr-diag { color: var(--p-ink); } .tr-voice-btn { color: var(--p-green-ink); }
 .tr-status.armed { color: var(--p-accent); } .tr-status.ok { color: var(--p-green-ink); } .tr-status.warn, .tr-note { color: var(--p-ink); }
-.tr-time { color: var(--p-accent); text-decoration: none; }
+.tr-time { color: var(--p-accent); text-decoration: none; } .one-line { white-space: nowrap; } .introduction .ink-link { margin-left: -6px; } .introduction .clamp { margin: 0; font-size: calc(17px * var(--ts)); }
 .tr-reading { background: color-mix(in srgb, var(--p-accent) 10%, transparent); box-shadow: -4px 0 0 var(--p-accent); } .tr-spoken { background: color-mix(in srgb, var(--p-accent) 36%, transparent); }
 .cook-bottom { gap: 4px; font-size: calc(17px * var(--ts)); } .cook-list { gap: 0; } .cook-bottom .heading { margin-top: 4px; }
 .cook-recipehead { padding: 8px 0 2px; } .cook-recipetitle { color: var(--p-heading); line-height: 1.16; } .cook-facts { color: var(--p-soft); margin-top: 4px; }

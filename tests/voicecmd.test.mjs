@@ -146,3 +146,11 @@ test('with word timings: a wake word armed in one session is completed in the ne
 test('size reports how many words are being read', () => {
   const p = createCommandParser(); p.feed('one two three four', 0); assert.equal(p.size, 4);
 });
+
+test('a number stays on one line with its "minutes"', () => {
+  const shown = (t) => segments(t).map((p) => (p.keep ? `[${p.text}]` : p.text)).join('');
+  assert.equal(shown('Soften for 5 minutes. Set aside.'), 'Soften for [5 minutes]. Set aside.');
+  assert.equal(shown('Bake 15 to 20 minutes, then rest 1 ½ hours.'), 'Bake 15 to [20 minutes], then rest [1 ½ hours].');
+  assert.equal(shown('Bake at 350° in a 9 x 13 pan'), 'Bake at 350° in a 9 x 13 pan');
+  assert.deepEqual(segments('Rest 5 minutes', { start: 5, length: 1 }).map((p) => [p.text, p.time, p.keep, p.spoken]), [['Rest ', false, false, false], ['5', true, true, true], [' minutes', true, true, false]]);
+});

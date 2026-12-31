@@ -33,11 +33,14 @@ export const numberSeal = (n, { done = false } = {}) => h('span', { class: 'num-
 /** "Prep 20 min · Cook 3 hr 20 min": a line may only end between two facts, never inside one. */
 export const facts = (list) => h('span', { class: 'fact-line' }, h('span', null, list.filter(Boolean).map((f, i) => [i ? ' ' : null, h('span', null, String(f))])));
 export const paperBox = (checked) => h('span', { class: 'paper-box' + (checked ? ' on' : ''), 'aria-hidden': 'true' }, glyph('Check', 21));
-/** The beginning of something longer: it ends after a whole word, never in the middle of one. How many lines there is room for is up to the style sheet. */
-export function excerpt(text, cls = '') {
-  const words = text.trim().split(/\s+/), el = h('p', { class: `clamp ${cls}` }, words.join(' ')); let wide = 0;
-  const fits = (n) => { el.textContent = n < words.length ? `${words.slice(0, n).join(' ').replace(/[\s.,;:·–—-]+$/, '')}…` : words.join(' '); return el.scrollHeight <= el.clientHeight + 1; };
-  const fit = () => { if (fits(words.length)) return; let a = 1, b = words.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (fits(m)) a = m; else b = m - 1; } fits(a); };
+/**
+ * The beginning of something longer: it ends after a whole word, never in the middle of one. How many lines there is room for is up to the style sheet;
+ * with `upTo`, a text of no more lines than that is shown whole. `onCut(true|false)` hears whether something was left out.
+ */
+export function excerpt(text, cls = '', { upTo = 0, onCut = null, testid = null } = {}) {
+  const words = text.trim().split(/\s+/), el = h('p', { class: `clamp ${cls}`, 'data-testid': testid }, text.trim()); let wide = 0;
+  const fits = (n) => { el.textContent = n < words.length ? `${words.slice(0, n).join(' ').replace(/[\s.,;:·–—-]+$/, '')}…` : text.trim(); return el.scrollHeight <= el.clientHeight + 1; };
+  const fit = () => { if (upTo) el.style.webkitLineClamp = String(upTo); const all = fits(words.length); onCut?.(!all); if (all) return; el.style.webkitLineClamp = ''; let a = 1, b = words.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (fits(m)) a = m; else b = m - 1; } fits(a); };
   new ResizeObserver(() => { if (el.clientWidth && el.clientWidth !== wide) { wide = el.clientWidth; fit(); } }).observe(el);
   return el;
 }

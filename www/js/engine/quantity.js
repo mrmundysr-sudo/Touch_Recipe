@@ -126,6 +126,8 @@ export function scale(line, factor) {
 
 const METRIC = /^\s*(g|gr|grams?|ml|milliliters?|millilitres?|kg|kilos?|kilograms?|l|liters?|litres?|dl|cl)\b/i;
 const SPOONS = [0, 1 / 8, 1 / 4, 1 / 3, 3 / 8, 1 / 2, 5 / 8, 2 / 3, 3 / 4, 7 / 8, 1], QUARTERS = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1], HALVES = [0, 1 / 2, 1];
+/** Once there are a few of these, nobody cuts a third off the last one: 5 cloves of garlic, not 5 1/3. */
+const TAKEN_WHOLE = /^\s*(?:(?:small|medium|large|big|whole|fresh|thin|thick)\s+)?(?:cloves?|sprigs?|stalks?|ribs?|slices?|strips?|leaf|leaves|handfuls?|pinch(?:es)?|dash(?:es)?)\b/i;
 /**
  * An amount as a kitchen can measure it: nobody has a cup for 2.9, but everybody has one for 2 7/8. Small metric amounts are whole numbers.
  * What would change by much (3/16 teaspoon has no spoon) stays as it is. Both apps use the same examples: tests/fixtures/scaled.json.
@@ -134,6 +136,7 @@ function measured(value, rest) {
   if (value <= 0 || value >= 100) return value;
   const m = METRIC.exec(rest);
   if (m) return value >= 10 && 'gm'.includes(m[1][0].toLowerCase()) ? Math.round(value) : value;
+  if (value >= 3 && TAKEN_WHOLE.test(rest) && Math.abs(Math.round(value) - value) <= value * 0.12) return Math.round(value);
   const whole = Math.floor(value), part = value - whole;
   const near = (value < 10 ? SPOONS : value < 20 ? QUARTERS : HALVES).reduce((a, b) => (Math.abs(b - part) < Math.abs(a - part) ? b : a));
   return Math.abs(near - part) > value * 0.12 ? value : whole + near;

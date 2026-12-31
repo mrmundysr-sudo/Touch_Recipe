@@ -65,7 +65,7 @@ fun boldAmount(line: String): AnnotatedString = buildAnnotatedString {
 fun stepWords(text: String, accent: Color): AnnotatedString {
     val lead = Regex("""^[^.!?:]{3,32}[.:](?=\s+\S)""").find(text)?.takeIf { it.value.split(' ').size <= 5 && it.value.none { ch -> ch.isDigit() } }?.value?.length ?: 0
     return buildAnnotatedString {
-        append(text)
+        append(VoiceCommands.together(text))
         if (lead > 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), 0, lead)
         VoiceCommands.timeSpans(text).forEach { addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent), it.start, it.end) }
     }

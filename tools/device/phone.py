@@ -188,12 +188,19 @@ class Phone:
                 time.sleep(0.7 * SLOW)
                 self.eyes.ask("type " + part)
         time.sleep(0.5 * SLOW)
-        # the keyboard can be on the screen and still not be listening; then the first keys reach the field on their own and once more through the keyboard
-        for n in self.nodes() if len(words) > 1 and "\n" not in words else []:
-            got = html.unescape(n.get("text", "")).lower() if n.get("focused") == "true" and "EditText" in n.get("class", "") else ""
-            more = got[:-len(words)] if got.endswith(words.lower()) else ""
-            if more and words.lower().startswith(more):
-                print(f"      note: the keyboard wrote “{more[:40]}” twice; put right", flush=True); self.eyes.ask("put " + words); time.sleep(0.5 * SLOW); return
+        if len(words) < 2 or "\n" in words:
+            return
+        # the keyboard can be on the screen and still not be listening; then the first keys reach the field on their own and once more through the keyboard.
+        # On a slow machine the letters are still arriving at the first look, so it looks until nothing changes any more
+        got = was = None
+        for _ in range(10):
+            got = next((html.unescape(n.get("text", "")).lower() for n in self.nodes() if n.get("focused") == "true" and "EditText" in n.get("class", "")), "")
+            if got == was and got.endswith(words.lower()):
+                break
+            was = got; time.sleep(0.5 * SLOW)
+        more = got[:-len(words)] if got.endswith(words.lower()) else ""
+        if more and words.lower().startswith(more):
+            print(f"      note: the keyboard wrote “{more[:40]}” twice; put right", flush=True); self.eyes.ask("put " + words); time.sleep(0.5 * SLOW)
 
     def key(self, code):
         self.eyes.ask(f"key {code}")

@@ -279,7 +279,7 @@ class FlowsTest {
         rule.tapArt("serv_inc"); rule.waitForIdle()
         assertEquals("5", rule.textOf("servings-value"))
         rule.onNodeWithText("1¼ lb spaghetti").assertExists(); rule.onNodeWithText("2½ tbsp olive oil").assertExists()
-        rule.onNodeWithText("3¾ cloves garlic, minced").assertExists()
+        rule.onNodeWithText("4 cloves garlic, minced").assertExists()
         rule.onNodeWithTag("ingredient-list").performScrollToNode(hasText("salt to taste")); rule.onNodeWithText("salt to taste").assertExists()   // text amounts stay untouched
         rule.onNodeWithTag("ingredient-list").performScrollToIndex(0)
         rule.tapArt("serv_dec"); rule.waitUntil(20000) { rule.textOf("servings-value") == "4" }; rule.tapArt("serv_dec"); rule.waitUntil(20000) { rule.textOf("servings-value") == "3" }
@@ -346,6 +346,29 @@ class FlowsTest {
         rule.tapArt("stove"); rule.waitText("Quick"); rule.onNodeWithText("Quick").performClick(); rule.waitTag("step-number")
         startTimer()
         clock.now += 11_000; rule.mainClock.advanceTimeBy(800); rule.waitText("Time’s up!")
+    }
+
+    private val bells get() = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).allNotifications.map { it.channelId }
+    private val buzzed get() = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.os.Vibrator::class.java)).isVibrating
+    private fun quickTimer() {
+        org.robolectric.Shadows.shadowOf(ctx as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        start(); runBlocking { c.repo.saveRecipe(Recipe(id = "q", title = "Quick", directions = listOf(Direction("a", "Wait 10 seconds.", timerSeconds = 10)))) }
+        rule.tapArt("stove"); rule.waitText("Quick"); rule.onNodeWithText("Quick").performClick(); rule.waitTag("step-number"); startTimer(); assertEquals(listOf(COUNTING_CHANNEL), bells)
+    }
+    private fun later(ms: Long) { rule.mainClock.advanceTimeBy(ms); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)) }
+
+    /** The cook looks something up in another app meanwhile. The page behind it used to answer the bell, and the notification was gone before anyone could read it. */
+    @Test fun aTimerThatEndsBehindAnotherAppRingsWithItsNotificationAndTheNotificationStays() {
+        quickTimer(); rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        clock.now += 10_000; TimerAlarm.arrived(ctx, "q#0", clock.now) { {} }; assertEquals(listOf(BELL_CHANNEL), bells)
+        later(3_000); assertEquals("it stays until someone looks", listOf(BELL_CHANNEL), bells); assertFalse(buzzed)
+        clock.now += 3_000; rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.waitText("Time’s up!"); assertTrue("$bells", bells.isEmpty()); assertFalse("it does not ring a second time", buzzed)
+    }
+
+    /** On the page itself the bell rings there, without a notification flashing up on top of it. */
+    @Test fun aTimerThatEndsOnItsOwnPageRingsThereAndOnlyThere() {
+        quickTimer(); clock.now += 10_000; TimerAlarm.arrived(ctx, "q#0", clock.now) { {} }; assertEquals("left to the page", listOf(COUNTING_CHANNEL), bells)
+        rule.mainClock.advanceTimeBy(800); rule.waitText("Time’s up!"); assertTrue(buzzed); later(3_000); assertTrue("$bells", bells.isEmpty())
     }
 
     // ---------- planner & grocery ----------

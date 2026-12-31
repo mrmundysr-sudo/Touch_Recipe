@@ -78,6 +78,14 @@ export function detailScreen(params, ctx, nav) {
     return hero.el;
   }
 
+  /** What is said about the dish. Websites like to tell a long story first: then its beginning is enough, so the recipe itself stays in sight. */
+  function introduction(text) {
+    const whole = () => h('p', { class: 'story', 'data-testid': 'introduction' }, text); if (st.told) return whole();
+    const more = inkLink('Read more', () => { st.told = true; box.replaceWith(whole()); }, { testid: 'introduction-more' }); more.hidden = true;
+    const box = h('div', { class: 'introduction' }, excerpt(text, 'story', { upTo: 7, onCut: (cut) => { more.hidden = !cut; }, testid: 'introduction' }), more);
+    return box;
+  }
+
   function story(r) {
     const f = r.family; if (!f || !(f.story.trim() || f.photos.length || f.place.trim() || f.occasion.trim())) return null;
     const about = [f.occasion, f.place].map((x) => x.trim()).filter(Boolean), tale = f.story.trim();
@@ -112,7 +120,7 @@ export function detailScreen(params, ctx, nav) {
       h('h2', { class: 'r-title' + (r.title.length > 32 ? ' long' : ''), 'data-testid': 'detail-title' }, r.title.trim() || 'Untitled recipe'),
       byLine(family) ? h('button', { type: 'button', class: 'hand', 'data-testid': 'family-line', 'aria-label': `${byLine(family)}. Opens the family page`, onclick: () => nav.go(Routes.FAMILY, { id: r.id }) }, byHand(family)) : null,
       r.variationOf ? h('div', null, inkLink(`A version of ${parent?.title ?? r.variationOfTitle ?? 'another recipe'}`, () => { if (parent) nav.go(Routes.DETAIL, { id: parent.id }); else say('That recipe isn’t on this phone.'); }, { icon: 'Copies', cls: 'quiet' })) : null,
-      r.description.trim() ? h('p', { class: 'story' }, r.description) : null, names.length ? h('div', { class: 'soft small', style: 'font-weight:600;margin:6px 0' }, factLine(names)) : null,
+      r.description.trim() ? introduction(r.description.trim()) : null, names.length ? h('div', { class: 'soft small', style: 'font-weight:600;margin:6px 0' }, factLine(names)) : null,
       starRating({ value: r.rating, onChange: (v) => repo.setRating(r.id, v) }), facts(r),
       asked.length ? sheetOf([h('h3', { style: 'font-size:calc(18px * var(--ts))' }, `Still to check (${asked.length})`), asked.map((q) => h('button', { type: 'button', class: 'ing', role: 'checkbox', 'aria-checked': 'false', style: 'background:none;border-left:0;border-right:0;border-top:0;text-align:left;font:inherit;color:inherit', onclick: async () => { await ctx.drafts.updateHelp(r.id, (l) => l.map((x) => (x.id === q.id ? { ...x, resolved: true } : x))); await loadOriginal(); } }, paperBox(false), h('span', { class: 'words' }, q.text))), h('p', { class: 'soft small' }, 'Tick a question when it has been answered.')], { cls: 'apricot', testid: 'detail-questions' }) : null,
       story(r),

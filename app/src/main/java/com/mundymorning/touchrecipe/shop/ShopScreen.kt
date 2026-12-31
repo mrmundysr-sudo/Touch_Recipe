@@ -74,6 +74,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -378,19 +380,24 @@ private fun CardFoot(modifier: Modifier, cart: Boolean = false) {
 
 private fun PaperColors.cartPaper() = lerp(card, sage, if (dark) 0.6f else 0.55f)
 
+/** What is in the cart, and the way to be done with it: beside each other where there is room for all the words, otherwise below. */
 @Composable
 private fun CartHead(page: ShopPage, modifier: Modifier, act: ShopActions) {
-    val p = paperNow; val look = Aisles.cart; val big = LocalDensity.current.fontScale > 1.5f
-    FlowRow(
-        modifier.padding(horizontal = SIDE).card(p.cartPaper(), 5, head = true).drawBehind { drawLine(p.rule.copy(alpha = 0.6f), Offset(NAME.toPx(), size.height), Offset(size.width - 10.dp.toPx(), size.height), 1.2.dp.toPx()) }.padding(start = 11.dp, top = 9.dp, end = 10.dp, bottom = 9.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(Modifier.padding(end = 8.dp).semantics(mergeDescendants = true) { heading(); contentDescription = "In the cart, ${page.inCart} ${if (page.inCart == 1) "item" else "items"}" }, verticalAlignment = Alignment.CenterVertically) {
+    val p = paperNow; val look = Aisles.cart
+    Layout({
+        Row(Modifier.semantics(mergeDescendants = true) { heading(); contentDescription = "In the cart, ${page.inCart} ${if (page.inCart == 1) "item" else "items"}" }, verticalAlignment = Alignment.CenterVertically) {
             AisleSign(look, 42.dp)
             Spacer(Modifier.width(11.dp))
             Text("In the cart · ${page.inCart}", color = look.ink(p), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp, style = LiningFigures)
         }
-        if (page.stores.isNotEmpty()) PaintedButton("Clear checked", act::clearChecked, Modifier.testTag("shop-clear"), icon = Glyph.Trash, minHeight = 46.dp, fontSize = 15.sp, padding = 11.dp, hint = "Finish this trip", maxLines = if (big) 2 else 1)
+        if (page.stores.isNotEmpty()) PaintedButton("Clear checked", act::clearChecked, Modifier.testTag("shop-clear"), icon = Glyph.Trash, minHeight = 46.dp, fontSize = 15.sp, padding = 11.dp, hint = "Finish this trip", maxLines = 1)
+    }, modifier.padding(horizontal = SIDE).card(p.cartPaper(), 5, head = true).drawBehind { drawLine(p.rule.copy(alpha = 0.6f), Offset(NAME.toPx(), size.height), Offset(size.width - 10.dp.toPx(), size.height), 1.2.dp.toPx()) }.padding(start = 11.dp, top = 9.dp, end = 10.dp, bottom = 9.dp)) { all, c ->
+        val free = c.copy(minWidth = 0, minHeight = 0); val head = all[0].measure(free); val gap = 9.dp.roundToPx()
+        val need = if (all.size > 1) all[1].maxIntrinsicWidth(Constraints.Infinity) - 31.dp.roundToPx() else 0; val room = c.maxWidth - head.width - gap          // the words can do without the little picture
+        val beside = all.size > 1 && need * 0.9f <= room
+        val clear = all.getOrNull(1)?.measure(if (beside) free.copy(maxWidth = room) else free.copy(minWidth = c.maxWidth))
+        if (clear == null || beside) { val high = maxOf(head.height, clear?.height ?: 0); layout(c.maxWidth, high) { head.placeRelative(0, (high - head.height) / 2); clear?.placeRelative(c.maxWidth - clear.width, (high - clear.height) / 2) } }
+        else layout(c.maxWidth, head.height + gap + clear.height) { head.placeRelative(0, 0); clear.placeRelative(0, head.height + gap) }
     }
 }
 

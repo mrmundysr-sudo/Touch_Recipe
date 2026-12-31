@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.quantity.Quantities
@@ -37,7 +38,6 @@ import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
-import kotlinx.coroutines.delay
 
 @Composable
 fun ToolsScreen(c: AppContainer, nav: NavController) {
@@ -58,10 +58,13 @@ private fun KitchenTimers(c: AppContainer) {
     var renaming by remember { mutableStateOf<NamedTimer?>(null) }
     val anyRunning = timers.any { it.endAtMs != null }
     // keep the clock ticking while anything runs; a timer whose end passed while the app was closed settles here
-    LaunchedEffect(anyRunning) { while (anyRunning) { now = c.clock(); delay(250) }; now = c.clock() }
-    LaunchedEffect(now) {
-        val (settled, finished) = NamedTimers.settle(c.prefs.timers.value, now)
-        if (finished.isNotEmpty()) { c.prefs.saveTimers(settled); finished.forEach { TimerAlarm.rangHere(ctx, "kt-" + it.id) }; KitchenBell.ring(ctx) }
+    val life = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(anyRunning) {
+        if (anyRunning) TimerAlarm.whileSeen(life, "kt-") {
+            now = c.clock(); val (settled, finished) = NamedTimers.settle(c.prefs.timers.value, now)
+            if (finished.isNotEmpty()) { c.prefs.saveTimers(settled); if (finished.map { TimerAlarm.rangHere(ctx, "kt-" + it.id) }.any { it }) KitchenBell.ring(ctx) }
+        }
+        now = c.clock()
     }
     fun start(minutes: Int) {
         val list = NamedTimers.add(timers, name, minutes, c.clock()); if (list.size == timers.size) return

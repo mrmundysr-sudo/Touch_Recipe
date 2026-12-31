@@ -247,7 +247,7 @@ export function importScreen(params, ctx, nav) {
     const e = editor.open, o = e && (hasWords(e.recipe) || !sourceIsEmpty(e.source)) ? e : null, a = session.draft && !editor.isOf(session.draft) ? session.draft : null, others = kept + (a && o ? 1 : 0), more = others ? `${others} more waiting` : '';
     const list = () => nav.go(Routes.UNFINISHED), show = (icon, small, title, note, act) => { waiting.hidden = false; waiting.onclick = () => { if (vm.ui.s === 'working') return; idle(); act(); }; mount(waiting, glyph(icon, 25), h('span', { class: 'words' }, h('small', { class: 'hand' }, small), h('strong', null, title), note ? h('small', { class: 'soft' }, note) : null), glyph('Chevron', 21, 'dim')); };
     if (vm.ui.s === 'done') waiting.hidden = true;
-    else if (a) show('Note', 'Just brought in', a.recipe.title.trim() || 'A new recipe', more || 'look it over and save it', others ? list : () => nav.go(Routes.REVIEW, {}));
+    else if (a) show('Note', 'Just brought in', a.recipe.title.trim() || 'A new recipe', more || 'look it over', others ? list : () => nav.go(Routes.REVIEW, {}));
     else if (o) show('Pencil', 'Still being written', o.recipe.title.trim() || 'A new recipe', more, others ? list : () => nav.go(Routes.REVIEW, o.editId ? { edit: o.editId } : {}));
     else if (kept) show('Folder', 'To finish', count(kept, 'unfinished recipe'), '', list); else waiting.hidden = true;
   }

@@ -36,6 +36,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -163,7 +166,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                         Handwritten(line, Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Opens the family page", role = Role.Button) { nav.navigate(Routes.family(r.id)) }.padding(vertical = 5.dp).testTag("family-line"), 25.sp)
                     }
                     if (r.variationOf != null) InkLink("A version of ${parent?.title ?: r.variationOfTitle ?: "another recipe"}", { parent?.let { nav.navigate(Routes.detail(it.id)) } ?: scope.launch { snack.say("That recipe isn’t on this phone.") } }, icon = Glyph.Copies, color = p.soft)
-                    if (r.description.isNotBlank()) Text(r.description, Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink, lineBreak = CalmLines))
+                    if (r.description.isNotBlank()) Introduction(r.description.trim(), Modifier.padding(top = 8.dp))
                     val names = r.categoryIds.mapNotNull { id -> cats.firstOrNull { it.id == id }?.name }
                     if (names.isNotEmpty()) FactLine(names, Modifier.padding(top = 7.dp), weight = FontWeight.SemiBold)
                     StarRating(r.rating, { vm.setRating(it) }, Modifier.padding(top = 2.dp).offset(x = (-11).dp))
@@ -269,7 +272,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
             Box(Modifier.matchParentSize().graphicsLayer { alpha = strip }.shadow(4.dp).paper(p.card))
             Row(Modifier.widthIn(max = if (spread) Dp.Infinity else PAGE).fillMaxWidth().align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 ArtButton("back", "Back", round = true, icon = Glyph.Back, hint = "Returns to the Recipe Collection", onClick = { nav.goBackOr(Routes.collection()) })
-                Text(r.title, Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { alpha = name }.clearAndSetSemantics { }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RecipeName(r.title, 17.sp, 21.sp, 1, Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { alpha = name }.clearAndSetSemantics { })
                 SealButton(Glyph.More, "More options", { sheet = DetailSheet.MENU }, Modifier.testTag("detail-more"))
                 Spacer(Modifier.width(9.dp))
                 ArtButton("favorite", "Favorite", round = true, icon = if (r.favorite) Glyph.HeartFull else Glyph.Heart, tint = p.accent, hint = "Toggles favorite", iconModifier = Modifier.testTag("heart-glyph:${if (r.favorite) "on" else "off"}"), onClick = { vm.toggleFavorite() })
@@ -354,6 +357,19 @@ private fun Hero(c: AppContainer, r: Recipe, list: androidx.compose.foundation.l
     }
 }
 
+/** What is said about the dish. Websites like to tell a long story first: then its beginning is enough, so the recipe itself stays in sight. */
+@Composable
+private fun Introduction(text: String, modifier: Modifier) {
+    val style = TextStyle(fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, color = paperNow.ink, lineBreak = CalmLines); val measurer = rememberTextMeasurer(2); val density = LocalDensity.current; var whole by rememberSaveable(text) { mutableStateOf(false) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val long = remember(text, constraints.maxWidth, density) { measurer.measure(text, style, maxLines = 8, constraints = Constraints(maxWidth = constraints.maxWidth)).lineCount > 7 }
+        Column {
+            if (long && !whole) Excerpt(text, 5, style, Modifier.testTag("introduction")) else Text(text, Modifier.testTag("introduction"), style = style)
+            if (long && !whole) InkLink("Read more", { whole = true }, Modifier.offset(x = (-6).dp).testTag("introduction-more"))
+        }
+    }
+}
+
 /** The first lines of the story and a family photo, on their own piece of paper. */
 @Composable
 private fun StoryCard(c: AppContainer, f: FamilyStory, onOpen: () -> Unit) {
@@ -363,7 +379,7 @@ private fun StoryCard(c: AppContainer, f: FamilyStory, onOpen: () -> Unit) {
             Text("The story behind it", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, color = p.heading)
             if (f.story.isNotBlank()) Excerpt(f.story.trim(), 5, TextStyle(fontFamily = StoryFont, fontSize = 16.sp, lineHeight = 23.sp, color = p.ink, lineBreak = CalmLines), Modifier.padding(top = 5.dp))
             val facts = listOf(f.occasion, f.place).filter { it.isNotBlank() }
-            if (facts.isNotEmpty()) Handwritten(facts.joinToString(" · "), Modifier.padding(top = 5.dp), 21.sp, maxLines = 2, instead = facts)   // both when there is room, otherwise one of them, whole
+            if (facts.isNotEmpty()) FactLine(facts, Modifier.padding(top = 5.dp), p.accent, 21.sp, rows = 2, hand = true)
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text(if (f.story.length > 180) "Read the story" else "Open", color = p.accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Ink(Glyph.Chevron, p.accent, 17.dp) }
         }
         if (f.photos.isNotEmpty()) PhotoPrint(c.photos, f.photos[0].file, Modifier.padding(start = 14.dp).width(if (largeText) 92.dp else 122.dp), 2.6f, ratio = 0.95f, description = f.photos[0].caption.ifBlank { "Family photo" })

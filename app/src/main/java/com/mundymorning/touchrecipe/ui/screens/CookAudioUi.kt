@@ -26,14 +26,15 @@ import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.core.speech.*
 import com.mundymorning.touchrecipe.ui.art.*
 
-/** The step text with the word being read (and any time amounts) marked. Joined, the pieces are exactly the text. */
+/** The step text with the word being read (and any time amounts) marked. Joined, the pieces are the text, letter for letter; only a time is kept on one line. */
 fun highlightedStep(text: String, range: Spoken.Range?, wholeStep: Boolean, time: Color, mark: Color): AnnotatedString = buildAnnotatedString {
+    val shown = VoiceCommands.together(text); var at = 0
     for (p in VoiceCommands.segments(text, range)) {
         val style = SpanStyle(
             fontWeight = if (p.time) FontWeight.Bold else null, color = if (p.time) time else Color.Unspecified,
             background = if (p.spoken) mark.copy(alpha = 0.55f) else if (wholeStep) mark.copy(alpha = 0.22f) else Color.Unspecified,
         )
-        withStyle(style) { append(p.text) }
+        withStyle(style) { append(shown, at, at + p.text.length) }; at += p.text.length
     }
 }
 

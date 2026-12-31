@@ -27,7 +27,7 @@ export function stepWords(text) {
   const lead = /^[^.!?:]{3,32}[.:](?=\s+\S)/.exec(text)?.[0] ?? '', bold = lead && lead.split(' ').length <= 5 && !/\d/.test(lead) ? lead.length : 0;
   const out = []; let at = 0;
   if (bold) { out.push(h('b', null, text.slice(0, bold))); at = bold; }
-  for (const { start, end } of timeSpans(text)) { if (start < at) continue; if (start > at) out.push(text.slice(at, start)); out.push(h('span', { class: 'when' }, text.slice(start, end))); at = end; }
+  for (const { start, keep, end } of timeSpans(text)) { if (start < at) continue; if (start > at) out.push(text.slice(at, start)); out.push(h('span', { class: 'when' }, text.slice(start, keep), h('span', { class: 'one-line' }, text.slice(keep, end)))); at = end; }
   if (at < text.length) out.push(text.slice(at));
   return out;
 }

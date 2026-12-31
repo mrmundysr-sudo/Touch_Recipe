@@ -17,9 +17,12 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.mundymorning.touchrecipe.MainActivity
 import com.mundymorning.touchrecipe.R
 import com.mundymorning.touchrecipe.core.timer.OnTime
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -63,8 +66,16 @@ object TimerAlarm {
         context.getSystemService(NotificationManager::class.java).cancel(key.hashCode())
         if (running(context).any { it.key == key }) write(context) { l -> l.filter { it.key != key } }
     }
-    /** The timer ended while its own page was on the screen, which rings by itself. */
-    fun rangHere(context: Context, key: String) = cancel(context, key)
+    /** The timer's own page has dealt with its end. True when nothing had rung for it yet, so the page has to. */
+    fun rangHere(context: Context, key: String): Boolean { val first = running(context).any { it.key == key }; cancel(context, key); return first }
+
+    /** The page that is on the screen and rings by itself for the timers whose key begins with this. Everywhere else, also with that page open behind another app, the notification rings and stays. */
+    @Volatile private var page: String? = null
+    /** Runs [watch] again and again while the page with the timers [prefix] can be seen, and never behind another app or a dark screen. */
+    suspend fun whileSeen(life: Lifecycle, prefix: String, watch: () -> Unit) = life.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        page = prefix
+        try { while (true) { watch(); delay(250) } } finally { if (page == prefix) page = null }
+    }
     fun cancelAll(context: Context) = running(context).forEach { cancel(context, it.key) }
 
     private fun manager(context: Context) = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -121,12 +132,14 @@ object TimerAlarm {
         runCatching { context.getSystemService(NotificationManager::class.java).notify(t.key.hashCode(), n) }
     }
 
-    internal fun ring(context: Context, key: String) {
+    internal fun ring(context: Context, key: String, leaveToPage: Boolean = true) {
         val t = running(context).firstOrNull { it.key == key } ?: return
+        // should the page that is open not ring after all, the notification does
+        if (leaveToPage && page?.let(key::startsWith) == true) { Handler(Looper.getMainLooper()).postDelayed({ ring(context, key, false) }, 1_500); return }
         write(context) { l -> l.filter { it.key != key } }
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.cancel(key.hashCode())
-        if (!allowed(context)) return
+        if (!allowed(context)) { KitchenBell.ring(context, 3); return }   // no notification to ring with, but someone is waiting for this bell
         ensureChannels(context)
         val n = base(context, BELL_CHANNEL, t).setContentTitle(context.getString(R.string.timer_done_title)).setContentText(t.title).setWhen(t.endAt).setShowWhen(true).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH).build()
         runCatching { nm.notify(key.hashCode(), n) }

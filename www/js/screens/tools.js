@@ -39,6 +39,7 @@ export function toolsScreen(params, ctx, nav) {
     const drawList = () => { times.clear(); mount(list, prefs.timers.map(card)); tick(); };
     function tick() {
       const now = clock(), [settled, ended] = T.settle(prefs.timers, now);
+      if (ended.length && document.visibilityState === 'hidden') return;          // behind another app the notification rings, and stays until someone looks
       if (ended.length) { ended.forEach((f) => notifier.cancel('kt-' + f.id)); prefs.saveTimers(settled); if (ended.some((f) => now - f.endAtMs < 5000)) ringBell(prefs); return; }
       times.forEach(([t, el]) => { const c = T.namedTimerClock(t), over = !T.timerRunning(c) && t.remainingMs === 0, left = T.formatMs(T.remaining(c, now)); if (el.textContent !== (over ? 'Time’s up!' : left)) { el.textContent = over ? 'Time’s up!' : left; el.setAttribute('aria-label', over ? `${t.name}: time’s up` : `${t.name}: ${left} left`); } });
     }
