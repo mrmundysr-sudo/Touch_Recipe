@@ -237,8 +237,8 @@ fun ArtScreen(
     }
 }
 
-/** So much of a picture's height, from its top edge, shows nothing but background: no lettering, no buttons. The iPhone app uses the same part. */
-internal const val BARE_TOP = 0.0105f
+/** So much of a picture's height, from its top edge, shows nothing but background: no lettering, no buttons, no tip of a leaf. The iPhone app uses the same part. */
+internal const val BARE_TOP = 0.0086f
 
 /** The page itself, the same scene out of focus where the screen is wider. Where the screen goes on above or below it, its outermost rows are drawn out, so nothing painted is seen twice. */
 internal fun DrawScope.drawArtPage(clean: ImageBitmap?, around: ImageBitmap?, at: ArtPlace) {

@@ -70,6 +70,9 @@ class OriginalStore(context: Context) {
         return ok
     }
 
+    /** Takes back a link made a moment ago. The files are the caller's business. */
+    fun forgetLink(recipeId: String) { if (SafeFiles.isPlainId(recipeId)) { File(links, "$recipeId.json").delete(); changes.value++ } }
+
     /** Adds pictures to a recipe's original: a card's other side, or a page found later. What is already kept stays first and untouched. */
     fun addPictures(recipeId: String, names: List<String>, now: Long): Boolean {
         if (names.isEmpty()) return true

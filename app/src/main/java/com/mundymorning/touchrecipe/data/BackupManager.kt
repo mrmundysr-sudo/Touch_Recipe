@@ -14,10 +14,10 @@ import com.mundymorning.touchrecipe.shop.PlannerSession
 import com.mundymorning.touchrecipe.shop.RecipeShopping
 import com.mundymorning.touchrecipe.shop.Backup as ShoppingBackup
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -130,7 +130,8 @@ class BackupManager(
 
     /** Whether there is anything here that somebody could miss. */
     suspend fun hasAnything(): Boolean = withContext(Dispatchers.IO) {
-        repo.recipeCount() > 0 || repo.db.cookbooks().all().isNotEmpty() || repo.db.meals().all().isNotEmpty() || drafts.count() > 0 || atWork().isNotEmpty() || GrocerySession.open(context).state.lines.isNotEmpty()
+        val plan = repo.db.meals()
+        repo.recipeCount() > 0 || repo.db.cookbooks().all().isNotEmpty() || plan.all().isNotEmpty() || plan.notes().isNotEmpty() || plan.menus().isNotEmpty() || drafts.count() > 0 || atWork().isNotEmpty() || GrocerySession.open(context).state.lines.isNotEmpty()
     }
 
     /** Reads a finished backup from beginning to end; every part carries a checksum that is tested on the way. Null when the place it was saved to does not let it be read back. */
@@ -167,7 +168,7 @@ class BackupManager(
 
     // ---- restore ----
 
-    private fun unpack(uri: Uri): Unpacked = Bundles.unpack(context, uri, "restoring", "This backup is damaged or incomplete, so nothing was changed.")
+    private fun unpack(uri: Uri): Unpacked = Bundles.unpack(context, uri, Bundles.RESTORING, "This backup is damaged or incomplete, so nothing was changed.")
 
     /** Unpacks and checks a backup beside the library. Nothing is changed until [restore]; close it when done with it. */
     suspend fun open(uri: Uri): OpenedBackup = withContext(Dispatchers.IO) {
@@ -193,23 +194,30 @@ class BackupManager(
 
     /**
      * Brings a backup in. Merging adds what is missing and takes newer versions, keeping what they replace as earlier versions.
-     * Replacing first makes a safety copy of everything that is here now.
+     * Replacing first makes a safety copy of everything that is here now. Everything that is a file is written first, the recipes last and in one
+     * step: when anything goes wrong before that, what was added is taken away again and the library is as it was, to the last file.
      */
     suspend fun restore(uri: Uri, mode: RestoreMode): RestoreSummary = open(uri).let { b -> try { restore(b, mode) } finally { b.close() } }
 
-    suspend fun restore(opened: OpenedBackup, mode: RestoreMode): RestoreSummary = withContext(Dispatchers.IO) {
-        val u = opened.parts
+    suspend fun restore(opened: OpenedBackup, mode: RestoreMode): RestoreSummary = withContext(Dispatchers.IO) { photos.quiet.withLock { bringIn(opened, mode) } }
+
+    private suspend fun bringIn(opened: OpenedBackup, mode: RestoreMode): RestoreSummary {
+        val u = opened.parts; val file = plainIds(u.file); val missing = u.missing; val db = repo.db
+        var photoCount = 0; var originalCount = 0; var added = 0; var updated = 0; var same = 0
+        val takeAway = ArrayList<() -> Unit>()
         try {
             if (mode == RestoreMode.REPLACE) safety.make(SafetyReason.BEFORE_RESTORE)
-            val missing = u.missing
-            // pictures first: they only ever add files under names nothing else uses, so stopping here changes nothing the person can see
-            var photoCount = 0; var originalCount = 0
-            u.photos.forEach { f -> if (!photos.exists(f.name)) { SafeFiles.moveIn(f, photos.file(f.name)); photoCount++ } }
-            u.originals.forEach { f -> if (!originals.exists(f.name)) { SafeFiles.moveIn(f, originals.file(f.name)); originalCount++ } }
-            val file = plainIds(u.file)
-            var added = 0; var updated = 0; var same = 0
-            val db = repo.db
-            db.withTransaction {
+            fun move(f: File, to: File) { SafeFiles.moveIn(f, to); takeAway += { if (!to.renameTo(f)) to.delete() } }
+            u.photos.forEach { f -> if (!photos.exists(f.name)) { move(f, photos.file(f.name)); photoCount++ } }
+            u.originals.forEach { f -> if (!originals.exists(f.name)) { move(f, originals.file(f.name)); originalCount++ } }
+            file.originals.forEach { o -> if (SafeFiles.isPlainId(o.recipeId) && originals.forRecipe(o.recipeId) == null) {
+                if (!originals.link(o.recipeId, o.source, o.helpNotes)) throw IOException("an original could not be kept"); takeAway += { originals.forgetLink(o.recipeId) }
+            } }
+            val writing = atWork().mapTo(HashSet()) { it.id }   // still open here: it is not added a second time
+            file.unfinished.map { if (SafeFiles.isPlainId(it.id)) it else it.copy(id = newId()) }.forEach { d -> if (d.id !in writing && drafts.get(d.id) == null) {
+                if (!drafts.save(d)) throw IOException("an unfinished recipe could not be kept"); takeAway += { drafts.delete(d.id) }
+            } }
+            inOneStep {
                 if (mode == RestoreMode.REPLACE) { db.recipes().clear(); db.cookbooks().clear(); db.meals().clear(); db.meals().clearNotes(); db.meals().clearMenus(); db.grocery().clear(); db.cook().clear() }
                 if (file.categories.isNotEmpty()) {
                     val existing = db.categories().all().associateBy { it.id }
@@ -221,21 +229,28 @@ class BackupManager(
                 db.meals().upsertMenus(file.menus.map { it.toEntity() })
                 file.cookbooks.forEach { b -> val mine = db.cookbooks().get(b.id); if (mine == null || mine.updatedAt < b.updatedAt) db.cookbooks().upsert(b.toEntity()) }
             }
-            file.originals.forEach { o -> if (originals.forRecipe(o.recipeId) == null) originals.link(o.recipeId, o.source, o.helpNotes) }
-            val writing = atWork().mapTo(HashSet()) { it.id }   // still open here: it is not added a second time
-            file.unfinished.forEach { d -> if (d.id !in writing && drafts.get(d.id) == null) drafts.save(d) }
-            var listProblem = false
-            val list = try { restoreShopping(u.shopping, file, mode) } catch (e: Exception) { listProblem = true; GrocerySession.close(); PlannerSession.reset(); 0 to false }
-            if (mode == RestoreMode.REPLACE) {
-                prefs.restore(file.preferences); MealReminders.sync(context, prefs.reminders.value)
-                // what is here now is exactly what is in that file, so nobody needs to be told that it is not backed up
-                if (!opened.own && missing == 0 && file.unread == 0 && file.exportedAt > 0) prefs.recordBackup(minOf(file.exportedAt, clock()), file.recipes.size)
-            }
-            RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, list.first, photoCount, list.second,
-                added, updated, same, originalCount, file.cookbooks.size, missing, listProblem, file.unread)
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            takeAway.asReversed().forEach { runCatching(it) }
+            if (e is BackupException || e is kotlinx.coroutines.CancellationException) throw e
             throw BackupException(if (outOfSpace(e)) "There isn’t enough free space on this phone for this backup. Your recipes were not changed." else "This backup could not be restored. Your recipes were not changed.", e)
         }
+        // the recipes are here now, so nothing below may stop halfway and say that nothing was changed
+        if (mode == RestoreMode.REPLACE) file.originals.forEach { o -> originals.forRecipe(o.recipeId)?.let { mine -> if (mine.source != o.source || mine.helpNotes != o.helpNotes) originals.link(o.recipeId, o.source, o.helpNotes) } }
+        var listProblem = false
+        val list = try { restoreShopping(u.shopping, file, mode) } catch (e: Exception) { listProblem = true; GrocerySession.close(); PlannerSession.reset(); 0 to false }
+        if (mode == RestoreMode.REPLACE) {
+            runCatching { prefs.restore(file.preferences); MealReminders.sync(context, prefs.reminders.value) }.onFailure { android.util.Log.w("TouchRecipe", "the settings in the backup", it) }
+            // what is here now is exactly what is in that file, so nobody needs to be told that it is not backed up
+            if (!opened.own && missing == 0 && file.unread == 0 && file.exportedAt > 0) prefs.recordBackup(minOf(file.exportedAt, clock()), file.recipes.size)
+        }
+        return RestoreSummary(file.recipes.size, file.categories.size, file.mealPlan.size, list.first, photoCount, list.second,
+            added, updated, same, originalCount, file.cookbooks.size, missing, listProblem, file.unread)
+    }
+
+    /** All of it or nothing. On a full phone SQLite has often undone everything itself, and what is thrown then hides the reason: the first fault is the one that counts. */
+    private suspend fun inOneStep(work: suspend () -> Unit) {
+        var first: Exception? = null
+        try { repo.db.withTransaction { try { work() } catch (e: Exception) { first = e; throw e } } } catch (e: Exception) { throw first ?: e }
     }
 
     /** Ids become file names, so one that is not plain gets a new id everywhere it is used. The app never makes such ids itself. */
@@ -275,7 +290,7 @@ class BackupManager(
 
     companion object {
         private const val SHOPPING = Bundles.SHOPPING
-        fun outOfSpace(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it.message.orEmpty().let { m -> m.contains("ENOSPC") || m.contains("No space left", true) || m.contains("EDQUOT") } }
+        fun outOfSpace(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it is android.database.sqlite.SQLiteFullException || it.message.orEmpty().let { m -> m.contains("ENOSPC") || m.contains("No space left", true) || m.contains("EDQUOT") } }
     }
 }
 

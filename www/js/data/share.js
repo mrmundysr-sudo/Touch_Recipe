@@ -3,7 +3,7 @@
 // Nothing goes through a server. Receiving never overwrites on its own, and what is replaced stays among the recipe's earlier versions.
 import { unpack, blobOf, encode, plainIds, FORMAT, VERSION, BackupException } from './backup.js';
 import { writeZip, joined } from './zip.js';
-import { FileMaker, isPlainName, outOfSpace } from './files.js';
+import { FileMaker, isPlainName, outOfSpace, oneAtATime, takeBack } from './files.js';
 import { photoFiles, withPhotos, familyIsEmpty, newId } from '../engine/models.js';
 import { Kept, sameContent, betweenCopies, mark } from '../engine/history.js';
 import { allFiles, sourceIsEmpty } from '../engine/rescue.js';
@@ -102,23 +102,24 @@ export function together(theirs, mine) {
 
 /**
  * Adds what was chosen: `choices` maps recipe id -> 'add' | 'skip' | 'copy' | 'replace'; nothing given means the suggestion.
- * -> { added, copied, replaced, skipped, ids, undo() }
+ * -> { added, copied, replaced, skipped, cardsLost, ids, undo() }
  */
-export async function importShared({ repo, photos, drafts = null }, parsed, choices = {}) {
+export const importShared = (env, parsed, choices = {}) => oneAtATime(() => take(env, parsed, choices));
+async function take({ repo, photos, drafts = null }, parsed, choices) {
   const known = new Set(repo.categories().map((c) => c.id)), given = (id) => (choices instanceof Map ? choices.get(id) : choices[id]);
   const todo = classify(parsed.recipes, repo.recipes(), untouchedIn(repo)).map((row) => { const c = given(row.recipe.id) ?? row.suggested; return { ...row, choice: row.state === 'NEW' ? (c === 'skip' ? c : 'add') : c === 'add' ? 'skip' : c }; });
   const wanted = todo.filter((t) => t.choice !== 'skip').map((t) => t.recipe);
-  // pictures first: they only ever add files, so stopping here changes nothing anyone can see. A name used here for another picture gets a new one
-  const adopt = async (names, from, have, put) => {
+  // pictures first; what was added is taken away again when they don't all fit. A name used here for another picture gets a new one
+  const back = [], adopt = async (names, from, have, put, drop) => {
     const out = new Map();
-    for (const n of new Set(names.filter(Boolean))) { const e = from.get(n); if (!e || !isPlainName(n)) continue; const b = await blobOf(n, e), mine = await have(n); const to = !mine ? n : mine.size === b.size ? n : `${newId()}.${n.split('.').pop()}`; if (!mine || to !== n) await put(to, b); out.set(n, to); }
+    for (const n of new Set(names.filter(Boolean))) { const e = from.get(n); if (!e || !isPlainName(n)) continue; const b = await blobOf(n, e), mine = await have(n); const to = !mine ? n : mine.size === b.size ? n : `${newId()}.${n.split('.').pop()}`; if (!mine || to !== n) { await put(to, b); back.push(() => drop(to)); } out.set(n, to); }
     return out;
   };
   let pics, pages; const cards = drafts ? parsed.file.originals.filter((o) => wanted.some((r) => r.id === o.recipeId)) : [];
   try {
-    pics = await adopt([...wanted.flatMap(photoFiles), parsed.book?.cover], parsed.photos, (n) => photos.blob(n), (n, b) => photos.backend.putPhoto(n, b));
-    pages = await adopt(cards.flatMap((o) => allFiles(o.source)), parsed.originals, (n) => drafts?.file(n), (n, b) => drafts.backend.putOriginal(n, b));
-  } catch (e) { throw new BackupException(outOfSpace(e) ? "There isn’t enough free space on this iPhone for these recipes. Nothing was changed." : BAD); }
+    pics = await adopt([...wanted.flatMap(photoFiles), parsed.book?.cover], parsed.photos, (n) => photos.blob(n), (n, b) => photos.backend.putPhoto(n, b), (n) => photos.backend.deletePhoto(n));
+    pages = await adopt(cards.flatMap((o) => allFiles(o.source)), parsed.originals, (n) => drafts?.file(n), (n, b) => drafts.backend.putOriginal(n, b), (n) => drafts.deleteFile(n));
+  } catch (e) { await takeBack(back); throw new BackupException(outOfSpace(e) ? "There isn’t enough free space on this iPhone for these recipes. Nothing was changed." : BAD); }
   const here = new Set(await photos.all()), pic = (n) => pics.get(n) ?? (here.has(n) ? n : null);
 
   const added = [], replaced = [], became = new Map(), saved = []; let copied = 0;
@@ -133,11 +134,11 @@ export async function importShared({ repo, photos, drafts = null }, parsed, choi
   }
   let bookBefore = null; const { book } = parsed;
   if (book) { bookBefore = repo.cookbook(book.id); await repo.saveCookbook(joinBooks(bookBefore, { ...book, cover: book.cover ? pic(book.cover) : null }, became)); }
-  const linked = [];
+  const linked = []; let cardsLost = 0;   // the recipes are here by now: a card that finds no room is said, and stops nothing
   for (const o of cards) { const id = became.get(o.recipeId); if (!id || !sourceIsEmpty((await drafts.forRecipe(id))?.source)) continue; const as = (n) => pages.get(n) ?? n;
-    await drafts.link(id, { ...o.source, files: o.source.files.map(as), cleaned: (o.source.cleaned ?? []).map((n) => (n ? as(n) : n)), dishPhoto: o.source.dishPhoto ? as(o.source.dishPhoto) : null }); linked.push(id); }
+    try { await drafts.link(id, { ...o.source, files: o.source.files.map(as), cleaned: (o.source.cleaned ?? []).map((n) => (n ? as(n) : n)), dishPhoto: o.source.dishPhoto ? as(o.source.dishPhoto) : null }); linked.push(id); } catch (e) { console.error(e); cardsLost++; } }
   await repo.markReceived(saved); await repo.flush();
-  return { added: added.length, copied, replaced: replaced.length, skipped: todo.length - wanted.length, ids: [...became.values()],
+  return { added: added.length, copied, replaced: replaced.length, skipped: todo.length - wanted.length, cardsLost, ids: [...became.values()],
     async undo() {
       await repo.takeBack(added); for (const r of replaced) await repo.restoreRecipe(r); for (const id of linked) await drafts.unlink(id); for (const id of added) delete repo.state.received[id];
       if (book) { if (bookBefore) await repo.saveCookbook(bookBefore); else await repo.deleteCookbook(book.id); }

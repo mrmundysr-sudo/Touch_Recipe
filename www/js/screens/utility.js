@@ -16,6 +16,7 @@ import { paperVariables } from '../ui/paper.js';
 import { recipePicture } from './recipeparts.js';
 import { openSharedFileFromPicker } from './sharing.js';
 import { isPlainName } from '../data/files.js';
+import { BackupException } from '../data/backup.js';
 
 export { backupScreen, sendBackup } from './backup.js';
 export { toolsScreen } from './tools.js';
@@ -53,7 +54,7 @@ function wipeSheet(ctx) {
   const n = ctx.repo.recipeCount(); let keep = true;
   sheet({ label: 'Delete everything?', content: (close) => {
     const root = h('div');
-    const go = async (e) => { e.currentTarget.disabled = true; try { const copy = await ctx.housekeeping.eraseEverything(keep); close(false); say(copy ? 'Everything is deleted. A safety copy waits under Backup & Export.' : 'Everything is deleted.'); } catch (x) { console.error(x); close(false); say('Nothing was deleted, because the safety copy could not be made. There may not be enough free space.', { ms: 7000 }); } };
+    const go = async (e) => { e.currentTarget.disabled = true; try { const copy = await ctx.housekeeping.eraseEverything(keep); close(false); say(copy ? 'Everything is deleted. A safety copy waits under Backup & Export.' : 'Everything is deleted.'); } catch (x) { console.error(x); close(false); say(x instanceof BackupException ? x.message : 'Not everything could be deleted. Please try again.', { ms: 7000 }); } };
     const draw = () => mount(root, h('h2', { class: 'sheet-title' }, 'Delete everything?'), words(`This removes ${n ? `your ${count(n, 'recipe')}` : 'all recipes'}, with their photos and stories, the meal plans, the shopping list with its prices and coupons, and your cooking progress.`),
       switchRow('Shield', 'Keep a safety copy on this iPhone', keep, (v) => { keep = v; draw(); }, { testid: 'wipe-keep', note: keep ? 'You can bring everything back from Backup & Export.' : 'Nothing you made will be left on this iPhone. This can’t be undone.' }),
       painted(keep ? 'Delete everything' : 'Delete everything for good', go, { icon: 'Trash', testid: 'wipe-go', cls: 'wide' }), h('div', { class: 'centered' }, inkLink('Keep my recipes', () => close())));

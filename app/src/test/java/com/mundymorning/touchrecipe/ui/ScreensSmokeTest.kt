@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mundymorning.touchrecipe.AppContainer
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test

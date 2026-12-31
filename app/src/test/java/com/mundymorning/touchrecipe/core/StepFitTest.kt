@@ -25,6 +25,17 @@ class StepFitTest {
         assertEquals(44, StepFit.MAX_SP); assertEquals(22, StepFit.MIN_SP)
     }
 
+    @Test fun aStepOnlyALineTooLongShrinksALittleInsteadOfHidingItsLastWord() {
+        val scale = 1.2f; val least = StepFit.smallest(scale); val tight = StepFit.tight(scale); var saved = 0
+        assertEquals("the same limits as on the iPhone", listOf(22, 19, 19, 20, 18), listOf(1f, 1.2f, 1.4f, 1.7f, 2f).map(StepFit::tight))
+        for (chars in 20..900 step 10) {
+            val f = fits(chars, 340f / scale, 260f / scale); val s = StepFit.largest(min = least, tight = tight, fits = f)
+            when { f(least) -> assertTrue("$chars", s >= least); f(tight) -> { assertTrue("$chars: $s", f(s) && s in tight until least); saved++ }; else -> assertEquals("$chars do not fit at all", least, s) }
+        }
+        assertTrue("$saved lengths no longer scroll", saved >= 3)
+        for (at in listOf(1f, 1.05f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f)) assertTrue("$at: ${StepFit.tight(at) * at}", StepFit.tight(at) * at >= StepFit.MIN_SP - 0.3f)
+    }
+
     @Test fun everyStepLengthGivesTheLargestThatFits() {
         for (chars in listOf(1, 20, 60, 120, 240, 400, 700)) {
             val f = fits(chars, 340f, 260f); val s = StepFit.largest(fits = f)

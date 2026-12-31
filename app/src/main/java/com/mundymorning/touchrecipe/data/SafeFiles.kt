@@ -33,8 +33,8 @@ object SafeFiles {
         return File(dir, "${java.util.UUID.randomUUID()}.${from.extension}").also { moveIn(from, it) }.name
     }
 
-    /** Leftovers of a write that was interrupted. They were never in use. */
-    fun clearParts(dir: File) { dir.listFiles { f -> f.name.endsWith(PART) }?.forEach { it.delete() } }
+    /** Leftovers of a write that was interrupted. They were never in use. One that is younger than an hour may still be growing. */
+    fun clearParts(dir: File) { dir.listFiles { f -> f.name.endsWith(PART) && f.lastModified() < System.currentTimeMillis() - 3_600_000L }?.forEach { it.delete() } }
 
     private val fileName = Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,80}\\.[A-Za-z0-9]{1,8}$")
     private val idText = Regex("^[A-Za-z0-9_-]{1,80}$")

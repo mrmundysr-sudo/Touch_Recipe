@@ -9,6 +9,11 @@ export const toB64 = (bytes) => { let s = ''; const CH = 0x8000; for (let i = 0;
 export const isPlainName = (n) => typeof n === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,120}$/.test(n) && !n.includes('..');
 /** Ids become keys and file names, so one from outside is only used as it is when it is plain. */
 export const isPlainId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id) && id !== 'undefined';
+/** Files that arrive before a recipe names them, and the clean-up that takes away what nothing names: one after the other, never at the same moment. */
+let last = Promise.resolve();
+export function oneAtATime(work) { const r = last.then(work); last = r.catch(() => {}); return r; }
+/** Takes away again, newest first, what was added before something failed. */
+export async function takeBack(steps) { for (const f of steps.reverse()) try { await f(); } catch (e) { console.error('could not be taken back', e); } }
 export const outOfSpace = (e) => /quota|space|disk full|ENOSPC/i.test(`${e?.name} ${e?.message}`);
 
 const CHUNK = 768 * 1024;   // a multiple of 3, so the pieces join up in base64

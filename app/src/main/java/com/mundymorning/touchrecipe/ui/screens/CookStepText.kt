@@ -28,7 +28,7 @@ import com.mundymorning.touchrecipe.ui.art.paperNow
 
 /**
  * The top half of Cook Mode: the step as large as it can be while still fitting (44 down to 22, scaled by the Text size setting because the sizes are
- * sp). A step that does not fit even at the smallest size scrolls, with a fade and a scroll bar; the word being read is kept in view while it is
+ * sp; a little less where that saves scrolling). A step that does not fit even so scrolls at the smallest size, with a fade and a scroll bar; the word being read is kept in view while it is
  * read aloud, but not while the person is touching it or has just scrolled it.
  */
 @Composable
@@ -49,8 +49,8 @@ fun StepTextArea(text: String, range: Spoken.Range?, wholeStep: Boolean, modifie
         fun fits(sp: Int) = measurer.measure(plain, styleFor(sp), constraints = Constraints(maxWidth = availW), density = density).let { it.size.height <= availH && it.multiParagraph.minIntrinsicWidth <= availW }
         // recomputed whenever something that changes the fit changes: the step, the area, the Text size setting
         val least = StepFit.smallest(density.fontScale)
-        val fitSp = remember(text, availW, availH, density.fontScale, density.density) { StepFit.largest(min = least, fits = ::fits) }
-        val overflow = remember(text, availW, availH, density.fontScale, density.density) { measurer.measure(plain, styleFor(least), constraints = Constraints(maxWidth = availW), density = density).size.height > availH }
+        val fitSp = remember(text, availW, availH, density.fontScale, density.density) { StepFit.largest(min = least, tight = StepFit.tight(density.fontScale), fits = ::fits) }
+        val overflow = remember(text, availW, availH, density.fontScale, density.density) { measurer.measure(plain, styleFor(fitSp), constraints = Constraints(maxWidth = availW), density = density).size.height > availH }
         val shown = highlightedStep(text, range, wholeStep, p.accent, p.rule)
         Box(Modifier.fillMaxSize(), contentAlignment = if (overflow) Alignment.TopStart else Alignment.CenterStart) {
             Text(shown, Modifier.fillMaxWidth()

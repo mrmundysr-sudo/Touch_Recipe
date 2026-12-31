@@ -275,6 +275,61 @@ open class SafekeepingTest {
         assertEquals("no safety copy is needed when nothing was replaced", 0, c.backup.safety.all().size)
     }
 
+    /** Everything a person could notice: every file the app keeps, and every word. */
+    private suspend fun everything(c: AppContainer) = listOf("photos", "originals", "drafts").flatMap { d -> File(ctx.filesDir, d).walkTopDown().filter { it.isFile }.map { "$d/${it.name} ${it.length()}" } }.sorted() to
+        c.backup.snapshot().let { b -> listOf(b.recipes, b.categories, b.mealPlan, b.cookbooks, b.originals, b.unfinished) }
+
+    /** A trigger stands in for whatever can go wrong in the middle of writing. The meals are written after the recipes, so half of the work is done by then. */
+    @Test fun aRestoreThatBreaksOffHalfWayChangesNothing() = blocking {
+        val f = full(); val uri = Uri.fromFile(File(ctx.cacheDir, "whole.zip")); f.c.backup.save(uri)
+        for (mode in RestoreMode.entries) {
+            val c = newPhone(); val mine = c.photos.saveBytes(jpegBytes())!!
+            c.repo.saveRecipe(sampleRecipe("mine", "Mine", mine)); c.repo.saveCookbook(Cookbook(id = "own", title = "Our own book")); c.repo.addMeals(listOf(MealEntry(day.toString(), "mine", 2))); c.drafts.save(RescueDraft(recipe = Recipe(title = "Mine too"), createdAt = 1, updatedAt = 1))
+            val before = everything(c); val db = c.db.openHelper.writableDatabase
+            db.execSQL("CREATE TRIGGER broken BEFORE INSERT ON meals BEGIN SELECT RAISE(ABORT, 'broken off'); END")
+            try { c.backup.restore(uri, mode); fail("$mode went through") } catch (e: BackupException) { assertTrue(e.message!!, e.message!!.contains("were not changed")) }
+            assertEquals("$mode: not one word and not one file is different", before, everything(c))
+            db.execSQL("DROP TRIGGER broken")
+            val sum = c.backup.restore(uri, mode); assertEquals("the same file works afterwards", 2, sum.added); assertEquals(0, sum.missingFiles); assertTrue(c.photos.exists(f.family)); assertNotNull(c.originals.forRecipe("h1")); assertNotNull(c.drafts.get(f.draftId))
+        }
+    }
+
+    @Test fun aPhoneThatIsFullIsSaidSoAndNothingIsChanged() = blocking {
+        val big = newPhone(); big.db.recipes().upsertAll((1..300).map { sampleRecipe("b$it", "Recipe $it").copy(notes = "word ".repeat(400)).toEntity() }); val uri = Uri.fromFile(File(ctx.cacheDir, "big.zip")); big.backup.save(uri)
+        val c = newPhone(); c.repo.saveRecipe(sampleRecipe("mine", "Mine")); val before = everything(c); val db = c.db.openHelper.writableDatabase
+        fun ask(q: String): Long { db.beginTransaction(); try { return db.query(q).use { it.moveToFirst(); it.getLong(0) } } finally { db.endTransaction() } }
+        ask("PRAGMA max_page_count = ${ask("PRAGMA page_count") + 20}")
+        for (mode in RestoreMode.entries) try { c.backup.restore(uri, mode); fail("$mode went through") } catch (e: BackupException) { assertTrue(e.message!!, e.message!!.contains("enough free space") && e.message!!.contains("were not changed")) }
+        assertEquals(before, everything(c))
+    }
+
+    /** The first tidy is due twelve seconds after the very first start: just when somebody has chosen the file with all the family's recipes. */
+    @Test fun theCleanUpAfterAStartNeverTouchesAFileSomebodyHasOpen() = blocking {
+        val f = full(); val zip = File(ctx.cacheDir, "moving.zip"); val uri = Uri.fromFile(zip); f.c.backup.save(uri); val send = f.c.sharing.build(listOf("h1"))
+        val b = newPhone(); val left = File(ctx.filesDir, "restoring/left-by-a-closed-app/photos/old.jpg").apply { parentFile!!.mkdirs(); writeBytes(jpegBytes()) }
+        val opened = b.backup.open(uri); val second = b.backup.open(uri); val arrival = b.sharing.open(Uri.fromFile(send.file))
+        b.prefs.tidiedAt = 0; b.housekeeping.upkeep()
+        assertFalse("what a closed app left behind is gone", left.exists()); second.close()
+        val sum = b.backup.restore(opened, RestoreMode.MERGE); opened.close()
+        assertEquals(2, sum.added); assertEquals(0, sum.missingFiles); listOf(f.cover, f.family, f.step).forEach { assertTrue("a picture arrived", b.photos.exists(it)) }; assertTrue(b.originals.exists(f.card))
+        val r = b.sharing.add(arrival, mapOf("h1" to com.mundymorning.touchrecipe.core.share.RecipeShare.Choice.COPY)); arrival.close(); assertEquals(1, r.copied); assertEquals(3, b.repo.getRecipe(r.ids.single())!!.photoFiles.count(b.photos::exists))
+        assertFalse("nothing stays behind", File(ctx.filesDir, "restoring").exists() || File(ctx.filesDir, "receiving").exists())
+    }
+
+    @Test fun aPictureBeingWrittenIsNotSweptAway() {
+        val dir = File(ctx.filesDir, "photos").apply { mkdirs() }; val fresh = File(dir, "a.jpg.part").apply { writeBytes(ByteArray(9)) }; val old = File(dir, "b.jpg.part").apply { writeBytes(ByteArray(9)); setLastModified(System.currentTimeMillis() - 26 * 3_600_000L) }
+        testContainer(ctx).photos.sweep(emptySet()); assertTrue(fresh.exists()); assertFalse(old.exists())
+    }
+
+    /** "Replace" means what is in the file, for the photographed card as well. */
+    @Test fun replacingAlsoBringsBackTheCardThatWasThereThen() = blocking {
+        val f = full(); val uri = Uri.fromFile(File(ctx.cacheDir, "card.zip")); f.c.backup.save(uri); val other = f.c.originals.saveBytes(jpegBytes(), "jpg")!!
+        f.c.originals.link("h1", OriginalSource(SourceKind.IMAGE, files = listOf(other), text = "another card", capturedAt = 9), emptyList())
+        f.c.backup.restore(uri, RestoreMode.MERGE); assertEquals("adding keeps mine", listOf(other), f.c.originals.forRecipe("h1")!!.source.files)
+        f.c.backup.restore(uri, RestoreMode.REPLACE); assertEquals(listOf(f.card), f.c.originals.forRecipe("h1")!!.source.files)
+        f.c.backup.restore(f.c.backup.safety.uri(f.c.backup.safety.all().first()), RestoreMode.REPLACE); assertEquals("and the safety copy brings the other one back", listOf(other), f.c.originals.forRecipe("h1")!!.source.files); assertTrue(f.c.originals.exists(other))
+    }
+
     @Test fun namesInsideABackupCannotReachOutsideTheApp() = blocking {
         val c = newPhone(); val evil = File(ctx.cacheDir, "evil.zip")
         ZipOutputStream(evil.outputStream()).use { z ->
@@ -308,6 +363,31 @@ open class SafekeepingTest {
         val cookies = android.webkit.CookieManager.getInstance(); cookies.setCookie("https://recipes.example", "visited=yes"); assertTrue(cookies.hasCookies())   // a website opened in the app
         assertNull(f.c.housekeeping.eraseEverything(keepCopy = false)); assertFalse(cookies.hasCookies())
         assertEquals(0, f.c.photos.all().size); assertEquals(0, f.c.originals.allFiles().size); assertTrue(f.c.backup.safety.all().isEmpty()); assertTrue(f.c.repo.deletedRecipes().first().isEmpty())
+    }
+
+    /** Emptying an app that is empty already has nothing to copy, and must not take the one copy that still holds the recipes. */
+    @Test fun deletingEverythingTwiceKeepsTheFirstSafetyCopy() = pumped {
+        val f = full(); val copy = f.c.housekeeping.eraseEverything(keepCopy = true)!!
+        assertNull("nothing new to keep", f.c.housekeeping.eraseEverything(keepCopy = true)); assertEquals(1, f.c.backup.safety.all().size)
+        f.c.backup.restore(f.c.backup.safety.uri(copy), RestoreMode.MERGE); assertEquals(2, f.c.repo.recipeCount())
+        listOf(f.cover, f.family, f.step).forEach { assertTrue("the pictures are there", f.c.photos.exists(it)) }; assertTrue(f.c.originals.exists(f.card)); assertEquals("Half-read card", f.c.drafts.get(f.draftId)!!.recipe.title)
+    }
+
+    /** What was promised first is a copy. Where none can be made, everything stays, and the person is told why. */
+    @Test fun withoutASafetyCopyNothingIsDeletedOrReplaced() = pumped {
+        val f = full(); val uri = Uri.fromFile(File(ctx.cacheDir, "some.zip")); f.c.backup.save(uri); f.c.repo.saveRecipe(sampleRecipe("r3", "Third")); val before = everything(f.c); val dir = File(ctx.filesDir, "safety")
+        val inTheWay = listOf<() -> Unit>({ dir.deleteRecursively(); dir.writeText("no folder can be made") }, { dir.delete(); SafetyReason.entries.forEach { File(dir, "${f.c.clock()}-${it.name}-3.zip/x").mkdirs() } })
+        for ((n, block) in inTheWay.withIndex()) {
+            block()
+            try { f.c.housekeeping.eraseEverything(keepCopy = true); fail("$n: deleted") } catch (e: BackupException) { assertTrue(e.message!!, e.message!!.startsWith("Nothing was deleted")) }
+            try { f.c.backup.restore(uri, RestoreMode.REPLACE); fail("$n: replaced") } catch (e: BackupException) { assertTrue(e.message!!, e.message!!.contains("were not changed")) }
+            assertEquals("$n", before, everything(f.c))
+        }
+        dir.deleteRecursively(); assertNotNull(f.c.housekeeping.eraseEverything(keepCopy = true))
+    }
+
+    @Test fun aNoteForTheWeekIsWorthASafetyCopyToo() = blocking {
+        val c = newPhone(); assertFalse(c.backup.hasAnything()); c.repo.setNote(day, "Church at five"); assertTrue(c.backup.hasAnything())
     }
 
     /** The list may be opened by another page in the very moment everything is being deleted: nobody may be left holding the old list, or a file that is gone. */

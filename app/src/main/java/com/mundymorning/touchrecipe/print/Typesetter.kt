@@ -1,12 +1,8 @@
 package com.mundymorning.touchrecipe.print
 
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.DashPathEffect
-import android.graphics.Paint
 import android.text.Layout
-import android.text.TextPaint
-import android.text.TextUtils
 import com.mundymorning.touchrecipe.core.speech.VoiceCommands
 import com.mundymorning.touchrecipe.core.model.Cookbook
 import com.mundymorning.touchrecipe.core.model.Memory

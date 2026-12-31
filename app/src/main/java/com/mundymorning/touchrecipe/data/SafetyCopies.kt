@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 enum class SafetyReason(val label: String) {
     BEFORE_RESTORE("Before a backup replaced your recipes"),
@@ -24,7 +25,7 @@ class SafetyCopies(context: Context, private val backup: BackupManager, private 
     private val dir = File(context.filesDir, "safety")
     val changes = MutableStateFlow(0)
 
-    /** Null when there is nothing to protect yet. */
+    /** Null when there is nothing to protect yet. Throws when the copy cannot be kept: what was to follow must then not happen. */
     suspend fun make(reason: SafetyReason): SafetyCopy? = withContext(Dispatchers.IO) {
         if (!backup.hasAnything()) return@withContext null
         dir.mkdirs(); SafeFiles.clearParts(dir)
@@ -32,7 +33,7 @@ class SafetyCopies(context: Context, private val backup: BackupManager, private 
         var recipes = 0
         SafeFiles.write(temp) { out -> recipes = kotlinx.coroutines.runBlocking { backup.writeTo(NotClosing(out), files = false) }.recipes }
         val done = File(dir, "${clock()}-${reason.name}-$recipes.zip")
-        if (!temp.renameTo(done)) { temp.delete(); return@withContext null }
+        if (!temp.renameTo(done)) { temp.delete(); throw IOException("the safety copy could not be put in its place") }
         all().drop(KEEP).forEach { it.file.delete() }
         changes.value++
         parse(done)

@@ -184,6 +184,13 @@ test('a link keeps its address and the page details the blue words do not carry'
   assert.equal(d.recipe.sourceUrl, 'https://ex.com/p'); assert.equal(d.recipe.servings, 4); assert.equal(d.recipe.prepMinutes, 10);
   assert.deepEqual(d.imageCandidates, ['https://ex.com/a.jpg']); assert.equal(d.recipe.ingredients.length, 2);
 });
+test('the page’s own title stands in for one that was not picked, and is then not called missing', async () => {
+  const svc = new ImportService({ fetcher: {}, ocr: {}, photos: {}, originals: null }), noted = (d) => d.warnings.filter((w) => w.field === 'title').length;
+  const pick = (more) => svc.fromMarkup('Ingredients:\n2 cups beans', { kind: 'WEB', url: 'https://ex.com/chili', ...more });
+  const a = await pick({ title: 'Smoky Chili' }); assert.equal(a.recipe.title, 'Smoky Chili'); assert.equal(noted(a), 0); assert.ok(a.warnings.some((w) => w.field === 'directions'), 'what is really missing is still said');
+  const b = await pick({ title: 'Smoky Chili | A Website', base: { recipe: { title: 'Smoky Chili', sourceUrl: 'https://ex.com/chili' } } }); assert.equal(b.recipe.title, 'Smoky Chili'); assert.equal(noted(b), 0);
+  const c = await pick({}); assert.equal(c.recipe.title, ''); assert.equal(noted(c), 1);
+});
 test('photos keep their originals and the dish photo is looked for after the markup', async () => {
   const saved = []; const originals = { saveFile: async (b, ext) => { saved.push(ext); return `f${saved.length}.${ext}`; } };
   const svc = new ImportService({ fetcher: {}, ocr: {}, photos: {}, originals });

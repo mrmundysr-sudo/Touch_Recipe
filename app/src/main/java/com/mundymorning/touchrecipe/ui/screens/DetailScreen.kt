@@ -5,8 +5,6 @@ import com.mundymorning.touchrecipe.core.planner.MealSlot
 import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.shop.openShopping
 import com.mundymorning.touchrecipe.shop.RecipeShopping
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
@@ -35,7 +33,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.Constraints

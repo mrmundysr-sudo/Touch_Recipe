@@ -22,7 +22,7 @@ import { newDraft } from '../www/js/engine/rescue.js';
 
 let clock = 1_700_000_000_000; const now = () => (clock += 1000);
 async function home(backend = new MemoryBackend(), storage = new MemoryStorage()) {
-  const repo = await new Repository(backend, now).init(), photos = new PhotoStore(backend), drafts = new DraftStore(backend, now), prefs = new Prefs(storage), copies = new SafetyCopies({ repo, prefs, clock: now });
+  const repo = await new Repository(backend, now).init(), photos = new PhotoStore(backend), drafts = new DraftStore(backend, now), prefs = new Prefs(storage), copies = new SafetyCopies({ repo, prefs, drafts, clock: now });
   const ctx = { repo, photos, drafts, prefs, copies, backend, storage, importSession: { clear() {} } };
   return { ...ctx, mgr: new BackupManager({ ...ctx, clock: now }), housekeeping: new Housekeeping(ctx, () => clock) };
 }
@@ -93,6 +93,42 @@ test('a backup that is cut short, damaged or too big for the phone changes nothi
   const hurt = bytes.slice(); const at = Buffer.from(hurt).indexOf(Buffer.from(new Uint8Array(14).fill(14))); hurt[at] ^= 1; await assert.rejects(b.mgr.restore(hurt, 'MERGE'), BackupException);
   const save = b.backend.save.bind(b.backend); b.backend.save = async () => { throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); }; await assert.rejects(b.mgr.restore(bytes, 'MERGE'), /not changed/); b.backend.save = save;
   assert.equal(JSON.stringify(b.backend.data), before); assert.deepEqual(b.repo.recipes().map((r) => r.title), ['Mine']); assert.equal(b.repo.trouble, null); await b.repo.saveRecipe(rec('next', 'Next')); assert.equal(await b.repo.flush(), true); assert.equal((await new Repository(b.backend, now).init()).recipeCount(), 2);
+});
+
+/** Every file and every word that is stored, except the safety copies. */
+const stored = ({ backend: b }) => JSON.stringify([b.data, [...b.kept], [...b.drafts], ...[b.photoMap, b.originals, b.couponMap].map((m) => [...m].map(([n, x]) => `${n} ${x.size}`).sort())]);
+test('a restore that breaks off at any point leaves everything as it was, to the last file, and works when it is tried again', async () => {
+  const a = await home(); await family(a); const coupon = '00000000-0000-0000-0000-000000000001'; await a.backend.putCoupon(coupon, pic(31)); a.repo.state.shop.coupons = [{ id: coupon, title: 'Milk' }]; const { bytes } = await a.mgr.exportZip();
+  for (const mode of ['MERGE', 'REPLACE']) for (const [what, from] of [['putPhoto', 0], ['putPhoto', 3], ['putOriginal', 1], ['putDraft', 0], ['putDraft', 1], ['putCoupon', 0], ['save', 0]]) {
+    const b = await home(); await b.repo.saveRecipe(rec('mine', 'Mine')); await b.drafts.save(newDraft({ id: 'own', recipe: rec('y', 'Mine too') })); await b.repo.flush(); const before = stored(b), at = `${mode}, ${what} ${from}`;
+    const real = b.backend[what].bind(b.backend); let n = 0; b.backend[what] = async (...x) => { if (n++ >= from) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); return real(...x); };
+    await assert.rejects(b.mgr.restore(bytes, mode), (e) => e instanceof BackupException && /not changed/.test(e.message), at); b.backend[what] = real;
+    assert.equal(stored(b), before, at); assert.deepEqual(b.repo.recipes().map((r) => r.title), ['Mine'], at);
+    const s = await b.mgr.restore(bytes, mode); assert.equal(s.added, 2); assert.equal((await b.photos.blob('ben.jpg')).size, 14); assert.equal((await b.drafts.forRecipe('rose')).helpNotes[0].text, 'Which molasses?'); assert.equal((await b.drafts.list()).length, 2);
+  }
+});
+
+const cardOf = async (h, id = 'rose') => (await h.drafts.forRecipe(id))?.source.files;
+test('replacing brings back the card that was there then, and the safety copy brings the other one back', async () => {
+  const a = await home(); await family(a); const { bytes } = await a.mgr.exportZip(), tidy = async () => { for (let i = 0; i < 3; i++) { clock += 3 * 86400000; await a.housekeeping.upkeep('1'); } };
+  await a.backend.putOriginal('other.jpg', pic(23)); await a.drafts.link('rose', { kind: 'IMAGE', url: null, files: ['other.jpg'], text: 'another card', capturedAt: 9, cleaned: [], dishPhoto: null }, []);
+  await a.mgr.restore(bytes, 'MERGE'); assert.deepEqual(await cardOf(a), ['other.jpg'], 'adding keeps mine');
+  await a.mgr.restore(bytes, 'REPLACE'); assert.deepEqual(await cardOf(a), ['card.jpg']); const c = (await a.copies.all()).find((x) => x.reason === 'BEFORE_RESTORE'); await tidy(); assert.equal((await a.drafts.file('other.jpg')).size, 23, 'the copy still needs it');
+  await a.copies.restore(c.id); assert.deepEqual(await cardOf(a), ['other.jpg']); assert.equal((await a.drafts.forRecipe('rose')).source.text, 'another card'); await tidy(); assert.ok(await a.drafts.file('card.jpg'), 'and now a copy needs this one');
+});
+
+test('"Delete everything" with a safety copy takes what was begun as well; a second time keeps the first copy; and the way back has all of it', async () => {
+  const a = await home(); await family(a); await a.backend.putPhoto('begun.jpg', pic(24)); await a.drafts.save(newDraft({ id: 'soon', recipe: rec('z', 'Begun', { photo: 'begun.jpg' }) }));
+  const kept = await a.housekeeping.eraseEverything(true); assert.equal(kept.recipes, 2); assert.deepEqual([(await a.drafts.list({ all: true })).length, (await a.drafts.allLinked()).length, a.repo.recipeCount()], [0, 0, 0], 'the app is empty');
+  assert.equal(await a.housekeeping.eraseEverything(true), null, 'there is nothing new to keep'); assert.deepEqual((await a.copies.all()).map((c) => c.id), [kept.id], 'the first copy is still there');
+  for (let i = 0; i < 3; i++) { clock += 3 * 86400000; await a.housekeeping.upkeep('1'); }
+  await a.copies.restore(kept.id); assert.ok(sameContent(a.repo.recipe('rose'), rose())); assert.deepEqual((await a.drafts.list()).map((d) => d.recipe.title).sort(), ['Begun', 'Half a card']); assert.equal((await a.drafts.forRecipe('rose')).helpNotes[0].text, 'Which molasses?');
+  for (const n of [...photoFiles(rose()), 'book.jpg', 'begun.jpg']) assert.ok(await a.photos.exists(n), n); for (const n of ['card.jpg', 'half.jpg']) assert.ok(await a.drafts.file(n), n);
+});
+
+test('without a safety copy nothing is deleted', async () => {
+  const a = await home(); await family(a); const before = stored(a); a.backend.putCopy = async () => { throw new Error('full'); };
+  await assert.rejects(a.housekeeping.eraseEverything(true), (e) => e instanceof BackupException && /^Nothing was deleted/.test(e.message)); await assert.rejects(a.mgr.restore((await a.mgr.exportZip()).bytes, 'REPLACE'), (e) => e instanceof BackupException && /not changed/.test(e.message)); assert.equal(stored(a), before);
 });
 
 test('a ZIP is read piece by piece from a Blob, and a wrong checksum is noticed', async () => {

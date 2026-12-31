@@ -4,7 +4,6 @@ import androidx.compose.ui.test.*
 import com.mundymorning.touchrecipe.core.model.Ingredient
 import com.mundymorning.touchrecipe.core.model.Recipe
 import com.mundymorning.touchrecipe.data.ThemeMode
-import com.mundymorning.touchrecipe.ui.TestClock
 import com.mundymorning.touchrecipe.ui.waitTag
 import kotlinx.coroutines.runBlocking
 import org.junit.After

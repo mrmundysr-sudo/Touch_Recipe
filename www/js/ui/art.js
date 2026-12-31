@@ -95,7 +95,7 @@ export function ArtPage(art, key, opts = {}) {
   if (opts.inert) page.targets = page.targets.filter((t) => !opts.inert.includes(t.id));
   const prefs = opts.prefs;
   const reduced = () => document.documentElement.dataset.reduced === '1';
-  const { tall = null, safe: [from, to] = [0, 1], beside = from, edge = 0.0105 } = opts, put = tall ? (node, r) => placeTall(tall, node, r) : place;
+  const { tall = null, safe: [from, to] = [0, 1], beside = from, edge = 0.0086 } = opts, put = tall ? (node, r) => placeTall(tall, node, r) : place;
   const el = h('div', { class: 'art-viewport' + (tall ? ' art-tall' : ''), role: 'region', 'aria-label': opts.title || key, 'data-page': key });
   el.style.cssText = `background:${page.bg};--from:${from};--beside:${beside};--to:${to};--edge:${edge};` + (tall ? `--head:${tall.head};--tail:${ALL - tall.foot};--mid:${tall.foot - tall.head}` : '');
   const picture = (cls = '') => h('img', { class: cls, src: opts.picture ?? page.clean, alt: '', draggable: 'false' }), part = (cls) => h('div', { class: cls }, picture());

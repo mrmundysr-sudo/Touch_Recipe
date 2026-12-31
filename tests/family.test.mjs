@@ -97,7 +97,7 @@ test('a copied web address is found in the words around it, and a number is not 
 });
 
 test('files nobody needs go after two tidy-ups, files in use never do', async () => {
-  let now = 1_700_000_000_000; const DAY = 24 * 3600 * 1000, backend = new MemoryBackend(), repo = await new Repository(backend, () => now).init(), photos = new PhotoStore(backend), drafts = new DraftStore(backend, () => now), prefs = new Prefs(new MemoryStorage()), copies = new SafetyCopies({ repo, prefs, clock: () => now });
+  let now = 1_700_000_000_000; const DAY = 24 * 3600 * 1000, backend = new MemoryBackend(), repo = await new Repository(backend, () => now).init(), photos = new PhotoStore(backend), drafts = new DraftStore(backend, () => now), prefs = new Prefs(new MemoryStorage()), copies = new SafetyCopies({ repo, prefs, drafts, clock: () => now });
   const keep = new Housekeeping({ repo, photos, drafts, prefs, copies, backend, importSession: { draft: { recipe: Recipe({ photo: 'waiting.jpg' }) } } }, () => now), pic = () => new Blob([new Uint8Array(9)], { type: 'image/jpeg' });
   await repo.saveRecipe(roast({ photo: 'cover.jpg' })); for (const n of ['cover.jpg', 'step.jpg', 'waiting.jpg', 'idle.jpg']) await backend.putPhoto(n, pic());
   for (const n of ['card.jpg', 'half.jpg', 'thrown-away.jpg']) await backend.putOriginal(n, pic());

@@ -33,5 +33,12 @@ class LiveSelectionTest {
         assertTrue(LiveSelection.toDraft(LiveSelection.parse(json)!!, other, 1L)!!.imageCandidates.isEmpty())
     }
 
+    /** Seen on a virtual phone: the card said "Cookbook:Chocolate Chip Cookies" and the note below it that nobody could tell what the recipe is called. */
+    @Test fun thePagesTitleStandsInForOneThatWasNotPicked() {
+        fun picked(title: String) = LiveSelection.toDraft(LiveSelection.parse("""{"url":"https://www.example.com/chili","title":"$title","count":3,"lines":[{"cat":"ingredients","text":"2 cups beans"}]}""")!!, null, 1L)!!
+        picked("Smoky Chili").let { d -> assertEquals("Smoky Chili", d.recipe.title); assertTrue(d.warnings.none { it.field == "title" }); assertTrue("what is really missing is still said", d.warnings.any { it.field == "directions" }) }
+        picked("").let { d -> assertEquals("", d.recipe.title); assertEquals(1, d.warnings.count { it.field == "title" }) }
+    }
+
     @Test fun nothingSelectedMakesNoDraft() = assertNull(LiveSelection.toDraft(LiveSelection.parse("""{"url":"https://a.b/","title":"t","count":0,"lines":[]}""")!!, null, 1L))
 }

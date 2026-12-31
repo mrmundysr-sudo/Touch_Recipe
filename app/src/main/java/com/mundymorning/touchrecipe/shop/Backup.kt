@@ -5,7 +5,6 @@ import android.content.Context
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.UUID
 
 /** A single portable JSON file holding the list, history, stores, prices and coupons. */

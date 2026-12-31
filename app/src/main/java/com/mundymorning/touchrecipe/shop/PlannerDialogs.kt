@@ -1,13 +1,7 @@
 package com.mundymorning.touchrecipe.shop
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
-import android.view.ViewGroup
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import java.math.BigDecimal
 import java.text.DateFormat
 import java.util.Date

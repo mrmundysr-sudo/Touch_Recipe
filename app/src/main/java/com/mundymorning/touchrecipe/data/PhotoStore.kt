@@ -65,6 +65,9 @@ class PhotoStore(private val context: Context) {
 
     fun delete(name: String?) { if (name != null) file(name).delete() }
 
+    /** Held while pictures arrive that no recipe names yet, and while unused ones are taken away, so that the two never meet. */
+    val quiet = kotlinx.coroutines.sync.Mutex()
+
     /** Removes photo files nothing refers to any more. Only files older than a week, so a recipe being edited or undone is safe. */
     fun sweep(referenced: Set<String>, now: Long = System.currentTimeMillis()): Int {
         SafeFiles.clearParts(dir)

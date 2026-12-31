@@ -13,6 +13,7 @@ import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.share.RecipeShare
 import com.mundymorning.touchrecipe.core.share.RecipeShare.Choice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -114,7 +115,9 @@ class Sharing(private val context: Context, private val repo: Repository, privat
      * Adds what was chosen (recipe id to choice; nothing given means the suggestion). All of it or, if it is interrupted, none of it.
      * A recipe that is replaced stays among its earlier versions.
      */
-    suspend fun add(a: Arrival, choices: Map<String, Choice> = emptyMap()): ShareResult = withContext(Dispatchers.IO) {
+    suspend fun add(a: Arrival, choices: Map<String, Choice> = emptyMap()): ShareResult = withContext(Dispatchers.IO) { photos.quiet.withLock { take(a, choices) } }
+
+    private suspend fun take(a: Arrival, choices: Map<String, Choice>): ShareResult {
         val db = repo.db; val known = db.categories().all().map { it.id }.toSet()
         val todo = a.rows.map { it to (choices[it.recipe.id] ?: it.suggested).let { c -> if (it.state == RecipeShare.State.NEW && c != Choice.SKIP) Choice.ADD else if (it.state != RecipeShare.State.NEW && c == Choice.ADD) Choice.SKIP else c } }
         val wanted = todo.filter { it.second != Choice.SKIP }.map { it.first.recipe }
@@ -127,8 +130,10 @@ class Sharing(private val context: Context, private val repo: Repository, privat
 
         val added = ArrayList<String>(); val replaced = ArrayList<Recipe>(); var copied = 0; val became = HashMap<String, String>(); val saved = ArrayList<Recipe>(); var bookBefore: Cookbook? = null
         db.withTransaction {
-            for ((row, choice) in todo) {
+            for ((row, wish) in todo) {
                 val r = row.recipe.withPhotos(::pic)
+                // the same recipe may have come in by another way since this file was opened: then it stands beside it, never in its place
+                val choice = if (wish == Choice.ADD && repo.getRecipe(r.id) != null) Choice.COPY else wish
                 val out = when (choice) {
                     Choice.SKIP -> { row.mine?.let { became[row.recipe.id] = it.id }; null }
                     Choice.REPLACE -> repo.getRecipe(row.mine!!.id)?.let { mine -> replaced += mine; repo.saveRecipe(RecipeShare.arriving(r, mine), Kept.REPLACED) }
@@ -141,7 +146,7 @@ class Sharing(private val context: Context, private val repo: Repository, privat
         }
         val linked = cards.mapNotNull { o -> became[o.recipeId]?.takeIf { id -> originals.forRecipe(id)?.source?.isEmpty != false }?.also { id -> originals.link(id, o.source.renamed(pages), emptyList()) } }
         received.edit().apply { saved.forEach { putString(it.id, RecipeShare.mark(it)) } }.apply()
-        ShareResult(added.size, copied, replaced.size, todo.size - wanted.size, became.values.toList()) {
+        return ShareResult(added.size, copied, replaced.size, todo.size - wanted.size, became.values.toList()) {
             withContext(Dispatchers.IO) {
                 repo.takeBack(added); replaced.forEach { repo.restoreRecipe(it) }; linked.forEach { originals.unlink(it, drafts) }
                 a.book?.let { b -> bookBefore?.let { repo.saveCookbook(it) } ?: repo.deleteCookbook(b.id) }

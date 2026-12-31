@@ -22,7 +22,7 @@ export async function liveImport(ctx, nav, { url = '', base = null, ui, native =
   if (!text.trim()) { ui.fail('Nothing was selected, so there was nothing to make a recipe from. Try again, or use Paste or Type Recipe.'); return 'empty'; }
   ui.status('Making your recipe…');
   const sameSite = base && hostOf(cap.url) && hostOf(cap.url) === hostOf((base.recipe && base.recipe.sourceUrl) || url);
-  let draft = await ctx.importer.fromMarkup(text, { kind: 'WEB', url: cap.url || url || null, pageText: text, ...(sameSite ? { base } : {}),
+  let draft = await ctx.importer.fromMarkup(text, { kind: 'WEB', url: cap.url || url || null, title: cap.title, pageText: text, ...(sameSite ? { base } : {}),
     markup: { live: true, lines: cap.lines.length, words: cap.count, categories: [...new Set(cap.lines.map((l) => l.cat))] } }, (m) => ui.status(m));
   if (job.cancelled) return 'closed';
   draft = await ctx.importer.withPhotoCandidates(draft, (m) => ui.status(m));

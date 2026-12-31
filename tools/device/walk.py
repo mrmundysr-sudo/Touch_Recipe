@@ -284,7 +284,10 @@ def bringing_in(w, a):
             w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
         time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.inside("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
         w.back(); w.wait("Leave this page?"); w.shot("browser-leave"); w.tap("Stay"); time.sleep(0.6 * SLOW); assert w.inside("#browser-done") == said, "Back must not lose the words that were picked"
-        w.tap("#browser-done"); seen = w.wait("#result-continue", "#title-field", "#markup-done", seconds=60); w.shot("import-picked"); return f"{said}, then {seen}"
+        w.tap("#browser-done"); seen = w.wait("#result-continue", "#title-field", "#markup-done", seconds=60); w.shot("import-picked")
+        if seen == "#result-continue":                                          # any words will do for this test; the recipe made of them is not kept
+            w.reach("Discard"); w.tap("Discard"); time.sleep(0.8 * SLOW)
+        return f"{said}, then {seen}"
 
     def by_hand():
         w.hub("new_recipe", "#art:text"); w.tap("#art:text"); w.wait("#write-blank"); w.shot("import-write"); w.tap("#write-blank"); w.wait("#title-field"); w.tap("#title-field"); w.write("Midnight Toast"); w.hide_keyboard(); w.reach("#ing-rows:row:0"); w.tap("#ing-rows:row:0"); w.write("2 slices bread\nbutter"); w.hide_keyboard(); w.shot("write")

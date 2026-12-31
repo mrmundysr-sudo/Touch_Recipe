@@ -74,7 +74,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   const weekState = { v: Planner.weekStart(Planner.today(), prefs.sundayStart ? 0 : 1), subs: new Set(), get value() { return this.v; }, set(x) { this.v = x; this.subs.forEach((f) => f()); }, subscribe(f) { this.subs.add(f); return () => this.subs.delete(f); } };
   const importer = new ImportService({ photos, originals: drafts });
   let appInfo = null; try { appInfo = await plugin('App')?.getInfo?.(); } catch { /* browser */ }
-  const copies = new SafetyCopies({ repo, prefs }), editor = new EditorStore(drafts), importSession = new ImportSession(drafts, editor);
+  const copies = new SafetyCopies({ repo, prefs, drafts }), editor = new EditorStore(drafts), importSession = new ImportSession(drafts, editor);
   await Promise.all([editor.load(), importSession.load()]).catch((e) => console.error(e));   // what was being worked on when the app was closed
   const ctx = { repo, prefs, photos, drafts, art, backend, importer, appInfo, copies, secondCopy, broughtBack, week: weekState, editor, importSession, browser: new BrowserNative(), pending: { share: null } };
   ctx.housekeeping = new Housekeeping(ctx);

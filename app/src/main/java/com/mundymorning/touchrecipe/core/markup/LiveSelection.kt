@@ -31,10 +31,11 @@ object LiveSelection {
         val made = TextRecipeParser.parse(text, ImportMethod.HTML, url)
         val same = base != null && host(url).isNotEmpty() && host(url) == host(base.recipe.sourceUrl ?: base.source.url)
         val recipe = made.recipe.copy(sourceUrl = url ?: made.recipe.sourceUrl, sourceName = host(url).ifEmpty { null } ?: made.recipe.sourceName,
-            title = made.recipe.title.ifBlank { if (same) base!!.recipe.title else r.title })
+            title = made.recipe.title.ifBlank { base?.recipe?.title.takeIf { same }.orEmpty().ifBlank { r.title } })
         return made.copy(recipe = recipe, method = ImportMethod.HTML, imageCandidates = if (same) base!!.imageCandidates else emptyList(),
             suggestedPhoto = if (same) base!!.suggestedPhoto else null, source = OriginalSource(SourceKind.WEB, url, base?.source?.files.orEmpty().takeIf { same } ?: emptyList(), text, now),
-            warnings = made.warnings.filter { it.field != "recipe" } + (if (same) base!!.warnings.filter { it.field == "photo" } else emptyList()) +
+            // the page's own title stands in for one that was not picked, and then none is missing
+            warnings = made.warnings.filter { it.field != "recipe" && (it.field != "title" || recipe.title.isBlank()) } + (if (same) base!!.warnings.filter { it.field == "photo" } else emptyList()) +
                 ImportWarning("recipe", "Made from the words you picked on the page. Please check quantities and steps.", Severity.INFO))
     }
 }

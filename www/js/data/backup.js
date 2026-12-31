@@ -7,7 +7,7 @@ import { Kept, sameContent, keepingWhatOnlyIHave } from '../engine/history.js';
 import { emptySource, allFiles, findings } from '../engine/rescue.js';
 import { MealEntry, withId, ordered } from '../engine/meals.js';
 import * as Shop from '../engine/shop/backup.js';
-import { FileMaker, fromB64, toB64, saveFile, isPlainName, isPlainId, outOfSpace } from './files.js';
+import { FileMaker, fromB64, toB64, saveFile, isPlainName, isPlainId, outOfSpace, oneAtATime, takeBack } from './files.js';
 import { whatIsThere } from './shape.js';
 export { fromB64, toB64, saveFile };
 
@@ -66,13 +66,11 @@ export class BackupManager {
 
   /** Everything a person made here, as the file says it; pictures and originals are named, not included. What is being written at this moment goes along as an unfinished recipe. */
   async snapshot() {
-    const s = this.repo.snapshot(), linked = this.drafts ? (await this.drafts.allLinked()).filter((o) => s.recipes[o.recipeId]) : [], open = this.drafts ? await this.drafts.list({ all: true }) : [];
-    // an import that is being looked over is one recipe: the corrected one
-    const names = new Set(), begun = [...open].sort((a, b) => (a.by ? 0 : 1) - (b.by ? 0 : 1)).filter((d) => !names.has(d.key ?? d.id) && names.add(d.key ?? d.id));
+    const s = this.repo.snapshot(), linked = this.drafts ? (await this.drafts.allLinked()).filter((o) => s.recipes[o.recipeId]) : [], begun = this.drafts ? await this.drafts.begun() : [];
     return { format: FORMAT, version: VERSION, exportedAt: this.clock(), appVersion: this.appVersion, recipes: Object.values(s.recipes), categories: s.categories, mealPlan: ordered(Object.values(s.meals)),
       dayNotes: Object.entries(s.notes).map(([date, text]) => ({ date, text })), menus: s.menus, groceryItems: s.grocery, preferences: this.prefs.exportable(), cookbooks: Object.values(s.cookbooks),
       originals: linked.map((o) => ({ recipeId: o.recipeId, source: plainSource(o.source), helpNotes: (o.helpNotes ?? []).map(plainNote) })),
-      unfinished: begun.map((d) => ({ id: d.key ?? d.id, recipe: d.recipe, source: plainSource(d.source), helpNotes: (d.helpNotes ?? []).map(plainNote), findings: findings(d), recipeId: d.recipeId ?? null, imageCandidates: d.imageCandidates ?? [], undo: [], redo: [], createdAt: d.createdAt ?? 0, updatedAt: d.updatedAt ?? 0, ...(d.by ? { by: d.by, sourceText: d.sourceText ?? '' } : {}) })) };
+      unfinished: begun.map((d) => ({ id: d.id, recipe: d.recipe, source: plainSource(d.source), helpNotes: (d.helpNotes ?? []).map(plainNote), findings: findings(d), recipeId: d.recipeId ?? null, imageCandidates: d.imageCandidates ?? [], undo: [], redo: [], createdAt: d.createdAt ?? 0, updatedAt: d.updatedAt ?? 0, ...(d.by ? { by: d.by, sourceText: d.sourceText ?? '' } : {}) })) };
   }
   async shoppingJson() {
     const s = this.repo.snapshot().shop, coupons = [];
@@ -120,18 +118,34 @@ export class BackupManager {
   }
   /**
    * Brings a backup in: 'MERGE' adds what is missing and takes newer versions, keeping what they replace as earlier versions; 'REPLACE' first
-   * makes a safety copy of everything that is here now. Pictures first; the words change in one step, or not at all.
+   * makes a safety copy of everything that is here now. Everything that is a file is stored first, the recipes last and in one step: when anything
+   * goes wrong before that, what was added is taken away again and the library is as it was, to the last file.
    */
-  async restore(source, mode, { onProgress = () => {} } = {}) {
-    const u = source.file ? source : await this.open(source), f = u.file, { repo } = this;
-    if (mode === 'REPLACE') await this.copies?.make('BEFORE_RESTORE');
-    let photos = 0, originals = 0, done = 0; const total = u.photos.size + (this.drafts ? u.originals.size : 0);
+  restore(source, mode, options) { return oneAtATime(() => this._restore(source, mode, options)); }
+  async _restore(source, mode, { onProgress = () => {} } = {}) {
+    const u = source.file ? source : await this.open(source), back = []; let reading = false; const read = async (name, e) => { reading = true; const b = await blobOf(name, e); reading = false; return b; }, sum = { photos: 0, originals: 0 };
     try {
-      for (const [name, e] of u.photos) { onProgress(done++, total); if (!(await this.photos.exists(name))) { await this.photos.backend.putPhoto(name, await blobOf(name, e)); photos++; } }
-      if (this.drafts) for (const [name, e] of u.originals) { onProgress(done++, total); if (!(await this.drafts.file(name))) { await this.drafts.backend.putOriginal(name, await blobOf(name, e)); originals++; } }
-    } catch (e) { throw new BackupException(outOfSpace(e) ? "There isn’t enough free space on this iPhone for this backup. Your recipes were not changed." : 'This backup is damaged, so your recipes were not changed.'); }
-
-    const st = repo.snapshot(), kept = []; let added = 0, updated = 0, unchanged = 0;
+      if (mode === 'REPLACE') await this.copies?.make('BEFORE_RESTORE');
+      const { drafts, photos: { backend } } = this, total = u.photos.size + (drafts ? u.originals.size : 0); let done = 0;
+      for (const [name, e] of u.photos) { onProgress(done++, total); if (!(await this.photos.exists(name))) { await backend.putPhoto(name, await read(name, e)); back.push(() => backend.deletePhoto(name)); sum.photos++; } }
+      if (drafts) for (const [name, e] of u.originals) { onProgress(done++, total); if (!(await drafts.file(name))) { await drafts.backend.putOriginal(name, await read(name, e)); back.push(() => drafts.deleteFile(name)); sum.originals++; } }
+      Object.assign(sum, await this._bringIn(u, mode, back));
+    } catch (e) {
+      await takeBack(back); if (e instanceof BackupException) throw e; console.error('the backup was not restored', e);
+      throw new BackupException(outOfSpace(e) ? 'There isn’t enough free space on this iPhone for this backup. Your recipes were not changed.' : reading ? 'This backup is damaged, so your recipes were not changed.' : 'This backup could not be stored. There may not be enough free space on this iPhone. Your recipes were not changed.');
+    }
+    const f = u.file;
+    // the recipes are here now, so nothing below may stop halfway and say that nothing was changed
+    if (mode === 'REPLACE') try {
+      await this.drafts?.replaceOriginals(f.originals); this.prefs.restore(f.preferences);
+      // what is here now is exactly what is in that file, so nobody needs to be told that it is not backed up
+      if (!u.own && !u.missing && f.exportedAt > 0) this.prefs.recordBackup?.(Math.min(f.exportedAt, this.clock()), f.recipes.length);
+    } catch (e) { console.error('after the backup was restored', e); }
+    return { recipes: f.recipes.length, categories: f.categories.length, meals: f.mealPlan.length, cookbooks: f.cookbooks.length, missing: u.missing, unread: f.unread ?? 0, listProblem: u.listProblem, ...sum };
+  }
+  /** The words: originals and unfinished recipes that are missing here, then the whole library in one step. How to take each away again is added to `back`. */
+  async _bringIn(u, mode, back) {
+    const { repo, drafts } = this, f = u.file, st = repo.snapshot(), kept = []; let added = 0, updated = 0, unchanged = 0;
     if (mode === 'REPLACE') { st.recipes = {}; st.meals = {}; st.notes = {}; st.menus = []; st.grocery = []; st.cook = {}; st.cookbooks = {}; }
     if (f.categories.length) {
       const mine = new Map(st.categories.map((c) => [c.id, c])), all = new Map(mine);
@@ -152,23 +166,13 @@ export class BackupManager {
     const keptList = !!u.shop && mode === 'MERGE' && Object.keys(st.shop.list.lines).length > 0;
     let groceries = f.groceryItems.filter((g) => !g.checked).length;
     if (u.shop && !keptList) {
-      for (const c of u.shop.coupons) if (c.image) await repo.backend.putCoupon(c.id, new Blob([fromB64(c.image)]));
+      for (const c of u.shop.coupons) if (c.image) { const mine = await repo.backend.getCoupon(c.id); await repo.backend.putCoupon(c.id, new Blob([fromB64(c.image)])); back.push(() => (mine ? repo.backend.putCoupon(c.id, mine) : repo.backend.deleteCoupon(c.id))); }
       st.shop = { ...st.shop, list: u.shop.list, planner: u.shop.planner, budgetCents: u.shop.budgetCents, coupons: u.shop.coupons.map(({ image, ...c }) => c), shopped: {}, skipped: {} };
       groceries = Object.values(u.shop.list.lines).filter((l) => !l.trashed).length;
     } else if (u.shop) groceries = 0;
-    if (!(await repo.replaceAll(st, kept, Kept.REPLACED))) throw new BackupException("This backup could not be stored. There may not be enough free space on this iPhone. Your recipes were not changed.");
-    if (this.drafts) {
-      for (const o of f.originals) if (st.recipes[o.recipeId] && !(await this.drafts.forRecipe(o.recipeId))) await this.drafts.link(o.recipeId, o.source, o.helpNotes);
-      const atWork = new Set((await this.drafts.list({ all: true })).map((d) => d.key).filter(Boolean));   // still being written here: it is not added a second time
-      for (const d of f.unfinished) if (!atWork.has(d.id) && !(await this.drafts.get(d.id))) await this.drafts.backend.putDraft(d.id, d);
-      this.drafts._changed();
-    }
-    if (mode === 'REPLACE') {
-      this.prefs.restore(f.preferences);
-      // what is here now is exactly what is in that file, so nobody needs to be told that it is not backed up
-      if (!u.own && !u.missing && f.exportedAt > 0) this.prefs.recordBackup?.(Math.min(f.exportedAt, this.clock()), f.recipes.length);
-    }
-    return { recipes: f.recipes.length, categories: f.categories.length, meals: f.mealPlan.length, groceries, photos, keptList, added, updated, unchanged, originals, cookbooks: f.cookbooks.length, missing: u.missing, unread: f.unread ?? 0, listProblem: u.listProblem };
+    await drafts?.bringIn(f.originals.filter((o) => st.recipes[o.recipeId]), f.unfinished, back);
+    if (!(await repo.replaceAll(st, kept, Kept.REPLACED))) throw new Error('the library could not be stored');
+    return { groceries, keptList, added, updated, unchanged };
   }
 }
 

@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,6 +32,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.BuildConfig
+import com.mundymorning.touchrecipe.core.backup.BackupException
 import com.mundymorning.touchrecipe.core.planner.Planner
 import com.mundymorning.touchrecipe.core.units.MeasureSystem
 import com.mundymorning.touchrecipe.data.*
@@ -41,6 +41,7 @@ import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,7 +99,11 @@ fun SettingsScreen(c: AppContainer, nav: NavController) {
     }
     if (wipe) WipeSheet(c, { wipe = false }) { keep ->
         wipe = false
-        scope.launch { val copy = c.housekeeping.eraseEverything(keep); snack.say(if (copy != null) "Everything is deleted. A safety copy waits under Backup & Export." else "Everything is deleted.") }
+        scope.launch {
+            snack.say(try { if (c.housekeeping.eraseEverything(keep) != null) "Everything is deleted. A safety copy waits under Backup & Export." else "Everything is deleted." } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                android.util.Log.w("TouchRecipe", "delete everything", e); (e as? BackupException)?.message ?: "Not everything could be deleted. Please try again."
+            })
+        }
     }
 }
 

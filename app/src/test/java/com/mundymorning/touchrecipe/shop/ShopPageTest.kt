@@ -17,7 +17,6 @@ import com.mundymorning.touchrecipe.TouchRecipeApplication
 import com.mundymorning.touchrecipe.core.model.Ingredient
 import com.mundymorning.touchrecipe.core.model.Recipe
 import com.mundymorning.touchrecipe.data.TextSize
-import com.mundymorning.touchrecipe.data.ThemeMode
 import com.mundymorning.touchrecipe.ui.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -33,7 +32,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
-import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /** Opens the real shopping list when a test asks for it, after the test has put something on it. */

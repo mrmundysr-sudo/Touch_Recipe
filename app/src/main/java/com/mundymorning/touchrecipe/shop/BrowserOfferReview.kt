@@ -1,6 +1,5 @@
 package com.mundymorning.touchrecipe.shop
 
-import com.mundymorning.touchrecipe.R
 import android.app.Activity
 import android.app.AlertDialog
 import android.text.InputType

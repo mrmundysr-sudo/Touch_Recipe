@@ -224,14 +224,14 @@ export function cookScreen(params, ctx, nav) {
     tick();
   }
 
-  /** Chooses the font size of the step: the largest whole size (44 down to 22 at Normal text, scaled by the Text size setting) at which all of it fits and no word is broken; otherwise the smallest, and it scrolls. */
+  /** Chooses the font size of the step: the largest whole size (44 down to 22 at Normal text, scaled by the Text size setting; a little less where that saves scrolling) at which all of it fits and no word is broken; otherwise the smallest, and it scrolls. */
   function fitStep() {
     const scroller = page.body.querySelector('[data-testid=step-scroll]'); if (!scroller || !scroller.clientHeight) return;
     const ts = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ts')) || 1;
-    const { min, max } = limitsFor(ts);
+    const { tight, min, max } = limitsFor(ts);
     scroller.style.lineHeight = String(LINE_HEIGHT);
     const words = scroller.firstElementChild, narrow = () => words.scrollWidth > words.clientWidth + 1; words.classList.remove('breaks');
-    const size = largestFit(min, max, (px) => { scroller.style.fontSize = `${px}px`; return scroller.scrollHeight <= scroller.clientHeight + 1 && !narrow(); });
+    const size = largestFit(min, max, (px) => { scroller.style.fontSize = `${px}px`; return scroller.scrollHeight <= scroller.clientHeight + 1 && !narrow(); }, tight);
     scroller.style.fontSize = `${size}px`; scroller.dataset.size = String(size); words.classList.toggle('breaks', narrow());
     const over = scroller.scrollHeight > scroller.clientHeight + 1;
     scroller.parentElement.classList.toggle('overflow', over); scroller.dataset.overflow = String(over);

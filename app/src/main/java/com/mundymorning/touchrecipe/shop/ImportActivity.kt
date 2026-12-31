@@ -3,7 +3,6 @@ package com.mundymorning.touchrecipe.shop
 import androidx.activity.ComponentActivity
 import com.mundymorning.touchrecipe.R
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.view.MotionEvent

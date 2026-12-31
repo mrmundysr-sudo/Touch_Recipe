@@ -91,7 +91,7 @@ export function receiveScreen(params, ctx, nav) {
     adding = true; problem = null; draw();
     try {
       const r = await importShared(env(ctx), parsed, choice); ctx.pending.share = null;
-      const bits = [r.added - r.copied ? `${r.added - r.copied} added` : null, r.copied ? `${r.copied} kept beside yours` : null, r.replaced ? `${r.replaced} replaced` : null].filter(Boolean).join(', ');
+      const bits = [r.added - r.copied ? `${r.added - r.copied} added` : null, r.copied ? `${r.copied} kept beside yours` : null, r.replaced ? `${r.replaced} replaced` : null].filter(Boolean).join(', ') + (r.cardsLost ? '. There was no room for the original card.' : '');
       if (rows.length === 1 && r.ids.length === 1) nav.go(Routes.DETAIL, { id: r.ids[0] }, { replace: true }); else nav.go(Routes.COLLECTION, {}, { replace: true });
       undoable(bits, () => r.undo());
     } catch (e) { console.error(e); adding = false; problem = msgOf(e); draw(); }

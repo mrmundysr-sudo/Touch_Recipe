@@ -98,7 +98,7 @@ class ImportService(
                         if (t.recipe.ingredients.isNotEmpty() || t.recipe.directions.isNotEmpty() || social) {
                             draft = t.copy(
                                 recipe = t.recipe.copy(sourceUrl = r.finalUrl, sourceName = host.removePrefix("www."), title = t.recipe.title.ifBlank { draft.recipe.title }),
-                                warnings = listOf(ImportWarning("recipe", "Social platforms rarely share full recipes. We used the post’s public caption; the rest may need to be typed in or pasted.", Severity.WARNING)) + t.warnings.filter { it.severity != Severity.INFO },
+                                warnings = listOf(ImportWarning("recipe", "Social platforms rarely share full recipes. We used the post’s public caption; the rest may need to be typed in or pasted.", Severity.WARNING)) + t.warnings.filter { it.severity != Severity.INFO && (it.field != "title" || draft.recipe.title.isBlank()) },
                                 imageCandidates = draft.imageCandidates, confidence = Confidence.LOW)
                         }
                     }

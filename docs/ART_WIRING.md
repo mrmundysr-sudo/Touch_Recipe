@@ -44,7 +44,7 @@ extracted package → python3 -I tools/build_pieces.py <package> <out> → asset
 
 ### How a painted page fills any screen
 - The page keeps its shape. It is as wide as the screen; what does not fit above or below is cut inside a safe range (`safe`: splash 0.06 to 0.36, kitchen 0.055 to 0.955, drawer 0.013 to 0.84, import 0.014 to 0.968), so nothing that can be touched is ever cut off.
-- Behind the clock only the first **bare** rows of the picture are drawn out (`drawnOut`, `BARE_TOP` = 1.05 percent of the height; the Rolodex 54 rows, the planner 1.2 percent). A picture is never mirrored where it holds lettering or buttons.
+- Behind the clock only the first **bare** rows of the picture are drawn out (`drawnOut`, `BARE_TOP` = 0.86 percent of the height, 16 rows; the Rolodex 54 rows, the planner 1.2 percent). A picture is never mirrored where it holds lettering or buttons.
 - On wide screens the page stands in the middle, its sides melt into a blurred copy of itself, and an edge shade hides the seam.
 - `dress` is the layer for things that hang or lie in the kitchen. It lies under the evening layer, so in the dark theme it gets darker with the room. In the dark theme the kitchen, the import page and the drawer are shown in the evening, with lamp light, instead of as a bright picture on a dark phone.
 

@@ -10,12 +10,17 @@ object StepFit {
     fun smallest(scale: Float): Int = if (scale <= 1.5f) MIN_SP else maxOf(18, kotlin.math.ceil(MIN_SP * 1.5f / scale).toInt())
 
     /**
-     * The largest whole size between [max] and [min] at which the whole step fits ([fits] tries a size: found by trying, not guessed from the length).
-     * When even [min] does not fit, [min] is returned and the caller makes the text scrollable.
+     * How far a step may shrink below [smallest] when that alone makes the whole of it visible: nobody should have to scroll with floury hands for one
+     * last word. Up to 15 % for someone who reads at a larger text size, and never below what [MIN_SP] is at the normal one.
      */
-    fun largest(min: Int = MIN_SP, max: Int = MAX_SP, fits: (Int) -> Boolean): Int {
-        var s = max
-        while (s > min) { if (fits(s)) return s; s-- }
+    fun tight(scale: Float): Int = smallest(scale).let { if (scale in 1f..1.5f) maxOf(kotlin.math.ceil(MIN_SP / scale - 0.01f), kotlin.math.ceil(it * 0.85f)).toInt() else it }
+
+    /**
+     * The largest whole size between [max] and [min] at which the whole step fits ([fits] tries a size: found by trying, not guessed from the length),
+     * or, a little smaller, down to [tight]. When not even that fits, [min] is returned and the caller makes the text scrollable.
+     */
+    fun largest(min: Int = MIN_SP, max: Int = MAX_SP, tight: Int = min, fits: (Int) -> Boolean): Int {
+        for (s in max downTo minOf(tight, min)) if (fits(s)) return s
         return min
     }
 }

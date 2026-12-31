@@ -199,6 +199,8 @@ class Phone:
                 break
             was = got; time.sleep(0.5 * SLOW)
         more = got[:-len(words)] if got.endswith(words.lower()) else ""
+        if not got.endswith(words.lower()) and got:
+            print(f"      note: “{got[-300:]}” stands there instead of “{words[:300]}”; put right", flush=True); self.eyes.ask("put " + words); time.sleep(0.5 * SLOW)
         if more and words.lower().startswith(more):
             print(f"      note: the keyboard wrote “{more[:40]}” twice; put right", flush=True); self.eyes.ask("put " + words); time.sleep(0.5 * SLOW)
 

@@ -24,6 +24,7 @@ import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.planner.MealSlot
 import com.mundymorning.touchrecipe.ui.art.ArtPlace
+import com.mundymorning.touchrecipe.ui.art.BARE_TOP
 import com.mundymorning.touchrecipe.ui.screens.momentInside
 import com.mundymorning.touchrecipe.ui.screens.momentText
 import com.mundymorning.touchrecipe.ui.art.Excerpt
@@ -194,6 +195,17 @@ class PaperDetailsTest {
     @Test @Config(fontScale = 1.6f) fun atLargeTextTheTilesBecomeAList() {
         start(); open(); rule.clickTag("detail-more"); val rows = listOf("detail-plan", "detail-send", "detail-print").map { rule.waitTag(it); boundsOf(it) }
         assertTrue(rows.zipWithNext().all { (a, b) -> a.bottom <= b.top + 1 }); assertEquals(1, rows.map { it.left.toInt() }.distinct().size)
+    }
+
+    /** The rows of a painting that are drawn out behind the clock hold no lettering and not even the tip of a leaf: in the shipped pictures, not in an invented one. */
+    @Test fun theRowsBehindTheClockAreBackgroundInEveryPainting() {
+        for (page in listOf("splash", "hub", "drawer", "import")) {
+            val b = ctx.assets.open("art/$page/clean.webp").use { android.graphics.BitmapFactory.decodeStream(it) }; val px = IntArray(b.width)
+            for (y in 0..(b.height * BARE_TOP).toInt()) {   // and one row more, because a picture is drawn smoothly
+                b.getPixels(px, 0, b.width, 0, y, b.width, 1); val light = px.map { ((it shr 16 and 255) + (it shr 8 and 255) + (it and 255)) / 3 }
+                light.forEachIndexed { x, l -> val near = light.subList(maxOf(0, x - 20), minOf(light.size, x + 21)).sorted(); assertTrue("something painted in $page, row $y, column $x", near[near.size / 2] - l < 120) }
+            }
+        }
     }
 
     /** On a phone with a tall edge at the top a painted page begins lower. What lies above it goes on as background: a logo or a button must never show a second time, upside down. */

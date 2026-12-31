@@ -273,7 +273,7 @@ export class ImportService {
           const t = Text.parse(og, ImportMethod.SOCIAL_CAPTION, r.finalUrl);
           if (t.recipe.ingredients.length || t.recipe.directions.length || social) {
             draft = { ...t, recipe: { ...t.recipe, sourceUrl: r.finalUrl, sourceName: host.replace(/^www\./, ''), title: t.recipe.title.trim() ? t.recipe.title : draft.recipe.title },
-              warnings: [warn('recipe', 'Social platforms rarely share full recipes. We used the post’s public caption; the rest may need to be typed in or pasted.', Severity.WARNING), ...t.warnings.filter((w) => w.severity !== Severity.INFO)],
+              warnings: [warn('recipe', 'Social platforms rarely share full recipes. We used the post’s public caption; the rest may need to be typed in or pasted.', Severity.WARNING), ...t.warnings.filter((w) => w.severity !== Severity.INFO && (w.field !== 'title' || !draft.recipe.title.trim()))],
               imageCandidates: draft.imageCandidates, confidence: Confidence.LOW };
           }
         }
@@ -352,7 +352,7 @@ export class ImportService {
   /**
    * The recipe from the words the person left blue in the review (photos, PDFs, links, pasted text, handwriting). The parser places the
    * text; originals are kept for pictures and PDFs; a link keeps its address and the page's own details (photo candidates, times).
-   * @param m { kind: 'IMAGE'|'PDF'|'WEB'|'TEXT', originals?: Blob[], pdf?: Blob, pageBlobs?: Blob[], url?, pageText?, base?: draft, markup? }
+   * @param m { kind: 'IMAGE'|'PDF'|'WEB'|'TEXT', originals?: Blob[], pdf?: Blob, pageBlobs?: Blob[], url?, title?, pageText?, base?: draft, markup? }
    */
   async fromMarkup(text, m, onStatus = () => {}) {
     if (!String(text || '').trim()) throw new ImportFailure('Nothing is blue yet.');
@@ -364,6 +364,9 @@ export class ImportService {
       for (const k of Object.keys(b.recipe)) if (!['title', 'ingredients', 'directions', 'notes', 'id'].includes(k) && empty(recipe[k]) && !empty(b.recipe[k])) recipe[k] = b.recipe[k];
       d = { ...d, recipe: { ...recipe, sourceUrl: b.recipe.sourceUrl ?? m.url ?? recipe.sourceUrl }, imageCandidates: b.imageCandidates || [] };
     }
+    // the page's own title stands in for one that was not picked, and then none is missing
+    const named = web && !d.recipe.title.trim() ? (m.base?.recipe.title?.trim() || m.title?.trim() || '') : '';
+    if (named) d = { ...d, recipe: { ...d.recipe, title: named }, warnings: d.warnings.filter((w) => w.field !== 'title') };
     if (m.kind === 'TEXT') {
       let files = [];
       if (m.card && this.originals) { try { files = [await this.originals.saveFile(m.card, 'jpg')]; } catch { /* keeping the card photo is best effort */ } }
