@@ -49,4 +49,20 @@ class QuantityTest {
         assertEquals("3 dl milk", Quantities.scale("1,5 dl milk", 2.0))
         assertEquals("2x4 board", Quantities.scale("2x4 board", 2.0))
     }
+
+    /** Seen on a phone and never on a computer: "3-4 lb" for eight instead of six came out as "4-4 lb". Every kind of amount, away from the beginning of the line. */
+    @Test fun everyPartOfAnAmountIsScaled() {
+        for ((line, twice) in listOf(
+            "3-4 lb chuck roast" to "6-8 lb chuck roast", "3 to 4 lb chuck roast" to "6-8 lb chuck roast", "1/2 cup sugar" to "1 cup sugar", "1 1/2 cups flour" to "3 cups flour", "1½ cups flour" to "3 cups flour",
+            "1 ½ cups flour" to "3 cups flour", "2.5 cups milk" to "5 cups milk", "1/4-1/2 tsp salt" to "1/2-1 tsp salt", ".5 oz yeast" to "1 oz yeast", "1 1/2-2 lb beef" to "3-4 lb beef", "½ to ¾ cup oil" to "1-1 1/2 cups oil", "250g butter" to "500g butter",
+        )) assertEquals(line, twice, Quantities.scale(line, 2.0).replace("cup oil", "cups oil"))
+        assertEquals("4-5 1/3 lb chuck roast", Quantities.scale("3-4 lb chuck roast", 8 / 6.0)); assertEquals("2x4 board", Quantities.scale("2x4 board", 2.0)); assertEquals("350F oven", Quantities.scale("350F oven", 2.0))
+    }
+
+    /** \\G means something else on a phone, and an open brace that is not escaped cannot even be read there. */
+    @Test fun noPatternReadsDifferentlyOnAPhone() {
+        val sources = java.io.File("src/main/java"); org.junit.Assume.assumeTrue("only where the repository lies", sources.isDirectory)
+        val odd = sources.walk().filter { it.extension == "kt" }.flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if (Regex("""(Regex|toRegex|compile)\(.*\\G""").containsMatchIn(l)) "${f.name}:${i + 1}" else null } }.toList()
+        assertEquals("ask with matchAt(text, from) instead of \\G", emptyList<String>(), odd)
+    }
 }

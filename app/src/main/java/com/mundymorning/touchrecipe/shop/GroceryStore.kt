@@ -109,8 +109,8 @@ class GroceryStore(context: Context) : SQLiteOpenHelper(context,"grocery.db",nul
 
 /** One process-local session shared by the shopping and camera surfaces. Never serialized. */
 object GrocerySession {
-    /** Deletes everything on the list, its history and prices (used by "Delete everything"). */
-    fun erase(context:Context) {
+    /** Deletes everything on the list, its history and prices (used by "Delete everything"). Nobody may open the list in between: they would keep the old one, and write to a file that is gone. */
+    @Synchronized fun erase(context:Context) {
         close();context.deleteDatabase("grocery.db")
     }
 

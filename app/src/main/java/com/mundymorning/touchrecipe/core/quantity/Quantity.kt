@@ -14,19 +14,30 @@ object Quantities {
         '⅙' to 1 / 6.0, '⅚' to 5 / 6.0, '⅛' to 0.125, '⅜' to 0.375, '⅝' to 0.625, '⅞' to 0.875,
     )
 
+    // Every one of these is asked with matchAt, "exactly here". They used to begin with \G and be asked with find(text, from): that works on a computer,
+    // but on a phone \G only ever means the beginning of the text, so "3-4 lb" lost its second number and "1/2 cup" its fraction as soon as the servings changed.
+    private val digits = Regex("""\d+""")
+    private val decimals = Regex("""[.,](\d{1,2})(?!\d)""")
+    private val slashed = Regex("""\s?[/⁄∕]\s?(\d+)""")                       // web pages and PDFs also use the "fraction slash" ⁄
+    private val thenFraction = Regex("""[  -](\d+)\s?[/⁄∕]\s?(\d+)""")
+    private val thenGlyph = Regex("""[  ]([¼½¾⅐-⅞])""")
+    private val point = Regex("""\.(\d+)""")
+    private val until = Regex("""\s*(?:-|–|—|to|or)\s*""", RegexOption.IGNORE_CASE)
+    private val gluedUnit = Regex("""(?:g|kg|ml|l|oz|lb|lbs|cl|dl|tsp|tbsp)\b""", RegexOption.IGNORE_CASE)
+
     /** Parses a single number token at [start]: "2", "1.5", "1,5", "1/2", "1 1/2", "1½", "½". Returns value and end index. */
     private fun number(s: String, start: Int): Pair<Double, Int>? {
         var i = start
         var whole: Double? = null
-        val m = Regex("""\G(\d+)""").find(s, i)
+        val m = digits.matchAt(s, i)
         if (m != null) {
             i = m.range.last + 1
             var v = m.value.toDouble()
             // decimal: 1.5 or european 1,5 (but not 1,500)
-            val dec = Regex("""\G[.,](\d{1,2})(?!\d)""").find(s, i)
+            val dec = decimals.matchAt(s, i)
             if (dec != null) { v += ("0." + dec.groupValues[1]).toDouble(); i = dec.range.last + 1; return v to i }
             // plain fraction a/b
-            val fr = Regex("""\G\s?[/⁄∕]\s?(\d+)""").find(s, i)   // web pages and PDFs also use the "fraction slash" ⁄
+            val fr = slashed.matchAt(s, i)
             if (fr != null) {
                 val d = fr.groupValues[1].toDouble()
                 if (d == 0.0) return null
@@ -36,18 +47,18 @@ object Quantities {
             if (i < s.length && vulgar.containsKey(s[i])) return v + vulgar.getValue(s[i]) to i + 1
             whole = v
             // mixed number: "1 1/2" or "1 ½"
-            val mixed = Regex("""\G[  -](\d+)\s?[/⁄∕]\s?(\d+)""").find(s, i)
+            val mixed = thenFraction.matchAt(s, i)
             if (mixed != null) {
                 val d = mixed.groupValues[2].toDouble()
                 if (d != 0.0) return v + mixed.groupValues[1].toDouble() / d to (mixed.range.last + 1)
             }
-            val mv = Regex("""\G[  ]([¼½¾⅐-⅞])""").find(s, i)
+            val mv = thenGlyph.matchAt(s, i)
             if (mv != null) return v + vulgar.getValue(mv.groupValues[1][0]) to (mv.range.last + 1)
             return v to i
         }
         if (start < s.length && vulgar.containsKey(s[start])) return vulgar.getValue(s[start]) to start + 1
         if (start < s.length && s[start] == '.' ) {
-            val d = Regex("""\G\.(\d+)""").find(s, start)
+            val d = point.matchAt(s, start)
             if (d != null) return ("0." + d.groupValues[1]).toDouble() to d.range.last + 1
         }
         return whole?.let { it to i }
@@ -60,14 +71,14 @@ object Quantities {
         var low = first.first
         var end = first.second
         var high: Double? = null
-        val range = Regex("""\G\s*(?:-|–|—|to|or)\s*""", RegexOption.IGNORE_CASE).find(s, end)
+        val range = until.matchAt(s, end)
         if (range != null) {
             val second = number(s, range.range.last + 1)
             if (second != null && second.first >= low) { high = second.first; end = second.second }
         }
         // a quantity glued to letters ("2x4", "350F") is not an amount we should scale
         if (end < s.length && s[end].isLetter() && s[end] != ' ') {
-            val unitGlued = Regex("""\G(g|kg|ml|l|oz|lb|lbs|cl|dl|tsp|tbsp)\b""", RegexOption.IGNORE_CASE).find(s, end)
+            val unitGlued = gluedUnit.matchAt(s, end)
             if (unitGlued == null) return null
         }
         return LeadingQuantity(low, high, end + offset)

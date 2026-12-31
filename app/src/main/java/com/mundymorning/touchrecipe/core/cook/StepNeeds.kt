@@ -65,12 +65,14 @@ object StepNeeds {
         }
     }
 
+    private val size = Regex("""\s*\([^)]{1,24}\)"""); private val unitWord = Regex("""\s*(fl\.?\s?oz\.?|[A-Za-z]+\.?)(?![A-Za-z])""")
+
     /** Where the amount and its unit end ("1 1/2 cups| flour"), so an amount can be set in bold. 0 when the line has no amount. */
     fun amountEnd(line: String): Int {
         val q = Quantities.parseLeading(line) ?: return 0
         var end = q.endIndex
-        Regex("""\G\s*\([^)]{1,24}\)""").find(line, end)?.let { end = it.range.last + 1 }
-        Regex("""\G\s*(fl\.?\s?oz\.?|[A-Za-z]+\.?)(?![A-Za-z])""").find(line, end)?.let { m -> val u = m.groupValues[1]; if (Units.lookup(u) != null || Units.isCountUnit(u) || u.startsWith("fl", true) && u.contains("oz")) end = m.range.last + 1 }
+        size.matchAt(line, end)?.let { end = it.range.last + 1 }
+        unitWord.matchAt(line, end)?.let { m -> val u = m.groupValues[1]; if (Units.lookup(u) != null || Units.isCountUnit(u) || u.startsWith("fl", true) && u.contains("oz")) end = m.range.last + 1 }
         return end
     }
 

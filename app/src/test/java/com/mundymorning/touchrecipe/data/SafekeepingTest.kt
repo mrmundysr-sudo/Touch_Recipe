@@ -293,6 +293,12 @@ open class SafekeepingTest {
         f.c.backup.save(Uri.fromFile(File(ctx.cacheDir, "y.zip"))); assertEquals(2, f.c.prefs.lastBackup.value.recipes)
     }
 
+    @Test fun aShoppingListOrAMealPlanIsWorthASafetyCopyToo() = pumped {
+        val c = newPhone(); assertNull("nothing to protect yet", c.backup.safety.make(SafetyReason.BEFORE_DELETE_ALL))
+        c.shoppingList().add(Parse.quick("2 gallons milk")); val copy = c.housekeeping.eraseEverything(keepCopy = true); assertNotNull(copy); assertEquals(0, copy!!.recipes); assertTrue(c.shoppingList().live().isEmpty())
+        c.backup.restore(c.backup.safety.uri(copy), RestoreMode.MERGE); assertEquals(1, c.shoppingList().live().size)
+    }
+
     @Test fun deletingEverythingMeansEverythingUnlessASafetyCopyIsWanted() = pumped {
         val f = full(); f.c.repo.addCustomCategoryReturningId("Ours")
         val copy = f.c.housekeeping.eraseEverything(keepCopy = true)!!
@@ -301,6 +307,21 @@ open class SafekeepingTest {
         assertEquals("Nonna Rosa", f.c.repo.getRecipe("h1")!!.family!!.from); assertTrue(f.c.photos.exists(f.family)); assertNotNull(f.c.originals.forRecipe("h1"))
         assertNull(f.c.housekeeping.eraseEverything(keepCopy = false))
         assertEquals(0, f.c.photos.all().size); assertEquals(0, f.c.originals.allFiles().size); assertTrue(f.c.backup.safety.all().isEmpty()); assertTrue(f.c.repo.deletedRecipes().first().isEmpty())
+    }
+
+    /** The list may be opened by another page in the very moment everything is being deleted: nobody may be left holding the old list, or a file that is gone. */
+    @Test fun theShoppingListIsReallyGoneEvenWhenSomeoneOpensItMeanwhile() {
+        val session = com.mundymorning.touchrecipe.shop.GrocerySession; session.erase(ctx)
+        try {
+            repeat(40) { n ->
+                session.open(ctx).add(Parse.quick("milk, eggs, flour")); val go = java.util.concurrent.CountDownLatch(1)
+                val readers = List(2) { kotlin.concurrent.thread { go.await(); repeat(30) { session.open(ctx).live() } } }
+                go.countDown(); session.erase(ctx); readers.forEach { it.join() }
+                assertEquals("round $n", 0, session.open(ctx).live().size)
+                session.open(ctx).add(Parse.quick("tea")); session.close(); assertEquals("round $n: written to a file that exists", 1, session.open(ctx).live().size)
+                session.erase(ctx)
+            }
+        } finally { session.erase(ctx) }
     }
 
     @Test fun theFirstStartAfterAnUpdateKeepsACopyAndTriesAgainWhenItCannot() = blocking {
@@ -406,6 +427,16 @@ open class SafekeepingTest {
         assertEquals(setOf(f.cover, f.family, f.step, f.card), pictures.map { it.name }.toSet())
         assertEquals(pictures.map { it.length() }.sorted(), pictures.map { it.length() })
         assertTrue(words.none { it in pictures })
+    }
+
+    /** What BackupAgent.isFileEligibleForRestore does: a rule that names a folder only lets its files in once that folder is there. Seen on a virtual phone, where no picture came back. */
+    @Test fun androidPutsEveryFileBackOnANewPhone() = blocking {
+        full(); val rules = Regex("""domain="file" path="([^"]+)"""").findAll(File("src/main/res/xml/backup_rules.xml").readText()).map { it.groupValues[1] }.toList(); assertTrue("$rules", rules.size >= 5)
+        val phone = File(ctx.cacheDir, "new-phone").apply { deleteRecursively(); mkdirs() }; val db = File(ctx.dataDir, "databases")
+        val (words, pictures) = FamilyBackupAgent.plan(ctx.filesDir, db, File(ctx.dataDir, "shared_prefs")); val sent = FamilyBackupAgent.folders(ctx.filesDir) + (words + pictures).filter { it.startsWith(ctx.filesDir) }
+        fun allowed(to: File) = rules.any { r -> val named = File(phone, r); if (named.isDirectory) (if (to.isDirectory) to == named else to.toPath().startsWith(named.toPath())) else to == named }
+        val lost = sent.filter { f -> val to = File(phone, f.relativeTo(ctx.filesDir).path); if (!allowed(to)) true else { if (f.isDirectory) to.mkdirs() else { to.parentFile!!.mkdirs(); f.copyTo(to) }; false } }
+        assertEquals("left behind", emptyList<String>(), lost.map { it.name }); assertTrue(pictures.size >= 4 && pictures.all { File(phone, it.relativeTo(ctx.filesDir).path).length() == it.length() })
     }
 
     // ---- a large family library ----

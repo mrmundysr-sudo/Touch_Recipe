@@ -36,10 +36,13 @@ object Measures {
         return "${Quantities.format(maxOf(0.125, (oz * step).roundToInt() / step.toDouble()))} oz"
     }
 
+    /** Asked with matchAt, right behind the number; Quantities says why. */
+    private val unitWord = Regex("""\s*(fl\.?\s?oz\.?|fluid ounces?|[A-Za-z]+\.?)(?![A-Za-z])""")
+
     fun line(text: String, to: MeasureSystem): String {
         if (to == MeasureSystem.AS_WRITTEN) return text
         val q = Quantities.parseLeading(text) ?: return text
-        val m = Regex("""\G\s*(fl\.?\s?oz\.?|fluid ounces?|[A-Za-z]+\.?)(?![A-Za-z])""").find(text, q.endIndex) ?: return text
+        val m = unitWord.matchAt(text, q.endIndex) ?: return text
         val token = m.groupValues[1]
         val unit = (if (token.startsWith("fl", true)) Units.byCanonical("fl oz") else Units.lookup(token)) ?: return text
         val rest = text.substring(m.range.last + 1)

@@ -26,6 +26,7 @@ class FamilyBackupAgent : BackupAgent() {
         val (words, pictures) = plan(filesDir, getDatabasePath("x").parentFile!!, File(applicationInfo.dataDir, "shared_prefs"))
         words.filter { it.name.endsWith(".db") }.forEach(::settle)
         var room = if (direct || data.quota <= 0) Long.MAX_VALUE else data.quota - RESERVE
+        folders(filesDir).forEach { fullBackupFile(it, data); room -= HEADER }
         words.filter { it.isFile }.forEach { fullBackupFile(it, data); room -= cost(it) }
         for (f in pictures) { if (cost(f) > room) break; fullBackupFile(f, data); room -= cost(f) }
     }
@@ -37,7 +38,15 @@ class FamilyBackupAgent : BackupAgent() {
         /** Room for the archive's own bookkeeping. */
         const val RESERVE = 1024L * 1024
         /** A file's size in the archive: whole 512-byte blocks and a header. */
-        fun cost(f: File): Long = f.length() + 2048
+        fun cost(f: File): Long = f.length() + HEADER
+        private const val HEADER = 2048L
+        private val kept = listOf("photos", "originals", "drafts", "editor", "coupon-wallet")
+
+        /**
+         * The folders themselves, from the outside in. On the new phone Android puts a file back only when it lies in a folder that is already there
+         * (its rules in res/xml name folders, and a folder it cannot find counts as the name of a file). Without these, every picture would be dropped in silence.
+         */
+        fun folders(files: File): List<File> = kept.flatMap { File(files, it).walkTopDown().filter(File::isDirectory).toList() }
 
         /** What to save: everything written down first, then pictures from the smallest up, so as many as possible fit. */
         fun plan(files: File, databases: File, prefs: File): Pair<List<File>, List<File>> {

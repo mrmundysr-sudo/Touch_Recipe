@@ -103,7 +103,7 @@ open class DataTest {
         val json = File(ctx.cacheDir, "recipes.json"); assertEquals(2, b.backup.exportRecipesJson(Uri.fromFile(json)))
         val c = testContainer(ctx); assertEquals(2, c.backup.restore(Uri.fromFile(json), RestoreMode.MERGE).recipes)
         val junk = File(ctx.cacheDir, "junk.zip").apply { writeText("not a backup") }
-        try { c.backup.restore(Uri.fromFile(junk), RestoreMode.REPLACE); fail() } catch (e: BackupException) { assertTrue(e.message!!.contains("not a Touch Recipe backup")) }
+        try { c.backup.restore(Uri.fromFile(junk), RestoreMode.REPLACE); fail() } catch (e: BackupException) { assertTrue(e.message!!.contains("not a Touch Recipe file")) }
         assertEquals("a failed restore must not touch data", 2, c.repo.recipes().first().size)
     }
 
@@ -112,7 +112,7 @@ open class DataTest {
         assertEquals(ImportInput.Url("https://example.com/a?b=1"), i.classify("Check this out! https://example.com/a?b=1"))
         assertEquals(ImportInput.Url("https://www.tiktok.com/@x/video/1"), i.classify("https://www.tiktok.com/@x/video/1"))
         assertTrue(i.classify("2 cups flour\n1 egg\nMix well.\nBake 20 minutes at 350 degrees until golden brown and delicious https://x.com") is ImportInput.Text)
-        assertEquals("https://recipes.com/x", i.normalizeUrl("recipes.com/x")); assertNull(i.normalizeUrl("not a url")); assertNull(i.normalizeUrl("javascript:alert(1)")); assertNull(i.normalizeUrl("ftp://x.com"))
+        assertEquals("https://recipes.com/x", i.normalizeUrl("recipes.com/x")); assertNull(i.normalizeUrl("not a url")); assertNull("an e-mail address", i.normalizeUrl("rose@example.com")); assertNull("a number", i.normalizeUrl("3.5")); assertNull(i.normalizeUrl("javascript:alert(1)")); assertNull(i.normalizeUrl("ftp://x.com"))
     }
 
     @Test fun ocrImageImportAndFailures() = blocking {

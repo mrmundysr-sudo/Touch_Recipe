@@ -75,7 +75,7 @@ object BackupCodec {
 
     fun encode(file: BackupFile): String = json.encodeToString(BackupFile.serializer(), file)
 
-    private const val NOT_OURS = "This file is not a Touch Recipe backup, or it is damaged."
+    private const val NOT_OURS = "This is not a Touch Recipe file, or it is damaged."
 
     fun decode(text: String): BackupFile = try { json.decodeFromString(BackupFile.serializer(), text) } catch (e: Exception) { null }?.let(::checked) ?: piecewise(text)
 
@@ -135,7 +135,7 @@ object BackupCodec {
     }
 
     private fun checked(file: BackupFile): BackupFile {
-        if (file.format != BackupFile.FORMAT) throw BackupException("This file is not a Touch Recipe backup.")
+        if (file.format != BackupFile.FORMAT) throw BackupException("This is not a Touch Recipe file.")
         if (file.version > BackupFile.VERSION) throw BackupException("This backup was made by a newer version of Touch Recipe. Please update the app first.")
         return file
     }

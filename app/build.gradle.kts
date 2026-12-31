@@ -85,7 +85,16 @@ android {
         }
     }
     sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
+    // The engines' own tests run on a real phone too: Android matches text with ICU, not with Java's regular expressions, and the two differ in places
+    // no computer shows. (Tests that need Robolectric stay here, see the filter below.)
+    listOf("core", "shop").forEach { sourceSets["androidTest"].kotlin.srcDir("src/test/java/com/mundymorning/touchrecipe/$it") }
+    sourceSets["androidTest"].resources.srcDirs("src/test/resources", "../tests/fixtures")
+    sourceSets["test"].resources.srcDir("../tests/fixtures")
     lint { abortOnError = false; checkReleaseBuilds = false }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().matching { "AndroidTest" in it.name }.configureEach {
+    exclude { f -> !f.isDirectory && "src/test/java" in f.file.invariantSeparatorsPath && f.file.readText().let { "org.robolectric" in it || "AndroidJUnit4" in it } }
 }
 
 dependencies {
@@ -115,6 +124,9 @@ dependencies {
     // Reads the text a PDF already contains (Apache-2.0). Used before any OCR.
     implementation(libs.pdfbox.android)
 
+    // Only for the tests: Compose 1.8's update loop can drop a change that another thread reports while it is collecting changes (repaired in 1.9). On a phone
+    // everything is reported from the main thread; the test library does it from the thread a database call ended on, and one test in about two hundred waited for ever.
+    testImplementation("androidx.compose.runtime:runtime:1.9.5")
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)

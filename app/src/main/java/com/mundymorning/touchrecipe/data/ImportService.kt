@@ -2,6 +2,7 @@ package com.mundymorning.touchrecipe.data
 
 import android.content.Context
 import android.net.Uri
+import com.mundymorning.touchrecipe.core.importer.FileKind
 import com.mundymorning.touchrecipe.core.importer.LayoutReader
 import com.mundymorning.touchrecipe.core.importer.TextLine
 import com.mundymorning.touchrecipe.core.importer.TextRecipeParser
@@ -120,7 +121,7 @@ class ImportService(
             t = m.value
         }
         if (!t.startsWith("http://", true) && !t.startsWith("https://", true)) {
-            if (t.contains("://")) return null
+            if (t.contains("://") || t.substringBefore('/').contains('@')) return null                   // an e-mail address isn't a page
             t = "https://$t"
         }
         val u = runCatching { URI(t) }.getOrNull() ?: return null
@@ -308,8 +309,20 @@ class ImportService(
             "${unsure.size} line${if (unsure.size == 1) " was" else "s were"} hard to read and may be wrong: ${unsure.take(4).joinToString("; ")}${if (unsure.size > 4) "…" else ""}"))
     }
 
+    /** What a file from outside is, when nobody said so (see [FileKind]); null for a Touch Recipe file, or when it can't be told. */
+    suspend fun kindOf(uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { s ->
+                val head = ByteArray(FileKind.HEAD); var n = 0
+                while (n < head.size) { val more = s.read(head, n, head.size - n); if (more < 0) break; n += more }
+                FileKind.of(head.copyOf(n))
+            }
+        }.getOrNull()
+    }
+
     suspend fun fromFile(f: ImportInput.File, onStatus: (String) -> Unit): ImportDraft {
-        val mime = f.mime ?: context.contentResolver.getType(f.uri).orEmpty()
+        val said = f.mime ?: context.contentResolver.getType(f.uri)
+        val mime = said?.takeUnless { it.isEmpty() || it == "application/octet-stream" || it == "*/*" } ?: kindOf(f.uri).orEmpty()
         val name = f.uri.lastPathSegment.orEmpty().lowercase()
         return when {
             mime == "application/pdf" || name.endsWith(".pdf") -> fromPdf(f.uri, onStatus)
