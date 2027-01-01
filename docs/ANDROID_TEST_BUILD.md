@@ -72,7 +72,7 @@ A script used the app the way a person does: it looked at the screen, tapped, ty
 |---|---|
 | Moving in | The welcome on a new phone; a file from the old phone brings 18 recipes, photos, plans and groceries |
 | Collection | Searching "rose" finds the recipes that came from Grandma Rose; flipping through the cards |
-| Recipe | Servings from 6 to 8, with the amounts read; the heart; the family story and a new memory; the handwritten card behind a recipe; deleting a recipe and bringing it back |
+| Recipe | Servings from 6 to 8, with the amounts read; the heart; the family story and a new memory; the handwritten card behind a recipe; the same card straightened in Recipe Rescue; deleting a recipe and bringing it back |
 | Cooking | Step by step with a timer; leaving the app, having it closed by Android and coming back to the same step; the next steps while that timer goes on, each with as much room on the page as before; finishing |
 | Planning and groceries | The week's dinners, a dessert for another day, shopping for the week; every amount on the list compared with the recipes; ticking off and undo |
 | Bringing in | A recipe shared from another app; one by its web address; words picked from a page in the app's browser; one typed by hand and interrupted |

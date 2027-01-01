@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 73 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 75 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -68,6 +68,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | A long pasted line lost words: "softened at room temperature for at least one hour before you start" became "softened at room start" | A line stays one line at every text size |
 | A page or PDF with the step numbers in a column of their own never came out right | Right on all 360 test pages of that kind |
 | iPhone: the words of a PDF were taken from the wrong places, so 1 to 3 of 9 lines were right | 9 of 9 in all four test files, read on a Mac |
+| Android phones: a photographed card could hardly be straightened by hand. Next to nothing was left of the button "Use this" at the edge of the screen | Every button has its room, also on narrow phones and in large letters |
 
 **What looked unfinished**
 
@@ -100,7 +101,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 You asked to be surprised. None of these is in the assignment:
 
 1. **The living kitchen**, with the family's own month, dish, photo and shopping inside your painting.
-2. **The slip on the counter.** "Tonight: Sunday Pot Roast, takes 3 hr 20 min." "3 years ago today", with the sentence somebody wrote that day. "Hanukkah is in 3 days", with the recipe the family makes. "8 recipes are not in a backup."
+2. **The slip on the counter.** "Tonight: Sunday Pot Roast, takes 3 hr 40 min." "3 years ago today", with the sentence somebody wrote that day. "Hanukkah is in 3 days", with the recipe the family makes. "8 recipes are not in a backup."
 3. **Evening in the dark theme**, with lamp light instead of a dimmed picture.
 4. **Dated memories.** After cooking, the app asks for one sentence about the day and never insists.
 5. **A bell that is on time without asking for a permission.** The app asks Android early and waits the last seconds awake.
@@ -172,7 +173,7 @@ Still to do before Mother's Day 2027: a cover sheet with a spine as wide as the 
 - **Sending between two real phones** by Quick Share or AirDrop. The files themselves were opened from other apps on virtual phones.
 - **TalkBack and VoiceOver** with somebody who uses them every day.
 - **The iPhone app on a device.** It was built and walked through in Apple's simulator only.
-- **Websites from a home connection.** Five of eight well-known recipe sites came in complete by pasting their address. The other three first asked GitHub's computer to prove that a person is reading; the app says so and waits. A phone at home may never see that question.
+- **Websites from a home connection.** Eight well-known recipe sites were tried by pasting their address. Five came in complete in every test run, and a sixth in some of them. The others first asked GitHub's computer to prove that a person is reading; the app says so and waits. A phone at home may never see that question.
 
 ## Known limits
 

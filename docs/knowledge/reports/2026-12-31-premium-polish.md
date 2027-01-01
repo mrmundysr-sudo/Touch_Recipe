@@ -127,6 +127,13 @@ What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), wh
 | 72 | Two quick taps on Save could store a new recipe twice, and on "Copy last week" plan every dish twice | Android | code | Once (`TappedTwiceTest`) |
 | 73 | What was typed in Recipe Rescue while the draft was just being stored was missing from it afterwards, although the page still showed it. Of two questions that were ticked quickly only one stayed ticked | iPhone | run, test | Both are kept (`tools/e2e-rescue-edit.cjs`, `drafts.test.mjs`) |
 
+### Recipe Rescue
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 74 | Straightening a photographed card by hand was practically out of reach on a phone. The five controls of that page stood in one row that needs about 450 dp, and a phone has 336 to 388 there: next to nothing was left of "Use this" at its end | Android | code, measured with the letters of the app | Two rows, and every button has its room on narrow phones and in the largest letters (`CropToolTest`). A screen reader can move the corners in small steps |
+| 75 | Whoever opened a saved recipe there only to compare it with its original, and went back without changing anything, had an "unfinished recipe" waiting afterwards | Android | code, test | Nothing stays behind after a mere look. "Later" still keeps it |
+
 ## Found in this branch's own work, and repaired
 
 Kept here because each was a new fault that a test on the computer had not shown.
@@ -147,6 +154,8 @@ Kept here because each was a new fault that a test on the computer had not shown
 - On a slow iPhone a deleted recipe that was brought back with two taps came back twice, and on Android a new cookbook could be begun twice. Found while looking for more of the same.
 - The first version of the rule against second taps took a swipe for a tap. On the iPhone the tap that accepts a label was lost when it came right after a swipe on it, and on Android a new page would not have scrolled for the first moment. Found because one browser check failed only in some runs, and was not simply started again. A finger that slides is now heard at once (`aFingerThatSlidesIsNotTapping`, `tools/e2e-twice.cjs`, trial "Ticked and scrolled on in one go").
 - On Android, as soon as a second timer was running, its row took a line or two from the step being cooked. On small phones one to three lines were left of it, and the letters became smaller to fit. The row now stands at the head of the lower half. Found because three tests failed after a change that had nothing to do with it.
+- What is looked at closely on Android, an enlarged page or a family photo, had gray strips behind the clock and behind the navigation line, and the clock could not be read on them (K-051). Found in pictures of trials that had passed.
+- The grocery page on Android came up without its tools and without the line for writing, which followed a moment later. Found in the picture of a trial that had passed.
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made
@@ -193,13 +202,14 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 | The most important iPhone test, a whole kitchen from Android and back, was skipped on GitHub's Mac | Python lacked the picture library Pillow there | It is installed before the tests now; no test is skipped there any more |
 | Three of 29 trials on virtual phones failed on commit `01d6004`. All three faults were in the trials, not in the app | A test let go of its web page before the page had answered; one comparison of pages took longer than its limit at Android's largest text; one trial did not know the app's own browser as a way a recipe can arrive | Repaired in `cf29fb9` |
 | Three Android tests failed on commit `1d940e2` ([53131702828](https://github.com/mrmundysr-sudo/Touch_Recipe/actions/runs/53131702828)), while all trials on virtual phones passed | The tests now let a second pass before they pause a timer, and so for the first time there was another pot on the stove on a small phone. They were right: the step had too little room | The page was changed, not the limit in the test; the walk now measures the same |
-| The longest trial used 1,181 of its 1,200 seconds | Seventeen steps on one slow virtual phone | It and the trial on the tablet are two trials each, and the limit is 1,500 seconds |
+| Nine trials stopped on commit `a44e812` ([53170384490](https://github.com/mrmundysr-sudo/Touch_Recipe/actions/runs/53170384490)), all at the same step: "the timer of step 2 is not in sight" | The trial asked wrongly. What is said about a thing that holds other things stands on a child of it, and the trial read only the thing itself. In all nine pictures the timer was in its place | The trial reads what stands inside. A failed step now also writes down everything a screen reader is told at that moment. The tests on the computer check on every page of the tour that whatever can be pressed exists for a screen reader |
+| The longest trial used 1,181 of its 1,200 seconds | Too many steps for one slow virtual phone | It and the trial on the tablet are two trials each, and the limit is 1,500 seconds |
 | Amounts were right in every test and wrong on phones | Android reads `\G` in text patterns differently | `matchAt` everywhere, a test that forbids the old way, and engine tests on phones |
 
 ## Knowledge updates
 
 - Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-051 were added or closed during this pass.
-- Patterns P-008 to P-013, and P-004 brought up to date. Lessons L-009 to L-024. A row in the testing history.
+- Patterns P-008 to P-013, and P-004 brought up to date. Lessons L-009 to L-025. A row in the testing history.
 - `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
 
 ## Outstanding work and approvals
