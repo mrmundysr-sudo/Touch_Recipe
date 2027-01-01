@@ -246,6 +246,7 @@ export class ImportService {
     let t = raw.trim().replace(/^<+|>+$/g, '');
     if (!t || t.includes(' ')) { const m = urlRegex.exec(t); if (!m) return null; t = m[0]; }
     if (!/^https?:\/\//i.test(t)) { if (t.includes('://') || /^[^/?#]*@/.test(t)) return null; t = 'https://' + t; }
+    t = t.replace(/["<>[\]{}|\\^`]|%(?![0-9A-Fa-f]{2})/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);   // "…?ad=a|b": a browser opens it, the phone's own loader may refuse it
     let u; try { u = new URL(t); } catch { return null; }
     if (!u.hostname || !u.hostname.includes('.')) return null;
     const typed = t.replace(/^https?:\/\//i, '').split(/[/?#:@]/)[0]; if (/^[\d.]+$/.test(typed) && typed !== u.hostname) return null;   // "3.5" is a number; a browser would make 3.0.0.5 of it

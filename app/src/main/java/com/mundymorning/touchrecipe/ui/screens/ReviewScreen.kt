@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.core.importer.WebAddress
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.data.OpenEdit
@@ -53,7 +54,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URI
 
 /** The recipe as it is being written: numbers are still text, and empty lines are allowed. */
 data class ReviewState(
@@ -111,10 +111,9 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     private fun ReviewState.into(r: Recipe, blankLines: Boolean = false): Recipe {
         val where = sourceText.trim(); val typedLink = where.startsWith("http://", true) || where.startsWith("https://", true)
         val link = if (typedLink && where != r.sourceUrl) where else sourceUrl.trim()
-        fun host(u: String) = runCatching { URI(u).host?.removePrefix("www.") }.getOrNull()
         return r.copy(
             title = title.trim(), description = description.trim(), notes = notes.trim(), cuisine = cuisine.trim().ifEmpty { null }, photo = photo,
-            sourceUrl = link.ifEmpty { null }, sourceName = if (typedLink) (r.sourceName?.takeIf { link == r.sourceUrl } ?: host(link)) else where.ifEmpty { null },
+            sourceUrl = link.ifEmpty { null }, sourceName = if (typedLink) (r.sourceName?.takeIf { link == r.sourceUrl } ?: WebAddress.siteOf(link)) else where.ifEmpty { null },
             prepMinutes = prep.toIntOrNull(), cookMinutes = cook.toIntOrNull(), totalMinutes = total.toIntOrNull(), servings = servings.toIntOrNull()?.takeIf { it > 0 }, categoryIds = categories.toList(),
             family = (r.family ?: FamilyStory()).copy(from = from.trim()).takeIf { !it.isEmpty },
         ).withIngredientRows(ingredients.filter { blankLines || it.text.isNotBlank() }).withDirectionRows(directions.filter { blankLines || it.text.isNotBlank() })

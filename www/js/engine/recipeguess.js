@@ -2,10 +2,10 @@
 // else is left as the original picture. The person's swipe is the final word: this guess only decides what is drawn first.
 // Pure logic: no DOM.
 import { ingredientLike } from './pagescan.js';
-import { looksLikeIngredient, continues, CHAPTER, DISH } from './textparser.js';
+import { looksLikeIngredient, continues, ofThePage, CHAPTER, DISH } from './textparser.js';
 import { guessCategory } from './livesel.js';
 
-const HEADING = /^\W*(ingredients?|directions?|instructions?|method|preparation|procedure|what you.?ll need|you will need|for the [a-z ,'-]{2,40}|(?:(?:recipe|cook|chef|baker|baking|cooking|kitchen|serving|storage|family|my|our|grandma|mom)(?:.?s)?\s+)?(?:notes?|tips?)|variations?|substitutions?|storage|make[- ]ahead|steps?)\W*$/i;
+const HEADING = /^\W*(ingredients?(?:\s+(?:list|needed|required|you(?:.?ll)?\s+need))?|(?:(?:cooking|recipe|baking|preparation|assembly|step[- ]by[- ]step)\s+)?(?:directions?|instructions?|method)|(?:cooking|recipe|preparation)\s+steps|step[- ]by[- ]step|preparation|procedure|what you.?ll need|you will need|for the [a-z ,'-]{2,40}|(?:(?:recipe|cook|chef|baker|baking|cooking|kitchen|serving|storage|family|my|our|grandma|mom)(?:.?s)?\s+)?(?:notes?|tips?)|variations?|substitutions?|storage|make[- ]ahead|steps?)\W*$/i;
 // "Prep time 10 min", "Serves 4", "Ready in 20 minutes": time and servings. "Cook the rice for 15 minutes." and "Serve with rice." are steps
 const HOW_MANY = '(?:(?:about|approx(?:imately|\\.)?|around|up to|at least)\\s*)?(?:[\\d¼½¾⅐-⅞]|(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|half)\\b|an?\\s+(?:dozen|crowd|few)\\b)';
 const META = new RegExp(`^\\W*(?:(?:active|inactive|hands[- ]on|prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|total|rest(?:ing)?|chill(?:ing)?|rising|marinating)\\s+time\\b|ready\\s+in\\s+${HOW_MANY}|(?:serves|servings?|yields?|makes)\\s*(?::|${HOW_MANY})|servings?\\W*$)`, 'i');
@@ -27,10 +27,10 @@ const BUTTON = /\bfollow\b(?!\s+(?:the|these|this|with|by|up)\b)|\bcomments?\b|\
 const MEASURED = /^\W*[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞-]*(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|cans?|cloves?|sticks?)\b/i;
 const NUMBERED = /^\W*(?:step\s*)?\d{1,2}(?:\s*[.):](?!\d)|\s*-\s+(?!\d)|\s+-(?!\s*\d))\s*\S/i;   // not "3-4 lb", "1.5 cups" or "2-inch"
 const VERBS = ['add', 'bake', 'beat', 'blend', 'boil', 'bring', 'broil', 'brown', 'chill', 'chop', 'combine', 'cook', 'cover', 'cream(?! (?:cheese|of))', 'cut', 'drain', 'drizzle', 'fold', 'fry', 'garnish', 'grate', 'grill', 'heat', 'knead', 'let', 'marinate', 'mash', 'melt', 'mix', 'place', 'pour', 'preheat', 'prep', 'put', 'reduce', 'remove', 'rest', 'roast', 'roll', 'saute', 'sauté', 'season', 'serve', 'set', 'simmer', 'slice', 'spread', 'sprinkle', 'stir', 'toss', 'top', 'transfer', 'turn', 'whisk', 'wash', 'dice', 'mince', 'rinse', 'spoon', 'layer', 'repeat', 'enjoy', 'arrange', 'assemble', 'brush', 'crush', 'discard', 'dissolve', 'divide', 'fill', 'flip', 'form', 'grease', 'halve', 'lay', 'lift', 'line', 'lower', 'pat(?! of)', 'peel(?! of)', 'press', 'rub', 'scoop', 'scrape', 'sear', 'shape', 'shred', 'sift', 'skim', 'soak', 'soften', 'squeeze', 'steam', 'strain', 'stuff', 'trim', 'tuck', 'warm(?! (?:water|milk))'];
-const VERB_RE = new RegExp(`^\\W*(?:then\\s+)?(?:${VERBS.join('|')})\\b`, 'i');
+const VERB_RE = new RegExp(`^\\W*(?:then\\s+)?(?:${VERBS.join('|')})(?!\\p{L})`, 'iu');   // no \b: behind "sauté" it sees no end of a word
 
 /** Words of a method: what is done, in what, and until when. "In a medium saucepan, heat the broth over low heat until" begins with none of the verbs. */
-const KITCHEN = new RegExp(`\\b(?:(?:${VERBS.filter((v) => !/[^a-zé]/.test(v)).join('|')})(?:s|es|ed|ing)?|bowls?|(?:sauce|frying )?pans?|pots?|skillet|saucepans?|oven|stove|mixer|blender|processor|spatula|sheets?|rack|foil|parchment|refrigerator|refrigerate|fridge|freezer|microwave|wok|colander|sieve|tray|tin|dough|batter|mixture|marinade|minutes?|mins?|hours?|heat|golden|bubbly|tender|crispy|smooth|combined?|aside|overnight|stirring|ingredients?)\\b|\\d\\s?°`, 'i');
+const KITCHEN = new RegExp(`\\b(?:(?:${VERBS.filter((v) => !/[^a-zé]/.test(v)).join('|')})(?:s|es|ed|ing)?|bowls?|(?:sauce|frying )?pans?|pots?|skillet|saucepans?|oven|stove|mixer|blender|processor|spatula|sheets?|rack|foil|parchment|refrigerator|refrigerate|fridge|freezer|microwave|wok|colander|sieve|tray|tin|dough|batter|mixture|marinade|minutes?|mins?|hours?|heat|golden|bubbly|tender|crispy|smooth|combined?|aside|overnight|stirring|ingredients?)(?!\\p{L})|\\d\\s?°`, 'iu');
 const count = (t) => t.split(/\s+/).length;
 export const isJunk = (t) => (BUTTON.test(t) && count(t) <= 5) || (JUNK.test(t) && !MEASURED.test(t) && !(count(t) >= 10 && (NUMBERED.test(t) || VERB_RE.test(t))));
 
@@ -102,6 +102,23 @@ export function lineKind(text) {
 /** The usual size of the letters. Letters 1.35 times as large are meant to be seen first, like the name of a recipe. */
 const usual = (hs) => { const v = hs.filter((h) => h > 0).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
 const TALL = 1.35, NAME_ROWS = 5;
+const RATING = /\b(?:votes?|ratings?|reviews?|stars?)\b/i;
+/**
+ * Lines of the page ("Home / Recipes", "Log in", "March 3, 2024") above another line that can be the name of the recipe. At the very top they are as good as
+ * not there, and so is a rating everywhere: "4.8 from 120 votes" is no food.
+ */
+function pageLines(words, kinds) {
+  const out = new Set(), rows = []; kinds.forEach((k, i) => { if (k !== 'blank' && k !== 'junk') rows.push(i); });
+  const page = (i) => (kinds[i] === 'other' || kinds[i] === 'ingredient') && ofThePage(words[i]), rating = (i) => page(i) && RATING.test(words[i]);
+  let top = 0; while (top < rows.length && page(rows[top])) top++;
+  const name = rows[top], named = name !== undefined && (kinds[name] === 'other' || (kinds[name] === 'ingredient' && !MEASURED.test(words[name])));
+  for (let n = rows.length - 1, below = null; n >= 0; n--) {
+    const i = rows[n], junk = rating(i) || (n < top && named);
+    if (junk || (page(i) && kinds[i] === 'other' && below === 'other')) out.add(i); else if (!page(i) || kinds[i] !== 'other') below = kinds[i];
+    if (junk) kinds[i] = 'junk';
+  }
+  return out;
+}
 /** "20-Minute", "30 Minutes": a time without a word about what takes so long. Between rows in large letters it is part of a name. */
 const bareTime = (t) => onlyTimes(t) && !TIME_LABEL.test(t) && !META.test(t);
 /** "5 Cup Salad" at the very top, above "By Rose Miller", a few sentences, "Serves 8" or "Ingredients": a name, not food. Returns its row, or -1. */
@@ -128,7 +145,7 @@ export function guessRecipe(doc, { gap = 4, written = false, pick = 0 } = {}) {
   const lines = [], pageOf = [];
   doc.frames.forEach((f, n) => { for (const l of f.lines) if (!l.hidden) { lines.push(l); pageOf.push(n); } });
   const words = lines.map((l) => String(l.text ?? '').trim()), kinds = lines.map((l) => (isDeviceChrome(l.text, l.box) ? 'junk' : lineKind(l.text)));
-  const there = (i) => kinds[i] !== 'blank' && kinds[i] !== 'junk', rests = (i) => i > 0 && i < lines.length && continues(words[i - 1], words[i]);
+  const page = pageLines(words, kinds), there = (i) => kinds[i] !== 'blank' && kinds[i] !== 'junk', rests = (i) => i > 0 && i < lines.length && continues(words[i - 1], words[i]);
   // how large the letters are; pasted words have only one size
   const tall = lines.map(letterSize), normal = written ? 0 : usual(tall.filter((h, i) => there(i))), size = (i) => (normal && tall[i] ? tall[i] / normal : 1), large = (i) => size(i) >= TALL;
   // a few rows in large letters are a name, whatever their words: "3 Ingredient Shortbread". A whole list in large letters is a list
@@ -147,7 +164,7 @@ export function guessRecipe(doc, { gap = 4, written = false, pick = 0 } = {}) {
   const other = (i) => i >= lo && i < hi && kinds[i] === 'other', who = (i) => byline(words[i]) || signed(words[i]);
   const prev = (i) => { for (let j = i - 1; j >= lo; j--) if (there(j)) return j; return -1; };
   /** A line that can be the name of a recipe, by its words or by its letters. A page number has none. */
-  const short = (i) => other(i) && /\p{L}{2}/u.test(words[i]) && (titleLike(words[i]) || (written ? longName(words[i]) : large(i) && words[i].length <= 60 && !/[.:;]$/.test(words[i])));
+  const short = (i) => other(i) && !page.has(i) && /\p{L}{2}/u.test(words[i]) && (titleLike(words[i]) || (written ? longName(words[i]) : large(i) && words[i].length <= 60 && !/[.:;]$/.test(words[i])));
   /** The first row of the name that ends in row i: a long name in large letters takes several. */
   const nameFrom = (i) => {
     let at = i; const above = (j) => other(j) && large(j) && words[j].length <= 60 && !/[.:;]$/.test(words[j]) && !CHAPTER.test(words[j]) && pageOf[j] === pageOf[j + 1] && alike(tall[j], tall[j + 1]) && lines[j + 1].box.y > lines[j].box.y && lines[j + 1].box.y - lines[j].box.y < 2.2 * lines[j + 1].box.h;
@@ -235,6 +252,11 @@ export function guessRecipe(doc, { gap = 4, written = false, pick = 0 } = {}) {
   // between "Ingredients" and "Directions" a short line is on the list, also when it is only "Basil" or "Garlic". Sentences are not
   const entry = (i) => words[i].length <= 60 && !rests(i) && !(/[.!?]$/.test(words[i]) && words[i].split(/\s+/).length >= 6);
   const listed = new Set(); kinds.forEach((k, i) => { if (k !== 'heading' || sectionOf(words[i]) !== 'ingredients' || i < lo) return; let j = i + 1; while (j < hi && j - i <= 60 && !(kinds[j] === 'heading' && sectionOf(words[j]))) j++; if (j < hi && kinds[j] === 'heading' && sectionOf(words[j]) === 'steps') for (let n = i + 1; n < j; n++) if (entry(n)) listed.add(n); });
+  // a long stretch of talk between the list and "Directions" is neither: the steps stand below that heading
+  if (written) for (let i = lo + 1; i < hi; i++) if (kinds[i] === 'heading' && sectionOf(words[i]) === 'steps') {
+    const talk = []; let j = i - 1; while (j >= lo && !listed.has(j) && (kinds[j] === 'other' || kinds[j] === 'junk' || kinds[j] === 'blank')) { if (kinds[j] === 'other') talk.push(j); j--; }
+    if (talk.length > gap && j >= lo && (listed.has(j) || kinds[j] === 'ingredient')) for (const n of talk) kinds[n] = 'junk';
+  }
   /** Somebody chose the words of a pasted text: a whole sentence below the list is a step, also when it begins with "In a small bowl" or "While the bread is baking". */
   const sentence = (i) => other(i) && words[i].length >= 25 && /[.!?)]$/.test(words[i]);
   /** "For the glaze", "To serve": a few words over the next step. */
@@ -267,7 +289,7 @@ export function guessRecipe(doc, { gap = 4, written = false, pick = 0 } = {}) {
   }
   if (step && other(last + 1) && who(last + 1)) last++;                                 // "Submitted by Rose Miller"
   // what stands under "Notes" at the end, down to an empty line
-  let under = last; while (under > first && !(kinds[under] === 'heading' && sectionOf(words[under]))) under--;
+  let under = last; while (under > best[0] && !(kinds[under] === 'heading' && sectionOf(words[under]))) under--;
   if (kinds[under] === 'heading' && sectionOf(words[under]) === 'notes') {
     let j = last + 1, said = 0; if (last === under) while (j < hi && kinds[j] === 'blank') j++;
     for (let n = 0; n < 8 && other(j) && said + words[j].length <= 1000 && !(last !== under && (far(last, j) || (!written && pageOf[last] !== pageOf[j]))); n++, j++) { said += words[j].length; last = j; }
@@ -301,15 +323,18 @@ const plainAmount = (t) => !/[.!?]$/.test(t) || /\b(?:tbsps?|tsps?|oz|lbs?|pkgs?
  * text); a name in large letters can take two or three of them.
  */
 export function catsForLines(texts, sizes = null) {
-  let section = null, titled = false, flow = null, above = null, name = -1;
+  let section = null, titled = false, flow = null, above = null, name = -1, begun = false;   // begun: food or a step with words has been seen
   const normal = sizes ? usual(sizes) : 0, large = (i) => normal > 0 && sizes[i] >= TALL * normal;
-  const kinds = texts.map((t) => lineKind(t)), numbered = numberedName(texts.map((t) => String(t || '').trim()), kinds);
+  const words = texts.map((t) => String(t || '').trim()), kinds = texts.map((t) => lineKind(t)), page = pageLines(words, kinds), numbered = numberedName(words, kinds);
   /** Line i with the rest of it: "One hour later they are" and "ready." */
   const whole = (i) => { let t = String(texts[i] || '').trim(); for (let j = i + 1; j < texts.length && j <= i + 3 && continues(t, String(texts[j] || '').trim()); j++) t += ` ${String(texts[j]).trim()}`; return t; };
+  // notes come last; "Notes" above everything else is a button of the page, unless the list and the steps have headings of their own further down
+  const parts = (i) => texts.some((t, j) => j > i && kinds[j] === 'heading' && /^(?:ingredients|steps)$/.test(sectionOf(String(t || '').trim()) ?? ''));
   const sort = (t, k, i) => {
+    if (section === 'notes' && !begun && (k === 'ingredient' || k === 'step') && !parts(i)) section = null;
     if (section === 'notes') return k === 'meta' && !onlyTimes(t) ? 'time' : 'notes';
     if (NOTE_LINE.test(t)) return 'notes';
-    if (!titled && !section && !flow && (i === numbered || (large(i) && (k !== 'meta' || (bareTime(t) && large(i + 1))) && t.length <= 60) || named(t) || longName(t))) { titled = true; return 'title'; }
+    if (!titled && !section && !flow && !page.has(i) && (i === numbered || (large(i) && (k !== 'meta' || (bareTime(t) && large(i + 1))) && t.length <= 60) || named(t) || longName(t))) { titled = true; return 'title'; }
     if (k === 'step') return 'steps';
     if (above && (above.cat === 'steps' || above.cat === 'ingredients') && continues(above.text, t)) return above.cat;
     if (k === 'other' && (byline(t) || signed(t))) return 'notes';
@@ -319,14 +344,14 @@ export function catsForLines(texts, sizes = null) {
     if (k === 'ingredient' && (!cooking || plainAmount(whole(i)))) return 'ingredients';
     if (section) return section;
     if (flow) return flow === 'ingredients' && (/[.!?]$/.test(t) || t.split(/\s+/).length >= 8) ? 'steps' : flow;
-    if (!titled && ((t.length <= 70 && !/[.!?]$/.test(t)) || (i === 0 && t.length <= 110 && !/\.$/.test(t)))) { titled = true; return 'title'; }
+    if (!titled && !page.has(i) && ((t.length <= 70 && !/[.!?]$/.test(t)) || (i === 0 && t.length <= 110 && !/\.$/.test(t)))) { titled = true; return 'title'; }
     return 'notes';
   };
   return texts.map((text, i) => {
     const t = String(text || '').trim(), k = kinds[i];
     if (name >= 0 && i - name < NAME_ROWS && k !== 'heading' && (k !== 'meta' || bareTime(t)) && k !== 'blank' && large(i) && alike(sizes[i], sizes[i - 1]) && t.length <= 60) return 'title'; else name = -1;   // a name in several rows
     if (k === 'heading' || k === 'blank') { const s = sectionOf(t); if (s) section = s; above = null; return section || flow || (k === 'blank' ? 'notes' : 'ingredients'); }
-    const cat = sort(t, k, i); if (cat === 'steps' || cat === 'ingredients') flow = cat; above = { text: t, cat }; if (cat === 'title' && large(i)) name = i;
+    const cat = sort(t, k, i); if (cat === 'steps' || cat === 'ingredients') { flow = cat; begun ||= /\p{L}/u.test(t); } above = { text: t, cat }; if (cat === 'title' && large(i)) name = i;
     return cat;
   });
 }

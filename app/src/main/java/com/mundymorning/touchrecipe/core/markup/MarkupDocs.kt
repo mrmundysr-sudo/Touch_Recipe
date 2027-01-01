@@ -2,6 +2,7 @@ package com.mundymorning.touchrecipe.core.markup
 
 import com.mundymorning.touchrecipe.core.importer.LayoutReader
 import com.mundymorning.touchrecipe.core.importer.TextLine
+import com.mundymorning.touchrecipe.core.importer.TextRecipeParser
 import kotlin.math.roundToInt
 
 /** Builds the document the word-by-word review shows, and sets the app's first guess (which lines start out kept). Pure logic. */
@@ -28,15 +29,25 @@ object MarkupDocs {
     /** Sets `bubbled` on the lines the app thinks are the recipe. */
     fun withGuess(doc: MDoc, guess: Boolean = true): MDoc {
         if (!guess) return doc
-        val (flat, lineOf) = asWritten(doc)
-        val found = MarkupGuess.guessRecipe(flat, written = doc.pages.all { it.isText })
-        return MDoc(doc.pages.map { p -> p.copy(lines = p.lines.map { it.copy(bubbled = lineOf[it.id] in found.ids) }) }, found.names)
+        val (found, lineOf) = find(doc, 0); val all = found.ids.isEmpty() && doc.pages.all { it.isText }   // nothing in a pasted text looks like a recipe: start with it all
+        return MDoc(doc.pages.map { p -> p.copy(lines = p.lines.map { it.copy(bubbled = all || lineOf[it.id] in found.ids) }) }, found.names)
     }
 
     /** The lines of another recipe on the pages (0 is the first, which the guess colors), by their ids. */
     fun linesOf(doc: MDoc, nth: Int): Set<String> {
-        val (flat, lineOf) = asWritten(doc); val ids = MarkupGuess.guessRecipe(flat, written = doc.pages.all { it.isText }, pick = nth).ids
-        return lineOf.filterValues { it in ids }.keys
+        val (found, lineOf) = find(doc, nth)
+        return lineOf.filterValues { it in found.ids }.keys
+    }
+
+    /** A pasted text with so many lines is a whole web page, or a long recipe under headings of its own. With a list so near the top it is the recipe alone. */
+    private const val PAGE = 50; private const val TOP = 12
+    private fun find(doc: MDoc, nth: Int): Pair<MarkupGuess.Found, Map<String, String>> {
+        val (flat, lineOf) = asWritten(doc); val written = doc.pages.all { it.isText }; val found = MarkupGuess.guessRecipe(flat, written = written, pick = nth)
+        // a whole web page: the parser knows what stands around a recipe, and which of several lists is the one with the steps below it
+        val page = (if (written && nth == 0 && flat.count { it.text.isNotEmpty() } >= PAGE) TextRecipeParser.recipeLines(flat.joinToString("\n") { it.text }) else null) ?: return found to lineOf
+        val top = flat.take(page.rows[0]).filter { it.id in found.ids }   // what the guess found above the list: right when the text begins with the recipe
+        val kept = (if (page.rows[0] <= TOP && top.isNotEmpty()) top else listOfNotNull(flat.getOrNull(page.name))) + page.rows.map { flat[it] }
+        return MarkupGuess.Found(kept.mapTo(LinkedHashSet()) { it.id }, listOf(kept[0].text)) to lineOf
     }
 
     /** What a person reads first. Of several recipes only the first is colored, and this says so (the same words as on the iPhone). */

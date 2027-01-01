@@ -253,7 +253,11 @@ object Markup {
     }
 
     private val HEADING_ONLY = Regex("""^\W*(ingredients?|directions?|instructions?|method|steps?|preparation|notes?|tips?)\W*$""", RegexOption.IGNORE_CASE)
-    private val TIME_SPLIT = Regex("""\s+(?=(?:prep(?:aration)?|cook(?:ing)?|bake|baking|total|cool(?:ing)?|chill(?:ing)?|rest(?:ing)?|marinat(?:e|ing)|active|yield|serves|makes)\b)""", RegexOption.IGNORE_CASE)
+    /**
+     * Times printed on one line ("Prep Time: 5 minutes Bake Time: 60 minutes") are cut before each label, one per line, so each is read on its own. A label
+     * is one only in front of a colon, the word "time" or a number: "20 minutes plus chilling" is one time.
+     */
+    private val TIME_SPLIT = Regex("""\s+(?=(?:prep(?:aration)?|cook(?:ing)?|bake|baking|total|cool(?:ing)?|chill(?:ing)?|rest(?:ing)?|marinat(?:e|ing)|active|inactive|additional|yields?|serves|servings?|makes)(?:\s+time\b|\s*:)|(?:prep|cook|total|yields?|serves|makes)\s+\d)""", RegexOption.IGNORE_CASE)
 
     /** The plain text the importer reads: the title, the times, then Ingredients, Directions and Notes under headings the parser knows. */
     fun linesToText(lines: List<CatLine>): String {

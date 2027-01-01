@@ -1,0 +1,105 @@
+{
+ "about": "What both apps read out of words: times, helpings, web addresses, steps and whole recipes, and which lines of a pasted text they color at the start. Invented examples. tests/reading.test.mjs and ReadingTest.kt give the same ones to both engines.",
+ "minutes": [
+  ["1 1/2 hours", 90], ["1-1/2 hours", 90], ["1½ hours", 90], ["1 ½ hours", 90], ["11/2 hours", 90], ["½ hour", 30], ["3/4 hour", 45], ["1.5 hours", 90], ["1,5 hours", 90], ["1:30 hours", 90],
+  ["1 hr 15 min", 75], ["1 hr. 15 mins.", 75], ["1 hr 30", 90], ["1h30", 90], ["2 1/4 hrs", 135], ["10-15 minutes", 15], ["45 min to 1 hour", 60], ["3 hours on high or 6 hours on low", 360],
+  ["1 hour plus 2 hours chilling", 180], ["2 days", 2880], ["90", 90], ["30 seconds", 1], ["soon", null], ["overnight", null], ["2 cups", null]
+ ],
+ "timers": [
+  ["Bake for 1 1/2 hours until golden.", 5400], ["Chill for 1-1/2 hours.", 5400], ["Simmer for 2½ hours.", 9000], ["Rest ½ hour.", 1800], ["Simmer 10-15 minutes.", 600], ["Roast for 1 to 1 1/4 hours.", 3600],
+  ["Stir for 30 seconds.", 30], ["Bake until golden.", null], ["Heat the oven to 350 degrees.", null]
+ ],
+ "servings": [
+  ["4", 4], ["4-6", 4], ["4 to 6 people", 4], ["six people", 6], ["about 8 servings", 8], ["2 dozen cookies", 24], ["a dozen muffins", 12], ["2 1/2 dozen", 30], ["3-4 dozen", 36],
+  ["one 9-inch pie", 1], ["1 (9-inch) pie", 1], ["9-inch pie", null], ["about 500 ml", null], ["a crowd", null]
+ ],
+ "facts": [
+  ["Prep Time: 10 min", {"prep": 10}], ["PREP TIME 10 MINS", {"prep": 10}], ["Prep 10 min | Cook 20 min | Serves 4", {"prep": 10, "cook": 20, "servings": 4}], ["Cook: 1 1/2 hours", {"cook": 90}],
+  ["Servings: 36Prep time: 20 minutesCook time: 11 minutes", {"servings": 36, "prep": 20, "cook": 11}], ["Total Time: 1 hr 30 mins", {"total": 90}], ["Ready in 45 minutes", {"total": 45}],
+  ["Makes 24 cookies", {"servings": 24}], ["Yield: 2 dozen", {"servings": 24}], ["Serves 4 to 6", {"servings": 4}], ["Serves: six", {"servings": 6}],
+  ["Cooking spray", null], ["Cooked rice, for serving", null], ["Cook on low for 8 hours.", null], ["Cook 10 minutes, then turn.", null], ["Prepare the pan with butter.", null], ["Prep the vegetables in 10 minutes.", null],
+  ["Serves well with rice.", null], ["Serve with 2 cups of sauce.", null], ["Makes a nice gift", null], ["Bake at 350 degrees for 30 minutes.", null], ["Total mess, but delicious", null], ["Time to eat!", null], ["2 cups flour", null]
+ ],
+ "across": [
+  ["Cook Time:", "1 hr 15 mins", "Cook Time: 1 hr 15 mins"], ["Prep Time", "15 minutes", "Prep Time: 15 minutes"], ["Servings", "4", "Servings: 4"], ["Yield:", "24 cookies", "Yield: 24 cookies"],
+  ["Prep", "Chop the onion.", null], ["Yield", "2 cups flour", null], ["Cook Time:", "2 cups flour", null], ["Cooking spray", "15 minutes", null]
+ ],
+ "addresses": [
+  ["https://www.Example.com/cake", "https://www.Example.com/cake", "example.com"], ["https://example.com/cake.", "https://example.com/cake", "example.com"], ["https://example.com/cake)", "https://example.com/cake", "example.com"],
+  ["https://example.com/cake_(layered)", "https://example.com/cake_(layered)", "example.com"], ["https://example.com/cake]", "https://example.com/cake", "example.com"], ["https://example.com/cake>;", "https://example.com/cake", "example.com"],
+  ["https://example.com/cake?id=3&size=2\"", "https://example.com/cake?id=3&size=2", "example.com"], ["https://example.com/cake#comments", "https://example.com/cake", "example.com"],
+  ["Recipe from https://example.com/cake", null, null]
+ ],
+ "links": [
+  ["https://example.com/cake?ad=a|b", "https://example.com/cake?ad=a%7Cb"], ["https://example.com/cake?filter[kind]={sweet}", "https://example.com/cake?filter%5Bkind%5D=%7Bsweet%7D"], ["https://example.com/50%-off", "https://example.com/50%25-off"],
+  ["https://example.com/apple%20cake", "https://example.com/apple%20cake"], ["<https://example.com/cake>", "https://example.com/cake"], ["example.com/cake", "https://example.com/cake"], ["Look at this! https://example.com/cake?a=1", "https://example.com/cake?a=1"],
+  ["not a link", null], ["rose@example.com", null], ["3.5", null], ["ftp://example.com/cake", null]
+ ],
+ "steps": [
+  [["Heat the oven to 350 degrees and", "butter a pan.", "Mix the flour with the sugar."], ["Heat the oven to 350 degrees and butter a pan.", "Mix the flour with the sugar."]],
+  [["heat the oven", "mix the flour with the sugar", "bake for 20 minutes"], ["heat the oven", "mix the flour with the sugar", "bake for 20 minutes"]],
+  [["heat the oven to 350 and", "butter a pan", "bake for 20 minutes"], ["heat the oven to 350 and butter a pan", "bake for 20 minutes"]],
+  [["1. Heat the oven.", "2. Mix everything.", "", "3. Bake."], ["Heat the oven.", "Mix everything.", "Bake."]],
+  [["- Heat the oven", "- mix everything", "- bake"], ["Heat the oven", "mix everything", "bake"]]
+ ],
+ "recipes": [
+  {"about": "an ingredient, a garnish and two steps that begin like a label",
+   "lines": ["Weeknight Enchiladas", "Prep: 20 min", "Cook: 1 1/2 hours", "Serves 6", "Ingredients", "Cooking spray", "1 lb ground beef", "2 cups shredded cheese, divided", "8 corn tortillas", "Cooked rice, for serving", "Directions", "1. Prepare the pan with cooking spray.", "2. Cook the beef for 10 minutes, then drain.", "3. Roll the tortillas and bake for 1 1/2 hours."],
+   "title": "Weeknight Enchiladas", "prep": 20, "cook": 90, "total": null, "servings": 6,
+   "ingredients": ["Cooking spray", "1 lb ground beef", "2 cups shredded cheese, divided", "8 corn tortillas", "Cooked rice, for serving"],
+   "steps": ["Prepare the pan with cooking spray.", "Cook the beef for 10 minutes, then drain.", "Roll the tortillas and bake for 1½ hours."], "timers": [null, 600, 5400]},
+  {"about": "a slow cooker: the step that says how long",
+   "lines": ["Slow Cooker Pulled Pork", "Ingredients", "3 pounds pork shoulder", "1 cup barbecue sauce", "1/2 cup apple cider vinegar", "Directions", "Rub the pork with salt.", "Cook on low for 8 hours.", "Serve with the sauce."],
+   "title": "Slow Cooker Pulled Pork", "prep": null, "cook": null, "total": null, "servings": null,
+   "ingredients": ["3 pounds pork shoulder", "1 cup barbecue sauce", "1/2 cup apple cider vinegar"],
+   "steps": ["Rub the pork with salt.", "Cook on low for 8 hours.", "Serve with the sauce."], "timers": [null, 28800, null]},
+  {"about": "lines that end in the middle of an ingredient and of a step",
+   "lines": ["Lemon Pasta", "Ingredients", "12 ounces spaghetti", "1/2 cup freshly grated", "Parmesan", "2 tablespoons butter, cut into", "small pieces", "Salt and pepper to taste", "Directions", "Boil the spaghetti in salted water until", "tender.", "Toss with the butter and the cheese."],
+   "title": "Lemon Pasta", "prep": null, "cook": null, "total": null, "servings": null,
+   "ingredients": ["12 ounces spaghetti", "1/2 cup freshly grated Parmesan", "2 tablespoons butter, cut into small pieces", "Salt and pepper to taste"],
+   "steps": ["Boil the spaghetti in salted water until tender.", "Toss with the butter and the cheese."]},
+  {"about": "a list without a single amount stays a list",
+   "lines": ["Pantry Soup", "Ingredients", "Olive oil", "Onion", "Carrots", "Vegetable broth", "Salt", "Directions", "Soften the vegetables in the oil.", "Add the broth and simmer for 30 minutes."],
+   "title": "Pantry Soup", "prep": null, "cook": null, "total": null, "servings": null,
+   "ingredients": ["Olive oil", "Onion", "Carrots", "Vegetable broth", "Salt"], "steps": ["Soften the vegetables in the oil.", "Add the broth and simmer for 30 minutes."], "timers": [null, 1800]},
+  {"about": "labels with their values on the line below, the way recipe cards are copied",
+   "lines": ["Stovetop Chili", "Prep Time", "15 minutes", "Cook Time", "1 hr 15 mins", "Servings", "6", "Ingredients", "1 lb ground beef", "2 cans kidney beans", "1 can crushed tomatoes", "Directions", "Brown the beef.", "Add the beans and the tomatoes and simmer for 1 hour."],
+   "title": "Stovetop Chili", "prep": 15, "cook": 75, "total": null, "servings": 6,
+   "ingredients": ["1 lb ground beef", "2 cans kidney beans", "1 can crushed tomatoes"], "steps": ["Brown the beef.", "Add the beans and the tomatoes and simmer for 1 hour."]},
+  {"about": "headings in more words, and parts of the list with names of their own",
+   "lines": ["Banana Bread", "Recipe Ingredients:", "Dry Ingredients", "2 cups flour", "1 tsp salt", "Wet Ingredients", "3 bananas", "1 egg", "Cooking Instructions:", "1. Mash the bananas with the egg in a large bowl.", "2. Stir in the flour and the salt, then bake for 1 1/2 hours."],
+   "title": "Banana Bread", "prep": null, "cook": null, "total": null, "servings": null,
+   "ingredients": ["#Dry Ingredients", "2 cups flour", "1 tsp salt", "#Wet Ingredients", "3 bananas", "1 egg"],
+   "steps": ["Mash the bananas with the egg in a large bowl.", "Stir in the flour and the salt, then bake for 1½ hours."], "timers": [null, 5400]},
+  {"about": "everything of a whole web page around the recipe: the menu, the introduction and the comments",
+   "lines": ["Home", "Recipes", "About", "Contact", "Search", "Ginger Cookies", "by Rose Miller", "These cookies smell like the holidays, and my grandmother baked them every single December when we were small.", "Prep: 15 minutes", "Cook: 12 minutes", "Yield: 2 dozen cookies", "Ingredients", "2 cups flour", "1 tablespoon ground ginger", "3/4 cup butter, softened", "1 cup sugar", "1 egg", "Instructions", "Heat the oven to 350 degrees.", "Cream the butter with the sugar, then beat in the egg.", "Stir in the flour and the ginger and shape small balls.", "Bake for 12 minutes, until the edges are set.", "Notes", "They keep for a week in a tin.", "12 Comments", "Anna says", "I made these twice and everybody loved them!", "Leave a Reply", "Your email address will not be published.", "Privacy Policy", "© 2026 Example Kitchen"],
+   "title": "Ginger Cookies", "prep": 15, "cook": 12, "total": null, "servings": 24,
+   "ingredients": ["2 cups flour", "1 tablespoon ground ginger", "3/4 cup butter, softened", "1 cup sugar", "1 egg"],
+   "steps": ["Heat the oven to 350 degrees.", "Cream the butter with the sugar, then beat in the egg.", "Stir in the flour and the ginger and shape small balls.", "Bake for 12 minutes, until the edges are set."],
+   "kept": [[5, 5], [8, 23]]},
+  {"about": "a remark behind the heading, and a part of the steps whose name could be a heading too",
+   "lines": ["Banana Cake", "Ingredients (US cup = 240 ml)", "2 cups flour", "1 cup sugar", "2 eggs", "3 bananas", "Instructions (one pan)", "Grease the pan and heat the oven to 350 degrees.", "How to make the cake", "Beat the sugar with the eggs.", "Stir in the flour and the bananas and bake for 40 minutes."],
+   "title": "Banana Cake", "prep": null, "cook": null, "total": null, "servings": null,
+   "ingredients": ["2 cups flour", "1 cup sugar", "2 eggs", "3 bananas"], "steps": ["Grease the pan and heat the oven to 350 degrees.", "How to make the cake", "Beat the sugar with the eggs.", "Stir in the flour and the bananas and bake for 40 minutes."]}
+ ],
+ "names": {
+  "about": "What stands above the name on a web page is never the name, neither when a text is read at once nor in the colored start. A name that holds such a word stays a name, and so does one that stands alone above the list.",
+  "above": [["Home"], ["Recipes"], ["Skip to content"], ["Jump to Recipe · Print Recipe"], ["Rate this recipe"], ["★★★★★"], ["4.8 from 120 votes"], ["5 from 3 reviews"], ["Log in"], ["Home / Recipes / Dessert"], ["Home", "Recipes", "About", "Contact"], ["March 3, 2024"], ["Posted on March 3, 2024"], ["by Rose Miller | Mar 3, 2024"], ["This post may contain affiliate links."]],
+  "names": ["Lemon Cake", "Four Cheese Pizza", "Home Fries with Onions", "Breakfast Casserole", "20-Minute Chili", "easy potato soup"],
+  "alone": ["Brunch", "Breakfast and Brunch"],
+  "below": ["Ingredients", "2 cups flour", "1 cup sugar", "2 eggs", "Directions", "Mix everything in a large bowl.", "Bake for 30 minutes until golden."]
+ },
+ "picked": [
+  {"about": "words that were picked by hand all arrive, whatever they look like; only a button of the page does not",
+   "lines": ["Sauté Supper", "Ingredients", "Follow Me Farm eggs", "Share box of greens", "2 cups rice", "Directions", "Follow the package directions for the rice.", "Share the greens between four plates.", "Sauté everything for 5 minutes.", "Print"],
+   "title": "Sauté Supper", "ingredients": ["Follow Me Farm eggs", "Share box of greens", "2 cups rice"],
+   "steps": ["Follow the package directions for the rice.", "Share the greens between four plates.", "Sauté everything for 5 minutes."]}
+ ],
+ "starts": [
+  {"about": "talk between the list and Directions is not a part of the recipe",
+   "above": ["Apple Cake", "Ingredients", "2 cups flour", "1 cup sugar", "3 apples"], "talk": "We drove to the orchard that year and the whole family sang in the car.", "times": 30,
+   "below": ["Directions", "Mix the flour with the sugar.", "Fold in the apples and bake for 40 minutes."], "kept": "around"},
+  {"about": "the recipe of a text without headings, with what stands around it", "above": ["Share", "Apple Cake", "2 cups flour", "1 cup sugar", "3 apples", "Mix the flour with the sugar in a large bowl.", "Fold in the apples and bake for 40 minutes."], "talk": "", "times": 0, "below": ["Subscribe"], "kept": [1, 6]},
+  {"about": "a text in which nothing looks like a recipe starts with all of it", "above": ["The orchard lies behind the hill.", "We went there every fall.", "Nobody remembers who planted it."], "talk": "", "times": 0, "below": [], "kept": [0, 2]}
+ ]
+}

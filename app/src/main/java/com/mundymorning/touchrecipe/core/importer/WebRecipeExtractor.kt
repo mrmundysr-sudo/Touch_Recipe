@@ -191,10 +191,7 @@ object WebRecipeExtractor {
 
     private fun unescapeTwice(s: String) = if (Regex("""&lt;/?[a-zA-Z]""").containsMatchIn(s)) org.jsoup.parser.Parser.unescapeEntities(s, false) else s
 
-    fun servingsFrom(node: JsonElement?): Int? {
-        val s = when (node) { is JsonArray -> node.map { it.str() }.firstOrNull { Regex("""\d""").containsMatchIn(it) } ?: node.firstOrNull().str(); else -> node.str() }
-        return Regex("""\d+""").find(s)?.value?.toIntOrNull()?.takeIf { it in 1..999 }
-    }
+    fun servingsFrom(node: JsonElement?): Int? = (if (node is JsonArray) node.toList() else listOf(node)).firstNotNullOfOrNull { Facts.servingsIn(it.str()) }
 
     private fun fromJsonLd(r: JsonObject, doc: Document, pageUrl: String?): ImportDraft {
         val warnings = mutableListOf<ImportWarning>()
@@ -210,7 +207,7 @@ object WebRecipeExtractor {
         }
         val author = r["author"].let { a -> when (a) { is JsonArray -> a.firstOrNull().str(); else -> a.str() } }
         val publisher = clean(r["publisher"].str())
-        val host = pageUrl?.let { runCatching { URI(it).host?.removePrefix("www.") }.getOrNull() }
+        val host = WebAddress.siteOf(pageUrl)
         val sourceName = listOf(clean(author), publisher).firstOrNull { it.isNotEmpty() && !it.startsWith("http") } ?: host
         val cats = (r["recipeCategory"]).let { c -> when (c) { is JsonArray -> c.map { it.str() }; null -> emptyList(); else -> c.str().split(",") } }.map { clean(it) }.filter { it.isNotEmpty() }
         val cuisine = (r["recipeCuisine"]).let { c -> when (c) { is JsonArray -> c.firstOrNull().str(); else -> c.str() } }.let(::clean).ifEmpty { null }
@@ -278,10 +275,10 @@ object WebRecipeExtractor {
         val img = prop("image").firstOrNull()?.let { it.attr("src").ifBlank { it.attr("content") }.ifBlank { it.attr("href") } }?.let { absolute(it, pageUrl) }
         val recipe = Recipe(
             title = text("name"), description = Durations.descriptionOrBlank(text("description")), sourceUrl = pageUrl,
-            sourceName = pageUrl?.let { runCatching { URI(it).host?.removePrefix("www.") }.getOrNull() },
+            sourceName = WebAddress.siteOf(pageUrl),
             prepMinutes = Durations.toMinutes(prop("prepTime").firstOrNull()?.let { it.attr("datetime").ifBlank { it.attr("content") }.ifBlank { it.text() } }),
             cookMinutes = Durations.toMinutes(prop("cookTime").firstOrNull()?.let { it.attr("datetime").ifBlank { it.attr("content") }.ifBlank { it.text() } }),
-            servings = Regex("""\d+""").find(text("recipeYield"))?.value?.toIntOrNull(),
+            servings = Facts.servingsIn(text("recipeYield")),
             ingredients = ingredients, directions = steps.map { Direction(text = it, timerSeconds = Durations.timerSeconds(it)) },
         )
         val w = mutableListOf(ImportWarning("recipe", "Read from the page’s embedded recipe markup. Please check each field.", Severity.INFO))
@@ -315,7 +312,7 @@ object WebRecipeExtractor {
                 key.startsWith("prep") -> if (out.prep == null) out.prep = Durations.looseMinutes(v)
                 key.startsWith("cook") -> if (out.cook == null) out.cook = Durations.looseMinutes(v)
                 key.startsWith("total") || key.startsWith("ready") -> if (out.total == null) out.total = Durations.looseMinutes(v)
-                else -> if (out.servings == null) out.servings = Regex("""\d+""").find(v)?.value?.toIntOrNull()?.takeIf { it > 0 }
+                else -> if (out.servings == null) out.servings = Facts.servingsIn(v)
             }
         }
         return out
@@ -359,7 +356,7 @@ object WebRecipeExtractor {
         val lm = labeledMeta(doc)
         val recipe = Recipe(
             title = title, description = Durations.descriptionOrBlank(desc), sourceUrl = pageUrl,
-            sourceName = pageUrl?.let { runCatching { URI(it).host?.removePrefix("www.") }.getOrNull() },
+            sourceName = WebAddress.siteOf(pageUrl),
             prepMinutes = lm.prep, cookMinutes = lm.cook, totalMinutes = lm.total, servings = lm.servings,
             ingredients = pageIng ?: ingredients.map { Ingredient(text = it) }, directions = pageSteps ?: steps.map { Direction(text = it, timerSeconds = Durations.timerSeconds(it)) },
         )

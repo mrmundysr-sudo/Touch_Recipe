@@ -115,6 +115,13 @@ open class DataTest {
         assertEquals("https://recipes.com/x", i.normalizeUrl("recipes.com/x")); assertNull(i.normalizeUrl("not a url")); assertNull("an e-mail address", i.normalizeUrl("rose@example.com")); assertNull("a number", i.normalizeUrl("3.5")); assertNull(i.normalizeUrl("javascript:alert(1)")); assertNull(i.normalizeUrl("ftp://x.com"))
     }
 
+    /** tests/fixtures/reading.json is read by both apps (the iPhone app in tests/reading.test.mjs). A browser opens "…?ad=a|b"; Java's own reader of addresses would refuse it. */
+    @Test fun aLinkIsOpenedWithEverySignABrowserWouldAccept() {
+        val i = testContainer(ctx).importer
+        val links = org.json.JSONObject(javaClass.classLoader!!.getResourceAsStream("reading.json")!!.use { it.readBytes().decodeToString() }).getJSONArray("links"); assertTrue(links.length() >= 10)
+        for (n in 0 until links.length()) { val (typed, want) = links.getJSONArray(n).let { it.getString(0) to (if (it.isNull(1)) null else it.getString(1)) }; assertEquals(typed, want, i.normalizeUrl(typed)) }
+    }
+
     @Test fun ocrImageImportAndFailures() = blocking {
         val ocr = FakeOcr("Pancakes\nIngredients\n1 cup flour\n1 egg\nDirections\nMix and fry for 3 minutes.")
         val c = testContainer(ctx, ocr = ocr)

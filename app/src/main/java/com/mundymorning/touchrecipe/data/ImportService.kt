@@ -8,6 +8,7 @@ import com.mundymorning.touchrecipe.core.importer.TextLine
 import com.mundymorning.touchrecipe.core.importer.TextRecipeParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.mundymorning.touchrecipe.core.importer.WebAddress
 import com.mundymorning.touchrecipe.core.importer.WebRecipeExtractor
 import com.mundymorning.touchrecipe.core.model.*
 import kotlinx.serialization.json.Json
@@ -120,6 +121,7 @@ class ImportService(
             if (t.contains("://") || t.substringBefore('/').contains('@')) return null                   // an e-mail address isn't a page
             t = "https://$t"
         }
+        t = WebAddress.clean(t)
         val u = runCatching { URI(t) }.getOrNull() ?: return null
         if (u.host.isNullOrBlank() || !u.host.contains('.')) return null
         return t

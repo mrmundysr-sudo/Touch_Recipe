@@ -327,7 +327,8 @@ def scanning(w, a):
     """A photograph and two PDFs, handed over the way a gallery or a mail program does it, and read by the build a family gets: everything that looked unused was cut
     out of it, and its text recognition is Google's own machine code, once for every kind of processor. (RealPhoneTest reads the same things with the build for testing.)"""
     from kitchen import ROOT, typed_card
-    pdfs = os.path.join(ROOT, "app/src/test/resources/fixtures/pdf"); cookies = ["2½ cups all-purpose flour", "1 cup (2 sticks) unsalted butter, softened", "1 tablespoon whole milk", "Heat the oven to 375", "Cool on the sheets for 5 minutes"]
+    pdfs = os.path.join(ROOT, "app/src/test/resources/fixtures/pdf"); cookies = ["2½ cups all-purpose flour", "1 cup (2 sticks) unsalted butter, softened", "1 tablespoon whole milk", "Heat the oven to 375", "Cool on the sheets for 5 minutes",
+                                                                                "Prep time: 20 min", "Cook time: 11 min", "Serves: 36"]   # three facts side by side on one line: the gaps between them are often lost in reading
     with open("typed-card.jpg", "wb") as f:
         f.write(typed_card())
 

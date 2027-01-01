@@ -1,6 +1,7 @@
 package com.mundymorning.touchrecipe.core.markup
 
 import com.mundymorning.touchrecipe.core.importer.TextRecipeParser
+import com.mundymorning.touchrecipe.core.importer.WebAddress
 import com.mundymorning.touchrecipe.core.model.*
 import kotlinx.serialization.json.*
 
@@ -19,7 +20,7 @@ object LiveSelection {
         }.getOrNull()
     }
 
-    private fun host(u: String?) = runCatching { java.net.URI(u.orEmpty()).host.orEmpty().removePrefix("www.") }.getOrDefault("")
+    private fun host(u: String?) = WebAddress.siteOf(u).orEmpty()
 
     /**
      * The draft made from the selected words (the same parser as every import). [base] is the draft found while checking the page for recipe data: its
@@ -28,7 +29,7 @@ object LiveSelection {
     fun toDraft(r: LiveResult, base: ImportDraft?, now: Long): ImportDraft? {
         val text = Markup.linesToText(r.lines); if (text.isBlank()) return null
         val url = r.url.takeIf { it.isNotBlank() } ?: base?.recipe?.sourceUrl
-        val made = TextRecipeParser.parse(text, ImportMethod.HTML, url).withTidyAmounts()
+        val made = TextRecipeParser.parse(text, ImportMethod.HTML, url, picked = true).withTidyAmounts()
         val same = base != null && host(url).isNotEmpty() && host(url) == host(base.recipe.sourceUrl ?: base.source.url)
         val recipe = made.recipe.copy(sourceUrl = url ?: made.recipe.sourceUrl, sourceName = host(url).ifEmpty { null } ?: made.recipe.sourceName,
             title = made.recipe.title.ifBlank { base?.recipe?.title.takeIf { same }.orEmpty().ifBlank { r.title } })

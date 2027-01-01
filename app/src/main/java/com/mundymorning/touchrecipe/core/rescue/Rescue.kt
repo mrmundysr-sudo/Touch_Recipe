@@ -80,6 +80,7 @@ object Rescue {
     fun stepLines(text: String): List<String> {
         val out = mutableListOf<String>()
         var blankBefore = true
+        val careless = text.trim().firstOrNull()?.isLowerCase() == true   // whoever begins the first step in small letters begins every step like that
         for (raw in text.lines()) {
             val t = raw.trim()
             if (t.isEmpty()) { blankBefore = true; continue }
@@ -87,7 +88,7 @@ object Rescue {
             val clean = stepNum.replace(bullet.replace(t, ""), "").trim()
             if (clean.isEmpty()) continue
             val prev = out.lastOrNull()
-            if (prev != null && !marked && !blankBefore && !Regex("""[.!?:;]$""").containsMatchIn(prev) && clean.first().isLowerCase()) out[out.lastIndex] = "$prev $clean"
+            if (prev != null && !marked && !blankBefore && !Regex("""[.!?:;]$""").containsMatchIn(prev) && clean.first().isLowerCase() && (!careless || prev.last() in ",(" || TextRecipeParser.stuck.containsMatchIn(prev))) out[out.lastIndex] = "$prev $clean"
             else out += clean
             blankBefore = false
         }

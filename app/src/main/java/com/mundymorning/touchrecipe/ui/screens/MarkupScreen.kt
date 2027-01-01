@@ -153,7 +153,7 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft, priva
     /** The draft made from the words the person kept: the same parser as every import, with the original kept. */
     fun finish(res: Resolved): ImportDraft? {
         val text = Markup.linesToText(Markup.assembleLines(res)); if (text.isBlank()) return null
-        val made = TextRecipeParser.parse(text, ImportMethod.OCR).withTidyAmounts()
+        val made = TextRecipeParser.parse(text, ImportMethod.OCR, picked = true).withTidyAmounts()
         val keep = draft.warnings.filter { it.field == "photo" }
         return made.copy(source = draft.source, suggestedPhoto = draft.suggestedPhoto, imageCandidates = draft.imageCandidates,
             warnings = made.warnings.filter { it.field != "recipe" } + keep + ImportWarning("recipe", "Made from the words you picked. Please check quantities and steps.", Severity.INFO))

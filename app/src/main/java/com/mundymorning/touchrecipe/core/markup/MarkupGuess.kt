@@ -21,7 +21,7 @@ object Cats {
 /** The app's own first opinion of what is what: which lines are the recipe, and which category each line is. Pure logic. */
 object MarkupGuess {
     private val I = RegexOption.IGNORE_CASE
-    private val HEADING = Regex("""^\W*(ingredients?|directions?|instructions?|method|preparation|procedure|what you.?ll need|you will need|for the [a-z ,'-]{2,40}|(?:(?:recipe|cook|chef|baker|baking|cooking|kitchen|serving|storage|family|my|our|grandma|mom)(?:.?s)?\s+)?(?:notes?|tips?)|variations?|substitutions?|storage|make[- ]ahead|steps?)\W*$""", I)
+    private val HEADING = Regex("""^\W*(ingredients?(?:\s+(?:list|needed|required|you(?:.?ll)?\s+need))?|(?:(?:cooking|recipe|baking|preparation|assembly|step[- ]by[- ]step)\s+)?(?:directions?|instructions?|method)|(?:cooking|recipe|preparation)\s+steps|step[- ]by[- ]step|preparation|procedure|what you.?ll need|you will need|for the [a-z ,'-]{2,40}|(?:(?:recipe|cook|chef|baker|baking|cooking|kitchen|serving|storage|family|my|our|grandma|mom)(?:.?s)?\s+)?(?:notes?|tips?)|variations?|substitutions?|storage|make[- ]ahead|steps?)\W*$""", I)
     private val WRAPPED_END = Regex("""^\p{Ll}.*\.$""")   // "ingredients." is how a wrapped step ends
     // "Prep time 10 min", "Serves 4", "Ready in 20 minutes": time and servings. "Cook the rice for 15 minutes." and "Serve with rice." are steps
     private const val HOW_MANY = """(?:(?:about|approx(?:imately|\.)?|around|up to|at least)\s*)?(?:[\d¼½¾⅐-⅞]|(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|half)\b|an?\s+(?:dozen|crowd|few)\b)"""
@@ -37,7 +37,10 @@ object MarkupGuess {
     /** "Prep 5 min", "350 degrees, 10 minutes": nothing but times, or a label in front of them. Among the steps it is part of a step. */
     fun onlyTimes(t: String): Boolean = TIME_LABEL.containsMatchIn(t) ||
         (t.any { it in '0'..'9' } && TIME_UNIT.containsMatchIn(t) && t.last() !in ".!" && t.lowercase().replace(DIGITS, " ").replace(TIME_TALK, "").none { it.isLetter() })
-    private val JUNK = Regex("""(https?://|www\.|\.com\b|#\w|(^|\s)@\w|\bfollow\b|\bsubscribe\b|\bsponsored\b|\badd to cart\b|\bshop now\b|see more|view all|\bcomments?\b|\bshares?\b|\d+(\.\d+)?\s?[km]?\s+(likes|views)\b|\b\d+\s?(h|m|d|w|hr|min|mins|hours?|days?|weeks?)\s+ago\b|^\W*(like|reply|send|share|save)\W*$)""", I)
+    private val JUNK = Regex("""(https?://|www\.|\.com\b|(^|\s)#[a-z]|(^|\s)@\w|\bsubscribe\b|\bsponsored\b|\badd to cart\b|\bshop now\b|see more|view all|\d+(\.\d+)?\s?[km]?\s+(likes|views)\b|\b\d+\s?(h|m|d|w|hr|min|mins|hours?|days?|weeks?)\s+ago\b|^\W*(like|reply|send|share|save)\W*$)""", I)
+    /** Words of a button or a count that stand in steps too: "follow the directions on the box", "share between four bowls". Only a line with hardly a word more is no step. */
+    private val BUTTON = Regex("""\bfollow\b(?!\s+(?:the|these|this|with|by|up)\b)|\bcomments?\b|\bshares?\b""", I)
+    private val MEASURED = Regex("""^\W*[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞-]*(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|cans?|cloves?|sticks?)\b""", I)
     private val NUMBERED = Regex("""^\W*(?:step\s*)?\d{1,2}(?:\s*[.):](?!\d)|\s*-\s+(?!\d)|\s+-(?!\s*\d))\s*\S""", I)   // not "3-4 lb", "1.5 cups" or "2-inch"
     private val HYPHENED = Regex("""^\W*(?:one|two|three|four|five|half)-""", I)   // "Two-Cheese Baked Ziti" is a dish
     private val COUNTED = Regex("""^\W*(?:\d{1,3}|one|two|three|four|five|six|seven)[\s-]+(?:(minutes?|mins?|hours?|ingredients?)|day|pan|pot|skillet|bowl|step|layer|way)\s+(\S+)""", I)
@@ -62,14 +65,21 @@ object MarkupGuess {
         return w.size <= 18 && w.count { !it[0].isLowerCase() } >= w.size * 0.6
     }
     private val VERB_WORDS = listOf("add", "bake", "beat", "blend", "boil", "bring", "broil", "brown", "chill", "chop", "combine", "cook", "cover", "cream(?! (?:cheese|of))", "cut", "drain", "drizzle", "fold", "fry", "garnish", "grate", "grill", "heat", "knead", "let", "marinate", "mash", "melt", "mix", "place", "pour", "preheat", "prep", "put", "reduce", "remove", "rest", "roast", "roll", "saute", "sauté", "season", "serve", "set", "simmer", "slice", "spread", "sprinkle", "stir", "toss", "top", "transfer", "turn", "whisk", "wash", "dice", "mince", "rinse", "spoon", "layer", "repeat", "enjoy", "arrange", "assemble", "brush", "crush", "discard", "dissolve", "divide", "fill", "flip", "form", "grease", "halve", "lay", "lift", "line", "lower", "pat(?! of)", "peel(?! of)", "press", "rub", "scoop", "scrape", "sear", "shape", "shred", "sift", "skim", "soak", "soften", "squeeze", "steam", "strain", "stuff", "trim", "tuck", "warm(?! (?:water|milk))")
-    private val VERB_RE = Regex("""^\W*(?:then\s+)?(?:${VERB_WORDS.joinToString("|")})\b""", I)
+    private val VERB_RE = Regex("""^\W*(?:then\s+)?(?:${VERB_WORDS.joinToString("|")})(?!\p{L})""", I)   // no \b: whether it sees the end of "sauté" differs between phones
+
+    private val PLAIN_VERB = Regex("""[a-zé]+""")
+    /** Words of a method: what is done, in what, and until when. "In a medium saucepan, heat the broth over low heat until" begins with none of the verbs. */
+    private val KITCHEN = Regex("""\b(?:(?:${VERB_WORDS.filter { PLAIN_VERB.matches(it) }.joinToString("|")})(?:s|es|ed|ing)?|bowls?|(?:sauce|frying )?pans?|pots?|skillet|saucepans?|oven|stove|mixer|blender|processor|spatula|sheets?|rack|foil|parchment|refrigerator|refrigerate|fridge|freezer|microwave|wok|colander|sieve|tray|tin|dough|batter|mixture|marinade|minutes?|mins?|hours?|heat|golden|bubbly|tender|crispy|smooth|combined?|aside|overnight|stirring|ingredients?)(?!\p{L})|\d\s?°""", I)
+    private val SPACES = Regex("""\s+""")
+    private fun count(t: String) = t.split(SPACES).size
+    fun isJunk(t: String) = (BUTTON.containsMatchIn(t) && count(t) <= 5) || (JUNK.containsMatchIn(t) && !MEASURED.containsMatchIn(t) && !(count(t) >= 10 && (NUMBERED.containsMatchIn(t) || VERB_RE.containsMatchIn(t))))
 
     /** "blank" | "junk" | "heading" | "meta" | "step" | "ingredient" | "other" */
     fun lineKind(text: String): String {
         val t = text.trim()
         return when {
             t.isEmpty() -> "blank"
-            JUNK.containsMatchIn(t) -> "junk"
+            isJunk(t) -> "junk"
             HEADING.matches(t) && !WRAPPED_END.matches(t) -> "heading"
             LIST_HEAD.matches(t) && CAPITAL.containsMatchIn(t) && t.last() != '.' && !VERB_RE.containsMatchIn(t) -> "heading"
             META.containsMatchIn(t) && t.length <= 90 -> "meta"
@@ -87,14 +97,27 @@ object MarkupGuess {
     /** The usual size of the letters. Letters 1.35 times as large are meant to be seen first, like the name of a recipe. */
     private fun usual(hs: List<Double>): Double = hs.filter { it > 0 }.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
     private const val TALL = 1.35; private const val NAME_ROWS = 5
-    private const val PARTS = "appetizers?|starters|snacks|beverages|drinks|breads|breakfasts?|brunch|lunch(?:es)?|dinners|soups|stews|salads|dressings|sandwiches|dish(?:es)?|courses?|entr[eé]es|meats?|poultry|seafood|fish|vegetables|sides|sauces|desserts?|cakes|cookies|pies|candies|sweets|holidays?|miscellaneous"
-    /** A chapter of a cookbook, or the book itself: "Soups & Salads", "The Smith Family Cookbook". It is no name when one stands below it. */
-    private val CHAPTER = Regex("""^(?=.*\b(?:$PARTS)\b)\W*(?:(?:hearty|easy|quick|holiday|christmas|family|our|favorite|main|side|first|sweet|savory|homemade|other)\s+)*(?:(?:$PARTS|rolls|biscuits|muffins|beef|pork|chicken|pasta|rice|eggs|cheese|casseroles|relishes|pickles|brownies|bars|pastries|puddings)(?:\s*(?:,|&|\band\b|/|\+|-)\s*|\W*$))+$|\b(?:cook\s?books?|recipes|recipe (?:book|box|collection))\W*$""", I)
-    /** Words that tell a dish from a person: "Beef Stew" and "Rose Miller". */
-    private val DISH = Regex("""\b(?:soups?|stews?|salads?|sandwich(?:es)?|cakes?|cupcakes?|pies?|tarts?|breads?|rolls?|buns?|biscuits?|muffins?|pancakes?|waffles?|cookies|brownies|bars|fudge|candy|pudding|custard|cobbler|crisp|casseroles?|chili|curry|pasta|spaghetti|noodles|lasagna|pizza|tacos|rice|beans|potatoes|slaw|dip|sauce|gravy|dressing|jam|jelly|relish|pickles|punch|tea|chicken|turkey|beef|pork|ham|lamb|meat\s?loaf|meatballs|fish|salmon|shrimp|eggs?|omelet|cheese|roast|steaks?|ribs|squares|balls|bake)\b""", I)
     /** "20-Minute", "30 Minutes": a time without a word about what takes so long. Between rows in large letters it is part of a name. */
     private fun bareTime(t: String) = onlyTimes(t) && !TIME_LABEL.containsMatchIn(t) && !META.containsMatchIn(t)
     /** "5 Cup Salad" at the very top, above "By Rose Miller", a few sentences, "Serves 8" or "Ingredients": a name, not food. Returns its row, or -1. */
+    private val RATING = Regex("""\b(?:votes?|ratings?|reviews?|stars?)\b""", RegexOption.IGNORE_CASE)
+    /**
+     * Lines of the page ("Home / Recipes", "Log in", "March 3, 2024") above another line that can be the name of the recipe. At the very top they are as good as
+     * not there, and so is a rating everywhere: "4.8 from 120 votes" is no food.
+     */
+    private fun pageLines(words: List<String>, kinds: MutableList<String>): Set<Int> {
+        val out = HashSet<Int>(); val rows = kinds.indices.filter { kinds[it] != "blank" && kinds[it] != "junk" }
+        val page = rows.associateWith { i -> (kinds[i] == "other" || kinds[i] == "ingredient") && TextRecipeParser.ofThePage(words[i]) }
+        val top = rows.indexOfFirst { page[it] != true }.let { if (it < 0) rows.size else it }
+        val named = rows.getOrNull(top)?.let { kinds[it] == "other" || (kinds[it] == "ingredient" && !MEASURED.containsMatchIn(words[it])) } == true
+        var below: String? = null
+        for (n in rows.indices.reversed()) {
+            val i = rows[n]; val of = page[i] == true; val junk = (of && RATING.containsMatchIn(words[i])) || (n < top && named)
+            if (junk || (of && kinds[i] == "other" && below == "other")) out += i else if (!of || kinds[i] != "other") below = kinds[i]
+            if (junk) kinds[i] = "junk"
+        }
+        return out
+    }
     private fun numberedName(words: List<String>, kinds: List<String>): Int {
         val there = kinds.indices.asSequence().filter { kinds[it] != "blank" && kinds[it] != "junk" }.take(9).toList(); val first = there.firstOrNull() ?: return -1
         if (kinds[first] != "ingredient" || words[first].length > 110) return -1
@@ -107,7 +130,7 @@ object MarkupGuess {
     /** Rows of one name: as tall as each other, and one right below the other. */
     private fun alike(a: Double, b: Double) = abs(a - b) <= 0.25 * maxOf(a, b)
     private val SENTENCE_END = Regex("""[.!?]$"""); private val WARNING = Regex("""^\W*(?:don.?t|never|always)\b""", I)
-    private val NUTRITION = Regex("""^\W*nutrition(al)?\s+(facts|information|info)\b""", I); private val SPACES = Regex("""\s+""")
+    private val NUTRITION = Regex("""^\W*nutrition(al)?\s+(facts|information|info)\b""", I); private val WHOLE = Regex("""[.!?)]$""")
     private val RECIPE_META = Regex("""^\W*(prep(aration)?( time)?|cook(ing)?( time)?|serves?|servings?|yields?|makes)\b""", I)
     private val RECIPE_KINDS = setOf("heading", "ingredient", "step", "meta")
     /** Short closing steps ("Chill overnight.", "Don't overbake!") and sentences ("Once it is completely cooked, yummy lobster is ready to serve."). */
@@ -125,6 +148,7 @@ object MarkupGuess {
     fun guessRecipe(lines: List<GLine>, gap: Int = 4, written: Boolean = false, pick: Int = 0): Found {
         val words = lines.map { it.text.trim() }
         val kinds = lines.map { if (PictureGuess.isDeviceChrome(it.text, it.y, it.y + it.h)) "junk" else lineKind(it.text) }.toMutableList()
+        val page = pageLines(words, kinds)
         fun there(i: Int) = kinds[i] != "blank" && kinds[i] != "junk"
         fun rests(i: Int) = i > 0 && i < lines.size && TextRecipeParser.continues(words[i - 1], words[i])
         // how large the letters are; pasted words have only one size
@@ -148,12 +172,12 @@ object MarkupGuess {
         var lo = 0; var hi = lines.size                                                       // between which lines the recipe is looked for
         fun other(i: Int) = i in lo until hi && kinds[i] == "other"
         fun who(i: Int) = PictureGuess.byline(words[i]) || PictureGuess.signed(words[i])      // "By Rose Miller", "– Grandma Rose"
-        fun chapter(i: Int) = CHAPTER.containsMatchIn(words[i])
-        fun dish(i: Int) = DISH.containsMatchIn(words[i])
+        fun chapter(i: Int) = TextRecipeParser.CHAPTER.containsMatchIn(words[i])
+        fun dish(i: Int) = TextRecipeParser.DISH.containsMatchIn(words[i])
         fun prev(i: Int): Int { var j = i - 1; while (j >= lo) { if (there(j)) return j; j-- }; return -1 }
         fun next(i: Int, n: Int): List<Int> { val out = ArrayList<Int>(); var j = i + 1; while (j < lines.size && out.size < n) { if (there(j)) out.add(j); j++ }; return out }
         /** A line that can be the name of a recipe, by its words or by its letters. A page number has none. */
-        fun short(i: Int) = other(i) && TWO_LETTERS.containsMatchIn(words[i]) && (PictureGuess.titleLike(words[i]) || (if (written) longName(words[i]) else large(i) && words[i].length <= 60 && words[i].last() !in ".:;"))
+        fun short(i: Int) = other(i) && i !in page && TWO_LETTERS.containsMatchIn(words[i]) && (PictureGuess.titleLike(words[i]) || (if (written) longName(words[i]) else large(i) && words[i].length <= 60 && words[i].last() !in ".:;"))
         /** The first row of the name that ends in row i: a long name in large letters takes several. */
         fun nameFrom(i: Int): Int {
             fun above(j: Int) = other(j) && large(j) && words[j].length <= 60 && words[j].last() !in ".:;" && !chapter(j) && lines[j].page == lines[j + 1].page && alike(lines[j].letters, lines[j + 1].letters) &&
@@ -257,10 +281,21 @@ object MarkupGuess {
             var j = i + 1; while (j < hi && j - i <= 60 && !(kinds[j] == "heading" && sectionOf(words[j]) != null)) j++
             if (j < hi && kinds[j] == "heading" && sectionOf(words[j]) == "steps") (i + 1 until j).filterTo(listed) { entry(it) }
         }
+        // a long stretch of talk between the list and "Directions" is neither: the steps stand below that heading
+        if (written) for (i in lo + 1 until hi) if (kinds[i] == "heading" && sectionOf(words[i]) == "steps") {
+            val talk = ArrayList<Int>(); var j = i - 1; while (j >= lo && j !in listed && (kinds[j] == "other" || !there(j))) { if (there(j)) talk.add(j); j-- }
+            if (talk.size > gap && j >= lo && (j in listed || kinds[j] == "ingredient")) for (n in talk) kinds[n] = "junk"
+        }
+        /** Somebody chose the words of a pasted text: a whole sentence below the list is a step, also when it begins with "In a small bowl" or "While the bread is baking". */
+        fun sentence(i: Int) = other(i) && words[i].length >= 25 && WHOLE.containsMatchIn(words[i])
+        /** "For the glaze", "To serve": a few words over the next step. */
+        fun heads(i: Int) = words[i].length <= 50 && !SENTENCE_END.containsMatchIn(words[i]) && next(i, 1).any { it < hi && (kinds[it] == "step" || sentence(it)) }
+        /** A row of running text that is about cooking. Between the list and the steps, and among them, it belongs to the method. */
+        fun cooking(i: Int) = other(i) && !large(i) && words[i].length >= 20 && KITCHEN.containsMatchIn(words[i]) && !NUTRITION.containsMatchIn(words[i])
         val clusters = ArrayList<MutableList<Int>>().apply { add(mutableListOf(pos[0])) }
         for (p in 1 until pos.size) {
             val c = clusters.last(); val steps = kinds[c.last()] == "step" && kinds[pos[p]] == "step"
-            var between = 0; for (i in c.last() + 1 until pos[p]) if (there(i) && i !in listed && !(steps && rests(i))) between++   // between two steps the rest of a wrapped line is no line of its own
+            var between = 0; for (i in c.last() + 1 until pos[p]) if (there(i) && i !in listed && !(steps && rests(i)) && !(written && sentence(i)) && !(kinds[pos[p]] == "step" && cooking(i))) between++   // between two steps the rest of a wrapped line is no line of its own
             if (between <= gap) c.add(pos[p]) else clusters.add(mutableListOf(pos[p]))
         }
         val best = clusters.maxByOrNull { it.size }!!
@@ -274,14 +309,16 @@ object MarkupGuess {
             // the rest of a wrapped line, then short closing steps and sentences
             var last = end; var whole = words[end]
             if (kinds[end] != "heading") while (other(last + 1) && rests(last + 1)) { last++; whole += " " + words[last] }
-            val step = kinds[end] == "step" || (kinds[end] == "ingredient" && !plainAmount(whole) && (1..3).any { kinds.getOrNull(end - it) == "step" })   // "Pour into a buttered", "4x8-inch pan."
+            val step = kinds[end] == "step" || (kinds[end] == "ingredient" && !plainAmount(whole) && (1..3).any { kinds.getOrNull(end - it) == "step" }) ||   // "Pour into a buttered", "4x8-inch pan."
+                next(last, 1).any { it < hi && cooking(it) && !far(last, it) }                   // the whole method begins with none of the verbs: "In a large bowl, combine all"
+            val goes = if (written) !(kinds[end] == "heading" && sectionOf(words[end]) == "notes") else step
             var j = last + 1; var n = 0
-            while (step && n++ < 8) {
-                if (kinds.getOrNull(j) == "blank") j++
-                if (!other(j) || far(last, j)) break
+            while (goes && n < (if (written) 80 else 8)) {
+                while (kinds.getOrNull(j) == "blank" || (written && kinds.getOrNull(j) == "junk")) j++
+                if (!(other(j) || (written && j < hi && kinds[j] == "step")) || far(last, j)) break
                 var k = j; var t = words[j]; while (k - j < 5 && other(k + 1) && rests(k + 1)) { k++; t += " " + words[k] }
-                if (!closing(t)) break
-                last = k; j = k + 1
+                if (!closing(t) && !cooking(j) && !(written && (kinds[j] == "step" || heads(j)))) break
+                last = k; j = k + 1; if (written || !cooking(j)) n++
             }
             if (step && other(last + 1) && who(last + 1)) last++                                 // "Submitted by Rose Miller"
             // what stands under "Notes" at the end, down to an empty line
@@ -324,18 +361,21 @@ object MarkupGuess {
      * take two or three of them.
      */
     fun catsForLines(texts: List<String>, sizes: List<Double>? = null): List<String> {
-        var section: String? = null; var titled = false; var flow: String? = null; var above: Pair<String, String>? = null; var name = -1
+        var section: String? = null; var titled = false; var flow: String? = null; var above: Pair<String, String>? = null; var name = -1; var begun = false   // begun: food or a step with words has been seen
         val normal = sizes?.let { usual(it) } ?: 0.0
         fun large(i: Int) = sizes != null && normal > 0 && i < sizes.size && sizes[i] >= TALL * normal
-        val kinds = texts.map { lineKind(it) }; val numbered = numberedName(texts.map { it.trim() }, kinds)
+        val words = texts.map { it.trim() }; val kinds = texts.mapTo(ArrayList()) { lineKind(it) }; val page = pageLines(words, kinds); val numbered = numberedName(words, kinds)
         /** Line i with the rest of it: "One hour later they are" and "ready." */
         fun whole(i: Int): String { var t = texts[i].trim(); var j = i + 1; while (j < texts.size && j <= i + 3 && TextRecipeParser.continues(t, texts[j].trim())) { t += " " + texts[j].trim(); j++ }; return t }
+        // notes come last; "Notes" above everything else is a button of the page, unless the list and the steps have headings of their own further down
+        fun parts(i: Int) = (i + 1 until texts.size).any { kinds[it] == "heading" && sectionOf(texts[it].trim()).let { s -> s == "ingredients" || s == "steps" } }
         fun sort(t: String, k: String, i: Int): String {
+            if (section == "notes" && !begun && (k == "ingredient" || k == "step") && !parts(i)) section = null
             val over = above; val cooking = section == "steps" || (section == null && flow == "steps")
             return when {
                 section == "notes" -> if (k == "meta" && !onlyTimes(t)) "time" else "notes"
                 NOTE_LINE.containsMatchIn(t) -> "notes"
-                !titled && section == null && flow == null && (i == numbered || (large(i) && (k != "meta" || (bareTime(t) && large(i + 1))) && t.length <= 60) || named(t) || longName(t)) -> { titled = true; "title" }
+                !titled && section == null && flow == null && i !in page && (i == numbered || (large(i) && (k != "meta" || (bareTime(t) && large(i + 1))) && t.length <= 60) || named(t) || longName(t)) -> { titled = true; "title" }
                 k == "step" -> "steps"
                 over != null && (over.second == "steps" || over.second == "ingredients") && TextRecipeParser.continues(over.first, t) -> over.second
                 k == "other" && (PictureGuess.byline(t) || PictureGuess.signed(t)) -> "notes"
@@ -344,7 +384,7 @@ object MarkupGuess {
                 k == "ingredient" && (!cooking || plainAmount(whole(i))) -> "ingredients"
                 section != null -> section!!
                 flow != null -> if (flow == "ingredients" && (t.last() in ".!?" || t.split(Regex("""\s+""")).size >= 8)) "steps" else flow!!
-                !titled && ((t.length <= 70 && t.last() !in ".!?") || (i == 0 && t.length <= 110 && t.last() != '.')) -> { titled = true; "title" }
+                !titled && i !in page && ((t.length <= 70 && t.last() !in ".!?") || (i == 0 && t.length <= 110 && t.last() != '.')) -> { titled = true; "title" }
                 else -> "notes"
             }
         }
@@ -353,7 +393,7 @@ object MarkupGuess {
             if (name >= 0 && i - name < NAME_ROWS && k != "heading" && (k != "meta" || bareTime(t)) && k != "blank" && large(i) && alike(sizes!![i], sizes[i - 1]) && t.length <= 60) return@mapIndexed "title"   // a name in several rows
             name = -1
             if (k == "heading" || k == "blank") { sectionOf(t)?.let { section = it }; above = null; section ?: flow ?: if (k == "blank") "notes" else "ingredients" }
-            else sort(t, k, i).also { cat -> if (cat == "steps" || cat == "ingredients") flow = cat; above = t to cat; if (cat == "title" && large(i)) name = i }
+            else sort(t, k, i).also { cat -> if (cat == "steps" || cat == "ingredients") { flow = cat; if (t.any { it.isLetter() }) begun = true }; above = t to cat; if (cat == "title" && large(i)) name = i }
         }
     }
 
@@ -363,7 +403,7 @@ object MarkupGuess {
     private val TIME_WORDS = Regex("""\b(prep(?:aration)?|cook(?:ing)?|total|bake|baking|chill|rest|ready in|marinate|active|inactive|servings?|serves|yield|makes)\b""", I)
     private val QTY = Regex("""^(?:\d+(?:[./]\d+)?(?:\s+\d/\d)?|[¼½¾⅓⅔⅛]|a|an|one|two|three|half)\b""", I)
     private val UNIT = Regex("""\b(cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|liters?|cloves?|pinch|dash|cans?|sticks?|slices?|pieces?|large|medium|small|packages?|bunch|sprigs?)\b""", I)
-    private val VERBS2 = Regex("""^(?:\d+[.)]\s*)?(?:preheat|mix|stir|add|bake|heat|combine|place|cook|bring|serve|whisk|pour|cut|chop|season|remove|let|cover|reduce|simmer|drain|spread|fold|beat|top|transfer|set|in a|in the|using|meanwhile|once|when|after|cream|melt|toss|grease|line|sprinkle|brush|slice|dice|mash|knead|roll|boil|fry|saut[eé]|grill|roast|rinse|wash|peel|stir|blend|process|garnish|taste|continue|repeat|divide|arrange|layer|return|allow)\b""", I)
+    private val VERBS2 = Regex("""^(?:\d+[.)]\s*)?(?:preheat|mix|stir|add|bake|heat|combine|place|cook|bring|serve|whisk|pour|cut|chop|season|remove|let|cover|reduce|simmer|drain|spread|fold|beat|top|transfer|set|in a|in the|using|meanwhile|once|when|after|cream|melt|toss|grease|line|sprinkle|brush|slice|dice|mash|knead|roll|boil|fry|saut[eé]|grill|roast|rinse|wash|peel|stir|blend|process|garnish|taste|continue|repeat|divide|arrange|layer|return|allow)(?!\p{L})""", I)
     private val NOTE = Regex("""^(?:notes?|tips?|chef'?s? notes?|storage|storing|make[- ]ahead|variations?|substitut\w+|recipe notes?|nutrition)\b""", I)
 
     class Guess(val id: String, val confident: Boolean)

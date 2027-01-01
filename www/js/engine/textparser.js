@@ -10,6 +10,12 @@ import { validate } from './validator.js';
 const HEAD_TAIL = '(?:\\s*\\(?\\d{1,3}\\)?|(?:\\s+\\d(?:/\\d)?\\s?x)+|\\s+(?:us customary|metric|scale|cook mode)(?:\\s.*)?)?';
 const ingHeader = new RegExp('^\\W*(ingredients?|what you.?ll need|you will need|for the .*)\\W*' + HEAD_TAIL + '\\W*$', 'i');
 const dirHeader = new RegExp('^\\W*(directions?|instructions?|method|preparation|steps?|procedure|how to make( it)?)\\W*' + HEAD_TAIL + '\\W*$', 'i');
+// the same, said in more words: "Cooking Instructions", "Ingredients needed", "Ingredients (US cup = 240 ml)"
+const ingLonger = /^\W*(?:(?:the|recipe|all|your|our)\s+)?ingredients?(?:\s+(?:list|needed|required|(?:that\s+)?(?:you|we)(?:.?ll)?\s+need))?(?:\s*\([^()]{1,40}\))?\W*$/i;
+const dirLonger = /^\W*(?:(?:(?:the|cooking|recipe|baking|preparation|assembly|step[- ]by[- ]step)\s+)*(?:directions?|instructions?|method|steps?)|step[- ]by[- ]step)(?:\s*\([^()]{1,40}\))?\W*$/i;
+// what can be a heading as well, or a name: "Ingredients for banana bread", "How to make banana bread". It opens a part and never cuts one that is running
+const ingMaybe = /^\W*(?:ingredients? (?:for|of)\s.{3,40}|(?:list of|main) ingredients|shopping list)\W*$/i;
+const dirMaybe = /^\W*(?:how (?:to|i|we) (?:make|cook|bake|prepare)\b.{0,50}|steps to make it|(?:let.?s )?make it|the process)\W*$/i;
 const noteHeader = /^\W*(?:(?:recipe|chef'?s?|cook'?s?|baker'?s?|expert|helpful|pro|top|my|our|kitchen|quick|extra|storage)\s+)?(notes?|tips?(?:\s+(?:and|&)\s+(?:tricks|notes))?(?:\s+from\s+(?:our|the)\s+\p{L}+)?|substitutions?|variations?|(?:the )?story(?: behind (?:it|(?:this|the) recipe))?)\W*:?\s*$/iu;
 // any leading marks (bullets, tick boxes, circled numbers, private-use glyphs) that are not text, a digit, a fraction or a bracket
 const bullet = /^[^\p{L}\p{Nd}(\[¼½¾⅓⅔⅛⅜⅝⅞]+/u;
@@ -42,12 +48,25 @@ const END_HEADER = new RegExp('^\\W*(?:nutrition(?:al)?(?: facts| information| i
 const STEP_LABEL = /^\W*steps?\s*\d/i;
 const LEADING_STEP_NUMBER = /^\s*(?:step\s*)?(\d{1,2})\s*[.):\-]\s+/i;
 
+// what a page says around its recipe; a line made of nothing else is not the recipe's name
+const PAGE_WORDS = new RegExp('(?<!\\p{L})(?:home|search|menu|recipes?(?: (?:index|box))?|all recipes|shop|store|blog|about(?: (?:me|us))?|contact(?: (?:me|us))?|log ?(?:in|out)|sign (?:in|up|out)|register|(?:my )?account|cart|subscribe|newsletter|join(?: (?:now|us))?'
+  + '|(?:jump|skip|go|back|scroll) to (?:the )?(?:recipe|(?:main )?content|video|top|comments)|(?:print|pin|save|share|rate|tweet|email)(?: (?:this|the))?(?: (?:recipe|it|page))?|facebook|pinterest|instagram|twitter|tiktok|youtube|advertisements?|sponsored'
+  + '|desserts?|breakfasts?|brunch|lunch|dinners?|appetizers?|snacks|drinks|beverages|main (?:dish(?:es)?|courses?)|mains|side dishes|sides|soups|salads|breads'
+  + '|rated|out of|stars?|votes?|ratings?|reviews?|comments?|from|by|on|of|and|posted|published|updated|modified|last'
+  + '|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\\d+(?:st|nd|rd|th))(?!\\p{L})', 'giu');
+const PAGE_LINE = /\b(?:affiliate links?|affiliate disclosure|all rights reserved|cookie (?:policy|settings))\b|^\W*(?:written |posted )?by\s.{2,40}?\W\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\W*$/iu;
+/** A line of the page around a recipe: "Home / Recipes / Dessert", "4.8 from 120 votes", "Posted on March 3, 2024", "★★★★★". */
+export const ofThePage = (line) => PAGE_LINE.test(line) || !/\p{L}/u.test(line.replace(PAGE_WORDS, ' '));
+
 /** "Best Banana Bread Recipe - Site Name" -> "Best Banana Bread Recipe". */
 export function pageTitle(t) {
   const parts = t.trim().split(/\s+[|\-–—•·:]\s+/);
   const best = (parts.length > 1 && parts[0].length >= 6 ? parts[0] : t.trim()).replace(/\s+recipe$/i, '').trim();
   return best.length >= 3 && best.length <= 120 ? best : null;
 }
+
+/** An address that stood in a text, without the place on the page and without what only ends the sentence around it. */
+function inText(found) { const s = found.replace(/#.*$/, '').replace(/[.,;\]>"'’”]+$/, ''); return s.endsWith(')') && !s.includes('(') ? s.replace(/[.,;\])>"'’”]+$/, '') : s; }
 
 /** Removes page furniture (footers, stamps, page numbers, bare web addresses, lone punctuation, UI words). Returns the cleaned text, for each of its lines the number it had before (`at`), and the first page address found. */
 export function cleanPageText(raw) {
@@ -65,8 +84,8 @@ export function cleanPageText(raw) {
       continue;
     }
     line = line.replace(INLINE_FOOTER, ' ').replace(INLINE_URL_FRAGMENT, ' ').trim();
-    if (URL_ONLY.test(line)) { if (!sourceUrl) sourceUrl = line.replace(/#.*$/, '').replace(/[.,)]+$/, ''); continue; }
-    if (!line) { if (first && !sourceUrl) sourceUrl = first[0].replace(/#.*$/, '').replace(/[.,)]+$/, ''); continue; }
+    if (URL_ONLY.test(line)) { if (!sourceUrl) sourceUrl = inText(line); continue; }
+    if (!line) { if (first && !sourceUrl) sourceUrl = inText(first[0]); continue; }
     if (STAMP.test(line) || PAGE_NO.test(line) || LONE_MARK.test(line) || SCALES.test(line) || FURNITURE.has(plain(line))) continue;
     out.push(line); at.push(n);
   }
@@ -143,6 +162,7 @@ const BEGINS = /^(?:(?:a |an |good |small |large |big |generous )*(?:pinch|handf
 // an amount and nothing it is of: "3 tablespoons (21 grams)", "1 cup /"
 const CAPITAL_END = /\s\p{Lu}[^\s]*$/u;   // "2 Tablespoons Crushed Nilla": in such a list a capital does not begin anything
 const AMOUNT_ALONE = /^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–-]*(?:(?:to|or)\s[\d\s./⁄¼½¾⅐-⅞–-]+)?\s*(?:x\s)?(?:cups?|c\.?|tablespoons?|tbsps?\.?|tbs\.?|teaspoons?|tsps?\.?|grams?|g|kg|ml|l|lit(?:er|re)s?|ounces?|oz\.?|pounds?|lbs?\.?|fl\.? ?oz\.?|cans?|boxe?s?|packages?|packets?|pkgs?\.?|bottles?|jars?|bags?|sticks?|cloves?|large|medium|small)?\s*(?:\([^)]*\)\s*)?[/+]?$/i;
+const LIST_NAME = /^(?=\p{Lu})(?:[Ii]ngredients? for .{2,40}|(?:[\p{L}'’&-]+\s+){1,3}[Ii]ngredients)$/u;   // "Dry ingredients", "Ingredients for the filling": a part of the list
 /** The ingredients and the headings of a block of lines: "1 cup butter," and "softened" are one ingredient, "1 egg" and "pinch of salt" are two. */
 function ingredientsOf(block, unbroken) {
   // first of all the misread ones: "l cup butter" would seem to be the rest of the line above, and "| cup" would lose its 1
@@ -151,8 +171,8 @@ function ingredientsOf(block, unbroken) {
   const out = [];
   items.forEach(({ mark, t }, i) => {
     const last = out[out.length - 1], above = last && !last.header ? last.text : null, comma = !commas && !!above?.endsWith(',');
-    const part = namesAPart(t, { capitals: !!last && last.text === last.text.toUpperCase(), open: comma });
     const open = !!above && (above.match(/\(/g) ?? []).length > (above.match(/\)/g) ?? []).length;
+    const part = namesAPart(t, { capitals: !!last && last.text === last.text.toUpperCase(), open: comma }) || (LIST_NAME.test(t) && !comma && !open && !(above && HANGS.test(above)));
     const goesOn = !!above && !part && !mark && !t.endsWith(':') && t.length < 80 && !/^[Il]\d/.test(t)
       && (qtyStart.test(t) ? (open && /^[^(]*\)/.test(t)) || HANGS.test(above) : comma || open || HANGS.test(above) || GOES_ON.test(t)
         || (noRoom(items[i - 1].t, t) && (UNFINISHED.test(above) || AMOUNT_ALONE.test(above) || ((small(t) || CAPITAL_END.test(above)) && !above.endsWith(')') && !BEGINS.test(t)))));
@@ -218,6 +238,11 @@ export function recipeLines(text) {
 }
 
 function read(raw, method, sourceUrl, titleHint, picked) {
+  const first = readWith(raw, method, sourceUrl, titleHint, picked, false); if (picked || first.rows) return first;
+  const second = readWith(raw, method, sourceUrl, titleHint, picked, true); return second.rows ? second : first;
+}
+/** @param wide also the less usual headings count: asked when the usual ones led to nothing */
+function readWith(raw, method, sourceUrl, titleHint, picked, wide) {
   const warnings = [];
   const cleaned = cleanPageText(raw.replace(/\u00a0/g, ' '));
   sourceUrl = sourceUrl ?? cleaned.sourceUrl;
@@ -271,7 +296,9 @@ function read(raw, method, sourceUrl, titleHint, picked) {
     }
     // a step that wraps onto a line holding one word ("Combine first 6" / "ingredients.") is not a heading
     const wrapsStep = current === 'dir' && /\.$/.test(line) && ((x) => x != null && !/[.!?:;]$/.test(x))(dirBlocks[dirBlocks.length - 1]?.lines.at(-1));
-    const newIng = !wrapsStep && ingHeader.test(line) && !line.toLowerCase().startsWith('for the '), newDir = !wrapsStep && dirHeader.test(line) && !STEP_LABEL.test(line);
+    const more = wide || (picked && current !== 'pre');   // above the list "How to make banana bread" is a name
+    const newIng = !wrapsStep && (ingHeader.test(line) || (more && ingLonger.test(line)) || (wide && current !== 'ing' && ingMaybe.test(line))) && !line.toLowerCase().startsWith('for the ');
+    const newDir = !wrapsStep && (dirHeader.test(line) || (more && dirLonger.test(line)) || (wide && sawIngHeader && current !== 'dir' && dirMaybe.test(line))) && !STEP_LABEL.test(line);
     if (picked && current !== 'pre') { if (newIng || newDir) continue; }   // the page's own heading, picked along with what stands under it
     else {
       if (newIng) { open('ing'); continue; }
@@ -283,7 +310,7 @@ function read(raw, method, sourceUrl, titleHint, picked) {
     const block = current === 'ing' ? ingBlocks.at(-1) : current === 'dir' ? dirBlocks.at(-1) : null;
     if (block) { block.lines.push(line); block.at.push(row); } else { sections[current].push(line); if (current === 'note') noteRows.push(row); }
   }
-  const unplaced = [], used = [], recipes = recipesUnderHeadings(ingBlocks, dirBlocks);   // used: the blocks the recipe is made of, each with how many of its lines
+  const unplaced = [], used = [], recipes = recipesUnderHeadings(ingBlocks, dirBlocks);   // used: the blocks the recipe is made of, each with how many of its lines, and whether they are steps
   if (ingBlocks.length) {
     const best = maxBy(ingBlocks, (b) => ingScore(b, dirBlocks));
     let chosen = best.lines;
@@ -317,11 +344,13 @@ function read(raw, method, sourceUrl, titleHint, picked) {
     let run = 0, cut = -1;
     if (!picked) for (let i = 0; i < chosen.length; i++) { const l = chosen[i]; if (l.length < 25 && !stepNum.test(l) && !subHeader(l) && !/[.!]$/.test(l)) { if (++run === 6) { cut = i - 5; break; } } else run = 0; }
     if (cut > 0 && chosen.slice(0, cut).some(stepLike)) chosen = chosen.slice(0, cut);
-    used.push([best, chosen.length]);
+    used.push([best, chosen.length, true]);
     chosen.forEach((l) => { const m = LEADING_STEP_NUMBER.exec(l); if (m) stepNumbers.push(parseInt(m[1], 10)); });
     sections.dir.push(...chosen);
   }
 
+  let above = 0;   // lines of the page above the name
+  if (!picked) { while (above < sections.pre.length && ofThePage(sections.pre[above])) above++; if (above === sections.pre.length) above = 0; sections.pre = sections.pre.slice(above); }
   if (!picked && !sawIngHeader && !sawDirHeader) {
     const pre = sections.pre;
     const title = pre.find((l) => !looksLikeIngredient(l) && l.length < 100);
@@ -337,7 +366,7 @@ function read(raw, method, sourceUrl, titleHint, picked) {
   if (known.bake != null && known.cook != null && known.bake !== known.cook && !extras.some((x) => /^\W*bak/i.test(x))) extras.push(`Bake time: ${known.bake} minutes`);
   if (picked) { const name = sections.pre.findIndex((l) => !/^\W*(?:\p{L}+\s+)?time\s*:/iu.test(l)); extras.push(...sections.pre.filter((_, i) => i !== name)); sections.pre = name < 0 ? [] : [sections.pre[name]]; }
   const hint = titleHint ?? cleaned.titleHint;
-  const pagePrint = sections.pre.length > 12;   // a whole printed page: what precedes the recipe is mostly menus
+  const pagePrint = above + sections.pre.length > 12;   // a whole printed page: what precedes the recipe is mostly menus
   const rows = sawIngHeader && sawDirHeader && !picked ? rowsOf(used, factRows, noteRows) : null, named = pagePrint && hint == null && rows ? nameOnPage(raw.split('\n'), rows) : -1;
   const titleLine = named >= 0 ? raw.split('\n')[named].trim() : sections.pre.find((l) => l.length < 120);
   const title = hint ? cleanTitle(hint) : titleLine !== undefined ? cleanTitle(titleLine) : '';
@@ -408,7 +437,7 @@ function recipesUnderHeadings(ingBlocks, dirBlocks) {
 }
 /** The numbers of the lines the recipe is made of: its blocks with their headings, the times above or in them, and the notes right below. */
 function rowsOf(used, facts, notes) {
-  const blocks = used.filter(([, n]) => n > 0); if (!blocks.some(([b, n]) => b.lines.slice(0, n).filter(ingLike).length >= 3) || !blocks.some(([b, n]) => stepChars(b.lines.slice(0, n)) >= 40)) return null;
+  const blocks = used.filter(([, n]) => n > 0); if (!blocks.some(([b, n, steps]) => !steps && b.lines.slice(0, n).filter(ingLike).length >= 3) || !blocks.some(([b, n, steps]) => steps && stepChars(b.lines.slice(0, n)) >= 40)) return null;
   const rows = new Set(blocks.flatMap(([b, n]) => [b.head, ...b.at.slice(0, n)])), first = Math.min(...rows), last = Math.max(...rows);
   for (const r of facts) if (r >= first - 30 && r <= last) rows.add(r);
   const near = notes.findIndex((r) => r > last && r <= last + 12); if (near >= 0) for (let i = near; i < notes.length && i < near + 9 && notes[i] <= notes[near] + 16; i++) rows.add(notes[i]);
