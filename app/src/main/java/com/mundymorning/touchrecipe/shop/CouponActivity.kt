@@ -20,6 +20,7 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import com.mundymorning.touchrecipe.ui.components.withoutSecondTaps
 import java.io.File
 import java.time.LocalDate
 import kotlin.math.abs
@@ -53,7 +54,7 @@ class CouponActivity:ComponentActivity() {
     }
     private fun guard(action:()->Unit) { try{action()}catch(e:Exception){ ui.info("Couldn’t finish",e.message ?: "Please try again.") } }
     override fun onCreate(b:Bundle?) {
-        super.onCreate(b);ShopLook.onBack(this){if(camera!=null){camera?.unbindAll();camera=null;guard{show()}}else finish()};db=CouponStore(this);startupBrightness=window.attributes.screenBrightness
+        super.onCreate(b);window.withoutSecondTaps();ShopLook.onBack(this){if(camera!=null){camera?.unbindAll();camera=null;guard{show()}}else finish()};db=CouponStore(this);startupBrightness=window.attributes.screenBrightness
         filter=b?.getInt("filter") ?: 0;position=b?.getInt("position") ?: 0
         guard{show()}
     }

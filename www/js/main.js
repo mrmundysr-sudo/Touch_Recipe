@@ -58,6 +58,7 @@ import { SafetyCopies } from './data/copies.js';
 import { Housekeeping } from './data/housekeeping.js';
 import { EditorStore, ImportSession } from './data/atwork.js';
 import { openLibrary, watchSaving } from './data/safekeeping.js';
+import { leaveOutSecondTaps } from './ui/secondtap.js';
 import { BrowserNative } from './data/browser.js';
 export async function boot({ backend = new IdbBackend(), storage = globalThis.localStorage } = {}) {
   const prefs = new Prefs(storage);
@@ -80,7 +81,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   ctx.housekeeping = new Housekeeping(ctx);
   const host = h('div', { id: 'host', style: 'position:absolute;inset:0' });
   root.append(host);
-  initOverlays(root); initSnack(root);
+  initOverlays(root); initSnack(root); leaveOutSecondTaps();
   watchSaving(root, { repo, sendCopy: () => import('./screens/backup.js').then((m) => m.sendBackup(ctx)).catch((e) => console.error(e)) });
   // one-time amount clean-up (decimals -> fractions), after a backup, with Undo
   try { const [{ runAmountTidy }, { undoable }] = await Promise.all([import('./data/tidyrun.js'), import('./ui/widgets.js')]); setTimeout(() => runAmountTidy(ctx, { say, undoable }).catch((e) => console.error(e)), 1500); } catch (e) { console.error(e); }

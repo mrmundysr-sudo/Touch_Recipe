@@ -478,6 +478,50 @@ def drawer(w, a):
 
 
 @area
+def twice(w, a):
+    """Many people tap everything twice. The second tap lands on what the first one has brought up: it must not press anything there, nor close it again."""
+    def page():
+        time.sleep(1.5 * SLOW); return [(n.get("resource-id", ""), n.words, n.get("checked"), n.get("selected")) for n in w.nodes() if w.p in n.get("package", "") and (n.words or n.get("resource-id"))]
+
+    def same(what, before, thing):
+        """One tap and two taps lead to the same page, and nothing on it has been touched."""
+        before(); w.tap(thing); one = page(); before(); w.twice(thing); two = page(); w.shot("twice-" + what)
+        odd = [x for x in two if x not in one] + [x for x in one if x not in two]; assert not odd, (what, odd[:6])
+
+    def drawer(id, thing):
+        w.home(); w.tap("#art:drawer"); w.tap(f"#art:{id}"); w.reach(thing)
+
+    def shelf():
+        w.home(); w.tap("#art:rolodex"); w.wait("#recipe-card:*", "#rolodex-card")
+
+    def opened():
+        """Each of them twice over: the first look at a page may still show where to tap."""
+        for what, before, thing in (("recipe", shelf, "#recipe-card:*"), ("menu", w.recipe, "#detail-more"), ("settings", lambda: (w.home(), w.tap("#art:drawer")), "#art:settings"), ("kitchen", w.home, "#art:calendar"), ("everything", lambda: drawer("settings", "#wipe"), "#wipe")):
+            before(); w.tap(thing); time.sleep(1 * SLOW); same(what, before, thing)
+        w.wait("#wipe-go"); w.recipe(); return "a recipe, its menu, Settings, the planner; “Delete everything” still asks, and everything is still there"
+
+    def ticked():
+        w.recipe(); w.reach("#ingredient:*"); row = w.find("#ingredient:*")[0]; tag = "#" + row["resource-id"]; was = row["checked"]; w.twice(tag); time.sleep(1 * SLOW); now = w.find(tag)[0]["checked"]; w.shot("twice-ticked"); assert now != was, "the second tap has taken the tick back"; w.tap(tag); return "one ingredient"
+
+    def onward():
+        """Only taps are left out: a finger that slides is heard at once, however soon after a tap it comes."""
+        w.recipe(); w.reach("#ingredient:*"); row = w.find("#ingredient:*")[0]; tag = "#" + row["resource-id"]; was = row["checked"]; top = row.box[1]; w.onward(tag); time.sleep(1 * SLOW)
+        now = w.find(tag); w.shot("twice-onward"); assert not now or now[0].box[1] < top - 60, f"the page has not moved: {top} -> {now[0].box[1]}"
+        w.recipe(); w.reach(tag); assert w.find(tag)[0]["checked"] != was, "the tick is not there"; w.tap(tag); return "the ingredient is ticked and the page has moved" + (f" by {top - now[0].box[1]} points" if now else " on")
+
+    def timers():
+        w.home(); w.tap("#art:drawer"); w.tap("#art:tools"); w.wait("#tool-timer"); n = len(w.find("#timer:*")); w.reach("10 min"); w.twice("10 min"); time.sleep(1 * SLOW)
+        if w.sees("Allow"):
+            w.tap("Allow"); time.sleep(0.8 * SLOW)
+        w.up(); w.shot("twice-timer"); assert len(w.find("#timer:*")) == n + 1 and w.sees("Pause"), [x.words for x in w.nodes() if x.words][:20]
+        w.twice("Pause"); time.sleep(0.8 * SLOW); assert not w.sees("Pause"), "the second tap has started it again"; w.tap("~Remove "); return "ten minutes, one timer, and paused with two taps"
+    w.step("Whatever is opened with two taps stays open and untouched", opened)
+    w.step("A tick set with two taps stays", ticked)
+    w.step("Ticked and scrolled on in one go", onward)
+    w.step("A kitchen timer, and no second one", timers)
+
+
+@area
 def bell(w, a):
     """How punctual is the bell when the app is gone and the screen dark, on a phone where nobody has allowed exact alarms? And does it stay when another app is in front?"""
     def begin():

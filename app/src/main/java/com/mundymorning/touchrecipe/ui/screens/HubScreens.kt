@@ -226,7 +226,7 @@ private fun dayOf(at: Long): LocalDate? = if (at <= 0L) null else Instant.ofEpoc
 /** The first time: what the things in the kitchen are for, in three lines, and a way in for people who bring their recipes from another phone. */
 @Composable
 private fun Welcome(onDone: () -> Unit, onRestore: () -> Unit) = Dialog({}, DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
-    val p = paperNow; val words = rememberScrollState()
+    NotTappedTwice(); val p = paperNow; val words = rememberScrollState()
     Column(Modifier.namedForTests().padding(18.dp).widthIn(max = 460.dp).fillMaxWidth().tornPaper(p.card, p.fiber, seed = 3).padding(start = 22.dp, end = 22.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       // in large letters the words are longer than the screen: they scroll, and the two ways on stay in sight below them
       Column(Modifier.weight(1f, fill = false).verticalScroll(words).padding(top = 20.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {

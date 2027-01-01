@@ -11,6 +11,7 @@ import androidx.core.view.WindowCompat
 import com.mundymorning.touchrecipe.data.ImportInput
 import com.mundymorning.touchrecipe.shop.openShopping
 import com.mundymorning.touchrecipe.ui.TouchRecipeRoot
+import com.mundymorning.touchrecipe.ui.components.withoutSecondTaps
 
 class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_ROUTE = "route" }
@@ -19,6 +20,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.withoutSecondTaps()
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         com.mundymorning.touchrecipe.ui.StartClock.mark("activity")

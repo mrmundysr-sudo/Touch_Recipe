@@ -37,7 +37,7 @@ const assert = require('assert');
   await page.evaluate(() => window.__say('salt and pepper')); await wait(); await tid('voice-more').click(); await wait();
   await page.evaluate(() => window.__say('milk')); await wait();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
-  await tid('voice-review').click(); await wait();
+  await tid('voice-review').click(); await wait(); await wait();
   const text = await page.locator('.sheet textarea').inputValue();
   assert.deepEqual(text.toLowerCase().split('\n'), ['squash', 'salt and pepper', 'milk']); ok('review lists every entry');
   await tid('form-save').click(); await wait();

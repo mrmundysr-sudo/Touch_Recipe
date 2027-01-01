@@ -54,7 +54,7 @@ private fun KitchenTimers(c: AppContainer) {
     val p = paperNow; val timers by c.prefs.timers.collectAsState(); val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(c.clock()) }
     var name by rememberSaveable { mutableStateOf("") }; var mins by rememberSaveable { mutableStateOf("") }
-    var renaming by remember { mutableStateOf<NamedTimer?>(null) }
+    var renaming by remember { mutableStateOf<NamedTimer?>(null) }; MovesWith(timers.size)
     val anyRunning = timers.any { it.endAtMs != null }
     // keep the clock ticking while anything runs; a timer whose end passed while the app was closed settles here
     val life = LocalLifecycleOwner.current.lifecycle
@@ -114,7 +114,7 @@ private fun TimerCard(t: NamedTimer, now: Long, onName: () -> Unit, onChange: (C
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-            PaintedButton(if (timer.running) "Pause" else if (done) "Again" else "Start", { onChange(if (timer.running) timer.pause(clock()) else timer.start(clock())) }, Modifier.weight(1f), Tone.GREEN, if (timer.running) Glyph.Pause else Glyph.Play, fontSize = 16.sp, minHeight = 48.dp)
+            PaintedButton(if (timer.running) "Pause" else if (done) "Again" else "Start", { SecondTap.moved(); onChange(timer.pressed(clock())) }, Modifier.weight(1f), Tone.GREEN, if (timer.running) Glyph.Pause else Glyph.Play, fontSize = 16.sp, minHeight = 48.dp)
             PaintedButton("+1 min", { onChange(timer.plus(60_000L, clock())) }, Modifier.weight(1f), Tone.PAPER, description = "One minute more for ${t.name}", fontSize = 16.sp, minHeight = 48.dp)
             if (!done && left != t.totalMs) SealButton(Glyph.Repeat, "Start ${t.name} over", { onChange(timer.reset().let { if (timer.running) it.start(clock()) else it }) })
             SealButton(Glyph.Close, "Remove ${t.name}", onRemove, tint = p.soft)

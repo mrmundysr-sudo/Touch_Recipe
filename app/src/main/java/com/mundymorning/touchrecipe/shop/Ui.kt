@@ -30,6 +30,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import com.mundymorning.touchrecipe.ui.art.PaperColors
+import com.mundymorning.touchrecipe.ui.components.withoutSecondTaps
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -117,7 +118,7 @@ internal class Ui(val a:Activity) {
             val now=runCatching{LocalDate.parse(text.toString())}.getOrDefault(LocalDate.now())
             DatePickerDialog(a,{_,y,m,d->setText(LocalDate.of(y,m+1,d).toString());error=null},
                 now.year,now.monthValue-1,now.dayOfMonth).apply {
-                setButton(Dialog.BUTTON_NEUTRAL,"No date"){_,_->setText("")}
+                setButton(Dialog.BUTTON_NEUTRAL,"No date"){_,_->setText("")};window?.withoutSecondTaps()
             }.show()
         }
     }
@@ -171,6 +172,7 @@ internal class Ui(val a:Activity) {
     }
     /** Shows [d] as a sheet that reaches down behind the gesture bar and stays clear of the keyboard. */
     fun fromBelow(d:Dialog,box:View) {
+        d.window?.withoutSecondTaps()
         val wide=minOf(a.resources.displayMetrics.widthPixels,dp(640))
         d.window?.apply {
             setGravity(Gravity.BOTTOM);setDimAmount(0.45f)
@@ -188,7 +190,7 @@ internal class Ui(val a:Activity) {
 
     /** Puts a system dialog on the app's paper: its title in the display face, its buttons painted and in ordinary letters. Call it before showing. */
     fun <D:AlertDialog> dress(d:D):D {
-        d.create()
+        d.create();d.window?.withoutSecondTaps()
         d.window?.setBackgroundDrawable(InsetDrawable(painted(card,18,seed=9),dp(14)))
         fun part(name:String)=d.findViewById<TextView>(a.resources.getIdentifier(name,"id","android"))
         part("alertTitle")?.apply{isSingleLine=false;maxLines=4;textSize=21f;setTextColor(heading);face(700,true);ellipsize=null}

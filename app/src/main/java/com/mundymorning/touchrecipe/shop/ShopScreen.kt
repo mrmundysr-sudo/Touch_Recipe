@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -84,6 +83,7 @@ import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.MessageSlip
 import com.mundymorning.touchrecipe.ui.components.PaperSheet
 import com.mundymorning.touchrecipe.ui.components.namedForTests
+import com.mundymorning.touchrecipe.ui.components.toggleable
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.LocalReducedMotion

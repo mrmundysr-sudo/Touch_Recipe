@@ -33,6 +33,13 @@ test('drafts: turning a draft into a recipe keeps the original with the recipe',
 test('drafts: links never show up as unfinished recipes', async () => {
   const s = mk(); await s.link('r9', { ...R.emptySource(), kind: 'TEXT', text: 'hello' }, []); assert.equal(await s.count(), 0); assert.equal((await s.allLinked()).length, 1);
 });
+test('questions of a recipe: two that are ticked one right after the other are both answered', async () => {
+  const s = mk(), asked = ['How many eggs?', 'Which pan?', 'How long?'].map((text, i) => ({ id: `q${i}`, text, lineId: null, resolved: false }));
+  await s.link('pie', { ...R.emptySource(), kind: 'TEXT', text: 'pie' }, asked); const tick = (id) => s.updateHelp('pie', (l) => l.map((x) => (x.id === id ? { ...x, resolved: true } : x)));
+  await Promise.all([tick('q0'), tick('q2')]);
+  assert.deepEqual((await s.forRecipe('pie')).helpNotes.map((n) => n.resolved), [true, false, true]);
+  await s.updateHelp('nobody', () => { throw new Error('there is nothing to change'); }); await tick('q1'); assert.ok((await s.forRecipe('pie')).helpNotes.every((n) => n.resolved));
+});
 test('import: text import keeps the pasted text as the original', async () => {
   const imp = new ImportService({ photos: null, originals: mk(), clock: () => 5 });
   const d = await imp.import({ type: 'text', text: 'Pancakes\nIngredients\n2 cups flour\nMethod\nMix.' });

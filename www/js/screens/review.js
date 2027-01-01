@@ -52,7 +52,7 @@ export function reviewScreen(params, ctx, nav) {
 
   // ---- saving and leaving ----
   async function save() {
-    closed = true; clearTimeout(timer); let r;
+    if (closed) return; closed = true; clearTimeout(timer); let r;   // tapped twice: it is being saved already
     try {
       // onto the recipe as it is now, so a memory added or an ingredient ticked meanwhile is not undone
       if (editId) r = (await repo.editRecipe(editId, (now) => intoRecipe(form, now))) ?? (await repo.saveRecipe({ ...intoRecipe(form, base), id: editId }));
@@ -67,7 +67,7 @@ export function reviewScreen(params, ctx, nav) {
     nav.goPopUpTo(Routes.DETAIL, { id: r.id }, Routes.HUB); say(editId ? 'Saved' : 'Saved to your collection');
   }
   function trySave() {
-    const bad = problems(form); if (bad.length) { showErrors = true; draw(); page.body.scrollTo({ top: 0, behavior: 'smooth' }); say(bad[0]); return; }
+    if (closed) return; const bad = problems(form); if (bad.length) { showErrors = true; draw(); page.body.scrollTo({ top: 0, behavior: 'smooth' }); say(bad[0]); return; }
     const r = intoRecipe(form, base), twin = editId ? null : repo.recipes().find((x) => (r.sourceUrl && x.sourceUrl === r.sourceUrl) || x.title.trim().toLowerCase() === r.title.toLowerCase());
     if (!twin) return save();
     dialog({ title: 'You may already have this', text: `“${twin.title}” is already in your collection. Save this as a separate recipe, or look at the one you have?`, confirm: 'Save as new', cancel: 'Open existing', onConfirm: save, onCancel: async () => { await flush(); nav.go(Routes.DETAIL, { id: twin.id }); }, dismissable: false });

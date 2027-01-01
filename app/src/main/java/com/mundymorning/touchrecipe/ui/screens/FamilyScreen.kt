@@ -325,7 +325,7 @@ fun MemorySheet(c: AppContainer, existing: Memory?, onDismiss: () -> Unit, onDel
     if (picking) {
         val start = runCatching { LocalDate.parse(s.value.date) }.getOrDefault(today)
         val state = rememberDatePickerState(start.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), yearRange = 1900..today.year)
-        DatePickerDialog({ picking = false }, confirmButton = { TextButton({ state.selectedDateMillis?.let { s.value = s.value.copy(date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) }; picking = false }) { Text("Choose") } }, dismissButton = { TextButton({ picking = false }) { Text("Cancel") } }) { DatePicker(state) }
+        DatePickerDialog({ picking = false }, confirmButton = { NotTappedTwice(); TextButton({ state.selectedDateMillis?.let { s.value = s.value.copy(date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) }; picking = false }) { Text("Choose") } }, dismissButton = { TextButton({ picking = false }) { Text("Cancel") } }) { DatePicker(state) }
     }
 }
 
@@ -339,6 +339,7 @@ private fun PhotoViewer(c: AppContainer, photos: List<FamilyPhoto>, first: Strin
     val shows by c.prefs.fridgePhoto.collectAsState(); var pinned by remember { mutableStateOf(c.prefs.fridgePinned) }; val up = shows && pinned == at.file
     LaunchedEffect(text) { if (text.trim() != at.caption) { kotlinx.coroutines.delay(700); keep() } }
     Dialog({ keep(); onDismiss() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        NotTappedTwice()
         Column(Modifier.namedForTests().fillMaxSize().background(Color(0xFF1B1712)).windowInsetsPadding(WindowInsets.safeDrawing).testTag("photo-viewer"), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalPaper provides LightPaper) {

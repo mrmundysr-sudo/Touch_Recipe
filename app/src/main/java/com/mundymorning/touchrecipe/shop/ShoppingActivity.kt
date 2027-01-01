@@ -33,6 +33,7 @@ import com.mundymorning.touchrecipe.ui.components.LocalSnack
 import com.mundymorning.touchrecipe.ui.components.say
 import com.mundymorning.touchrecipe.ui.components.sendWindow
 import com.mundymorning.touchrecipe.ui.components.undoable
+import com.mundymorning.touchrecipe.ui.components.withoutSecondTaps
 import com.mundymorning.touchrecipe.ui.systemReducedMotion
 import com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme
 import java.math.BigDecimal
@@ -78,7 +79,7 @@ class ShoppingActivity : ComponentActivity() {
     private val list=LazyListState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState);window.withoutSecondTaps()
         ShopLook.onBack(this) { if(selected.isNotEmpty() && ::core.isInitialized) { selected.clear();render() } else leave() }
         ui=Ui(this)
         app.container.shoppingOpen=true

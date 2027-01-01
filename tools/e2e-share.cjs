@@ -18,7 +18,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), assert = r
     const send = async (...titles) => {
       await mom.go('print'); await mom.q('send-recipes').click(); await mom.wait(450); assert.equal(await mom.q('send-next').isDisabled(), true);
       for (const t of titles) await mom.page.locator('[data-testid=send-row]', { hasText: t }).click(); assert.match(await mom.q('send-next').innerText(), new RegExp(`${titles.length} recipe`)); const box = await mom.q('send-next').boundingBox(); assert.ok(box.y + box.height <= h && box.height >= 44);
-      await mom.q('send-next').click(); await mom.q('send-go').waitFor(); await mom.q('send-from').fill('Mom'); await mom.q('send-words').fill('Dad’s favorite on Sundays.'); const [d] = await Promise.all([mom.page.waitForEvent('download'), mom.q('send-go').click()]); assert.match(d.suggestedFilename(), /\.touchrecipe$/); return fs.readFileSync(await d.path());
+      await mom.q('send-next').click(); await mom.q('send-go').waitFor(); await mom.q('send-from').fill('Mom'); await mom.q('send-words').fill('Dad’s favorite on Sundays.'); await mom.wait(500); const [d] = await Promise.all([mom.page.waitForEvent('download'), mom.q('send-go').click()]); assert.match(d.suggestedFilename(), /\.touchrecipe$/); return fs.readFileSync(await d.path());
     };
     const one = await send('Apple Pie', 'Chili'); ok('two recipes chosen, packed into one .touchrecipe file');
 

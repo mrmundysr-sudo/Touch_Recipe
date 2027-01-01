@@ -21,8 +21,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import com.mundymorning.touchrecipe.core.timer.CookTimer
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.theme.Palette
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Snackbar access for undo actions anywhere in the UI. */
 val LocalSnack = staticCompositionLocalOf<SnackbarHostState> { SnackbarHostState() }
@@ -31,6 +36,13 @@ val LocalSnack = staticCompositionLocalOf<SnackbarHostState> { SnackbarHostState
 /** Lives as long as the app is on screen: for a message, and its Undo, about something done on a page the person has already left. */
 val LocalAppScope = staticCompositionLocalOf<kotlinx.coroutines.CoroutineScope?> { null }
 @Composable fun rememberLastingScope(): kotlinx.coroutines.CoroutineScope { val own = rememberCoroutineScope(); return LocalAppScope.current ?: own }
+
+/** Runs what a tap begins. Another tap while that is going on, or right after it, before the page shows what came of it, does nothing: many people tap twice. */
+class Once(private val scope: CoroutineScope) {
+    private var running: Job? = null
+    operator fun invoke(work: suspend () -> Unit) { if (running?.isActive != true) running = scope.launch { work(); delay(CookTimer.DOUBLE_TAP_MS) } }
+}
+@Composable fun rememberOnce(scope: CoroutineScope = rememberCoroutineScope()): Once = remember(scope) { Once(scope) }
 
 suspend fun SnackbarHostState.say(message: String) { currentSnackbarData?.dismiss(); showSnackbar(message) }
 
@@ -97,7 +109,7 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifi
     // selection is conveyed by a check mark and weight, never by colour alone
     val p = paperNow
     FilterChip(
-        selected, onClick, label = { Text(label, Modifier.padding(vertical = 5.dp), fontSize = if (small) 14.5.sp else 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null) },
+        selected, { SecondTap.moved(); onClick() }, label = { Text(label, Modifier.padding(vertical = 5.dp), fontSize = if (small) 14.5.sp else 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null) },
         leadingIcon = if (selected || icon != null) ({ Ink(if (selected) Glyph.Check else icon!!, if (selected) p.onGreen else p.soft, 18.dp) }) else null,
         modifier = modifier.heightIn(min = 44.dp).semantics { this.selected = selected }, shape = RoundedCornerShape(12.dp),
         colors = FilterChipDefaults.filterChipColors(containerColor = p.lifted, labelColor = p.ink, selectedContainerColor = p.green, selectedLabelColor = p.onGreen),

@@ -12,8 +12,15 @@ export function start(t, now) {
   return { ...t, remainingMs: left, endAtMs: now + left };
 }
 export const pause = (t, now) => (t.endAtMs == null ? t : { ...t, remainingMs: remaining(t, now), endAtMs: null });
+/** Two taps this close belong together: many people tap twice. */
+export const DOUBLE_TAP_MS = 600;
+/** What the one button does: it starts, and it pauses. The second of two quick taps does not stop what the first one has just started. */
+export function pressed(t, now) {
+  if (!timerRunning(t)) return start(t, now);
+  const since = t.remainingMs - remaining(t, now); return since >= 0 && since < DOUBLE_TAP_MS ? t : pause(t, now);
+}
 /** A little more time, also after it has rung. */
-export function plus(t, ms, now) { const left = remaining(t, now); return left === 0 ? CookTimer(ms, ms, now + ms) : { ...t, totalMs: t.totalMs + ms, remainingMs: left + ms, endAtMs: t.endAtMs == null ? null : now + left + ms }; }
+export function plus(t, ms, now) { const left = remaining(t, now); return left === 0 ? CookTimer(ms, ms, now + ms) : { ...t, totalMs: t.totalMs + ms, remainingMs: t.remainingMs + ms, endAtMs: t.endAtMs == null ? null : now + left + ms }; }
 export const reset = (t) => ({ ...t, remainingMs: t.totalMs, endAtMs: null });
 export const withDuration = (seconds) => (seconds == null || seconds <= 0 ? CookTimer() : CookTimer(seconds * 1000, seconds * 1000, null));
 export function formatMs(ms) {

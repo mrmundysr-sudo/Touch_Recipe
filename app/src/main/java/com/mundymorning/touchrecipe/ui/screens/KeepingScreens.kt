@@ -142,6 +142,7 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
         if (r != null) { val a = snack.also { it.currentSnackbarData?.dismiss() }.showSnackbar("“${r.title}” is back in your collection.", "Open", true); if (a == androidx.compose.material3.SnackbarResult.ActionPerformed) nav.navigate(Routes.detail(r.id)) }
     }
     val place = rememberLazyListState()
+    MovesWith(list?.size)
     PlainPage("Recently deleted", { nav.goBackOr(Routes.DRAWER) }, scrolled = place::moved) {
         val l = list ?: return@PlainPage
         if (l.isEmpty()) EmptyPage("Nothing here", "A recipe you delete waits here, with its story and photos, until you remove it for good.", Modifier.align(Alignment.Center))
@@ -185,6 +186,7 @@ fun UnfinishedScreen(c: AppContainer, nav: NavController) {
         if (other && draftFromImport(c) == null) scope.launch { snack.say("It can’t be opened right now. The phone may be full. Nothing was lost.") } else nav.navigate(Routes.review(e.editId))
     }
     val place = rememberLazyListState()
+    MovesWith(drafts.size)
     PlainPage("Unfinished Recipes", { nav.goBackOr(Routes.IMPORT) }, scrolled = place::moved) {
         if (drafts.isEmpty() && open == null && waiting == null) EmptyPage("Nothing is waiting", "When you put a recipe aside before it is finished, it is kept here together with its original.", Modifier.align(Alignment.Center).testTag("unfinished-empty"))
         else LazyColumn(Modifier.fillMaxSize().testTag("unfinished-list"), place, contentPadding = PaddingValues(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

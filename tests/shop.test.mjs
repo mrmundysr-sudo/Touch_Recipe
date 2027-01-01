@@ -48,6 +48,13 @@ test('sources add up, can be removed and undone', () => {
   assert.equal(c.live().length, 0); assert.ok(c.state.lines.egg.trashed);
 });
 
+test('what is ticked goes to the end, but keeps its place for a moment', () => {
+  const c = core(); c.add(N.quick('flour, sugar, rice')); const keys = () => c.live().map((l) => l.key), before = keys(), first = before[0];
+  assert.equal(before.length, 3); c.strike(first, 1000);
+  assert.deepEqual(c.live(new Set([first])).map((l) => l.key), before, 'the next one must not slip under the finger');
+  assert.deepEqual(keys(), [...before.slice(1), first]);
+});
+
 test('units convert to the dominant one and keep incompatible amounts apart', () => {
   const c = core(); c.add(N.lines('2 cups flour\n3 tbsp flour\n1 tsp flour'));
   assert.ok(C.quantities(c.live()[0]).override); assert.equal(C.display(c.live()[0]), '2.208 cup');

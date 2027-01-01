@@ -50,7 +50,8 @@ const assert = require('assert');
   await page.evaluate(() => { const l = window.__log; window.__emit('speechRange', { id: l.length ? 1 : 1, location: 22, length: 3 }); });
   await page.waitForTimeout(100);
   assert.equal(await page.textContent('.tr-spoken'), 'Set'); assert.equal(await stepText(), 'Soften for 5 minutes. Set aside and let cool.'); assert.ok(await page.locator('.tr-reading').count()); ok('spoken word highlighted, text unchanged, step highlighted');
-  await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(100); assert.ok((await log()).includes('pause')); await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(100); assert.ok((await log()).includes('resume')); ok('pause / resume');
+  // (a tap within half a second of "play" belongs to it: tapped twice, the step is read all the same)
+  await page.waitForTimeout(450); await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(550); assert.ok((await log()).includes('pause')); await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(100); assert.ok((await log()).includes('resume')); ok('pause / resume');
   await page.click('[data-testid=cook-next]'); await page.waitForTimeout(250);
   assert.ok((await log()).some((x) => x.startsWith('speak:Chill for 15'))); assert.equal(await page.textContent('.tr-time'), '15 minutes'); ok('Next step reads the new step (reading was on)');
   await page.click('[data-testid=read-repeat]'); await page.waitForTimeout(150); assert.equal((await log()).filter((x) => x.startsWith('speak:Chill')).length, 2); ok('repeat reads the step again');
@@ -134,9 +135,9 @@ const assert = require('assert');
   await page.evaluate(() => window.__emit('listenState', { listening: false, reason: 'error', message: 'Speech recognition stopped.' })); await page.waitForTimeout(150);
   assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'false'); assert.ok(await page.locator('[data-testid=voice-message]').count()); ok('recognition error turns voice control off with a message');
 
-  // toggle off / remember / exit
-  await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(200); assert.equal(await page.locator('.dialog').count(), 0); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'true'); ok('explanation is not shown a second time');
-  await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(150); assert.ok((await log()).slice(-1)[0] === 'stopListening'); assert.equal(await page.locator('[data-testid=voice-indicator]').count(), 0); ok('toggling off stops listening');
+  // toggle off / remember / exit. Half a second between two taps on the same switch: a quicker one does not take the first back
+  await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(550); assert.equal(await page.locator('.dialog').count(), 0); assert.equal(await page.getAttribute('[data-testid=voice-toggle]', 'aria-pressed'), 'true'); ok('explanation is not shown a second time');
+  await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(550); assert.ok((await log()).slice(-1)[0] === 'stopListening'); assert.equal(await page.locator('[data-testid=voice-indicator]').count(), 0); ok('toggling off stops listening');
   await page.click('[data-testid=voice-toggle]'); await page.waitForTimeout(150);
   await page.click('[data-testid=read-playpause]'); await page.waitForTimeout(100);
   await page.evaluate(() => window.__app.nav.go('cook', { id: 'r2' })); await page.waitForTimeout(500);

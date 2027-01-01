@@ -117,6 +117,16 @@ What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), wh
 | 67 | The iPhone project said iOS 14.0, but the code needs 16.4; on an older iPhone the app could not start. Apple's privacy file was missing | iPhone | code | 16.4, and the file is in the app |
 | 68 | Built for Android 15 (level 35). Google Play has asked for 36 for updates since August 31, 2026 | Android | code | 36, with "Back" working on Android 16 |
 
+### Tapping twice, typing fast
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 69 | Many people tap everything twice, and the second tap pressed what the first had only just brought up. The recipe at the top of the collection, opened that way, got five stars. "Delete everything?" and "Delete this recipe?" closed again before anyone could read them | iPhone | run | A quick second tap presses nothing that has just appeared, in both apps. Plus, minus and everything else that stays in its place can be tapped as fast as before |
+| 70 | A timer in Cook Mode that was started with two quick taps stood still: the second one had paused it | both | run (iPhone), code (Android) | It runs. A tap a moment later pauses it |
+| 71 | A grocery that was tapped twice was ticked and unticked again. One that was ticked went to the end of the list at once, and the next slid under the finger | both | run (iPhone), code (Android) | It stays ticked, and keeps its place for a second |
+| 72 | Two quick taps on Save could store a new recipe twice, and on "Copy last week" plan every dish twice | Android | code | Once (`TappedTwiceTest`) |
+| 73 | What was typed in Recipe Rescue while the draft was just being stored was missing from it afterwards, although the page still showed it. Of two questions that were ticked quickly only one stayed ticked | iPhone | run, test | Both are kept (`tools/e2e-rescue-edit.cjs`, `drafts.test.mjs`) |
+
 ## Found in this branch's own work, and repaired
 
 Kept here because each was a new fault that a test on the computer had not shown.
@@ -133,6 +143,9 @@ Kept here because each was a new fault that a test on the computer had not shown
 - The note on the kitchen counter and the front card of the Rolodex were chosen before the meal plan had been read, and changed a moment later. Right after a backup the page could still say "1 recipe changed since your last backup". Both found in pictures of trials that had passed (lesson L-022).
 - The better first guess had been measured only up to the colored page. Behind "Make my recipe" the old reading still dropped and glued lines. Found in the picture of a trial that had passed: the saved recipe had its servings, but not its times (lesson L-023). Rows 44 to 50 are the repair.
 - A few of the new reading rules had no limit. A text that came as one endless line could have taken many seconds, and with the same word thousands of times over Android's reader ran out of room. Found with such texts on purpose; no build that was handed over had it. Both apps now read 12,000 signs of them in under a second (`ReadingTest`, `reading.test.mjs`).
+- Two quick taps on "Delete everything" emptied this branch's iPhone app: the new sheet put its button exactly where the first tap had been. 1.5.1 asks in the middle of the page and has no such danger. Found by tapping each of 250 buttons on all pages twice. At 164 of them the second tap pressed something else, now at none (row 69, lesson L-024). No iPhone build with this fault was handed over.
+- On a slow iPhone a deleted recipe that was brought back with two taps came back twice, and on Android a new cookbook could be begun twice. Found while looking for more of the same.
+- The first version of the rule against second taps took a swipe for a tap. On the iPhone the tap that accepts a label was lost when it came right after a swipe on it, and on Android a new page would not have scrolled for the first moment. Found because one browser check failed only in some runs, and was not simply started again. A finger that slides is now heard at once (`aFingerThatSlidesIsNotTapping`, `tools/e2e-twice.cjs`, trial "Ticked and scrolled on in one go").
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made
@@ -182,8 +195,8 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 
 ## Knowledge updates
 
-- Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-049 were added or closed during this pass.
-- Patterns P-008 to P-012, and P-004 brought up to date. Lessons L-009 to L-023. A row in the testing history.
+- Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-051 were added or closed during this pass.
+- Patterns P-008 to P-013, and P-004 brought up to date. Lessons L-009 to L-024. A row in the testing history.
 - `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
 
 ## Outstanding work and approvals

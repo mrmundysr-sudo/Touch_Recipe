@@ -252,7 +252,7 @@ fun PaperSlip(icon: androidx.compose.ui.graphics.vector.ImageVector, lead: Strin
             }
             if (onHide == null) Ink(Glyph.Chevron, p.soft, 20.dp)
         }
-        if (onHide != null) com.mundymorning.touchrecipe.ui.components.IconButtonBox("Put this note away", Glyph.Close, p.soft, iconSize = 17.dp, modifier = Modifier.align(Alignment.TopEnd).testTag("counter-note-hide")) { onHide() }
+        if (onHide != null) com.mundymorning.touchrecipe.ui.components.IconButtonBox("Put this note away", Glyph.Close, p.soft, iconSize = 17.dp, modifier = Modifier.align(Alignment.TopEnd).testTag("counter-note-hide")) { com.mundymorning.touchrecipe.ui.components.SecondTap.moved(); onHide() }
     }
 }
 

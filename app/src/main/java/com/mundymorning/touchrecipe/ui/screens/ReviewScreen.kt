@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +43,7 @@ import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.data.OpenEdit
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
+import com.mundymorning.touchrecipe.ui.components.AlertDialog
 import com.mundymorning.touchrecipe.ui.components.*
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.vmOf
@@ -79,6 +79,8 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     var source = OriginalSource(); private set
     /** The recipe is saved, discarded or handed on: nothing may write it to the phone as unfinished any more. */
     private var closed = false
+    /** From the tap on Save until the recipe is stored. */
+    var saving = false; private set
     private val typed = MutableStateFlow(0)
 
     init {
@@ -135,6 +137,7 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     suspend fun duplicateOf(r: Recipe): Recipe? = if (editId != null) null else c.repo.recipes().first().firstOrNull { (r.sourceUrl != null && it.sourceUrl == r.sourceUrl) || it.title.equals(r.title, true) }
 
     fun save() = viewModelScope.launch {
+        if (saving) return@launch; saving = true   // tapped twice: it is being saved already
         val s = state.value; closed = true
         val kept = runCatching {
             // onto the recipe as it is now, so a memory added or an ingredient ticked meanwhile is not undone
@@ -146,7 +149,7 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
                 c.repo.saveRecipe(r)
             }
         }.getOrNull()
-        if (kept == null) { closed = false; failed.value = true; flush(); return@launch }
+        if (kept == null) { saving = false; closed = false; failed.value = true; flush(); return@launch }
         c.editor.clear(); c.importSession.clear(); saved.value = kept.id
     }
 
@@ -221,7 +224,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     fun trySave() {
         val problems = vm.problems()
         if (problems.isNotEmpty()) { vm.showErrors(); scope.launch { launch { scroll.animateScrollTo(0) }; snack.say(problems.first()) }; return }
-        scope.launch { val dup = vm.duplicateOf(vm.written()); if (dup != null) duplicate = dup else vm.save() }
+        scope.launch { val dup = vm.duplicateOf(vm.written()); if (vm.saving) return@launch; if (dup != null) duplicate = dup else vm.save() }
     }
     fun addRow(directions: Boolean) { val r = EditRow(newId(), ""); vm.edit { if (directions) it.copy(directions = it.directions + r) else it.copy(ingredients = it.ingredients + r) }; newRow = r.id }
 
@@ -266,7 +269,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
                     WarnBadge("source", warn("source"))
                 }
                 if (family || s.from.isNotBlank()) PaperField(s.from, { v -> vm.edit { it.copy(from = v) } }, "Whose recipe is it?", example = "Grandma Rose", story = true, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), fieldTag = "family-from")
-                else InkLink("It’s a family recipe", { family = true }, Modifier.testTag("family-recipe"), Glyph.Quill, p.heading, "Adds whose recipe it is")
+                else InkLink("It’s a family recipe", { SecondTap.moved(); family = true }, Modifier.testTag("family-recipe"), Glyph.Quill, p.heading, "Adds whose recipe it is")
                 if (pages.isNotEmpty() && !peek) PaintedButton("Show the original while I check", { peek = true }, Modifier.fillMaxWidth().testTag("show-original"), Tone.APRICOT, Glyph.Picture, fontSize = 16.sp)
 
                 SectionHeading("Ingredients (${s.ingredients.count { it.text.isNotBlank() && !it.header }})", Modifier.padding(top = 6.dp)) { WarnBadge("ingredients", warn("ingredients", "amounts")) }

@@ -149,6 +149,7 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | A7 | On wide Android tablets a recipe lies open like a cookbook: ingredients on the left page, steps on the right. The iPhone app stays iPhone-only and upright, as the owner set it | Android |
 | A8 | A one-colour app icon for Android's themed icons (1.5.1's was a shapeless blob) | Android |
 | A9 | Messages lie on a slip of paper that a flick takes away | both |
+| A10 | A quick second (third, fourth) tap, within half a second of the one before and at the same place, presses nothing that has only just come up (a page, a sheet, a question, the next row of a list) and does not take the first one back (a tick, an opened answer, a timer that was just started). Everything that stays in its place can be tapped as fast as before, and a finger that slides or scrolls is heard at once. On the iPhone a ticked grocery now also waits a second before it moves | both |
 
 **B. The kitchen lives**
 

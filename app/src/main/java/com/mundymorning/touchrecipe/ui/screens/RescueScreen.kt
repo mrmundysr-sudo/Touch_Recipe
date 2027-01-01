@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -62,7 +61,9 @@ import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.core.rescue.RescueState
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
+import com.mundymorning.touchrecipe.ui.components.AlertDialog
 import com.mundymorning.touchrecipe.ui.components.*
+import com.mundymorning.touchrecipe.ui.components.toggleable
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.vmOf
@@ -346,6 +347,7 @@ private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, mod
         }
         if (s.draft.helpNotes.isNotEmpty()) item(key = "questions") {
             PinnedNote(Modifier.testTag("rescue-questions")) {
+                MovesWith(s.draft.helpNotes.size)
                 Text("Questions for the family", style = paneHead.copy(fontSize = 18.sp))
                 Text(if (s.draft.openQuestions == 0) "All answered" else "${s.draft.openQuestions} still open", style = fieldText.copy(fontSize = 15.sp), color = paperNow.soft)
                 s.draft.helpNotes.forEach { q ->

@@ -120,6 +120,7 @@ fun EditableRows(
     focusRow: String? = null, onFocused: () -> Unit = {},
 ) {
     val p = paperNow; val list = rememberLazyListState(); val gap = if (compact) 5.dp else 6.dp; val gapPx = with(LocalDensity.current) { gap.toPx() }
+    MovesWith(rows.map { it.id })   // the line below comes up when one goes
     val latest = remember { arrayOf(rows) }; latest[0] = rows   // read by gestures, which can move twice before the page is drawn again
     val push by rememberUpdatedState(onRows)
     fun change(next: List<EditRow>) { latest[0] = next; push(next) }

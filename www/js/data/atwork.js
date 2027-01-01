@@ -55,8 +55,9 @@ export class ImportSession extends Kept {
   async load() { const d = await this.drafts.get(this.id); if (!d?.arrived) return; this._draft = { recipe: Recipe(d.recipe), source: d.source, helpNotes: d.helpNotes, imageCandidates: d.imageCandidates, ...d.arrived }; this.photoFile = d.recipe.photo ?? null; }
   /** Saved, or thrown away. */
   clear() { this._draft = this.photoFile = this.photos = null; return this._then(() => this.drafts.drop(this.id)); }
-  /** Moves it to the unfinished recipes. -> the unfinished recipe, or null when it could not be stored; then it still waits here. */
-  async setAside() { const d = this._draft; if (!d) return null; let u = null; await this._then(async () => { u = await this.drafts.add(draftFromImport(d, this.photoFile)); }); if (u) await this.clear(); return u; }
+  /** Moves it to the unfinished recipes, once, however often it is asked for. -> the unfinished recipe, or null when it could not be stored; then it still waits here. */
+  setAside() { return (this._moving ??= this._setAside().finally(() => { this._moving = null; })); }
+  async _setAside() { const d = this._draft; if (!d) return null; let u = null; await this._then(async () => { u = await this.drafts.add(draftFromImport(d, this.photoFile)); }); if (u) await this.clear(); return u; }
   /** Another recipe is on its way: the one that waits is kept with the unfinished recipes. The same page read once more replaces it. -> its title when it was put aside */
   async makeRoom(url = null) {
     const d = this._draft; if (!d) return null; const title = d.recipe.title.trim() || 'The recipe you brought in before';

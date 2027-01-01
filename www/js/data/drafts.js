@@ -10,7 +10,7 @@ export const NOW = 'now:';
 const linkOf = (recipeId, source, helpNotes = []) => ({ id: 'link:' + recipeId, recipeId, source, helpNotes });
 
 export class DraftStore {
-  constructor(backend, clock = () => Date.now()) { this.backend = backend; this.clock = clock; this.subs = new Set(); this.urls = new Map(); }
+  constructor(backend, clock = () => Date.now()) { this.backend = backend; this.clock = clock; this.subs = new Set(); this.urls = new Map(); this.asked = Promise.resolve(); }
   subscribe(f) { this.subs.add(f); return () => this.subs.delete(f); }
   _changed() { this.subs.forEach((f) => { try { f(); } catch (e) { console.error(e); } }); }
 
@@ -59,7 +59,11 @@ export class DraftStore {
   // ---- original kept with a saved recipe: { recipeId, source, helpNotes }, stored under "link:<recipeId>"
   async forRecipe(recipeId) { return this.backend.getDraft('link:' + recipeId); }
   async link(recipeId, source, helpNotes = []) { await this.backend.putDraft('link:' + recipeId, linkOf(recipeId, source, helpNotes)); this._changed(); }
-  async updateHelp(recipeId, f) { const o = await this.forRecipe(recipeId); if (o) await this.link(recipeId, o.source, f(o.helpNotes || [])); }
+  /** One after the other: of two questions that are ticked quickly, both are answered. */
+  updateHelp(recipeId, f) {
+    const change = async () => { const o = await this.forRecipe(recipeId); if (o) await this.link(recipeId, o.source, f(o.helpNotes || [])); };
+    return (this.asked = this.asked.then(change, change));
+  }
   /** Removes the kept original of a recipe (and its files) when the user asks, or when the recipe is deleted. */
   async unlink(recipeId) { const o = await this.forRecipe(recipeId); if (!o) return; await this.backend.deleteDraft('link:' + recipeId); await this.deleteSourceFiles(o.source); this._changed(); }
   /** The files are removed; the text, the address and the questions stay. */

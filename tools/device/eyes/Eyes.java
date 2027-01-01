@@ -54,6 +54,8 @@ public class Eyes extends Instrumentation {
         switch (a[0]) {
             case "look": return look();
             case "tap": swipe(f(n[0]), f(n[1]), f(n[0]), f(n[1]), 60); return "ok";
+            case "twice": twice(f(n[0]), f(n[1])); return "ok";
+            case "onward": onward(f(n[0]), f(n[1])); return "ok";
             case "press": return press((int) f(n[0]), (int) f(n[1]));
             case "swipe": swipe(f(n[0]), f(n[1]), f(n[2]), f(n[3]), Integer.parseInt(n[4])); return "ok";
             case "key": key(Integer.parseInt(n[0])); return "ok";
@@ -132,12 +134,31 @@ public class Eyes extends Instrumentation {
     }
 
     /** A finger: Android's own file picker takes no notice of a touch that does not say what touched the screen. */
-    private void touch(int action, long down, float x, float y) {
+    private void touch(int action, long down, float x, float y) { touch(action, down, SystemClock.uptimeMillis(), x, y); }
+    private void touch(int action, long down, long at, float x, float y) {
         MotionEvent.PointerProperties p = new MotionEvent.PointerProperties(); p.id = 0; p.toolType = MotionEvent.TOOL_TYPE_FINGER;
         MotionEvent.PointerCoords c = new MotionEvent.PointerCoords(); c.x = x; c.y = y; c.pressure = 1; c.size = 1;
-        MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 1, new MotionEvent.PointerProperties[] { p }, new MotionEvent.PointerCoords[] { c }, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        MotionEvent e = MotionEvent.obtain(down, at, action, 1, new MotionEvent.PointerProperties[] { p }, new MotionEvent.PointerCoords[] { c }, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
         ui.injectInputEvent(e, true); e.recycle();
     }
+
+    /** Two taps of one finger, 150 milliseconds apart, also where the app takes longer than that to answer the first: a real finger does not wait for it. */
+    private void twice(float x, float y) {
+        long first = SystemClock.uptimeMillis();
+        for (int ms : new int[]{0, 50, 150, 200}) {
+            until(first + ms); boolean comes = ms % 150 == 0; touch(comes ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_UP, first + (comes ? ms : ms - 50), first + ms, x, y);
+        }
+    }
+
+    /** A tap, and from the same place a swipe upwards: somebody who knows the page does not wait for it. */
+    private void onward(float x, float y) {
+        long first = SystemClock.uptimeMillis(), second = first + 150; touch(MotionEvent.ACTION_DOWN, first, first, x, y); until(first + 50); touch(MotionEvent.ACTION_UP, first, first + 50, x, y);
+        until(second); touch(MotionEvent.ACTION_DOWN, second, second, x, y);
+        for (int i = 1; i <= 15; i++) { until(second + 16 * i); touch(MotionEvent.ACTION_MOVE, second, second + 16 * i, x, Math.max(y - 30 * i, 5)); }
+        until(second + 256); touch(MotionEvent.ACTION_UP, second, second + 256, x, Math.max(y - 450, 5));
+    }
+
+    private static void until(long when) { long early = when - SystemClock.uptimeMillis(); if (early > 0) SystemClock.sleep(early); }
 
     private void swipe(float x1, float y1, float x2, float y2, int ms) {
         long down = SystemClock.uptimeMillis(); touch(MotionEvent.ACTION_DOWN, down, x1, y1);

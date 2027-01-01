@@ -34,6 +34,16 @@ class EnginesTest {
         assertTrue(CategoryRules.validateRename("c_1", "Custom 1", cats) is CategoryResult.Ok)
     }
 
+    /** Many people tap twice. The second tap used to pause what the first one had just started, and the cook waited for a bell that never rang. */
+    @Test fun theSecondOfTwoQuickTapsDoesNotPauseTheTimerThatHasJustStarted() {
+        val on = CookTimer().withDuration(60).pressed(1_000)
+        assertTrue(on.running); listOf(1_000L, 1_120L, 1_599L).forEach { assertEquals(on, on.pressed(it)) }
+        val held = on.pressed(1_600); assertFalse(held.running); assertEquals(59_400, held.remaining(900_000))
+        val again = held.pressed(50_000); assertEquals("going on is a start, too", again, again.pressed(50_200)); assertFalse(again.pressed(51_000).running)
+        val more = on.plus(60_000, 31_000); assertEquals(90_000, more.remaining(31_000)); assertFalse("a minute more is not a start", more.pressed(31_100).running); assertEquals(89_900, more.pressed(31_100).remaining(0))
+        assertEquals("one that rang starts again from the beginning", 60_000, on.pressed(70_000).pressed(80_000).remaining(80_000))
+    }
+
     @Test fun timerSurvivesPauseAndRestart() {
         var t = CookTimer().withDuration(60)
         assertTrue(t.configured && !t.running)

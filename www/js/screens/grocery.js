@@ -29,7 +29,9 @@ export function groceryScreen(params, ctx, nav) {
   const core = () => ctx.repo.shopList();
   const dlg = shopDialogs(ctx, nav, db);
   const { selected } = session;
-  let lit = null, voice = null;
+  let lit = null, voice = null, settle = null;
+  /** Ticked off a moment ago: these keep their place until the shopper pauses, so the list never moves under a thumb that is about to tick the next one. */
+  const settling = new Set(), SETTLE = 1100;
 
   const el = h('div', { class: 'shop', 'data-testid': 'shop' });
   const header = h('header', { class: 'shop-head' });
@@ -58,7 +60,7 @@ export function groceryScreen(params, ctx, nav) {
   function undo() {
     const what = core().latest;
     if (!what) { say('Nothing to undo yet'); return; }
-    core().undo(); say('Undid: ' + what.toLowerCase());
+    settling.clear(); core().undo(); say('Undid: ' + what.toLowerCase());
   }
   function quickAdd() {
     const parsed = N.quick(entry.value);
@@ -152,7 +154,8 @@ export function groceryScreen(params, ctx, nav) {
     if (!el.isConnected && el.dataset.drawn) return;
     el.dataset.drawn = '1';
     const scrollTop = list.scrollTop;
-    const all = core().live();
+    for (const k of [...settling]) if (!core().state.lines[k]?.checked) settling.delete(k);
+    const all = core().live(settling);
     const showHave = ctx.repo.shop.showHave !== false;
     const live = showHave ? all : all.filter((l) => !(C.allHave(l) && !l.checked));
     const stores = db.stores(), products = db.products(), purchases = db.purchases();
@@ -160,11 +163,11 @@ export function groceryScreen(params, ctx, nav) {
     for (const k of [...selected]) if (!live.some((l) => l.key === k)) selected.delete(k);
     rowEls.clear();
     drawHeader(all, purchases, prices);
-    const open = live.filter((l) => !l.checked), done = live.filter((l) => l.checked);
+    const done = live.filter((l) => l.checked && !settling.has(l.key)), open = live.filter((l) => !done.includes(l));
     const kids = [];
     const groups = (items) => {
       const by = new Map();
-      for (const l of items) { const g = C.allHave(l) ? 'Have at home' : l.aisle; if (!by.has(g)) by.set(g, []); by.get(g).push(l); }
+      for (const l of items) { const g = C.allHave(l) && !l.checked ? 'Have at home' : l.aisle; if (!by.has(g)) by.set(g, []); by.get(g).push(l); }
       for (const [g, ls] of by) { kids.push(h('h3', { class: 'aisle' }, `${g} · ${ls.length}`)); kids.push(...ls.map((l) => row(l, products, prices[l.key]))); }
     };
     const ids = [...new Set(open.map((l) => l.storeId))];
@@ -282,7 +285,9 @@ export function groceryScreen(params, ctx, nav) {
   const toggle = (key) => { if (selected.has(key)) selected.delete(key); else selected.add(key); render(); };
   function checkOff(r) {
     if (C.allHave(r) && !r.checked) { dlg.have(r); return; }
+    if (r.checked) settling.delete(r.key); else settling.add(r.key);
     mutate(`${up(r.label)} ${r.checked ? 'back on the list' : 'in the cart'}`, () => (r.checked ? core().unstrike(r.key) : core().strike(r.key, Date.now())));
+    clearTimeout(settle); settle = setTimeout(() => { settling.clear(); render(); }, SETTLE);
   }
 
   // ---- selection rail ---------------------------------------------------------------------------------------------
@@ -487,5 +492,5 @@ export function groceryScreen(params, ctx, nav) {
   const off = ctx.repo.subscribe(render);
   render();
   awake();
-  return { el, destroy() { off(); lit?.stop(); voice?.stop(); voice?.dispose(); } };
+  return { el, destroy() { off(); clearTimeout(settle); lit?.stop(); voice?.stop(); voice?.dispose(); } };
 }

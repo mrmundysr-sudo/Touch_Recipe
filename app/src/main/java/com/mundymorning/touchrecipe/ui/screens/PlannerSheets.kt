@@ -16,7 +16,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,7 +45,9 @@ import com.mundymorning.touchrecipe.shop.Parse
 import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
+import com.mundymorning.touchrecipe.ui.components.AlertDialog
 import com.mundymorning.touchrecipe.ui.components.*
+import com.mundymorning.touchrecipe.ui.components.toggleable
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -231,7 +232,7 @@ fun PlannerSheets(
             }
             if (datePicker) {
                 val st = rememberDatePickerState(initialSelectedDateMillis = week.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
-                DatePickerDialog({ datePicker = false }, confirmButton = { TextButton({
+                DatePickerDialog({ datePicker = false }, confirmButton = { NotTappedTwice(); TextButton({
                     st.selectedDateMillis?.let { ms -> c.selectedWeek.value = Planner.weekStart(java.time.Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate(), first) }; datePicker = false; close()
                 }) { Text("Select") } }, dismissButton = { TextButton({ datePicker = false }) { Text("Cancel") } }) { DatePicker(st) }
             }

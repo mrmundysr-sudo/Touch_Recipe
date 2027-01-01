@@ -22,6 +22,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.mundymorning.touchrecipe.ui.components.withoutSecondTaps
 import java.math.BigDecimal
 
 class ScanActivity : ComponentActivity() {
@@ -52,7 +53,7 @@ class ScanActivity : ComponentActivity() {
         .setBarcodeFormats(Barcode.FORMAT_UPC_A,Barcode.FORMAT_EAN_8,Barcode.FORMAT_EAN_13,Barcode.FORMAT_ITF).build()) }
     private val receipt by lazy {intent.getBooleanExtra("receipt",false)}
     override fun onCreate(savedInstanceState:Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState);window.withoutSecondTaps()
         core=try{GrocerySession.open(this)}catch(e:Exception){finish();return}
         ui=Ui(this)
         val base=ui.column()

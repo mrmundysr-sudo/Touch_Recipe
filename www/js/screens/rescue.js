@@ -30,7 +30,11 @@ export function rescueScreen(params, ctx, nav) {
 
   const apply = (next) => { st = next; schedule(); render(); };
   const schedule = () => { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 400); };
-  const flush = async () => { clearTimeout(saveTimer); saveTimer = null; if (st && !st.draft.recipeId) st = { ...st, draft: await drafts.save(st.draft) }; };
+  const flush = async () => {
+    clearTimeout(saveTimer); saveTimer = null; if (!st || st.draft.recipeId) return;
+    const { createdAt, updatedAt } = await drafts.save(st.draft);
+    st = { ...st, draft: { ...st.draft, createdAt, updatedAt } };   // only the times: what was typed while it was being written stays
+  };
   const leave = async () => { await flush(); nav.backOr(Routes.HUB); };
 
   const recipe = () => st.draft.recipe;

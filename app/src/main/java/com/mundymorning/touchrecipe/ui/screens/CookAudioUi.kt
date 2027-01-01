@@ -24,6 +24,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.core.speech.*
+import com.mundymorning.touchrecipe.ui.components.AlertDialog
 import com.mundymorning.touchrecipe.ui.art.*
 
 /** The step text with the word being read (and any time amounts) marked. Joined, the pieces are the text, letter for letter; only a time is kept on one line. */

@@ -21,6 +21,7 @@ const assert = require('assert');
   assert.equal(await page.getAttribute('[data-testid=rating]', 'aria-label'), 'Rating: not rated');
   await page.click('[data-testid="rating:4"]'); await page.waitForTimeout(200); assert.equal(await val(), '4'); assert.equal(await page.locator('[data-testid^="rating:"].on').count(), 4); ok('tap 4: four filled');
   assert.equal(await page.getAttribute('[data-testid=rating]', 'aria-label'), 'Rating: 4 of 5 stars'); assert.equal(await page.getAttribute('[data-testid="rating:4"]', 'aria-pressed'), 'true');
+  await page.waitForTimeout(500);   // at once, it would be the second of two quick taps
   await page.click('[data-testid="rating:4"]'); await page.waitForTimeout(200); assert.equal(await val(), ''); ok('tap 4 again: back to blank');
   await page.click('[data-testid="rating:2"]'); await page.waitForTimeout(150); assert.equal(await val(), '2'); await page.click('[data-testid="rating:5"]'); await page.waitForTimeout(150); assert.equal(await val(), '5'); await page.click('[data-testid="rating:3"]'); await page.waitForTimeout(150); assert.equal(await val(), '3'); ok('changes at any time');
   const box = await page.locator('[data-testid="rating:1"]').boundingBox(); assert.ok(box.width >= 44 && box.height >= 44, `star size ${box.width}x${box.height}`); ok('each star is at least 44 px');

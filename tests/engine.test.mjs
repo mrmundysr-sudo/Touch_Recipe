@@ -125,6 +125,13 @@ test('timer: survives pause and restart', () => {
   assert.equal(T.formatMs(65000), '01:05'); assert.equal(T.formatMs(3665000), '1:01:05');
   assert.ok(!T.timerConfigured(T.withDuration(null))); assert.ok(!T.timerRunning(T.start(T.CookTimer(), 0)));
 });
+test('timer: the second of two quick taps does not pause what the first one has just started', () => {
+  const on = T.pressed(T.withDuration(60), 1000); assert.ok(T.timerRunning(on)); for (const at of [1000, 1120, 1599]) assert.deepEqual(T.pressed(on, at), on);
+  const held = T.pressed(on, 1600); assert.ok(!T.timerRunning(held)); assert.equal(T.remaining(held, 900000), 59400);
+  const again = T.pressed(held, 50000); assert.deepEqual(T.pressed(again, 50200), again, 'going on is a start, too'); assert.ok(!T.timerRunning(T.pressed(again, 51000)));
+  const more = T.plus(on, 60000, 31000); assert.equal(T.remaining(more, 31000), 90000); assert.ok(!T.timerRunning(T.pressed(more, 31100)), 'a minute more is not a start'); assert.equal(T.remaining(T.pressed(more, 31100), 0), 89900);
+  assert.equal(T.remaining(T.pressed(T.pressed(on, 70000), 80000), 80000), 60000, 'one that rang starts again from the beginning');
+});
 test('named timers: independent, persisted, settle, cap', () => {
   let l = T.addTimer([], 'Biscuits', 12, 1000); l = T.addTimer(l, '', 5, 1000);
   assert.deepEqual(l.map((x) => x.name), ['Biscuits', 'Timer 1']);

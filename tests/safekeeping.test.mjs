@@ -50,6 +50,8 @@ test('a deleted recipe waits in Recently deleted with its meals, comes back besi
   const { repo, backend } = await home(); await repo.saveRecipe(rec('a', 'Soup')); await repo.addMeal('2026-12-30', repo.recipe('a'), 4); await repo.deleteRecipe('a'); await repo.flush();
   const again = await new Repository(backend, now).init(); assert.equal(again.deletedCount(), 1); const [k] = await again.deletedRecipes(); assert.equal(k.title, 'Soup');
   await again.bringBack(k.id); assert.equal(again.recipe('a').title, 'Soup'); assert.equal(again.allMeals().length, 1); assert.equal(again.deletedCount(), 0);
+  // tapped twice before the first tap is done: still one recipe
+  await again.deleteRecipe('a'); const [gone] = await again.deletedRecipes(); await Promise.all([again.bringBack(gone.id), again.bringBack(gone.id)]); assert.deepEqual([again.recipes().map((x) => x.title), again.allMeals().length, again.deletedCount()], [['Soup'], 1, 0]);
   const r = await again.deleteRecipe('a'); await again.restoreRecipe(r); assert.equal(again.deletedCount(), 0); assert.equal(again.allMeals().length, 1);
   await again.deleteRecipe('a'); await again.saveRecipe(rec('a', 'New Soup')); await again.bringBack((await again.deletedRecipes())[0].id); assert.deepEqual(again.recipes().map((x) => x.title).sort(), ['New Soup', 'Soup (brought back)']);
   await again.deleteRecipe('a'); await again.forgetDeleted((await again.deletedRecipes()).map((x) => x.id)); await again.flush(); assert.deepEqual((await backend.keptIds()).filter((x) => x.includes('|a|')), []);

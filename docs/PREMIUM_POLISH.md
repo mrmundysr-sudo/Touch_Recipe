@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 68 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 73 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -35,6 +35,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | A recipe being written, and an import nobody had looked over yet, lived only in memory | Saved while you type; they wait under Unfinished recipes |
 | Android: an edit of the ingredients on the recipe page could be written over by the old list a moment later | Fixed |
 | iPhone: at every start the app deleted each picture that was not a saved recipe's cover, such as the photo already chosen for an unfinished recipe | Fixed |
+| iPhone: words typed in Recipe Rescue while the draft was just being stored were missing from it afterwards, although the page still showed them | Kept |
 | iPhone: "saved" was said before it was true, and a dropped connection to the database was not opened again | Counts as saved once it is written |
 | iPhone: everything lived only in the web view's storage, which [WebKit may clear](https://webkit.org/?p=14403) when space runs short | A second copy as ordinary files brings everything back by itself |
 
@@ -47,6 +48,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | On an iPhone set to dark, the name of a recipe and the step being cooked stood in dark brown on dark green, which nobody can read | Light letters on dark paper |
 @@LARGE@@| The servings chosen for cooking were forgotten on the way back | Kept |
 | "5 1/3 cloves garlic" for 8 instead of 6 people | "5 cloves garlic" |
+| Many people tap everything twice. Then a timer stood still, a grocery was ticked and unticked again, and on the iPhone a recipe that was opened that way could get five stars | A quick second tap takes nothing back, and presses nothing that has only just come up |
 | 156 of 473 example groceries stood in the wrong aisle | None |
 
 **What had to be put right by hand after bringing a recipe in**

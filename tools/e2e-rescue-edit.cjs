@@ -84,6 +84,14 @@ const assert = require('assert');
   await pull(20, -6); assert.equal(await slip.count(), 1, 'a nudge leaves the message');
   await pull(0, -44); assert.equal(await slip.count(), 0, 'a flick takes the message away'); assert.deepEqual(await steps(), left); ok('a flick takes a message away and changes nothing else');
   await tid('rescue-undo').click(); await page.waitForTimeout(250); assert.equal((await steps()).length, n1); ok('Undo at the top still brings the line back');
+  // what is typed while the draft is being written stays, on the page and in the draft: the first writing is held until the second change is made
+  await page.evaluate(() => { const d = window.__app.ctx.drafts, save = d.save; d.save = async (x) => { d.save = save; const done = await save.call(d, x); await new Promise((r) => { window.__writeOn = r; }); return done; }; });
+  const write = async (n, words) => { const b = await tid('dir-body').nth(n).boundingBox(); await page.mouse.click(b.x + 6, b.y + 8); await page.waitForTimeout(100); await page.keyboard.press('Home'); await page.keyboard.type(words); };
+  await write(0, 'First. '); await tid('rescue-add').focus(); await page.waitForFunction(() => window.__writeOn);
+  await write(1, 'Second. '); await page.evaluate(() => { document.querySelector('[data-testid="rescue-add"]').focus(); window.__writeOn(); }); await page.waitForTimeout(1000);
+  const both = await steps(); assert.ok(both[0].startsWith('First. ') && both[1].startsWith('Second. '), 'both are on the page: ' + both);
+  const kept = await page.evaluate(async () => (await window.__app.ctx.drafts.list())[0].recipe.directions.map((d) => d.text)); assert.deepEqual(kept, both, 'and in the draft'); ok('what is typed while the draft is being written is kept');
+  await tid('rescue-undo').click(); await page.waitForTimeout(250); const one = await steps(); assert.ok(one[0].startsWith('First. ') && !one[1].startsWith('Second. '), 'one Undo takes back the last change only: ' + one); ok('and one Undo takes back that change only');
   assert.deepEqual(errors, [], 'no console errors: ' + errors.join('\n'));
   await browser.close(); srv.close(); console.log('rescue edit e2e passed');
 })().catch((e) => { console.error('FAILED', e); process.exit(1); });

@@ -48,7 +48,8 @@ class PaperDetailsTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
     private lateinit var c: AppContainer
-    private fun start(r: Recipe = sampleRecipe()) { c = testContainer(ctx); runBlocking { c.repo.saveRecipe(r) }; rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub") }
+    private val clock = TestClock()
+    private fun start(r: Recipe = sampleRecipe()) { c = testContainer(ctx, clock = clock); runBlocking { c.repo.saveRecipe(r) }; rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub") }
     private fun open() { rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.openCard("r1"); rule.assertPage("Spaghetti al Pomodoro") }
     private fun boundsOf(tag: String): Rect = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
@@ -159,7 +160,7 @@ class PaperDetailsTest {
         fun room() = boundsOf("step-paper").height / dp
         assertTrue("the first step has ${room()} dp", room() >= least); assertEquals("09:00", rule.textOf("clock-face")); val row = listOf("timer-change", "timer-button", "audio-play", "audio-repeat", "voice-toggle").map(::boundsOf)
         assertTrue("$row", row.zipWithNext().all { (a, b) -> a.right <= b.left + 1 } && row.last().right <= ctx.resources.displayMetrics.widthPixels); rule.shot("page_cook_$name")
-        rule.clickTag("timer-button"); rule.waitText("Timer alerts"); rule.onNodeWithText("Not now").performClick(); rule.waitForIdle(); rule.onNodeWithTag("timer-button").assertContentDescriptionEquals("Pause timer"); rule.onNodeWithTag("timer-button").performClick()
+        rule.clickTag("timer-button"); rule.waitText("Timer alerts"); rule.onNodeWithText("Not now").performClick(); rule.waitForIdle(); rule.onNodeWithTag("timer-button").assertContentDescriptionEquals("Pause timer"); clock.now += 1000; rule.onNodeWithTag("timer-button").performClick()
         repeat(2) { rule.tapArt("next") }; rule.waitTag("timer-add"); rule.shot("page_cook_${name}_last"); rule.onNodeWithTag("art:next").assertContentDescriptionEquals("Finish cooking"); assertTrue("the last step has ${room()} dp", room() >= least); assertTrue("its words are there", boundsOf("step-text").height > 30 * dp)
         rule.tapArt("prev"); rule.waitTag("clock-face"); assertEquals("15:00", rule.textOf("clock-face")); rule.tapArt("next"); rule.tapArt("next"); rule.waitText("All steps done")
     }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,7 +43,9 @@ import com.mundymorning.touchrecipe.data.ShareFile
 import com.mundymorning.touchrecipe.data.ShareWeight
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
+import com.mundymorning.touchrecipe.ui.components.AlertDialog
 import com.mundymorning.touchrecipe.ui.components.*
+import com.mundymorning.touchrecipe.ui.components.toggleable
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import com.mundymorning.touchrecipe.ui.theme.StoryFont
 import kotlinx.coroutines.CancellationException
@@ -254,6 +255,7 @@ fun ReceiveScreen(c: AppContainer, nav: NavController) {
     val fresh = a.rows.count { it.state == State.NEW && choice[it.recipe.id] != Choice.SKIP } + differ.count { choice[it.recipe.id] == Choice.COPY }; val swapped = differ.count { choice[it.recipe.id] == Choice.REPLACE }
     val nothing = fresh + swapped == 0
     fun add() {
+        if (adding) return
         adding = true; problem = null
         lasting.launch {
             try {

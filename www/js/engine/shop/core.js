@@ -75,12 +75,14 @@ export class GroceryCore {
     this.state = prev[1]; this.save(this.state);
     return true;
   }
-  live() {
+  /** The list in the order of the shop, what is in the cart last. What is in [settling] keeps its place, although it is ticked. */
+  live(settling = new Set()) {
+    const last = (l) => l.checked && !settling.has(l.key);
     const rank = (a) => this.state.aisleRank[a] ?? Infinity;
     const std = (a) => { const i = N.standardAisles.indexOf(a); return i < 0 ? N.standardAisles.length : i; };
     const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
     return Object.values(this.state.lines).filter((l) => !l.trashed).sort((a, b) =>
-      cmp(a.checked, b.checked) || cmp(rank(a.aisle), rank(b.aisle)) || cmp(std(a.aisle), std(b.aisle)) || cmp(a.aisle, b.aisle) || cmp(a.label.toLowerCase(), b.label.toLowerCase()));
+      cmp(last(a), last(b)) || cmp(rank(a.aisle), rank(b.aisle)) || cmp(std(a.aisle), std(b.aisle)) || cmp(a.aisle, b.aisle) || cmp(a.label.toLowerCase(), b.label.toLowerCase()));
   }
   add(inputs, source = 'Manual') {
     return this.update('Add / merge', (st) => {

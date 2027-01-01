@@ -64,6 +64,7 @@ fun PaperSheet(title: String?, onDismiss: () -> Unit, state: SheetState, subtitl
         onDismiss, Modifier.padding(top = clock + 10.dp), sheetState = state, containerColor = p.card, contentColor = p.ink, shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(p.rule.copy(alpha = 0.6f)).clearAndSetSemantics { }) } },
     ) {
+        NotTappedTwice()
         Column(Modifier.namedForTests().fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (title != null) SectionHeading(title, size = 22.sp)
             if (subtitle != null) Text(subtitle, color = p.soft, fontSize = 15.sp, lineHeight = 21.sp)

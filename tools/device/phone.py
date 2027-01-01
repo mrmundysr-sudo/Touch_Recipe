@@ -121,8 +121,8 @@ class Phone:
             time.sleep(0.4 * SLOW)
 
     # ---- touching
-    def at(self, x, y):
-        self.eyes.ask(f"tap {int(x)} {int(y)}")
+    def at(self, x, y, how="tap"):
+        self.eyes.ask(f"{how} {int(x)} {int(y)}")
         time.sleep(0.5 * SLOW)
 
     def press(self, x, y):
@@ -135,7 +135,15 @@ class Phone:
         bar = [n.box for n in nodes if n.get("resource-id") == "pinned-bar"]
         return bar[0][1] if bar and node.get("bar") != "true" else self.h
 
-    def tap(self, what, seconds=25, nth=0):
+    def twice(self, what):
+        """The way many people tap: twice, quickly, wherever that second tap may land."""
+        return self.tap(what, how="twice")
+
+    def onward(self, what):
+        """Taps it and scrolls on from there in one go."""
+        return self.tap(what, how="onward")
+
+    def tap(self, what, seconds=25, nth=0, how="tap"):
         end = time.time() + seconds * SLOW
         while True:
             nodes = self.nodes(); found = self.find(what, nodes)
@@ -143,7 +151,7 @@ class Phone:
                 l, t, r, b = found[nth].box
                 t, b = max(t, 0), min(b, self.floor(nodes, found[nth]))
                 if b - t >= 8 and t < self.h - 12:
-                    self.at((l + r) / 2, (t + b) / 2)
+                    self.at((l + r) / 2, (t + b) / 2, how)
                     return found[nth]
             if time.time() > end:
                 self.shot("missing")

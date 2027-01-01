@@ -32,6 +32,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -53,6 +54,7 @@ import com.mundymorning.touchrecipe.data.Repository.CookSession
 import com.mundymorning.touchrecipe.data.TimerAlarm
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.ui.art.*
+import com.mundymorning.touchrecipe.ui.components.AlertDialog
 import com.mundymorning.touchrecipe.ui.components.*
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
@@ -112,7 +114,7 @@ class CookViewModel(private val c: AppContainer, val id: String, private val ask
     fun jump(i: Int) = update { x -> x.copy(index = i.coerceIn(0, x.steps.lastIndex)) }
     fun startPause(step: Int): CookTimer? {
         var out: CookTimer? = null
-        update { x -> val t = x.timerOf(step).let { if (it.running) it.pause(now) else it.start(now) }; out = t; x.with(step, t) }
+        update { x -> val t = x.timerOf(step).pressed(now); out = t; x.with(step, t) }
         return out
     }
     fun reset(step: Int) = update { it.with(step, it.timerOf(step).reset()) }
@@ -230,6 +232,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> notifExplain?.let { startNow(it) }; notifExplain = null }
     var asking by remember { mutableStateOf(false) }
     fun pressTimer(step: Int) {
+        SecondTap.moved()   // "Start" says "Pause" now, and the other way round
         val t = vm.ui.value?.timerOf(step) ?: return
         KitchenBell.stop()
         if (!t.configured) { editTimer = step; return }
@@ -269,7 +272,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
     }
     fun jumpTo(i: Int) {
         val from = u.index; if (i == from) return
-        vm.jump(i)
+        SecondTap.moved(); vm.jump(i)
         if (kotlin.math.abs(i - from) > 1) note = CookNote("Moved to step ${i + 1}.", "Undo") { vm.jump(from) }   // a wet sleeve on the list is one tap to put right
     }
 
@@ -283,13 +286,13 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
                     StepTextArea(stepWords, au.range, au.speech != "idle" && !au.rangeSupported, Modifier.weight(1f).fillMaxWidth())
                     if (factor != 1.0 && StepNeeds.namesAmounts(u.step.text)) Text(if (largeText) "Written for ${u.recipe.servings}, not ${u.servings}" else "Amounts in these words are for ${u.recipe.servings}. The list below is for ${u.servings}.", Modifier.padding(horizontal = 12.dp).padding(bottom = 5.dp).testTag("amounts-note"), color = paperNow.accent, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
-                CookAudioBar(au, onPlayPause = { audio.playPause() }, onRepeat = { audio.repeat() }, onVoices = { chooser = audio.voices() }, onToggleVoice = { toggleVoice() }, onDismiss = { audio.dismissMessage() }, compact = compact,
+                CookAudioBar(au, onPlayPause = { SecondTap.moved(); audio.playPause() }, onRepeat = { audio.repeat() }, onVoices = { chooser = audio.voices() }, onToggleVoice = { SecondTap.moved(); toggleVoice() }, onDismiss = { audio.dismissMessage() }, compact = compact,
                     lead = if (!lean) null else { { TimerInRow(u, { clock.longValue }, { pressTimer(it) }, { editTimer = it }) } })
             }
             if (!largeText) note?.let { n -> NoteRow(n) { note = null } }
             if (lean) OtherTimers(u, { clock.longValue }) { jumpTo(it) }
             else TimerRow(u, { clock.longValue }, compact, onPress = { pressTimer(it) }, onChange = { editTimer = it }, onOpenStep = { jumpTo(it) })
-            val last = u.index >= u.steps.lastIndex
+            val last = u.index >= u.steps.lastIndex; MovesWith(last)   // where "Next step" was, it says "Finish cooking" now
             if (largeText) Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 // one line, so the step above keeps its room: an arrow back, and the words for going on
                 ArtButton("prev", "", Modifier.width(76.dp).fillMaxHeight(), description = "Previous step", hint = "Returns to the prior direction", enabled = u.index > 0, icon = Glyph.Back, onClick = { vm.prev() })
@@ -396,7 +399,8 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
             confirmButton = { TextButton({ quiet(); vm.reset(step) }, Modifier.testTag("timer-ok")) { Text("OK") } },
             dismissButton = { TextButton({ quiet(); setAlarm(step, vm.more(step, 60)) }, Modifier.testTag("timer-more")) { Text("1 more minute") } })
     }
-    if (asking) AlertDialog(onDismissRequest = { asking = false; notifExplain = null }, title = { Text("Timer alerts") },
+    // a tap beside it does not answer it: the second of two quick taps on the timer would have closed it again, and nothing had started
+    if (asking) AlertDialog(onDismissRequest = { asking = false; notifExplain = null }, properties = DialogProperties(dismissOnClickOutside = false), title = { Text("Timer alerts") },
         text = { Text("Touch Recipe can ring when a timer finishes, even if the screen is off or you switch apps. Android will ask for permission to show notifications. You can also keep going without it; the timer still rings while this screen is open.") },
         confirmButton = { TextButton({ asking = false; c.prefs.notifAsked = true; permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Continue") } },
         dismissButton = { TextButton({ asking = false; c.prefs.notifAsked = true; notifExplain?.let { startNow(it) }; notifExplain = null }) { Text("Not now") } })

@@ -7,12 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import com.mundymorning.touchrecipe.ui.components.NotTappedTwice
 import com.mundymorning.touchrecipe.ui.components.namedForTests
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +36,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mundymorning.touchrecipe.core.image.Pt
 import com.mundymorning.touchrecipe.core.image.Quad
+import com.mundymorning.touchrecipe.ui.components.toggleable
 import kotlin.math.roundToInt
 
 /** Moves corner [i] of a four-cornered outline. In [rectangle] mode the two neighbouring corners follow, so the outline stays upright. */
@@ -64,6 +65,7 @@ fun CropDialog(
     var sharpen by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        NotTappedTwice()
         Surface(Modifier.namedForTests().fillMaxSize().semantics { paneTitle = title }.testTag("crop-tool"), color = Color(0xFF2A2118)) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)

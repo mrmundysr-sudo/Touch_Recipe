@@ -55,10 +55,10 @@ private fun Recipe.named() = title.trim().ifEmpty { "Untitled recipe" }
 /** The shelf of cookbooks. While it is empty it shows what a book of one's own recipes would look like. */
 @Composable
 fun CookbooksScreen(c: AppContainer, nav: NavController) {
-    val p = paperNow; val scope = rememberCoroutineScope()
+    val p = paperNow; val once = rememberOnce()
     val books by remember { c.repo.cookbooks() }.collectAsState(null); val recipes by remember { c.repo.recipes() }.collectAsState(null)
     var starting by remember { mutableStateOf(false) }; var choosing by remember { mutableStateOf(false) }; var chosen by remember { mutableStateOf(setOf<String>()) }
-    fun begin(picked: List<Recipe>, title: String) { scope.launch { val b = c.repo.saveCookbook(BookMaker.draft(picked, title)); withContext(Dispatchers.Main.immediate) { starting = false; choosing = false; chosen = emptySet(); nav.navigate(Routes.cookbook(b.id)) } } }
+    fun begin(picked: List<Recipe>, title: String) = once { val b = c.repo.saveCookbook(BookMaker.draft(picked, title)); withContext(Dispatchers.Main.immediate) { starting = false; choosing = false; chosen = emptySet(); nav.navigate(Routes.cookbook(b.id)) } }
     val all = recipes.orEmpty()
     BackHandler(choosing) { choosing = false }
     if (choosing) { ChooseRecipes(c, all, chosen, { chosen = it }, { choosing = false }, "Choose recipes", "They stay in your collection as well.", "Make the book") { begin(all.filter { it.id in chosen }, BookMaker.titleFor(BookMaker.From.ALL, c.prefs.senderName)) }; return }
@@ -238,7 +238,7 @@ fun CookbookScreen(c: AppContainer, nav: NavController, id: String) {
 /** Things in an order, each with an arrow up and an arrow down. */
 @Composable
 fun OrderSheet(title: String, things: List<Pair<String, String>>, onDismiss: () -> Unit, sort: (() -> Unit)? = null, onOrder: (List<String>) -> Unit) = PaperSheet(title, onDismiss) {
-    val p = paperNow; val ids = things.map { it.first }
+    val p = paperNow; val ids = things.map { it.first }; MovesWith(ids)
     Column(Modifier.fillMaxWidth().testTag("order")) {
         things.forEachIndexed { i, (id, name) ->
             Row(Modifier.fillMaxWidth().ruled(p.line).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -255,13 +255,13 @@ fun OrderSheet(title: String, things: List<Pair<String, String>>, onDismiss: () 
 /** From a recipe: put it in a book. */
 @Composable
 fun PutInBookSheet(c: AppContainer, r: Recipe, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
-    val scope = rememberCoroutineScope(); val books by remember { c.repo.cookbooks() }.collectAsState(null)
+    val scope = rememberCoroutineScope(); val once = rememberOnce(); val books by remember { c.repo.cookbooks() }.collectAsState(null)
     val shelf = books.orEmpty()
     PaperSheet("Put it in a cookbook", onDismiss, r.named()) {
         shelf.forEach { b ->
             val inside = r.id in b.recipeIds
             SheetAction(if (inside) Glyph.Check else Glyph.Book, b.title.ifBlank { "Our Family Cookbook" }, { if (inside) { onDismiss(); onOpen(b.id) } else scope.launch { val by = c.repo.recipes().first().associateBy { it.id }; c.repo.editCookbook(b.id) { BookMaker.add(it, listOf(r), by) } } }, Modifier.testTag("put-in:${b.id}"), if (inside) "It is in this book. Tap to open it." else count(b.recipeIds.size, "recipe"))
         }
-        SheetAction(Glyph.Plus, "Start a new cookbook with it", { scope.launch { val b = c.repo.saveCookbook(BookMaker.draft(listOf(r), BookMaker.titleFor(BookMaker.From.ALL, c.prefs.senderName))); withContext(Dispatchers.Main.immediate) { onDismiss(); onOpen(b.id) } } }, Modifier.testTag("put-in-new"))
+        SheetAction(Glyph.Plus, "Start a new cookbook with it", { once { val b = c.repo.saveCookbook(BookMaker.draft(listOf(r), BookMaker.titleFor(BookMaker.From.ALL, c.prefs.senderName))); withContext(Dispatchers.Main.immediate) { onDismiss(); onOpen(b.id) } } }, Modifier.testTag("put-in-new"))
     }
 }

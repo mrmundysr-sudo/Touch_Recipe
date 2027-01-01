@@ -112,7 +112,7 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
     val notes = written?.takeIf { ready }?.second.orEmpty()
     val recipes = remember(recipeList) { recipeList.orEmpty().associateBy { it.id } }
     val slots by c.prefs.planSlots.collectAsState()
-    val scope = rememberLastingScope(); val snack = LocalSnack.current; val context = LocalContext.current
+    val scope = rememberLastingScope(); val once = rememberOnce(scope); val snack = LocalSnack.current; val context = LocalContext.current
     var sheet by remember { mutableStateOf<PlanSheet?>(null) }
     var month by remember { mutableStateOf<YearMonth?>(null) }
     var shopped by remember(week) { mutableStateOf(c.prefs.shoppedPlan(week.toString())) }
@@ -125,8 +125,10 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
     val places = remember(week) { days.associateWith { BringIntoViewRequester() } }
     LaunchedEffect(showDay, month, week) {
         val d = showDay ?: return@LaunchedEffect
-        if (month == null && d in places) { unfolded = unfolded + d; withFrameNanos { }; withFrameNanos { }; places.getValue(d).bringIntoView(); showDay = null }
+        if (month == null && d in places) { SecondTap.moved(); unfolded = unfolded + d; withFrameNanos { }; withFrameNanos { }; places.getValue(d).bringIntoView(); showDay = null }
     }
+
+    MovesWith(listOf(entries.size, unfolded, month == null))
 
     fun shop(chosen: Set<LocalDate>? = null) {
         scope.launch {
@@ -159,7 +161,7 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
                     if (m != null) {
                         MonthSheet(c, m, firstDay, week, today, recipes.takeIf { recipeList != null }) { day -> showDay = day; month = null; c.selectedWeek.value = Planner.weekStart(day, firstDay) }
                     } else {
-                        if (ready && entries.isEmpty()) StartWithIdeas(recipes.isNotEmpty(), { sheet = PlanSheet.AutoFill }) { scope.launch { copyWeek(c, snack, week.minusWeeks(1), week, "Last week has nothing planned.") } }
+                        if (ready && entries.isEmpty()) StartWithIdeas(recipes.isNotEmpty(), { sheet = PlanSheet.AutoFill }) { once { val added = c.repo.copyWeek(week.minusWeeks(1), week); scope.launch { tellCopied(c, snack, added, "Last week has nothing planned.") } } }
                         days.forEachIndexed { i, date ->
                             val mine = entries.filter { it.date == date.toString() }; val note = notes.firstOrNull { it.date == date.toString() }
                             val place = Modifier.bringIntoViewRequester(places.getValue(date))
@@ -201,8 +203,8 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
 }
 
 /** Adds another week's plan to this one, with undo. */
-internal suspend fun copyWeek(c: AppContainer, snack: SnackbarHostState, from: LocalDate, to: LocalDate, nothing: String) {
-    val added = c.repo.copyWeek(from, to)
+internal suspend fun copyWeek(c: AppContainer, snack: SnackbarHostState, from: LocalDate, to: LocalDate, nothing: String) = tellCopied(c, snack, c.repo.copyWeek(from, to), nothing)
+private suspend fun tellCopied(c: AppContainer, snack: SnackbarHostState, added: List<MealEntry>, nothing: String) {
     if (added.isEmpty()) snack.say(nothing) else snack.undoable("Copied ${count(added.size, "dish", "dishes")}") { c.repo.removeMeals(added) }
 }
 

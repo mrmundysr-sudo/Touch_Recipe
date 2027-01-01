@@ -15,7 +15,7 @@
 
 ## Putting it on a phone
 
-1. Get the file onto the phone, from the chat, by Quick Share or by cable, and tap it. Until January 7 it also lies on GitHub, at the bottom of [this page](@@WALKURL@@), for whoever is signed in there. It comes as a ZIP file, which has to be opened first.
+1. Get the file onto the phone, from the chat, by Quick Share or by cable, and tap it. Until January 8 it also lies on GitHub, at the bottom of [this page](@@WALKURL@@), for whoever is signed in there. It comes as a ZIP file, which has to be opened first.
 2. Android asks whether this source may install apps. Allow it for the app you opened the file with.
 3. Android may add that it does not know this app. That is normal for a file that does not come from the Play Store.
 4. The new icon says **Recipe Preview**.
@@ -76,12 +76,13 @@ A script used the app the way a person does: it looked at the screen, tapped, ty
 | Cooking | Step by step with a timer; leaving the app, having it closed by Android and coming back to the same step; finishing |
 | Planning and groceries | The week's dinners, a dessert for another day, shopping for the week; every amount on the list compared with the recipes; ticking off and undo |
 | Bringing in | A recipe shared from another app; one by its web address; words picked from a page in the app's browser; one typed by hand and interrupted |
-| Scanning | A photographed typed card read and saved; a PDF with two columns; a PDF that is only a picture of a page; of each five lines and the name compared word for word; a text with two recipes, of which the second is taken with one tap |
+| Scanning | A photographed typed card read and saved; a PDF with two columns; a PDF that is only a picture of a page; of each five lines and the name compared word for word, with the PDFs the times and the servings too; a text with two recipes, of which the second is taken with one tap |
 | Websites | Eight well-known recipe sites by their address |
 | Keeping safe | A backup through Android's own file picker; a folder for the daily backup |
 | Sharing | Sending through Android's share sheet; receiving a file with a new and a changed recipe; opening a file from the Files app |
 | Printing | The pages of a recipe, Android's print dialog, the family cookbook |
 | Drawer | Every page opens; the dark theme |
+| Tapping twice | A recipe, its menu, Settings, the planner and "Delete everything", each opened with two quick taps: the same page as with one, and nothing on it touched. A tick and a kitchen timer stay as the first tap left them. Scrolling right after a tap is not held up |
 | Bell | A timer with the app closed, with the phone in deep sleep, and behind another app; a timer that lives through a restart of the phone |
 | New phone | Android's own backup, then the app removed and installed again: recipes, pictures and settings are back |
 | Moving from 1.5.1 | The untouched 1.5.1 saves its backup, this version beside it brings it in, and both are compared line by line |

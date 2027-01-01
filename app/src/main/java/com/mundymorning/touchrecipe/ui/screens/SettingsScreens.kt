@@ -304,7 +304,7 @@ private val TOPICS = listOf(
 @Composable
 fun HelpScreen(c: AppContainer, nav: NavController) {
     val p = paperNow; val snack = LocalSnack.current; val scope = rememberLastingScope(); val still = LocalReducedMotion.current
-    var open by rememberSaveable { mutableIntStateOf(0) }
+    var open by rememberSaveable { mutableIntStateOf(0) }; MovesWith(open)
     UtilityPage("Help", { nav.goBackOr(Routes.DRAWER) }) {
         PaperGroup(null, gap = 0.dp) {
             TOPICS.forEachIndexed { i, t ->

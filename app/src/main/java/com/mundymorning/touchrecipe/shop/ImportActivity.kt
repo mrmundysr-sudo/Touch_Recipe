@@ -14,6 +14,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.*
+import com.mundymorning.touchrecipe.ui.components.withoutSecondTaps
 import org.json.JSONObject
 
 /** Untrusted HTTPS pages never get a native JS bridge or direct access to the list database. */
@@ -37,7 +38,7 @@ class ImportActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState);window.withoutSecondTaps()
         ShopLook.onBack(this) { back() }
         ui=Ui(this)
         val box=ui.column()

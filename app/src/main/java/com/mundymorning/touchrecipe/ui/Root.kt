@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -32,6 +33,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.ui.components.MessageSlip
+import com.mundymorning.touchrecipe.ui.components.SecondTap
 import com.mundymorning.touchrecipe.ui.components.namedForTests
 import com.mundymorning.touchrecipe.data.MotionPref
 import com.mundymorning.touchrecipe.ui.art.GlowController
@@ -108,6 +110,7 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
     val reduced = motion == MotionPref.REDUCED || systemReducedMotion(context)
     val snack = remember { SnackbarHostState() }
     val nav = rememberNavController()
+    DisposableEffect(nav) { val turned = NavController.OnDestinationChangedListener { _, _, _ -> SecondTap.moved() }; nav.addOnDestinationChangedListener(turned); onDispose { nav.removeOnDestinationChangedListener(turned) } }
     val share by c.pendingShare.collectAsState()
 
     LaunchedEffect(share) {

@@ -164,13 +164,13 @@ export class Repository {
   async deletedRecipes() { return (await this._read([...this._kept].filter((id) => id.startsWith('D|')))).sort((a, b) => b.at - a.at); }
   /** Makes an earlier version the current one. What is there now becomes an earlier version, so this can always be undone the same way. */
   async returnTo(keptId) {
-    const [k] = await this._read([keptId]), now = k && this.recipe(k.recipeId); if (!now) return null;
+    const [k] = await this._read([keptId]), now = k && this._kept.has(keptId) && this.recipe(k.recipeId); if (!now) return null;
     const saved = await this.saveRecipe({ ...k.recipe, id: now.id, favorite: now.favorite, rating: now.rating, categoryIds: now.categoryIds }); this._forget([keptId]); this._changed();
     return saved;
   }
   /** Brings a deleted recipe back with its places on the meal plan. If a recipe with the same id is here again, it comes back beside it, never over it. */
   async bringBack(keptId) {
-    const [k] = await this._read([keptId]); if (!k) return null;
+    const [k] = await this._read([keptId]); if (!k || !this._kept.has(keptId)) return null;   // tapped twice, the first one has brought it back meanwhile
     const taken = !!this.recipe(k.recipeId), r = taken ? { ...k.recipe, id: newId(), title: `${k.recipe.title} (brought back)` } : { ...k.recipe, id: k.recipeId };
     this.state.recipes[r.id] = r; for (const m of k.extra?.meals ?? []) { const e = taken ? { ...m, id: newId(), recipeId: r.id } : m; this.state.meals[e.id] = e; }
     this._forget([keptId]); this._changed(); return r;

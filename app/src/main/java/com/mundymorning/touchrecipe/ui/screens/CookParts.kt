@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -35,6 +34,7 @@ import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.PaperSheet
 import com.mundymorning.touchrecipe.ui.components.SheetAction
+import com.mundymorning.touchrecipe.ui.components.toggleable
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos

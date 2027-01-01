@@ -22,14 +22,19 @@ data class CookTimer(
     }
 
     fun pause(nowMs: Long): CookTimer = if (endAtMs == null) this else copy(remainingMs = remaining(nowMs), endAtMs = null)
+    /** What the one button does: it starts, and it pauses. The second of two quick taps does not stop what the first one has just started. */
+    fun pressed(nowMs: Long): CookTimer = if (!running) start(nowMs) else if (remainingMs - remaining(nowMs) in 0 until DOUBLE_TAP_MS) this else pause(nowMs)
     /** A little longer. One that already rang starts again with just the extra time. */
     fun plus(ms: Long, nowMs: Long): CookTimer = remaining(nowMs).let { left ->
-        if (left == 0L) CookTimer(ms, ms, nowMs + ms) else copy(totalMs = totalMs + ms, remainingMs = left + ms, endAtMs = if (endAtMs == null) null else nowMs + left + ms)
+        if (left == 0L) CookTimer(ms, ms, nowMs + ms) else copy(totalMs = totalMs + ms, remainingMs = remainingMs + ms, endAtMs = if (endAtMs == null) null else nowMs + left + ms)
     }
     fun reset(): CookTimer = copy(remainingMs = totalMs, endAtMs = null)
     fun withDuration(seconds: Int?): CookTimer = if (seconds == null || seconds <= 0) CookTimer() else CookTimer(seconds * 1000L, seconds * 1000L, null)
 
     companion object {
+        /** Two taps this close belong together: many people tap twice. */
+        const val DOUBLE_TAP_MS = 600L
+
         fun format(ms: Long): String {
             val total = (ms + 999) / 1000
             val h = total / 3600

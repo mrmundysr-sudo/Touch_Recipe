@@ -6,7 +6,6 @@ import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.shop.openShopping
 import com.mundymorning.touchrecipe.shop.RecipeShopping
 import androidx.compose.foundation.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -50,6 +49,7 @@ import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.core.units.MeasureSystem
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.*
+import com.mundymorning.touchrecipe.ui.components.toggleable
 import com.mundymorning.touchrecipe.ui.theme.BodyFont
 import com.mundymorning.touchrecipe.ui.theme.CalmLines
 import com.mundymorning.touchrecipe.ui.theme.DisplayFont
@@ -272,7 +272,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                 RecipeName(r.title, 17.sp, 21.sp, 1, Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { alpha = name }.clearAndSetSemantics { })
                 SealButton(Glyph.More, "More options", { sheet = DetailSheet.MENU }, Modifier.testTag("detail-more"))
                 Spacer(Modifier.width(9.dp))
-                ArtButton("favorite", "Favorite", round = true, icon = if (r.favorite) Glyph.HeartFull else Glyph.Heart, tint = p.accent, hint = "Toggles favorite", iconModifier = Modifier.testTag("heart-glyph:${if (r.favorite) "on" else "off"}"), onClick = { vm.toggleFavorite() })
+                ArtButton("favorite", "Favorite", round = true, icon = if (r.favorite) Glyph.HeartFull else Glyph.Heart, tint = p.accent, hint = "Toggles favorite", iconModifier = Modifier.testTag("heart-glyph:${if (r.favorite) "on" else "off"}"), onClick = { SecondTap.moved(); vm.toggleFavorite() })
             }
         }
     }

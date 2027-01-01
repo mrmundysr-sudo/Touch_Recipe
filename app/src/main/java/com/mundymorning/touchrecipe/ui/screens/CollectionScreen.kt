@@ -304,7 +304,7 @@ private fun SmallFact(icon: androidx.compose.ui.graphics.vector.ImageVector, tex
 @Composable
 private fun HeartButton(r: Recipe, onFavorite: () -> Unit, modifier: Modifier = Modifier, drawn: Boolean = true) {
     Box(
-        modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = if (r.favorite) "Remove from favorites" else "Add to favorites", role = Role.Button, onClick = onFavorite)
+        modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = if (r.favorite) "Remove from favorites" else "Add to favorites", role = Role.Button, onClick = { SecondTap.moved(); onFavorite() })
             .semantics { contentDescription = if (r.favorite) "Favorite, on" else "Favorite, off"; toggleableState = if (r.favorite) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }
             .testTag("favorite:${r.id}"),
         contentAlignment = Alignment.Center,
