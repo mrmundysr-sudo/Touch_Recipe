@@ -175,7 +175,7 @@ class PaperDetailsTest {
         start(); val dp = ctx.resources.displayMetrics.density; open(); rule.tapArt("cook"); rule.assertPage("Cook Mode: Spaghetti al Pomodoro"); rule.waitTag("timer-button")
         assertTrue("the timer's button is ${boundsOf("timer-button").height / dp} dp high", boundsOf("timer-button").height <= 56 * dp); rule.onNodeWithText("Start timer").assertIsDisplayed()
         rule.tapArt("back"); rule.tapArt("back"); rule.backChip(); rule.assertPage("Kitchen Hub"); rule.runOnIdle { runBlocking<Unit> { c.repo.addMeals(listOf(MealEntry(c.selectedWeek.value.plusDays(1).toString(), slot = MealSlot.LUNCH.name, title = "Soup and bread"))) } }
-        rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.waitTag("planner-list"); rule.onNodeWithTag("planner-list").performScrollToNode(hasTestTag("add:1:DINNER")); rule.waitForIdle()
+        rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.waitTag("add:1:DINNER"); rule.onNodeWithTag("planner-list").performScrollToNode(hasTestTag("add:1:DINNER")); rule.waitForIdle()
         assertEquals("breakfast, lunch and dinner side by side", 1, listOf("BREAKFAST", "LUNCH", "DINNER").map { boundsOf("add:1:$it").top.toInt() }.distinct().size); rule.shot("page_planner_360")
     }
 

@@ -38,6 +38,7 @@ import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -254,12 +255,12 @@ fun OrderSheet(title: String, things: List<Pair<String, String>>, onDismiss: () 
 /** From a recipe: put it in a book. */
 @Composable
 fun PutInBookSheet(c: AppContainer, r: Recipe, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
-    val scope = rememberCoroutineScope(); val books by remember { c.repo.cookbooks() }.collectAsState(null); val library by remember { c.repo.recipes() }.collectAsState(emptyList())
+    val scope = rememberCoroutineScope(); val books by remember { c.repo.cookbooks() }.collectAsState(null)
     val shelf = books.orEmpty()
     PaperSheet("Put it in a cookbook", onDismiss, r.named()) {
         shelf.forEach { b ->
             val inside = r.id in b.recipeIds
-            SheetAction(if (inside) Glyph.Check else Glyph.Book, b.title.ifBlank { "Our Family Cookbook" }, { if (inside) { onDismiss(); onOpen(b.id) } else scope.launch { c.repo.editCookbook(b.id) { BookMaker.add(it, listOf(r), library.associateBy { x -> x.id }) } } }, Modifier.testTag("put-in:${b.id}"), if (inside) "It is in this book. Tap to open it." else count(b.recipeIds.size, "recipe"))
+            SheetAction(if (inside) Glyph.Check else Glyph.Book, b.title.ifBlank { "Our Family Cookbook" }, { if (inside) { onDismiss(); onOpen(b.id) } else scope.launch { val by = c.repo.recipes().first().associateBy { it.id }; c.repo.editCookbook(b.id) { BookMaker.add(it, listOf(r), by) } } }, Modifier.testTag("put-in:${b.id}"), if (inside) "It is in this book. Tap to open it." else count(b.recipeIds.size, "recipe"))
         }
         SheetAction(Glyph.Plus, "Start a new cookbook with it", { scope.launch { val b = c.repo.saveCookbook(BookMaker.draft(listOf(r), BookMaker.titleFor(BookMaker.From.ALL, c.prefs.senderName))); withContext(Dispatchers.Main.immediate) { onDismiss(); onOpen(b.id) } } }, Modifier.testTag("put-in-new"))
     }

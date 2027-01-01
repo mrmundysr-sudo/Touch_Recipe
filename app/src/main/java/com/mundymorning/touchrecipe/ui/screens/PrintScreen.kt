@@ -32,13 +32,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun PrintShareScreen(c: AppContainer, nav: NavController) {
     val p = paperNow; val context = LocalContext.current; val scope = rememberCoroutineScope()
-    val recipes by remember { c.repo.recipes() }.collectAsState(initial = emptyList()); val books by remember { c.repo.cookbooks() }.collectAsState(initial = emptyList()); val week by c.selectedWeek.collectAsState()
+    // null while they are being read
+    val library by remember { c.repo.recipes() }.collectAsState(initial = null); val shelf by remember { c.repo.cookbooks() }.collectAsState(initial = null); val week by c.selectedWeek.collectAsState()
+    val recipes = library.orEmpty(); val books = shelf.orEmpty()
     var find by remember { mutableStateOf("") }
     val openShared = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) c.pendingRecipeFile.value = u }
     UtilityPage("Print & Share", { nav.goBackOr(Routes.DRAWER) }, corner = "rosemary", cornerWidth = 60.dp) {
         PaperGroup("A family cookbook") {
             Words("Your recipes as a real book: a cover, a dedication, chapters, and the stories and photographs that go with them.")
-            PaintedButton(when (books.size) { 0 -> "Make a cookbook"; 1 -> "Open your cookbook"; else -> "Your ${books.size} cookbooks" }, { nav.navigate(books.singleOrNull()?.let { Routes.cookbook(it.id) } ?: Routes.COOKBOOKS) }, Modifier.fillMaxWidth().testTag("cookbooks"), icon = Glyph.Book)
+            PaintedButton(when (books.size) { 0 -> "Make a cookbook"; 1 -> "Open your cookbook"; else -> "Your ${books.size} cookbooks" }, { nav.navigate(books.singleOrNull()?.let { Routes.cookbook(it.id) } ?: Routes.COOKBOOKS) }, Modifier.fillMaxWidth().onceKnown(shelf != null).testTag("cookbooks"), icon = Glyph.Book, enabled = shelf != null)
             if (books.size == 1) InkLink("All cookbooks", { nav.navigate(Routes.COOKBOOKS) }, Modifier.testTag("cookbooks-all"))
         }
         PaperGroup("To the family") {
@@ -47,7 +49,7 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
             PaintedButton("Open recipes someone sent", { openShared.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth().testTag("open-shared"), Tone.PAPER, Glyph.Folder)
         }
         PaperGroup("A recipe on paper", note = "On letter paper, A4 or a card for the recipe box.", gap = 4.dp) {
-            if (recipes.isEmpty()) Words("Save a recipe first. Then you can print it here, or keep it as a PDF.", soft = true)
+            if (library?.isEmpty() == true) Words("Save a recipe first. Then you can print it here, or keep it as a PDF.", soft = true)
             if (recipes.size > 8) SearchField(find, { find = it }, "Which recipe?", Modifier.padding(bottom = 6.dp), "print-find")
             val list = SearchWords.of(find).let { words -> recipes.filter { SearchWords.allIn(it.searchText, words) } }.sortedBy { it.title.lowercase() }
             list.take(if (find.isBlank() && recipes.size > 8) 6 else 40).forEachIndexed { i, r ->
@@ -61,7 +63,7 @@ fun PrintShareScreen(c: AppContainer, nav: NavController) {
             if (find.isNotBlank() && list.isEmpty()) Words("No recipe with “${find.trim()}”.", soft = true)
         }
         PaperGroup("The week’s meals", note = Planner.rangeLabel(week)) {
-            PrintOrShare("meal plan", { nav.navigate(Routes.pages(Paper.WEEK)) }) { scope.launch { shareText(context, "Meal plan", Meals.planText(week, c.repo.mealsFor(week, week.plusDays(6)), c.repo.notes(week, week.plusDays(6)).first(), recipes.associateBy { it.id })) } }
+            PrintOrShare("meal plan", { nav.navigate(Routes.pages(Paper.WEEK)) }) { scope.launch { shareText(context, "Meal plan", Meals.planText(week, c.repo.mealsFor(week, week.plusDays(6)), c.repo.notes(week, week.plusDays(6)).first(), c.repo.recipes().first().associateBy { it.id })) } }
         }
         PaperGroup("The grocery list") {
             PrintOrShare("grocery list", { nav.navigate(Routes.pages(Paper.GROCERIES)) }) { scope.launch { c.migrateEarlierList(); shareText(context, "Grocery list", Suggest.shareText(c.shoppingList().live())) } }

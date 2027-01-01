@@ -126,7 +126,7 @@ class DrawerTest {
             k.shoppingList().add(com.mundymorning.touchrecipe.shop.Parse.quick("12 eggs, milk"))
         }
         val now = runBlocking { com.mundymorning.touchrecipe.ui.screens.KitchenNow.look(k) }
-        assertEquals(today, now.today); assertEquals(setOf("r1", "r2"), now.recipes.map { it.id }.toSet()); assertEquals(listOf("r2"), now.meals.map { it.recipeId }); assertEquals(2, now.toBuy); assertEquals(2, now.unsaved); assertNull(now.cooking)
+        assertEquals(today, now.today); assertEquals(setOf("r1", "r2"), now.recipes.map { it.id }.toSet()); assertEquals(listOf("r2"), now.meals.map { it.recipeId }); assertEquals(2, now.toBuy); assertNull(now.cooking)
         assertTrue(now.isFresh(today)); assertFalse("never yesterday's kitchen", now.isFresh(today.plusDays(1)))
         c = k; rule.setContent { TouchRecipeRoot(k) }; rule.assertPage("Kitchen Hub"); rule.waitText("Lemon Cake", substring = true); assertNull("used once, then the kitchen looks for itself", k.kitchen)
         runBlocking { k.repo.deleteRecipe("r2") }; rule.waitUntil(20000) { rule.onAllNodesWithText("Lemon Cake", substring = true).fetchSemanticsNodes().isEmpty() }

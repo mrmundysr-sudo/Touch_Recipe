@@ -98,7 +98,7 @@ private fun fridgePrint(c: AppContainer, recipes: List<Recipe>, today: LocalDate
  * All that the kitchen shows of this family's day, so the page opens complete: the dish on the Rolodex, the planned days, the photograph
  * on the fridge, the tag on the bag. Without it the kitchen would open empty and fill up piece by piece, and be painted anew for each.
  */
-internal class KitchenNow(val today: LocalDate, val recipes: List<Recipe>, val cooking: Repository.CookSession?, val meals: List<MealEntry>, val toBuy: Int, val books: Int, val unsaved: Int) {
+internal class KitchenNow(val today: LocalDate, val recipes: List<Recipe>, val cooking: Repository.CookSession?, val meals: List<MealEntry>, val toBuy: Int, val books: Int) {
     private val at = android.os.SystemClock.elapsedRealtime()
     /** Only for the opening it was read for: a minute later the family may have cooked, shopped or deleted something. */
     fun isFresh(day: LocalDate) = today == day && android.os.SystemClock.elapsedRealtime() - at < 4000
@@ -108,13 +108,16 @@ internal class KitchenNow(val today: LocalDate, val recipes: List<Recipe>, val c
             val all = c.repo.recipes().first(); val meals = c.repo.mealsFor(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()))
             Counter.dishOfTheDay(today, all, meals)?.photo?.let { warmPhoto(c.photos, it, DISH_EDGE) }
             if (c.prefs.fridgePhoto.value) fridgePrint(c, all, today)?.let { warmPhoto(c.photos, it.file, PRINT_EDGE) }
-            KitchenNow(today, all, c.repo.activeCookSession(), meals, stillToBuy(c), c.repo.cookbooks().first().size, c.repo.recipesChangedSince(c.prefs.lastBackup.value.at).first())
+            KitchenNow(today, all, c.repo.activeCookSession(), meals, stillToBuy(c), c.repo.cookbooks().first().size)
         }
         fun stillToBuy(c: AppContainer): Int = runCatching { c.shoppingList().live().count { !it.checked && !it.allHave() } }.getOrDefault(0)
         const val DISH_EDGE = 700
         const val PRINT_EDGE = 480
     }
 }
+
+/** What lies on the stove, once somebody has looked: [session] is null when nothing does. */
+private data class Stove(val session: Repository.CookSession?)
 
 /** Home: the kitchen, with what this family's own day adds to it. */
 @Composable
@@ -128,27 +131,28 @@ fun HubScreen(c: AppContainer, nav: NavController) {
     val today = now.toLocalDate()
     val first = remember { StartClock.mark("hub"); c.kitchen.also { c.kitchen = null }?.takeIf { it.isFresh(today) } }
 
+    // All of these are null while they are being read, side by side. The dish and the note are chosen from all of them, or not yet: chosen from a part, they would change a moment later.
     val recipes by remember { c.repo.recipes() }.collectAsState(first?.recipes)
-    val cooking by remember { c.repo.observeActiveCook() }.collectAsState(first?.cooking)
-    val meals by remember(today) { c.repo.meals(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth())) }.collectAsState(first?.meals ?: emptyList())
+    val stove by remember { c.repo.observeActiveCook().map { Stove(it) } }.collectAsState(first?.let { Stove(it.cooking) })
+    val meals by remember(today) { c.repo.meals(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth())) }.collectAsState(first?.meals)
     val writing by c.editor.open.collectAsState(); val checking by c.importSession.draft.collectAsState()
     val backup by c.prefs.lastBackup.collectAsState(); val sunday by c.prefs.sundayStart.collectAsState()
-    val unsaved by remember(backup.at) { c.repo.recipesChangedSince(backup.at) }.collectAsState(first?.unsaved ?: 0)
+    val unsaved = remember(recipes, backup.at) { recipes.orEmpty().count { it.updatedAt > backup.at } }
     val hidden by c.prefs.hiddenNotes.collectAsState(); val fridgeOn by c.prefs.fridgePhoto.collectAsState(); val names by c.prefs.kitchenNames.collectAsState()
     val toBuy by produceState(first?.toBuy ?: 0, visit) { value = withContext(Dispatchers.IO) { KitchenNow.stillToBuy(c) } }
 
     // a recipe left on the stove for days is not being cooked any more
-    val active = cooking?.takeIf { c.clock() - it.updatedAt < 14 * 3_600_000L }
-    val dish = remember(recipes, meals, today) { Counter.dishOfTheDay(today, recipes.orEmpty(), meals) }
+    val active = stove?.session?.takeIf { c.clock() - it.updatedAt < 14 * 3_600_000L }
+    val dish = remember(recipes, meals, today) { val all = recipes; val plan = meals; if (all == null || plan == null) null else Counter.dishOfTheDay(today, all, plan) }
     val print = remember(recipes, today, fridgeOn) { if (!fridgeOn) null else fridgePrint(c, recipes.orEmpty(), today) }
     val copiedAt = rememberCopiedAddress(c)
     val books by remember { c.repo.cookbooks().map { it.size } }.collectAsState(first?.books)
-    val note = remember(recipes, meals, active, writing, checking, unsaved, hidden, now, copiedAt, books) {
-        recipes?.let { all ->
-            Counter.choose(CounterFacts(now, all, meals, copiedAt, active?.recipeId, active?.stepIndex ?: 0, writing?.recipe, checking?.recipe, unsaved, dayOf(backup.at), dayOf(all.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt } ?: 0L), Locale.getDefault().country, books) { c.prefs.isHidden(it.key, today) })
-        }
+    val note = remember(recipes, meals, stove, active, writing, checking, unsaved, hidden, now, copiedAt, books) {
+        val all = recipes; val plan = meals
+        if (all == null || plan == null || stove == null) null
+        else Counter.choose(CounterFacts(now, all, plan, copiedAt, active?.recipeId, active?.stepIndex ?: 0, writing?.recipe, checking?.recipe, unsaved, dayOf(backup.at), dayOf(all.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt } ?: 0L), Locale.getDefault().country, books) { c.prefs.isHidden(it.key, today) })
     }
-    val planned = remember(meals) { meals.mapNotNull { m -> runCatching { LocalDate.parse(m.date) }.getOrNull() }.toSet() }
+    val planned = remember(meals) { meals.orEmpty().mapNotNull { m -> runCatching { LocalDate.parse(m.date) }.getOrNull() }.toSet() }
     val dishImage = rememberPhoto(c.photos, dish?.photo, KitchenNow.DISH_EDGE); val printImage = rememberPhoto(c.photos, print?.file, KitchenNow.PRINT_EDGE)
     val dress = rememberKitchenDress(remember(today, sunday, planned, dishImage, toBuy, printImage, print) {
         KitchenDress(today, sunday, planned, dishImage, toBuy, printImage, print?.caption.orEmpty(), null)

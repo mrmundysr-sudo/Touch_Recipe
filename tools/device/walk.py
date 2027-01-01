@@ -416,7 +416,8 @@ def safekeeping(w, a):
 def sharing(w, a):
     def send():
         w.recipe(); w.tap("#detail-more"); w.wait("#detail-send"); w.tap("#detail-send"); w.wait("#send-go", "#send-parcel"); w.shot("send"); w.reach("#send-go"); w.tap("#send-go"); time.sleep(5 * SLOW); w.shot("send-sheet")
-        top = w.front(); w.back(); assert w.p not in top or w.sees("#send-status"), top
+        top = w.front(); own = w.sees("~Import to Touch Recipe"); w.back(); assert w.p not in top or w.sees("#send-status"), top
+        assert not own, "the app offers to send the recipe to itself"
         return top[-90:]
 
     def receive():

@@ -161,5 +161,5 @@ private fun sharePdf(context: Context, f: File, title: String) {
     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", f)
     val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = android.content.ClipData.newRawUri(null, uri)
-    context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    sendAway(context, send, title)
 }

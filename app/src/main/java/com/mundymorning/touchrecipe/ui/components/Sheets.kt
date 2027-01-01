@@ -1,5 +1,6 @@
 package com.mundymorning.touchrecipe.ui.components
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -88,8 +89,16 @@ private fun rememberCameraPermission(onError: (String) -> Unit): (() -> Unit) ->
 
 fun shareText(context: Context, title: String, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, text)
-    context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    sendAway(context, send, title)
 }
+
+/** Android's window of places something can be sent to. Our own entries ("Import to Touch Recipe", "Add to Grocery List") are left out: what is sent from here is here already. */
+fun sendWindow(context: Context, send: Intent, title: String): Intent {
+    val own = context.packageManager.queryIntentActivities(Intent(send.action).setType(send.type).setPackage(context.packageName), 0).map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
+    return Intent.createChooser(send, title).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own.toTypedArray())
+}
+
+fun sendAway(context: Context, send: Intent, title: String) = context.startActivity(sendWindow(context, send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
 fun openLink(context: Context, url: String): Boolean = try {
     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true

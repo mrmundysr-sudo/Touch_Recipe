@@ -40,6 +40,9 @@ suspend fun SnackbarHostState.undoable(message: String, onUndo: suspend () -> Un
     if (r == SnackbarResult.ActionPerformed) onUndo()
 }
 
+/** Keeps the place of something whose words are still being read: it is neither seen nor spoken before they are true. A button must be disabled until then as well. */
+fun Modifier.onceKnown(known: Boolean): Modifier = if (known) this else graphicsLayer { alpha = 0f }.clearAndSetSemantics { }
+
 /** Softly fades the bottom edge of a scrolling region so a row cut off by the artwork frame dissolves instead of being sliced in half. */
 fun Modifier.fadeBottom(height: androidx.compose.ui.unit.Dp = 30.dp): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }

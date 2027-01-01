@@ -97,7 +97,7 @@ fun PlannerSheets(
     val household by c.prefs.planServings.collectAsState()
     val sundayStart by c.prefs.sundayStart.collectAsState()
     // Read ahead of time, so the list is there the moment its sheet opens.
-    val menus by remember { c.repo.menus() }.collectAsState(initial = emptyList())
+    val menus by remember { c.repo.menus() }.collectAsState(initial = null)
     val close = { show(null) }
     fun act(block: suspend () -> Unit) { close(); scope.launch { block() } }
     fun removed(list: List<MealEntry>, message: String) = act { c.repo.removeMeals(list); snack.undoable(message) { c.repo.restoreMeals(list) } }
@@ -255,8 +255,8 @@ fun PlannerSheets(
         PlanSheet.Menus -> {
             var confirm by remember { mutableStateOf<WeekMenu?>(null) }
             SheetColumn("Saved menus", close, "A menu is added to the week of ${Planner.rangeLabel(week)}.") {
-                if (menus.isEmpty()) Text("No menus yet. Plan a week you like, then choose “Save as a menu”.", color = paperNow.ink, fontSize = 16.sp, lineHeight = 23.sp)
-                menus.forEach { menu ->
+                if (menus?.isEmpty() == true) Text("No menus yet. Plan a week you like, then choose “Save as a menu”.", color = paperNow.ink, fontSize = 16.sp, lineHeight = 23.sp)
+                menus.orEmpty().forEach { menu ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
                             Action(Glyph.Book, menu.name, "menu:${menu.name}", count(menu.items.size, "dish", "dishes")) {

@@ -102,13 +102,15 @@ internal fun rememberToday(c: AppContainer): LocalDate {
 fun PlannerScreen(c: AppContainer, nav: NavController) {
     val week by c.selectedWeek.collectAsState()
     val days = remember(week) { Planner.days(week) }
-    // Tagged with its week, so last week's dishes are never mistaken for this one's while it loads.
-    val loaded by remember(week) { c.repo.meals(week, week.plusDays(6)).map { week to it } }.collectAsState(initial = null)
-    val ready = loaded?.first == week
-    val entries = loaded?.takeIf { it.first == week }?.second.orEmpty()
-    val notes by remember(week) { c.repo.notes(week, week.plusDays(6)) }.collectAsState(initial = emptyList())
-    val recipeList by remember { c.repo.recipes() }.collectAsState(initial = emptyList())
-    val recipes = remember(recipeList) { recipeList.associateBy { it.id } }
+    // Tagged with the week they were asked for, so last week's dishes are never mistaken for this one's while it loads.
+    val loaded by remember(week) { val of = week; c.repo.meals(of, of.plusDays(6)).map { of to it } }.collectAsState(initial = null)
+    val written by remember(week) { val of = week; c.repo.notes(of, of.plusDays(6)).map { of to it } }.collectAsState(initial = null)
+    val recipeList by remember { c.repo.recipes() }.collectAsState(initial = null)
+    // Dishes, notes and recipes are read side by side. Until all three are here nothing is said about any day: a full week would read "Nothing planned" or "Deleted recipe" for a moment.
+    val ready = loaded?.first == week && written?.first == week && recipeList != null
+    val entries = loaded?.takeIf { ready }?.second.orEmpty()
+    val notes = written?.takeIf { ready }?.second.orEmpty()
+    val recipes = remember(recipeList) { recipeList.orEmpty().associateBy { it.id } }
     val slots by c.prefs.planSlots.collectAsState()
     val scope = rememberLastingScope(); val snack = LocalSnack.current; val context = LocalContext.current
     var sheet by remember { mutableStateOf<PlanSheet?>(null) }
@@ -155,16 +157,16 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
                         PaintedButton(if (m == null) "Back to this week" else "Back to this month", { if (m == null) { c.selectedWeek.value = thisWeek; showDay = today } else month = YearMonth.from(today) }, Modifier.align(Alignment.CenterHorizontally).testTag("plan-today"), Tone.PAPER, Glyph.Undo, minHeight = 46.dp, fontSize = 15.5.sp)
                     }
                     if (m != null) {
-                        MonthSheet(c, m, firstDay, week, today, recipes) { day -> showDay = day; month = null; c.selectedWeek.value = Planner.weekStart(day, firstDay) }
+                        MonthSheet(c, m, firstDay, week, today, recipes.takeIf { recipeList != null }) { day -> showDay = day; month = null; c.selectedWeek.value = Planner.weekStart(day, firstDay) }
                     } else {
-                        if (ready && entries.isEmpty()) StartWithIdeas(recipeList.isNotEmpty(), { sheet = PlanSheet.AutoFill }) { scope.launch { copyWeek(c, snack, week.minusWeeks(1), week, "Last week has nothing planned.") } }
+                        if (ready && entries.isEmpty()) StartWithIdeas(recipes.isNotEmpty(), { sheet = PlanSheet.AutoFill }) { scope.launch { copyWeek(c, snack, week.minusWeeks(1), week, "Last week has nothing planned.") } }
                         days.forEachIndexed { i, date ->
                             val mine = entries.filter { it.date == date.toString() }; val note = notes.firstOrNull { it.date == date.toString() }
                             val place = Modifier.bringIntoViewRequester(places.getValue(date))
                             fun folded(d: LocalDate) = d.isBefore(today) && d !in unfolded && today in days
-                            if (folded(date)) FoldedDay(i, date, mine, note, recipes, place.closeTo(i > 0 && folded(date.minusDays(1)))) { unfolded = unfolded + date }
+                            if (folded(date)) FoldedDay(i, date, mine, note, recipes, ready, place.closeTo(i > 0 && folded(date.minusDays(1)))) { unfolded = unfolded + date }
                             else DayPaper(
-                                c, i, date, date == today, mine, note, recipes, slots, place,
+                                c, i, date, date == today, mine, note, recipes, slots, ready, place,
                                 onAdd = { sheet = PlanSheet.Add(date, it) },
                                 onDish = { e -> if (e.recipeId in recipes && !e.leftover) nav.navigate(Routes.detail(e.recipeId)) else sheet = PlanSheet.Dish(e.id) },
                                 onOptions = { sheet = PlanSheet.Dish(it.id) }, onDayMenu = { sheet = PlanSheet.Day(date) }, onNote = { sheet = PlanSheet.Note(date) },
@@ -190,12 +192,12 @@ fun PlannerScreen(c: AppContainer, nav: NavController) {
                 }
                 BigButton(label, {
                     when { stale -> shop(); shopped != null || kinds == 0 -> openShopping(context); else -> sheet = PlanSheet.Shop }
-                }, Modifier.padding(horizontal = 16.dp, vertical = 9.dp).widthIn(max = 640.dp).fillMaxWidth().testTag("plan-shop"), primary = stale || (shopped == null && kinds > 0), icon = Glyph.Bag)
+                }, Modifier.padding(horizontal = 16.dp, vertical = 9.dp).widthIn(max = 640.dp).fillMaxWidth().onceKnown(ready).testTag("plan-shop"), enabled = ready, primary = stale || (shopped == null && kinds > 0), icon = Glyph.Bag)
             }
         }
     }
 
-    PlannerSheets(c, nav, sheet, { sheet = it }, week, today, days, entries, notes, recipeList, shop = ::shop)
+    PlannerSheets(c, nav, sheet, { sheet = it }, week, today, days, entries, notes, recipeList.orEmpty(), shop = ::shop)
 }
 
 /** Adds another week's plan to this one, with undo. */
@@ -330,11 +332,11 @@ private fun short(d: LocalDate, pattern: String) = d.format(DateTimeFormatter.of
 
 /** A day that is over: one line that says what there was, and opens when it is touched. */
 @Composable
-private fun FoldedDay(index: Int, date: LocalDate, entries: List<MealEntry>, note: DayNote?, recipes: Map<String, Recipe>, modifier: Modifier, onOpen: () -> Unit) {
-    val p = paperNow; val names = entries.map { Meals.titleOf(it, recipes) }; val said = names.joinToString(", ").ifEmpty { note?.text ?: "Nothing planned" }
+private fun FoldedDay(index: Int, date: LocalDate, entries: List<MealEntry>, note: DayNote?, recipes: Map<String, Recipe>, ready: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+    val p = paperNow; val names = entries.map { Meals.titleOf(it, recipes) }; val said = names.joinToString(", ").ifEmpty { note?.text ?: if (ready) "Nothing planned" else "" }
     Row(
         modifier.fillMaxWidth().alpha(0.92f).tornPaper(p.page, p.fiber, seed = 91 + index * 7, amp = 1.8.dp, lift = 1.5.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Open ${Planner.dayLabel(date)}", role = Role.Button, onClick = onOpen)
-            .heightIn(min = 48.dp).padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).semantics(mergeDescendants = true) { contentDescription = "${spokenDay(date)}: $said${if (entries.isNotEmpty() && entries.all { it.cooked }) ", cooked" else ""}" }.testTag("day-fold:$index"),
+            .heightIn(min = 48.dp).padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).semantics(mergeDescendants = true) { contentDescription = spokenDay(date) + (if (ready) ": $said" else "") + if (entries.isNotEmpty() && entries.all { it.cooked }) ", cooked" else "" }.testTag("day-fold:$index"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(short(date, "EEE"), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
@@ -350,7 +352,7 @@ private fun Modifier.closeTo(above: Boolean) = if (!above) this else layout { m,
 /** One day of the week on its own torn card. */
 @Composable
 private fun DayPaper(
-    c: AppContainer, index: Int, date: LocalDate, isToday: Boolean, entries: List<MealEntry>, note: DayNote?, recipes: Map<String, Recipe>, slots: Set<String>,
+    c: AppContainer, index: Int, date: LocalDate, isToday: Boolean, entries: List<MealEntry>, note: DayNote?, recipes: Map<String, Recipe>, slots: Set<String>, ready: Boolean,
     modifier: Modifier, onAdd: (MealSlot) -> Unit, onDish: (MealEntry) -> Unit, onOptions: (MealEntry) -> Unit, onDayMenu: () -> Unit, onNote: () -> Unit,
 ) {
     val p = paperNow; val large = largeText; val still = LocalReducedMotion.current; val name = Planner.dayLabel(date)
@@ -373,7 +375,8 @@ private fun DayPaper(
         Row(Modifier.padding(start = 10.dp, end = 4.dp)) {
             if (!large) { label(Modifier.width(61.dp)); Spacer(Modifier.width(9.dp)) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (asked != null) Row(
+                if (!ready) Spacer(Modifier.height(DISH_H))   // as high as the question or the dish that comes here, so nothing below it moves
+                else if (asked != null) Row(
                     Modifier.fillMaxWidth().tour().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Add", role = Role.Button) { onAdd(asked) }.semantics(mergeDescendants = true) { contentDescription = "Add to $name ${asked.label.lowercase()}" }.testTag("add:$index:${asked.name}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -440,9 +443,12 @@ private fun Bit(icon: ImageVector?, text: String, spoken: String = text) {
 
 /** The month as one sheet of a wall calendar, with a picture of what is planned on every day. */
 @Composable
-private fun MonthSheet(c: AppContainer, month: YearMonth, first: DayOfWeek, week: LocalDate, today: LocalDate, recipes: Map<String, Recipe>, onDay: (LocalDate) -> Unit) {
+private fun MonthSheet(c: AppContainer, month: YearMonth, first: DayOfWeek, week: LocalDate, today: LocalDate, library: Map<String, Recipe>?, onDay: (LocalDate) -> Unit) {
     val p = paperNow; val large = largeText; val grid = remember(month, first) { Meals.monthGrid(month, first) }
-    val entries by remember(grid) { c.repo.meals(grid.first(), grid.last()) }.collectAsState(initial = emptyList())
+    // Tagged with its days, like the week. Until the dishes and the recipes ([library]) are here, no day is called empty.
+    val loaded by remember(grid) { c.repo.meals(grid.first(), grid.last()).map { grid to it } }.collectAsState(initial = null)
+    val ready = library != null && loaded?.first == grid; val recipes = library.orEmpty()
+    val entries = loaded?.takeIf { ready }?.second.orEmpty()
     val byDate = remember(entries) { entries.groupBy { it.date } }
     val planned = entries.filter { YearMonth.from(LocalDate.parse(it.date)) == month }.map { it.date }.distinct().size
     Column(Modifier.fillMaxWidth().tornPaper(p.card, p.fiber, seed = 12).padding(horizontal = 9.dp, vertical = 12.dp).testTag("month-grid"), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -457,7 +463,7 @@ private fun MonthSheet(c: AppContainer, month: YearMonth, first: DayOfWeek, week
                     val names = meals.joinToString(", ") { Meals.titleOf(it, recipes) }
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).clickable(role = Role.Button, onClickLabel = "Open this day") { onDay(d) }.alpha(if (inMonth) 1f else 0.45f).padding(vertical = 3.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = "${spokenDay(d)}${if (d == today) ", today" else ""}: ${names.ifEmpty { "nothing planned" }}" }.testTag("month:$d"),
+                            .semantics(mergeDescendants = true) { contentDescription = spokenDay(d) + (if (d == today) ", today" else "") + if (ready) ": " + names.ifEmpty { "nothing planned" } else "" }.testTag("month:$d"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.then(if (d == today) Modifier.clip(CircleShape).background(p.button) else Modifier).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
@@ -473,6 +479,6 @@ private fun MonthSheet(c: AppContainer, month: YearMonth, first: DayOfWeek, week
                 }
             }
         }
-        Handwritten(if (planned == 0) "Nothing planned yet. Touch a day to begin." else "${count(planned, "day")} planned this month", Modifier.fillMaxWidth().padding(top = 4.dp), 23.sp, align = TextAlign.Center)
+        Handwritten(if (!ready) "" else if (planned == 0) "Nothing planned yet. Touch a day to begin." else "${count(planned, "day")} planned this month", Modifier.fillMaxWidth().padding(top = 4.dp), 23.sp, align = TextAlign.Center)
     }
 }

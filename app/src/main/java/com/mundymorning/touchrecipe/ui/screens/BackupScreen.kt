@@ -47,8 +47,9 @@ private val Documents: Uri = android.provider.DocumentsContract.buildDocumentUri
 fun BackupScreen(c: AppContainer, nav: NavController) {
     val p = paperNow; val context = LocalContext.current; val lasting = rememberLastingScope()
     val last by c.prefs.lastBackup.collectAsState(); val auto by c.prefs.autoBackup.collectAsState(); val work by c.backupWork.collectAsState()
-    val all by remember { c.repo.howMany() }.collectAsState(initial = null)
-    val changed by remember(last.at) { c.repo.recipesChangedSince(last.at) }.collectAsState(initial = 0)
+    // Null while it is being read. What changed since the backup is counted here and not by the database, so from the moment a new backup is made the two never contradict each other.
+    val times by remember { c.repo.timesOfChange() }.collectAsState(initial = null)
+    val all = times?.size; val changed = times.orEmpty().count { it > last.at }
     val deleted by remember { c.repo.deletedRecipes() }.collectAsState(initial = emptyList())
     val turn by c.backup.safety.changes.collectAsState()
     val copies by produceState(emptyList<SafetyCopy>(), turn) { value = withContext(Dispatchers.IO) { c.backup.safety.all() } }
@@ -170,7 +171,7 @@ private fun Status(all: Int?, changed: Int, last: LastBackup, now: Long, work: B
         else -> "${count(changed, "recipe")} changed since your last backup" to "It was made ${daysAgo(last.at, now)}, with ${count(last.recipes, "recipe")}."
     }
     PaperGroup(null, Modifier.testTag("backup-status"), gap = 12.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.onceKnown(all != null), verticalAlignment = Alignment.CenterVertically) {
             Seal(if (good) Glyph.Shield else Glyph.Warn, good); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, Modifier.semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 26.sp)
@@ -246,5 +247,5 @@ private fun sendEverything(context: Context, file: File) {
     val send = Intent(Intent.ACTION_SEND).setType(RecipeShare.MIME).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, "My recipes")
         .putExtra(Intent.EXTRA_TEXT, "All my recipes. Open this file with Touch Recipe on the other phone.").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = android.content.ClipData.newRawUri(null, uri)
-    context.startActivity(Intent.createChooser(send, "Send everything").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    sendAway(context, send, "Send everything")
 }

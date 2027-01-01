@@ -200,7 +200,7 @@ private fun send(context: Context, f: ShareFile) {
         .putExtra(Intent.EXTRA_TEXT, "Open this file with Touch Recipe to add the recipe${if (f.recipes == 1) "" else "s"}.")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = android.content.ClipData.newRawUri(null, uri)
-    context.startActivity(Intent.createChooser(send, "Send recipes").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    sendAway(context, send, "Send recipes")
 }
 
 /** Opens a received file as soon as it is handed over, then shows what is inside. A file that cannot be used is explained, never half added. */

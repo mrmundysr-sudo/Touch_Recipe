@@ -31,6 +31,7 @@ import com.mundymorning.touchrecipe.ui.screens.AWAKE_MS
 import com.mundymorning.touchrecipe.ui.art.LocalArt
 import com.mundymorning.touchrecipe.ui.components.LocalSnack
 import com.mundymorning.touchrecipe.ui.components.say
+import com.mundymorning.touchrecipe.ui.components.sendWindow
 import com.mundymorning.touchrecipe.ui.components.undoable
 import com.mundymorning.touchrecipe.ui.systemReducedMotion
 import com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme
@@ -580,7 +581,7 @@ class ShoppingActivity : ComponentActivity() {
         val open=core.live().filter{!it.checked&&!it.allHave()}
         if(open.isEmpty()) { say("Nothing to share yet");return }
         val send=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,Suggest.shareText(open))
-        startActivity(Intent.createChooser(send,"Share grocery list"))
+        startActivity(sendWindow(this,send,"Share grocery list"))
     }
 
     private fun budgetLimit() {

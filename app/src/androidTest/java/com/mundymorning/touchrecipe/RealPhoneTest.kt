@@ -1,6 +1,8 @@
 package com.mundymorning.touchrecipe
 
 import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -18,9 +20,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mundymorning.touchrecipe.core.model.*
+import com.mundymorning.touchrecipe.core.share.RecipeShare
 import com.mundymorning.touchrecipe.core.units.MeasureSystem
 import com.mundymorning.touchrecipe.data.*
 import com.mundymorning.touchrecipe.print.*
+import com.mundymorning.touchrecipe.ui.components.sendWindow
 import com.mundymorning.touchrecipe.ui.screens.hasRecipeScript
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
@@ -166,6 +170,13 @@ class RealPhoneTest {
             val began = System.currentTimeMillis(); while (shown() != listOf(BELL_CHANNEL) && System.currentTimeMillis() - began < 60_000) Thread.sleep(100)
             note("the bell came ${System.currentTimeMillis() - began} ms after the countdown was seen (6000 were set)"); assertEquals("ringing", listOf(BELL_CHANNEL), shown()); assertTrue(TimerAlarm.running(app).none { it.key == key })
         } finally { TimerAlarm.cancel(app, key) }
+    }
+
+    /** "Import to Touch Recipe" and "Add to Grocery List" are for what comes from elsewhere. What is sent from the app is not offered to the app itself. */
+    @Test fun whatIsSentFromHereIsNotOfferedToTheAppItself() {
+        fun left(type: String) = sendWindow(app, Intent(Intent.ACTION_SEND).setType(type), "Send").let { @Suppress("DEPRECATION") it.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS) }.orEmpty().map { (it as ComponentName).className.substringAfterLast('.') }.toSet()
+        assertEquals(setOf("ShareImport", "ShareActivity"), left("text/plain"))
+        for (type in listOf("application/pdf", RecipeShare.MIME)) assertEquals(type, setOf("ShareImport"), left(type))
     }
 
     @Test fun aRecipeTravelsThroughTheShareFileAndroidHandsOver() = runBlocking<Unit> {
