@@ -201,7 +201,7 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | No. | What is new | Where |
 |---|---|---|
 | E1 | The amounts a step needs stand beside the step | both |
-| E2 | Several timers at once; they survive a restart, ring on time without the exact-alarm permission (measured), and have the kitchen bell. The rule is in `core/timer/OnTime.kt`: ask Android early, then wait the last seconds awake. Meal reminders use the same rule. **Replaces the "may be late" notes of DEC-025** | Android (one timer on the iPhone) |
+| E2 | Several timers at once; they survive a restart, ring on time without the exact-alarm permission (measured), and have the kitchen bell. The rule is in `core/timer/OnTime.kt`: ask Android early, then wait the last seconds awake. Meal reminders use the same rule. While another step is being cooked, its time stands at the head of the lower half, so that the step itself keeps its room. **Replaces the "may be late" notes of DEC-025** | Android (one timer on the iPhone) |
 | E3 | A lock against splashes; steps can be turned with the volume buttons (off) | Android |
 | E4 | Coming back to a recipe opens the step where the cook left off, with the servings that were chosen; the recipe page shows those servings too | both |
 | E5 | The screen stays on while cooking, but no longer than an hour after the last touch | both |

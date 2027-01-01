@@ -290,8 +290,8 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
                     lead = if (!lean) null else { { TimerInRow(u, { clock.longValue }, { pressTimer(it) }, { editTimer = it }) } })
             }
             if (!largeText) note?.let { n -> NoteRow(n) { note = null } }
-            if (lean) OtherTimers(u, { clock.longValue }) { jumpTo(it) }
-            else TimerRow(u, { clock.longValue }, compact, onPress = { pressTimer(it) }, onChange = { editTimer = it }, onOpenStep = { jumpTo(it) })
+            if (beside) OtherTimers(u, { clock.longValue }) { jumpTo(it) }
+            if (!lean) TimerRow(u, { clock.longValue }, compact, onPress = { pressTimer(it) }, onChange = { editTimer = it })
             val last = u.index >= u.steps.lastIndex; MovesWith(last)   // where "Next step" was, it says "Finish cooking" now
             if (largeText) Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 // one line, so the step above keeps its room: an arrow back, and the words for going on
@@ -304,7 +304,12 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
             }
         }
     }
-    val bottom: @Composable (Modifier) -> Unit = { m -> Column(m) {
+    val bottom: @Composable (Modifier, Boolean) -> Unit = { m, beside -> Column(m) {
+        // what else is on the stove stands at the head of this half: above, it would take a line or two from the step, just when there is the most to do
+        if (!beside && u.alsoTiming.isNotEmpty()) {
+            OtherTimers(u, { clock.longValue }, Modifier.padding(top = 3.dp, bottom = 6.dp)) { jumpTo(it) }
+            HorizontalDivider(color = paperNow.rule.copy(alpha = 0.6f))
+        }
         if (largeText) note?.let { n -> NoteRow(n) { note = null } }     // in large letters a message is several lines high: it stands here, not in the way of the step
         // the entire recipe, in one list that scrolls freely: nobody is forced to advance one step at a time
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("cook-scroll")
@@ -369,9 +374,9 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
             // two equal halves under the title bar: the step being read on top, the whole recipe below; each scrolls on its own. On a tablet lying down they sit side by side.
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (maxWidth > maxHeight && maxWidth >= 600.dp) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    top(Modifier.weight(1f).fillMaxHeight(), true); Box(Modifier.width(1.dp).fillMaxHeight().background(paperNow.rule.copy(alpha = 0.6f))); bottom(Modifier.weight(1f).fillMaxHeight())
+                    top(Modifier.weight(1f).fillMaxHeight(), true); Box(Modifier.width(1.dp).fillMaxHeight().background(paperNow.rule.copy(alpha = 0.6f))); bottom(Modifier.weight(1f).fillMaxHeight(), true)
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    top(Modifier.weight(1f).widthIn(max = PAGE).fillMaxWidth(), false); HorizontalDivider(color = paperNow.rule, thickness = 1.5.dp); bottom(Modifier.weight(1f).widthIn(max = PAGE).fillMaxWidth())
+                    top(Modifier.weight(1f).widthIn(max = PAGE).fillMaxWidth(), false); HorizontalDivider(color = paperNow.rule, thickness = 1.5.dp); bottom(Modifier.weight(1f).widthIn(max = PAGE).fillMaxWidth(), false)
                 }
             }
         }
@@ -463,9 +468,9 @@ private fun NoteRow(n: CookNote, onDone: () -> Unit) {
 
 /** Timers of other steps that are still counting. */
 @Composable
-private fun OtherTimers(u: CookUi, now: () -> Long, onOpenStep: (Int) -> Unit) {
+private fun OtherTimers(u: CookUi, now: () -> Long, modifier: Modifier = Modifier, onOpenStep: (Int) -> Unit) {
     val p = paperNow
-    if (u.alsoTiming.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (u.alsoTiming.isNotEmpty()) Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         u.alsoTiming.forEach { i ->
             val o = u.timerOf(i); val left = CookTimer.format(o.remaining(now()))
             Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(p.apricot).clickable(onClickLabel = "Go to step ${i + 1}", role = Role.Button) { onOpenStep(i) }.semantics(mergeDescendants = true) { contentDescription = "Step ${i + 1} timer, $left left${if (o.running) "" else ", paused"}" }.testTag("other-timer:$i").padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -492,11 +497,10 @@ private fun RowScope.TimerInRow(u: CookUi, now: () -> Long, onPress: (Int) -> Un
     SealButton(if (t.running) Glyph.Pause else Glyph.Play, whatItDoes(t), { onPress(u.index) }, Modifier.testTag("timer-button"), tint = p.accent)
 }
 
-/** This step's timer beside the brass clock, and the timers of other steps that are still counting. */
+/** This step's timer beside the brass clock. */
 @Composable
-private fun TimerRow(u: CookUi, now: () -> Long, compact: Boolean, onPress: (Int) -> Unit, onChange: (Int) -> Unit, onOpenStep: (Int) -> Unit) {
+private fun TimerRow(u: CookUi, now: () -> Long, compact: Boolean, onPress: (Int) -> Unit, onChange: (Int) -> Unit) {
     val p = paperNow; val t = u.timer
-    OtherTimers(u, now, onOpenStep)
     if (!t.configured) { InkLink("Add a timer", { onChange(u.index) }, Modifier.testTag("timer-add"), Glyph.Timer); return }
     val remaining = t.remaining(now()); val label = whatItDoes(t); val shown = shownTime(t, now())
     Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -154,7 +154,7 @@ class PaperDetailsTest {
         assertNull("a section title has no timer", edited { if (it.id == "d1") it.copy(header = true) else it }[0].timerSeconds)
     }
 
-    /** With Android's largest letters the buttons used to push the step itself off the page, the one thing a cook has to read. */
+    /** With Android's largest letters the buttons used to push the step itself off the page, the one thing a cook has to read. Another pot on the stove must not take its room either. */
     private fun theStepHasRoom(name: String, least: Int) {
         start(); open(); rule.tapArt("cook"); rule.assertPage("Cook Mode: Spaghetti al Pomodoro"); rule.waitTag("step-text"); val dp = ctx.resources.displayMetrics.density
         fun room() = boundsOf("step-paper").height / dp
@@ -162,7 +162,10 @@ class PaperDetailsTest {
         assertTrue("$row", row.zipWithNext().all { (a, b) -> a.right <= b.left + 1 } && row.last().right <= ctx.resources.displayMetrics.widthPixels); rule.shot("page_cook_$name")
         rule.clickTag("timer-button"); rule.waitText("Timer alerts"); rule.onNodeWithText("Not now").performClick(); rule.waitForIdle(); rule.onNodeWithTag("timer-button").assertContentDescriptionEquals("Pause timer"); clock.now += 1000; rule.onNodeWithTag("timer-button").performClick()
         repeat(2) { rule.tapArt("next") }; rule.waitTag("timer-add"); rule.shot("page_cook_${name}_last"); rule.onNodeWithTag("art:next").assertContentDescriptionEquals("Finish cooking"); assertTrue("the last step has ${room()} dp", room() >= least); assertTrue("its words are there", boundsOf("step-text").height > 30 * dp)
-        rule.tapArt("prev"); rule.waitTag("clock-face"); assertEquals("15:00", rule.textOf("clock-face")); rule.tapArt("next"); rule.tapArt("next"); rule.waitText("All steps done")
+        rule.tapArt("prev"); rule.waitTag("clock-face"); assertEquals("15:00", rule.textOf("clock-face")); assertTrue("beside a timer of its own and another pot the step has ${room()} dp", room() >= least)
+        val pot = boundsOf("other-timer:0"); val list = boundsOf("cook-scroll"); assertTrue("the other pot ($pot) stands between the buttons (${boundsOf("art:next")}) and the list ($list)", pot.height >= 44 * dp && pot.top >= boundsOf("art:next").bottom && pot.bottom <= list.top && list.height > 90 * dp)
+        rule.onNodeWithTag("other-timer:0").assertIsDisplayed().assertContentDescriptionEquals("Step 1 timer, 08:59 left, paused"); rule.shot("page_cook_${name}_pots")
+        rule.tapArt("next"); rule.tapArt("next"); rule.waitText("All steps done")
     }
     @Test @Config(fontScale = 2.0f) fun atTheLargestTextTheStepBeingCookedKeepsItsRoom() = theStepHasRoom("largest", 170)
     @Test @Config(fontScale = 1.3f) fun atLargeTextTheStepBeingCookedKeepsItsRoom() = theStepHasRoom("large", 170)

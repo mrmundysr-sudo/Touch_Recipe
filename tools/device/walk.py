@@ -213,14 +213,20 @@ def cooking(w, a):
         return f"counting in the notifications; after the app was closed the stove leads back to the same step, {left} left"
 
     def finish():
-        w.home(); w.tap("#art:stove"); w.wait("#step-text")
+        """The timer of step 2 goes on while the others are cooked. It stands above the recipe, in the lower half, and takes no room from the step itself."""
+        def room():
+            nodes = w.nodes(); return w.find("#audio-play", nodes)[0].box[1] - w.find("#cook-progress", nodes)[0].box[3]
+        w.home(); w.tap("#art:stove"); w.wait("#step-text"); time.sleep(0.6 * SLOW); before = room(); pot = ""
         for _ in range(9):                                                                 # after the last step the sheet comes up a moment later, and covers the button
             was = w.text_of("#step-text"); w.tap("#art:next"); end = time.time() + 6 * SLOW
             while time.time() < end and not w.sees("#cook-finish") and w.text_of("#step-text") == was:
                 time.sleep(0.3 * SLOW)
             if w.sees("#cook-finish"):
                 break
-        w.wait("#cook-finish"); w.shot("cook-done"); w.tap("#cook-finish"); w.wait("#ingredient-list", "#art:rolodex", "#recipe-list")
+            if not pot:
+                time.sleep(0.6 * SLOW); w.shot("cook-pots"); pot = w.text_of("#other-timer:*"); now = room()
+                assert pot, "the timer of step 2 is not in sight"; assert w.w > w.h or now >= before - 2, f"the step had {before} points, and {now} beside another pot"
+        w.wait("#cook-finish"); w.shot("cook-done"); w.tap("#cook-finish"); w.wait("#ingredient-list", "#art:rolodex", "#recipe-list"); return f"beside it: {pot}"
     w.step("Cooking step by step with a timer", cook)
     w.step("Leaving the app while it counts, and coming back", leave)
     w.step("The last step", finish)
@@ -438,7 +444,7 @@ def sharing(w, a):
             if once:
                 w.tap(once)
             w.wait("#receive-summary", seconds=40)
-        w.shot("files-received"); said = w.text_of("#receive-summary"); w.tap("#receive-close"); return said[:80]
+        w.shot("files-received"); said = w.text_of("#receive-summary"); assert "Nothing will be added" in said, said; w.tap("#receive-close"); return said[:80]
     w.step("Sending a recipe opens Android's share sheet", send)
     w.step("What Anna sent", receive)
     w.step("Opening what Anna sent from the Files app", opened)
@@ -488,15 +494,19 @@ def twice(w, a):
         before(); w.tap(thing); one = page(); before(); w.twice(thing); two = page(); w.shot("twice-" + what)
         odd = [x for x in two if x not in one] + [x for x in one if x not in two]; assert not odd, (what, odd[:6])
 
-    def drawer(id, thing):
-        w.home(); w.tap("#art:drawer"); w.tap(f"#art:{id}"); w.reach(thing)
+    def question():
+        """“Delete everything” stands at the end of a long page. Who comes from the question itself is still there."""
+        if w.sees("#wipe-go"):
+            w.back(); time.sleep(0.8 * SLOW); w.wait("#wipe")
+        else:
+            w.home(); w.tap("#art:drawer"); w.tap("#art:settings"); w.reach("#wipe")
 
     def shelf():
         w.home(); w.tap("#art:rolodex"); w.wait("#recipe-card:*", "#rolodex-card")
 
     def opened():
         """Each of them twice over: the first look at a page may still show where to tap."""
-        for what, before, thing in (("recipe", shelf, "#recipe-card:*"), ("menu", w.recipe, "#detail-more"), ("settings", lambda: (w.home(), w.tap("#art:drawer")), "#art:settings"), ("kitchen", w.home, "#art:calendar"), ("everything", lambda: drawer("settings", "#wipe"), "#wipe")):
+        for what, before, thing in (("recipe", shelf, "#recipe-card:*"), ("menu", w.recipe, "#detail-more"), ("settings", lambda: (w.home(), w.tap("#art:drawer")), "#art:settings"), ("kitchen", w.home, "#art:calendar"), ("everything", question, "#wipe")):
             before(); w.tap(thing); time.sleep(1 * SLOW); same(what, before, thing)
         w.wait("#wipe-go"); w.recipe(); return "a recipe, its menu, Settings, the planner; “Delete everything” still asks, and everything is still there"
 

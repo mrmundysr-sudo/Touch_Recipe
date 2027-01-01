@@ -28,7 +28,7 @@ walk)
     adb shell getprop ro.product.cpu.abilist; adb install -r -g built/eyes.apk; adb install -r $abi $apk || exit 1
     [ -z "$abi" ] || { python3 tools/device/contents.py $apk; adb shell dumpsys package $P.preview | grep -m1 primaryCpuAbi; }
     rm -rf shots; mkdir -p shots; python3 tools/device/kitchen.py kitchen.touchrecipe; python3 tools/device/kitchen.py from-anna.touchrecipe --from Anna
-    timeout 1200 python3 tools/device/walk.py $P.preview shots "${@:2}" --kitchen kitchen.touchrecipe --apk $apk --fresh; ok=$?
+    timeout 1500 python3 tools/device/walk.py $P.preview shots "${@:2}" --kitchen kitchen.touchrecipe --apk $apk --fresh; ok=$?
     echo "RESULT walk ${*:2} $ok"; gone
     timeout 60 adb logcat -d > log.txt; grep -E "$P" log.txt | grep -E " [EF] " | cut -c1-260 | sort | uniq -c | sort -rn | head -40
     echo "ML Kit said:"; grep -iE "mlkit|firebase|datatransport|clearcut" log.txt | cut -c1-200 | sort | uniq -c | sort -rn | head -12
