@@ -180,6 +180,8 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | C15 | When a page holds several recipes, the app says which one it colored and offers "Use the other one" (or "the next one"), also in the menu. It starts that recipe afresh; Undo brings back what was marked before | both |
 | C16 | A 1 that was read as the letter l or as an upright line is put right where an amount must stand ("l cup butter"), also in recipes saved earlier when their amounts are scaled | both |
 | C17 | An amount that seems to have lost the line of its fraction ("12 teaspoon salt") is pointed out with what it may mean, on the slip after an import and at the ingredients on "Review and save". It is never changed by itself, because a family may really cook with 12 cups | both |
+| C18 | A page says nothing before it knows it. While recipes, meal plan and notes are still being read, the meal plan, the month, the kitchen, "Print & Share" and the backup page keep the place free and stay silent, and a button that depends on it waits. So nothing is called "Deleted recipe", "Nothing planned" or "Everything is backed up" for a moment | Android (the iPhone app has everything in memory) |
+| C19 | What is sent from the app is not offered to the app itself: "Import to Touch Recipe" and "Add to Grocery List" are left out of Android's share window there. For everything that comes from other apps they stay | Android |
 
 **D. The family**
 

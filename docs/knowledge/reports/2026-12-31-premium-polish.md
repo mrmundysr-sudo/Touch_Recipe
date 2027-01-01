@@ -85,28 +85,30 @@ What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), wh
 | 45 | Amounts read "0.5 cup"; "Mixed units" stood beside amounts that were added correctly; garlic typed by hand stood beside the recipe's garlic | both | code | "½ cup", one line for garlic |
 | 46 | Undoing "Add planned meals" on the grocery list left the week marked as added in the planner | Android | code | The mark goes too |
 | 47 | A search for "creme brulee", "mac and cheese" or "mom's cookie" did not find Crème Brûlée, Mac & Cheese or Mom’s Cookies | both | run | Finds them |
+| 48 | For a moment the meal plan could call a planned recipe "Deleted recipe", and the pages for saved menus and for printing could say "No menus yet" and "Save a recipe first" to a full kitchen: they spoke before everything had been read | Android | code, run (this branch) | They keep their place and say nothing until they know |
+| 49 | Android's share window offered the app itself for what was being sent from it, as "Import to Touch Recipe" and "Add to Grocery List" | Android | code, run (this branch) | Left out |
 
 ### Looks
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
-| 48 | Strips with the words "artwork: recipe_detail_top" and "artwork: import_review_top" on the recipe and review pages | Android | run | Finished pages |
-| 49 | A letter on green for every recipe without a photo | both | run | One of the owner's still lifes |
-| 50 | The dark theme left the kitchen and the recipe cards as bright as before, on Android the recipe pages too | both | run | Evening light, and dark paper |
-| 51 | Painted pages stood in a plain frame, dark green around the kitchen | both | run | They fill the screen |
-| 52 | On tablets a recipe was one narrow column with its name on the photo | Android | run | It lies open like a cookbook on wide tablets |
-| 53 | Labels and rows cut off at large text and on phones 360 dp wide | both | run | All pages are tested at 200 percent and on small phones |
-| 54 | Printing gave plain text | Android | code | Set pages with photos |
-| 55 | The icon for Android's one-color icons was a shapeless blob | Android | code | Its own drawing |
+| 50 | Strips with the words "artwork: recipe_detail_top" and "artwork: import_review_top" on the recipe and review pages | Android | run | Finished pages |
+| 51 | A letter on green for every recipe without a photo | both | run | One of the owner's still lifes |
+| 52 | The dark theme left the kitchen and the recipe cards as bright as before, on Android the recipe pages too | both | run | Evening light, and dark paper |
+| 53 | Painted pages stood in a plain frame, dark green around the kitchen | both | run | They fill the screen |
+| 54 | On tablets a recipe was one narrow column with its name on the photo | Android | run | It lies open like a cookbook on wide tablets |
+| 55 | Labels and rows cut off at large text and on phones 360 dp wide | both | run | All pages are tested at 200 percent and on small phones |
+| 56 | Printing gave plain text | Android | code | Set pages with photos |
+| 57 | The icon for Android's one-color icons was a shapeless blob | Android | code | Its own drawing |
 
 ### Privacy and stores
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
-| 56 | Google's text recognition could send figures about its use | Android | code | Its sender is taken out; a test looks at the finished app (DEC-029, I1) |
-| 57 | No privacy policy in either app; both stores ask for one | both | code | Settings, About |
-| 58 | The iPhone project said iOS 14.0, but the code needs 16.4; on an older iPhone the app could not start. Apple's privacy file was missing | iPhone | code | 16.4, and the file is in the app |
-| 59 | Built for Android 15 (level 35). Google Play has asked for 36 for updates since August 31, 2026 | Android | code | 36, with "Back" working on Android 16 |
+| 58 | Google's text recognition could send figures about its use | Android | code | Its sender is taken out; a test looks at the finished app (DEC-029, I1) |
+| 59 | No privacy policy in either app; both stores ask for one | both | code | Settings, About |
+| 60 | The iPhone project said iOS 14.0, but the code needs 16.4; on an older iPhone the app could not start. Apple's privacy file was missing | iPhone | code | 16.4, and the file is in the app |
+| 61 | Built for Android 15 (level 35). Google Play has asked for 36 for updates since August 31, 2026 | Android | code | 36, with "Back" working on Android 16 |
 
 ## Found in this branch's own work, and repaired
 
@@ -121,6 +123,7 @@ Kept here because each was a new fault that a test on the computer had not shown
 - On the iPhone the coupon barcode and the reminder time had caught styles of new pages.
 - With a chapter's title in large letters above the recipe, the first version of the new guess took the title for the recipe's name.
 - An empty line in the wrong place could have stopped the new reading of a text on Android. Found by comparing both apps on 29,832 pages; no build that was handed over had it.
+- The note on the kitchen counter and the front card of the Rolodex were chosen before the meal plan had been read, and changed a moment later. Right after a backup the page could still say "1 recipe changed since your last backup". Both found in pictures of trials that had passed (lesson L-022).
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made
@@ -165,12 +168,13 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 | Page tests stopped responding now and then | Compose runtime 1.8.2 loses changes that another thread reports just before a reset, which only the test library does. The old runtime lost 42,945 of 726,668 provoked changes, the newer one none | The tests use 1.9.5; `ChangesFromOtherThreadsTest` guards it |
 | GitHub's virtual phones died in about half of the walks | A newer emulator, and its way of drawing | Twenty of them tried five ways of drawing (commit `fd481b3`; the workflow for it is gone again). The one with which all lived, and an emulator version that works, are set in `.github/workflows/device-walk.yml` |
 | The most important iPhone test, a whole kitchen from Android and back, was skipped on GitHub's Mac | Python lacked the picture library Pillow there | It is installed before the tests now; no test is skipped there any more |
+| Three of 29 trials on virtual phones failed on commit `01d6004`. All three faults were in the trials, not in the app | A test let go of its web page before the page had answered; one comparison of pages took longer than its limit at Android's largest text; one trial did not know the app's own browser as a way a recipe can arrive | Repaired in `cf29fb9` |
 | Amounts were right in every test and wrong on phones | Android reads `\G` in text patterns differently | `matchAt` everywhere, a test that forbids the old way, and engine tests on phones |
 
 ## Knowledge updates
 
 - Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-047 were added or closed during this pass.
-- Patterns P-008 to P-012, and P-004 brought up to date. Lessons L-009 to L-021. A row in the testing history.
+- Patterns P-008 to P-012, and P-004 brought up to date. Lessons L-009 to L-022. A row in the testing history.
 - `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
 
 ## Outstanding work and approvals

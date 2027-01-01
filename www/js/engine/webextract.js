@@ -3,6 +3,7 @@
 // `parseHtml(html) -> Document` is injected (DOMParser in the app, linkedom in tests).
 import { Recipe, Ingredient, Direction, Confidence, ImportMethod, Severity, warn, effectiveTotal } from './models.js';
 import { toMinutes, timerSeconds, looseMinutes, descriptionOrBlank } from './durations.js';
+import { servingsIn } from './facts.js';
 
 import { parse as parseHtml, setHtmlParser as _setHtmlParser, elText as _elText, htmlLines } from './htmlparse.js';
 import { scan as pageScan } from './pagescan.js';
@@ -14,7 +15,6 @@ export const elText = _elText;
 const attr = (el, name) => el?.getAttribute?.(name) ?? '';
 const blank = (s) => !s || !s.trim();
 const isObj = (e) => e && typeof e === 'object' && !Array.isArray(e);
-const num = (s) => { const m = /\d+/.exec(s); return m ? parseInt(m[0], 10) : null; };
 
 function str(e) {
   if (e == null) return '';
@@ -128,9 +128,8 @@ function instructionSteps(node) {
 }
 
 export function servingsFrom(node) {
-  const s = Array.isArray(node) ? (node.map(str).find((x) => /\d/.test(x)) ?? str(node[0])) : str(node);
-  const n = num(s);
-  return n != null && n >= 1 && n <= 999 ? n : null;
+  for (const x of Array.isArray(node) ? node : [node]) { const n = servingsIn(str(x)); if (n != null) return n; }
+  return null;
 }
 
 const QTY_UNIT = /(?<=[\p{L})]) (?=(?:\d+(?:[.,/]\d+)?(?: \d\/\d)?|[¼½¾⅓⅔⅛⅜⅝⅞]) ?(?:cups?|tbsps?|tsps?|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|g|kg|ml|l|cloves?|cans?|sticks?|slices?|pinch|large|medium|small)\b)/giu;
@@ -204,7 +203,7 @@ function microdata(doc, pageUrl) {
   const time = (name) => { const el = prop(name)[0]; return el ? toMinutes(attr(el, 'datetime') || attr(el, 'content') || elText(el)) : null; };
   const recipe = Recipe({
     title: text('name'), description: descriptionOrBlank(text('description')), sourceUrl: pageUrl, sourceName: pageUrl ? hostOf(pageUrl) : null,
-    prepMinutes: time('prepTime'), cookMinutes: time('cookTime'), servings: num(text('recipeYield')),
+    prepMinutes: time('prepTime'), cookMinutes: time('cookTime'), servings: servingsFrom(text('recipeYield')),
     ingredients, directions: steps.map((t) => Direction({ text: t, timerSeconds: timerSeconds(t) })),
   });
   return { recipe, method: ImportMethod.MICRODATA, confidence: ingredients.length && steps.length ? Confidence.MEDIUM : Confidence.LOW,
@@ -230,7 +229,7 @@ export function labeledMeta(doc) {
     if (key.startsWith('prep')) out.prep ??= looseMinutes(v);
     else if (key.startsWith('cook')) out.cook ??= looseMinutes(v);
     else if (key.startsWith('total') || key.startsWith('ready')) out.total ??= looseMinutes(v);
-    else out.servings ??= num(v);
+    else out.servings ??= servingsIn(v);
   }
   return out;
 }

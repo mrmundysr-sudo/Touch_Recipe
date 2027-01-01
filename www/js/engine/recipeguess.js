@@ -2,7 +2,7 @@
 // else is left as the original picture. The person's swipe is the final word: this guess only decides what is drawn first.
 // Pure logic: no DOM.
 import { ingredientLike } from './pagescan.js';
-import { looksLikeIngredient, continues } from './textparser.js';
+import { looksLikeIngredient, continues, CHAPTER, DISH } from './textparser.js';
 import { guessCategory } from './livesel.js';
 
 const HEADING = /^\W*(ingredients?|directions?|instructions?|method|preparation|procedure|what you.?ll need|you will need|for the [a-z ,'-]{2,40}|(?:(?:recipe|cook|chef|baker|baking|cooking|kitchen|serving|storage|family|my|our|grandma|mom)(?:.?s)?\s+)?(?:notes?|tips?)|variations?|substitutions?|storage|make[- ]ahead|steps?)\W*$/i;
@@ -21,12 +21,18 @@ export function onlyTimes(t) {
   if (TIME_LABEL.test(t)) return true;
   return /\d/.test(t) && TIME_UNIT.test(t) && !/[.!]$/.test(t) && !/\p{L}/u.test(t.toLowerCase().replace(/[\d°º]+/g, ' ').replace(TIME_TALK, ''));
 }
-const JUNK = /(https?:\/\/|www\.|\.com\b|#\w|(^|\s)@\w|\bfollow\b|\bsubscribe\b|\bsponsored\b|\badd to cart\b|\bshop now\b|see more|view all|\bcomments?\b|\bshares?\b|\d+(\.\d+)?\s?[km]?\s+(likes|views)\b|\b\d+\s?(h|m|d|w|hr|min|mins|hours?|days?|weeks?)\s+ago\b|^\W*(like|reply|send|share|save)\W*$)/i;
+const JUNK = /(https?:\/\/|www\.|\.com\b|(^|\s)#[a-z]|(^|\s)@\w|\bsubscribe\b|\bsponsored\b|\badd to cart\b|\bshop now\b|see more|view all|\d+(\.\d+)?\s?[km]?\s+(likes|views)\b|\b\d+\s?(h|m|d|w|hr|min|mins|hours?|days?|weeks?)\s+ago\b|^\W*(like|reply|send|share|save)\W*$)/i;
+/** Words of a button or a count that stand in steps too: "follow the directions on the box", "share between four bowls". Only a line with hardly a word more is no step. */
+const BUTTON = /\bfollow\b(?!\s+(?:the|these|this|with|by|up)\b)|\bcomments?\b|\bshares?\b/i;
+const MEASURED = /^\W*[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞-]*(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|cans?|cloves?|sticks?)\b/i;
 const NUMBERED = /^\W*(?:step\s*)?\d{1,2}(?:\s*[.):](?!\d)|\s*-\s+(?!\d)|\s+-(?!\s*\d))\s*\S/i;   // not "3-4 lb", "1.5 cups" or "2-inch"
 const VERBS = ['add', 'bake', 'beat', 'blend', 'boil', 'bring', 'broil', 'brown', 'chill', 'chop', 'combine', 'cook', 'cover', 'cream(?! (?:cheese|of))', 'cut', 'drain', 'drizzle', 'fold', 'fry', 'garnish', 'grate', 'grill', 'heat', 'knead', 'let', 'marinate', 'mash', 'melt', 'mix', 'place', 'pour', 'preheat', 'prep', 'put', 'reduce', 'remove', 'rest', 'roast', 'roll', 'saute', 'sauté', 'season', 'serve', 'set', 'simmer', 'slice', 'spread', 'sprinkle', 'stir', 'toss', 'top', 'transfer', 'turn', 'whisk', 'wash', 'dice', 'mince', 'rinse', 'spoon', 'layer', 'repeat', 'enjoy', 'arrange', 'assemble', 'brush', 'crush', 'discard', 'dissolve', 'divide', 'fill', 'flip', 'form', 'grease', 'halve', 'lay', 'lift', 'line', 'lower', 'pat(?! of)', 'peel(?! of)', 'press', 'rub', 'scoop', 'scrape', 'sear', 'shape', 'shred', 'sift', 'skim', 'soak', 'soften', 'squeeze', 'steam', 'strain', 'stuff', 'trim', 'tuck', 'warm(?! (?:water|milk))'];
 const VERB_RE = new RegExp(`^\\W*(?:then\\s+)?(?:${VERBS.join('|')})\\b`, 'i');
 
-export const isJunk = (t) => JUNK.test(t);
+/** Words of a method: what is done, in what, and until when. "In a medium saucepan, heat the broth over low heat until" begins with none of the verbs. */
+const KITCHEN = new RegExp(`\\b(?:(?:${VERBS.filter((v) => !/[^a-zé]/.test(v)).join('|')})(?:s|es|ed|ing)?|bowls?|(?:sauce|frying )?pans?|pots?|skillet|saucepans?|oven|stove|mixer|blender|processor|spatula|sheets?|rack|foil|parchment|refrigerator|refrigerate|fridge|freezer|microwave|wok|colander|sieve|tray|tin|dough|batter|mixture|marinade|minutes?|mins?|hours?|heat|golden|bubbly|tender|crispy|smooth|combined?|aside|overnight|stirring|ingredients?)\\b|\\d\\s?°`, 'i');
+const count = (t) => t.split(/\s+/).length;
+export const isJunk = (t) => (BUTTON.test(t) && count(t) <= 5) || (JUNK.test(t) && !MEASURED.test(t) && !(count(t) >= 10 && (NUMBERED.test(t) || VERB_RE.test(t))));
 
 // ------------------------------------------------------------------------------------ the phone around the recipe
 // A screenshot of another phone (or a browser or reader app) carries its own status bar, title bar, page counter and buttons. Those lines are never
@@ -82,7 +88,7 @@ const longName = (t) => t.length > 40 && t.length <= 110 && !/[.:;,]$/.test(t) &
 export function lineKind(text) {
   const t = String(text || '').trim();
   if (!t) return 'blank';
-  if (JUNK.test(t)) return 'junk';
+  if (isJunk(t)) return 'junk';
   if (HEADING.test(t) && !/^\p{Ll}.*\.$/u.test(t)) return 'heading';   // "ingredients." is how a wrapped step ends
   if (LIST_HEAD.test(t) && /^\P{L}*\p{Lu}/u.test(t) && !/\.$/.test(t) && !VERB_RE.test(t)) return 'heading';
   if (META.test(t) && t.length <= 90) return 'meta';
@@ -96,11 +102,6 @@ export function lineKind(text) {
 /** The usual size of the letters. Letters 1.35 times as large are meant to be seen first, like the name of a recipe. */
 const usual = (hs) => { const v = hs.filter((h) => h > 0).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
 const TALL = 1.35, NAME_ROWS = 5;
-/** A chapter of a cookbook, or the book itself: "Soups & Salads", "The Smith Family Cookbook". It is no name when one stands below it. */
-const PARTS = 'appetizers?|starters|snacks|beverages|drinks|breads|breakfasts?|brunch|lunch(?:es)?|dinners|soups|stews|salads|dressings|sandwiches|dish(?:es)?|courses?|entr[eé]es|meats?|poultry|seafood|fish|vegetables|sides|sauces|desserts?|cakes|cookies|pies|candies|sweets|holidays?|miscellaneous';
-const CHAPTER = new RegExp(`^(?=.*\\b(?:${PARTS})\\b)\\W*(?:(?:hearty|easy|quick|holiday|christmas|family|our|favorite|main|side|first|sweet|savory|homemade|other)\\s+)*(?:(?:${PARTS}|rolls|biscuits|muffins|beef|pork|chicken|pasta|rice|eggs|cheese|casseroles|relishes|pickles|brownies|bars|pastries|puddings)(?:\\s*(?:,|&|\\band\\b|\\/|\\+|-)\\s*|\\W*$))+$|\\b(?:cook\\s?books?|recipes|recipe (?:book|box|collection))\\W*$`, 'i');
-/** Words that tell a dish from a person: "Beef Stew" and "Rose Miller". */
-const DISH = /\b(?:soups?|stews?|salads?|sandwich(?:es)?|cakes?|cupcakes?|pies?|tarts?|breads?|rolls?|buns?|biscuits?|muffins?|pancakes?|waffles?|cookies|brownies|bars|fudge|candy|pudding|custard|cobbler|crisp|casseroles?|chili|curry|pasta|spaghetti|noodles|lasagna|pizza|tacos|rice|beans|potatoes|slaw|dip|sauce|gravy|dressing|jam|jelly|relish|pickles|punch|tea|chicken|turkey|beef|pork|ham|lamb|meat\s?loaf|meatballs|fish|salmon|shrimp|eggs?|omelet|cheese|roast|steaks?|ribs|squares|balls|bake)\b/i;
 /** "20-Minute", "30 Minutes": a time without a word about what takes so long. Between rows in large letters it is part of a name. */
 const bareTime = (t) => onlyTimes(t) && !TIME_LABEL.test(t) && !META.test(t);
 /** "5 Cup Salad" at the very top, above "By Rose Miller", a few sentences, "Serves 8" or "Ingredients": a name, not food. Returns its row, or -1. */
@@ -234,12 +235,18 @@ export function guessRecipe(doc, { gap = 4, written = false, pick = 0 } = {}) {
   // between "Ingredients" and "Directions" a short line is on the list, also when it is only "Basil" or "Garlic". Sentences are not
   const entry = (i) => words[i].length <= 60 && !rests(i) && !(/[.!?]$/.test(words[i]) && words[i].split(/\s+/).length >= 6);
   const listed = new Set(); kinds.forEach((k, i) => { if (k !== 'heading' || sectionOf(words[i]) !== 'ingredients' || i < lo) return; let j = i + 1; while (j < hi && j - i <= 60 && !(kinds[j] === 'heading' && sectionOf(words[j]))) j++; if (j < hi && kinds[j] === 'heading' && sectionOf(words[j]) === 'steps') for (let n = i + 1; n < j; n++) if (entry(n)) listed.add(n); });
+  /** Somebody chose the words of a pasted text: a whole sentence below the list is a step, also when it begins with "In a small bowl" or "While the bread is baking". */
+  const sentence = (i) => other(i) && words[i].length >= 25 && /[.!?)]$/.test(words[i]);
+  /** "For the glaze", "To serve": a few words over the next step. */
+  const heads = (i) => words[i].length <= 50 && !/[.!?]$/.test(words[i]) && next(i, 1).some((k) => k < hi && (kinds[k] === 'step' || sentence(k)));
+  /** A row of running text that is about cooking. Between the list and the steps, and among them, it belongs to the method. */
+  const cooking = (i) => other(i) && !large(i) && words[i].length >= 20 && KITCHEN.test(words[i]) && !NUTRITION.test(words[i]);
   const clusters = [[pos[0]]];
   for (let p = 1; p < pos.length; p++) {
     const c = clusters[clusters.length - 1];
     // junk between two lines does not count toward the distance: it is just in the way
     let between = 0; const steps = kinds[c[c.length - 1]] === 'step' && kinds[pos[p]] === 'step';
-    for (let i = c[c.length - 1] + 1; i < pos[p]; i++) if (kinds[i] !== 'junk' && kinds[i] !== 'blank' && !listed.has(i) && !(steps && rests(i))) between++;   // between two steps the rest of a wrapped line is no line of its own
+    for (let i = c[c.length - 1] + 1; i < pos[p]; i++) if (kinds[i] !== 'junk' && kinds[i] !== 'blank' && !listed.has(i) && !(steps && rests(i)) && !(written && sentence(i)) && !(kinds[pos[p]] === 'step' && cooking(i))) between++;   // between two steps the rest of a wrapped line is no line of its own
     if (between <= gap) c.push(pos[p]); else clusters.push([pos[p]]);
   }
   const best = clusters.reduce((a, b) => (b.length > a.length ? b : a), clusters[0]);
@@ -249,12 +256,13 @@ export function guessRecipe(doc, { gap = 4, written = false, pick = 0 } = {}) {
   const far = (i, j) => normal > 0 && pageOf[i] === pageOf[j] && lines[j].box.y - lines[i].box.y > 4 * normal;   // on a picture, empty paper instead of an empty line
   // the last words: the rest of a wrapped line, then short closing steps ("Chill overnight.") and sentences ("Once it is completely cooked, yummy lobster is ready to serve.")
   const end = last; let whole = words[last]; if (kinds[last] !== 'heading') while (other(last + 1) && rests(last + 1)) whole += ` ${words[++last]}`;
-  const step = kinds[end] === 'step' || (kinds[end] === 'ingredient' && !plainAmount(whole) && [1, 2, 3].some((n) => kinds[end - n] === 'step'));   // "Pour into a buttered", "4x8-inch pan."
-  for (let j = last + 1, n = 0; step && n < 8; n++) {
-    if (kinds[j] === 'blank') j++;
-    if (!other(j) || far(last, j)) break;
+  const method = () => { const [j] = next(last, 1); return j < hi && cooking(j) && !far(last, j); };   // the whole method begins with none of the verbs: "In a large bowl, combine all"
+  const step = kinds[end] === 'step' || (kinds[end] === 'ingredient' && !plainAmount(whole) && [1, 2, 3].some((n) => kinds[end - n] === 'step')) || method();   // "Pour into a buttered", "4x8-inch pan."
+  for (let j = last + 1, n = 0; written ? n < 80 && !(kinds[end] === 'heading' && sectionOf(words[end]) === 'notes') : step && n < 8; n += written || !cooking(j) ? 1 : 0) {
+    while (kinds[j] === 'blank' || (written && kinds[j] === 'junk')) j++;
+    if (!(other(j) || (written && j < hi && kinds[j] === 'step')) || far(last, j)) break;
     let k = j, t = words[j]; while (k - j < 5 && other(k + 1) && rests(k + 1)) t += ` ${words[++k]}`;
-    if (!NOTE_LINE.test(t) && !(/[.!?]$/.test(t) && (t.length >= 25 || VERB_RE.test(t) || /^\W*(?:don.?t|never|always)\b/i.test(t) || t.split(/\s+/).length >= 3))) break;
+    if (!NOTE_LINE.test(t) && !cooking(j) && !(/[.!?]$/.test(t) && (t.length >= 25 || VERB_RE.test(t) || /^\W*(?:don.?t|never|always)\b/i.test(t) || t.split(/\s+/).length >= 3)) && !(written && (kinds[j] === 'step' || heads(j)))) break;
     last = k; j = k + 1;
   }
   if (step && other(last + 1) && who(last + 1)) last++;                                 // "Submitted by Rose Miller"

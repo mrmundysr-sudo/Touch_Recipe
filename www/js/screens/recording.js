@@ -425,7 +425,7 @@ export function recordingScreen(params, ctx, nav) {
       let draft;
       if (params.finishDraft) draft = await params.finishDraft(text, { res, model, markup, onStatus: busyMsg });
       else {
-        draft = ctx.importer.ocrDraft(text);
+        draft = ctx.importer.ocrDraft(text, { picked: true });
         // the pictures from the recording are not kept: the recipe is the text the person approved
         draft = ctx.importer.withSource(draft, { kind: 'IMAGE', files: [], cleaned: [], text, dishPhoto: null, recording: markup });
       }

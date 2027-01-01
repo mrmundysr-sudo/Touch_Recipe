@@ -3,7 +3,7 @@
 import { Ingredient, Direction, newId } from './models.js';
 import { timerSeconds, toMinutes, looseMinutes } from './durations.js';
 import { ingredientLike, text as pageNodeText } from './pagescan.js';
-import { parse as parseText } from './textparser.js';
+import { parse as parseText, STUCK } from './textparser.js';
 import { select as sel } from './htmlparse.js';
 import { parse as parseDoc } from './htmlparse.js';
 import { validate } from './validator.js';
@@ -58,6 +58,7 @@ export const ingredientLines = (text) => text.split('\n').map((l) => l.trim().re
 /** One step per line or paragraph; a wrapped sentence is joined to the line above it, and "1." / "Step 2" marks are removed. */
 export function stepLines(text) {
   const out = []; let blankBefore = true;
+  const careless = isLower(text.trim()[0] ?? '');   // whoever begins the first step in small letters begins every step like that
   for (const raw of text.split('\n')) {
     const t = raw.trim();
     if (!t) { blankBefore = true; continue; }
@@ -65,7 +66,7 @@ export function stepLines(text) {
     const clean = t.replace(bullet, '').replace(stepNum, '').trim();
     if (!clean) continue;
     const prev = out[out.length - 1];
-    if (prev !== undefined && !marked && !blankBefore && !/[.!?:;]$/.test(prev) && isLower(clean[0])) out[out.length - 1] = `${prev} ${clean}`;
+    if (prev !== undefined && !marked && !blankBefore && !/[.!?:;]$/.test(prev) && isLower(clean[0]) && (!careless || /[,(]$/.test(prev) || STUCK.test(prev))) out[out.length - 1] = `${prev} ${clean}`;
     else out.push(clean);
     blankBefore = false;
   }

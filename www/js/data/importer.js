@@ -310,9 +310,10 @@ export class ImportService {
     for (const c of candidates.slice(0, 3)) { const b = await this.fetcher.fetchBytes(c); if (b) { const n = await this.photos.saveBlob(b); if (n) return n; } }
     return null;
   }
-  ocrDraft(text) {
+  /** @param picked these are the words a person picked on the page, not everything that was read */
+  ocrDraft(text, { picked = false } = {}) {
     if (!text.trim()) throw new ImportFailure('No text could be found. Try a sharper, well-lit photo, or use Paste or Type Recipe.', { retryable: true });
-    return Text.parse(text, ImportMethod.OCR);
+    return Text.parse(text, ImportMethod.OCR, null, null, { picked });
   }
   async webPhotos(urls) {
     if (typeof this.fetcher.fetchBytes !== 'function') return choose([]);
@@ -357,7 +358,7 @@ export class ImportService {
   async fromMarkup(text, m, onStatus = () => {}) {
     if (!String(text || '').trim()) throw new ImportFailure('Nothing is blue yet.');
     const web = m.kind === 'WEB';
-    let d = Text.parse(text, web ? ImportMethod.HTML : m.kind === 'TEXT' ? ImportMethod.TEXT : ImportMethod.OCR, web ? (m.url || null) : null);
+    let d = Text.parse(text, web ? ImportMethod.HTML : m.kind === 'TEXT' ? ImportMethod.TEXT : ImportMethod.OCR, web ? (m.url || null) : null, null, { picked: true });
     if (web && m.base) {
       const b = m.base, empty = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
       const recipe = { ...d.recipe };

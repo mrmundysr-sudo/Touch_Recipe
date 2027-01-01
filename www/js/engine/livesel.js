@@ -141,8 +141,11 @@ export function assemble(words, cats) {
 
 /** A line that is only a section heading ("Ingredients"): the text below puts its own headings in, so a selected one is not repeated. */
 const HEADING_ONLY = /^\W*(ingredients?|directions?|instructions?|method|steps?|preparation|notes?|tips?)\W*$/i;
-/** Times printed on one line ("Prep Time: 5 minutes Bake Time: 60 minutes") are cut before each label, one per line, so each is read on its own. */
-const TIME_SPLIT = /\s+(?=(?:prep(?:aration)?|cook(?:ing)?|bake|baking|total|cool(?:ing)?|chill(?:ing)?|rest(?:ing)?|marinat(?:e|ing)|active|yield|serves|makes)\b)/i;
+/**
+ * Times printed on one line ("Prep Time: 5 minutes Bake Time: 60 minutes") are cut before each label, one per line, so each is read on its own. A label is one
+ * only in front of a colon, the word "time" or a number: "20 minutes plus chilling" is one time.
+ */
+const TIME_SPLIT = /\s+(?=(?:prep(?:aration)?|cook(?:ing)?|bake|baking|total|cool(?:ing)?|chill(?:ing)?|rest(?:ing)?|marinat(?:e|ing)|active|inactive|additional|yields?|serves|servings?|makes)(?:\s+time\b|\s*:)|(?:prep|cook|total|yields?|serves|makes)\s+\d)/i;
 
 /**
  * The plain text the importer reads (the same text the blue-word review used to hand over): the title, the times, then Ingredients,

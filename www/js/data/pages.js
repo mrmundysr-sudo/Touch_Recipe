@@ -7,6 +7,7 @@ import { mergeReads, voteLines } from '../engine/readmerge.js';
 import { columnOrder, reordered } from '../engine/columns.js';
 import { spellFixLines, pageWordSet } from '../engine/spellfix.js';
 import { guessRecipe } from '../engine/recipeguess.js';
+import { recipeLines } from '../engine/textparser.js';
 import { normalizeRead } from './recording.js';
 
 export class PagesFailure extends Error { constructor(message) { super(message); this.name = 'PagesFailure'; this.userMessage = message; } }
@@ -26,6 +27,8 @@ export function plainDocument(frames) {
 /** The first guess for pictures: the recipe-looking lines are blue. A page with nothing recognizable starts with nothing blue. */
 export function guessPages(doc) { return guessRecipe(doc); }
 
+/** A pasted text with so many lines is a whole web page, or a long recipe under headings of its own. With a list so near the top it is the recipe alone. */
+const PAGE = 50, TOP = 12;
 /**
  * The first guess for pasted text. A line that takes several rows is judged as the one line it is; its place is that of a plain page of 26 rows
  * of 46 letters, so the answer doesn't depend on how large the letters are.
@@ -40,7 +43,15 @@ function guessText(doc, pick = 0) {
     lines.push({ text: l.text, page: Math.floor(rows / 26), box: { ...l.box, y: 0.05 + (rows % 26) * 0.034, h: 0.026 }, rows: [l] }); of = l.of;
   }
   const pages = [...new Set(lines.map((l) => l.page))].map((n) => ({ lines: lines.filter((l) => l.page === n) }));
-  const g = guessRecipe({ frames: pages, noOverlap: true }, { written: true, pick });
+  let g = guessRecipe({ frames: pages, noOverlap: true }, { written: true, pick });
+  // a whole web page: the parser knows what stands around a recipe, and which of several lists is the one with the steps below it
+  const page = !pick && lines.filter((l) => l.text).length >= PAGE ? recipeLines(lines.map((l) => l.text).join('\n')) : null;
+  if (page) {
+    const top = lines.slice(0, page.rows[0]).flatMap((l, i) => (l.bubbled ? [i] : []));   // what the guess found above the list: right when the text begins with the recipe
+    const rows = [...(page.rows[0] <= TOP && top.length ? top : page.name >= 0 ? [page.name] : []), ...page.rows];
+    lines.forEach((l) => { l.bubbled = false; }); for (const i of rows) lines[i].bubbled = true;
+    g = { first: rows[0], last: rows[rows.length - 1], count: rows.length, recipes: 1, starts: [{ index: rows[0], title: lines[rows[0]].text }] };
+  }
   for (const l of lines) for (const r of l.rows) r.bubbled = !!l.bubbled;
   return g;
 }
