@@ -227,3 +227,8 @@ test('share text skips what is bought or already at home', () => {
   const c = core(); c.add(N.lines('6 eggs\nmilk\nbread')); c.strike('bread', 1); c.setHaveAll(['milk'], true);
   assert.equal(S.shareText(c.live()), 'Grocery list\n\nDairy\n• Eggs (6)');
 });
+
+test('a coupon says its last day with the year, and whether it is over', async () => {
+  const { lastDay } = await import('../www/js/screens/coupons.js'), today = '2027-01-01';
+  assert.deepEqual(['2031-01-01', today, '2026-12-31', '2026-11-05'].map((d) => lastDay(d, today)), ['Expires January 1, 2031', 'Expires today', 'Expired yesterday', 'Expired November 5, 2026']);
+});

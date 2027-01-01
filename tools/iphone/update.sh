@@ -4,6 +4,7 @@
 # built and only the pages differ; 1.5.1 keeps everything in them. Starts with an empty phone and ends with 1 when anything is missing.
 # Usage: update.sh <device> <bundle id> <App.app> <folder with 1.5.1's pages> <a .touchrecipe kitchen> <folder for pictures>
 set -eu; DEV=$1 ID=$2 APP=$3 OLD=$4 KITCHEN=$5 SHOTS=$6; HERE=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d); mkdir -p "$SHOTS"
+NOW=$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")
 put() {   # <version> <its pages> <fill or check>: installs it, over whatever is there
   local app="$W/$1.app"; cp -R "$APP" "$app"; rm -rf "$app/public"; cp -R "$2" "$app/public"; cp "$HERE/update.mjs" "$app/public/"; cp "$KITCHEN" "$app/public/update-kitchen.touchrecipe"
   perl -0pi -e "s#<script>window.__TOUR__=1</script>##; s#</body>#<script>window.__UPDATE__='$3'</script><script type=\"module\" src=\"update.mjs\"></script></body>#" "$app/public/index.html"
@@ -17,6 +18,6 @@ open_it() {   # <version> <the file it leaves behind>: opens it, waits for its a
   if [ -s "$file" ]; then sed "s/^/UPDATE $1 /" "$file"; else echo "UPDATE $1 FAIL nothing was written within 150 s"; fi
   sleep 3; xcrun simctl terminate "$DEV" "$ID" > /dev/null 2>&1 || true   # what was written last takes a moment to the disk
 }
-xcrun simctl terminate "$DEV" "$ID" > /dev/null 2>&1 || true; xcrun simctl uninstall "$DEV" "$ID"; xcrun simctl ui "$DEV" appearance light; xcrun simctl ui "$DEV" content_size large
-{ put 1.5.1 "$OLD" fill; open_it 1.5.1 filled.txt; open_it 1.5.1 again.txt; put 1.6.0 "$APP/public" check; open_it 1.6.0 checked.txt; } | tee "$W/said.txt"
+xcrun simctl terminate "$DEV" "$ID" > /dev/null 2>&1 || true; xcrun simctl uninstall "$DEV" "$ID" || true; xcrun simctl ui "$DEV" appearance light; xcrun simctl ui "$DEV" content_size large
+{ put 1.5.1 "$OLD" fill; open_it 1.5.1 filled.txt; open_it 1.5.1 again.txt; put "$NOW" "$APP/public" check; open_it "$NOW" checked.txt; } | tee "$W/said.txt"
 [ "$(grep -c ' ok ' "$W/said.txt")" = 5 ] && ! grep -q FAIL "$W/said.txt"

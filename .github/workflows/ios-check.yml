@@ -79,6 +79,14 @@ jobs:
           xcrun simctl install "$DEV" "$APP"
           xcrun simctl launch "$DEV" "$BUNDLE_ID"
           tools/iphone/tour.sh "$DEV" "$BUNDLE_ID" "$RUNNER_TEMP/shots" "$RUNNER_TEMP/from-anna.touchrecipe"
+      - name: An iPhone with 1.5.1 gets this version, and nothing is missing
+        if: success() || failure()
+        run: |
+          set -euo pipefail
+          git fetch -q --depth 1 origin d0f9d5af97bcb4d4d5824fd3a04fe2d8cbc3a7bf   # 1.5.1
+          mkdir -p "$RUNNER_TEMP/v151"; git archive FETCH_HEAD www | tar -x -C "$RUNNER_TEMP/v151"
+          APP=$(find "$RUNNER_TEMP/dd" -name "App.app" -path "*Debug-iphonesimulator*" | head -1)
+          tools/iphone/update.sh "$DEV" "$BUNDLE_ID" "$APP" "$RUNNER_TEMP/v151/www" ios/App/App/public/tour/kitchen.touchrecipe "$RUNNER_TEMP/shots" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Print the pictures into the log (read them back with tools/device/pictures.py read <log> <folder>)
         if: always()
         run: |

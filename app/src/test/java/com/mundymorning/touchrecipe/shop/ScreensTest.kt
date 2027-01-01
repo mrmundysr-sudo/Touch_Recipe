@@ -27,6 +27,11 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk=[34],qualifiers="w393dp-h851dp-xhdpi")
 class ScreensTest {
+    /** The same dates as in tests/shop.test.mjs. */
+    @Test fun aCouponSaysItsLastDayWithTheYearAndWhetherItIsOver() {
+        val today=java.time.LocalDate.of(2027,1,1)
+        assertEquals(listOf("Expires January 1, 2031","Expires today","Expired yesterday","Expired November 5, 2026"),listOf("2031-01-01","2027-01-01","2026-12-31","2026-11-05").map{lastDay(it,today)})
+    }
     @After fun reset() {
         GrocerySession.close()
         PlannerSession::class.java.getDeclaredField("planner").apply{isAccessible=true}.set(null,null)

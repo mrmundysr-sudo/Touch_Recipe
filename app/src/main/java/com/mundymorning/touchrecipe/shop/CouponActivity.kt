@@ -21,9 +21,16 @@ import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.mundymorning.touchrecipe.ui.components.withoutSecondTaps
+import com.mundymorning.touchrecipe.ui.screens.dayText
 import java.io.File
 import java.time.LocalDate
 import kotlin.math.abs
+
+/** "Expires January 31, 2028", "Expires today", "Expired December 31, 2026": with the year, because a coupon can outlive it. */
+internal fun lastDay(expires:String,today:LocalDate=LocalDate.now()):String {
+    val over=runCatching{LocalDate.parse(expires)<today}.getOrDefault(false);val day=dayText(expires,today)
+    return (if(over)"Expired " else "Expires ")+if(day=="Today"||day=="Yesterday")day.lowercase() else day
+}
 
 class CouponActivity:ComponentActivity() {
     override fun attachBaseContext(base:android.content.Context)=super.attachBaseContext(ShopLook.themed(base))
@@ -110,7 +117,7 @@ class CouponActivity:ComponentActivity() {
         },LinearLayout.LayoutParams(-1,dp(250)))
         if(c.store.isNotBlank())body.addView(text("Store: "+c.store))
         if(c.item.isNotBlank())body.addView(text("Planned item: "+c.item))
-        if(c.expires.isNotBlank())body.addView(text("Expires: "+c.expires))
+        if(c.expires.isNotBlank())body.addView(text(lastDay(c.expires)))
         if(c.terms.isNotBlank())body.addView(text(c.terms))
         if(c.paper)body.addView(text("Paper original required."))
         if(c.link.isNotBlank())body.addView(button(if(c.activated)"Offer marked activated" else "Open activation link"){openLink(c.link)})

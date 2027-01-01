@@ -9,10 +9,13 @@ import { ShopStore } from '../data/shopstore.js';
 import { plugin } from '../data/native.js';
 import { openLink } from '../ui/shared.js';
 import * as Planner from '../engine/planner.js';
+import { dayText } from '../engine/heritage.js';
 
 export const REMINDER = 'Not all coupons can be redeemed from a phone screen. Keep original paper coupons as backup and follow the coupon’s terms.';
 const TABS = ['Active', 'Used', 'Expired'];
 export const couponTab = (c, today = Planner.today()) => (c.used ? 'Used' : c.expires && c.expires < today ? 'Expired' : 'Active');
+/** "Expires January 31, 2028", "Expires today", "Expired December 31, 2026": with the year, because a coupon can outlive it. */
+export const lastDay = (expires, today = Planner.today()) => `${expires < today ? 'Expired' : 'Expires'} ${dayText(expires, today).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}`;
 
 export function couponsScreen(params, ctx, nav) {
   const db = new ShopStore(ctx.repo);
@@ -90,7 +93,7 @@ export function couponsScreen(params, ctx, nav) {
       h('div', { class: 'chips', style: 'margin:12px 0' }, TABS.map((t, i) => chip(`${t} (${all().filter((x) => couponTab(x) === t).length})`, tab === i, () => { tab = i; pos = 0; render(); }))),
       !c ? h('p', { 'data-testid': 'coupon-empty' }, tab === 0 ? 'No coupons yet. Photograph one or import a screenshot and it will be here at the till, even offline.' : `No ${TABS[tab].toLowerCase()} coupons.`) : h('div', { class: 'coupon-card' },
         h('h2', null, c.title),
-        h('p', { class: 'sheet-note' }, [c.store, c.item, c.expires && `Expires ${Planner.dateLabel(c.expires)}`, c.paper && 'Paper original kept', c.activated && 'Activated'].filter(Boolean).join(' · ')),
+        h('p', { class: 'sheet-note' }, [c.store, c.item, c.expires && lastDay(c.expires), c.paper && 'Paper original kept', c.activated && 'Activated'].filter(Boolean).join(' · ')),
         picture,
         list.length > 1 ? h('div', { class: 'row-line' }, bigButton('‹', () => { pos = (pos - 1 + list.length) % list.length; render(); }, { primary: false }), h('div', { style: 'flex:1;text-align:center' }, `${pos + 1} of ${list.length}`), bigButton('›', () => { pos = (pos + 1) % list.length; render(); }, { primary: false })) : null,
         c.terms ? h('p', { class: 'coupon-terms' }, c.terms) : null,
