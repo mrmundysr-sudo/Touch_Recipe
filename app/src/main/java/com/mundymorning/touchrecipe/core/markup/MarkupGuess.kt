@@ -40,7 +40,7 @@ object MarkupGuess {
     private val JUNK = Regex("""(https?://|www\.|\.com\b|(^|\s)#[a-z]|(^|\s)@\w|\bsubscribe\b|\bsponsored\b|\badd to cart\b|\bshop now\b|see more|view all|\d+(\.\d+)?\s?[km]?\s+(likes|views)\b|\b\d+\s?(h|m|d|w|hr|min|mins|hours?|days?|weeks?)\s+ago\b|^\W*(like|reply|send|share|save)\W*$)""", I)
     /** Words of a button or a count that stand in steps too: "follow the directions on the box", "share between four bowls". Only a line with hardly a word more is no step. */
     private val BUTTON = Regex("""\bfollow\b(?!\s+(?:the|these|this|with|by|up)\b)|\bcomments?\b|\bshares?\b""", I)
-    private val MEASURED = Regex("""^\W*[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞-]*(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|cans?|cloves?|sticks?)\b""", I)
+    private val MEASURED = Regex("""^[^\p{L}\p{N}]*[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞-]*(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|cans?|cloves?|sticks?)\b""", I)
     private val NUMBERED = Regex("""^\W*(?:step\s*)?\d{1,2}(?:\s*[.):](?!\d)|\s*-\s+(?!\d)|\s+-(?!\s*\d))\s*\S""", I)   // not "3-4 lb", "1.5 cups" or "2-inch"
     private val HYPHENED = Regex("""^\W*(?:one|two|three|four|five|half)-""", I)   // "Two-Cheese Baked Ziti" is a dish
     private val COUNTED = Regex("""^\W*(?:\d{1,3}|one|two|three|four|five|six|seven)[\s-]+(?:(minutes?|mins?|hours?|ingredients?)|day|pan|pot|skillet|bowl|step|layer|way)\s+(\S+)""", I)
@@ -81,7 +81,7 @@ object MarkupGuess {
             t.isEmpty() -> "blank"
             isJunk(t) -> "junk"
             HEADING.matches(t) && !WRAPPED_END.matches(t) -> "heading"
-            LIST_HEAD.matches(t) && CAPITAL.containsMatchIn(t) && t.last() != '.' && !VERB_RE.containsMatchIn(t) -> "heading"
+            t.length < 90 && LIST_HEAD.matches(t) && CAPITAL.containsMatchIn(t) && t.last() != '.' && !VERB_RE.containsMatchIn(t) -> "heading"
             META.containsMatchIn(t) && t.length <= 90 -> "meta"
             NUMBERED.containsMatchIn(t) -> "step"
             onlyTimes(t) -> "meta"

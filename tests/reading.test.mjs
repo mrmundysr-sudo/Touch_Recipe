@@ -58,6 +58,16 @@ test('the name of a recipe is never what the page wrote above it', () => {
   same(wrong);
 });
 
+test('a page that comes as one endless line, or as thousands of tiny ones, neither hangs the app nor stops it', () => {
+  const began = performance.now();
+  for (const bit of shared.endless) {
+    const long = bit.repeat(Math.ceil(12000 / bit.length)), text = `Cake\nPrep Time: 10 min\nIngredients\n1 cup ${long}\n2 eggs\nDirections\n1. Mix ${long}`;
+    parse(long); parse(text); stepLines(long); timerSeconds(long); looseMinutes(long);
+    assert.equal(parse(linesToText(assembleLines(resolve(start(text), [], 390))), 'OCR', null, null, { picked: true }).recipe.title, 'Cake', JSON.stringify(bit));
+  }
+  assert.ok(performance.now() - began < 60_000, 'it takes too long');
+});
+
 test('a pasted text starts with the recipe colored, and with everything when nothing looks like one', () => {
   for (const x of shared.starts) {
     const lines = [...x.above, ...Array(x.times).fill(x.talk), ...x.below], doc = start(lines.join('\n'));

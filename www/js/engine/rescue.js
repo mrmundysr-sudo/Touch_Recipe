@@ -66,7 +66,7 @@ export function stepLines(text) {
     const clean = t.replace(bullet, '').replace(stepNum, '').trim();
     if (!clean) continue;
     const prev = out[out.length - 1];
-    if (prev !== undefined && !marked && !blankBefore && !/[.!?:;]$/.test(prev) && isLower(clean[0]) && (!careless || /[,(]$/.test(prev) || STUCK.test(prev))) out[out.length - 1] = `${prev} ${clean}`;
+    if (prev !== undefined && !marked && !blankBefore && !/[.!?:;]$/.test(prev) && isLower(clean[0]) && (!careless || /[,(]$/.test(prev) || STUCK.test(prev.slice(-60)))) out[out.length - 1] = `${prev} ${clean}`;
     else out.push(clean);
     blankBefore = false;
   }

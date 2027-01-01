@@ -11,7 +11,7 @@ object TextRecipeParser {
     private val dirHeader = Regex("""^\W*(directions?|instructions?|method|preparation|steps?|procedure|how to make( it)?)\W*""" + headTail + """\W*$""", RegexOption.IGNORE_CASE)
     // the same, said in more words: "Cooking Instructions", "Ingredients needed", "Ingredients (US cup = 240 ml)"
     private val ingLonger = Regex("""^\W*(?:(?:the|recipe|all|your|our)\s+)?ingredients?(?:\s+(?:list|needed|required|(?:that\s+)?(?:you|we)(?:.?ll)?\s+need))?(?:\s*\([^()]{1,40}\))?\W*$""", RegexOption.IGNORE_CASE)
-    private val dirLonger = Regex("""^\W*(?:(?:(?:the|cooking|recipe|baking|preparation|assembly|step[- ]by[- ]step)\s+)*(?:directions?|instructions?|method|steps?)|step[- ]by[- ]step)(?:\s*\([^()]{1,40}\))?\W*$""", RegexOption.IGNORE_CASE)
+    private val dirLonger = Regex("""^\W*(?:(?:(?:the|cooking|recipe|baking|preparation|assembly|step[- ]by[- ]step)\s+){0,4}(?:directions?|instructions?|method|steps?)|step[- ]by[- ]step)(?:\s*\([^()]{1,40}\))?\W*$""", RegexOption.IGNORE_CASE)
     // what can be a heading as well, or a name: "Ingredients for banana bread", "How to make banana bread". It opens a part and never cuts one that is running
     private val ingMaybe = Regex("""^\W*(?:ingredients? (?:for|of)\s.{3,40}|(?:list of|main) ingredients|shopping list)\W*$""", RegexOption.IGNORE_CASE)
     private val dirMaybe = Regex("""^\W*(?:how (?:to|i|we) (?:make|cook|bake|prepare)\b.{0,50}|steps to make it|(?:let.?s )?make it|the process)\W*$""", RegexOption.IGNORE_CASE)
@@ -29,7 +29,7 @@ object TextRecipeParser {
     private val furniture = setOf("learn more", "print", "print recipe", "save", "save recipe", "share", "pin", "pin it", "pin recipe", "jump to recipe", "jump to video", "advertisement", "advertisement continue reading below", "ad", "skip to content", "menu", "cook mode", "prevent your screen from going dark",
         "cook mode prevent your screen from going dark", "scale", "units", "units scale", "us customary", "metric", "imperial", "us customary metric", "get recipe ingredients", "loading", "email", "tweet", "facebook", "pinterest")
     /** "1x 2x 3x", the buttons that make more of a recipe. */
-    private val scales = Regex("""^(?:\d(?:/\d)?\s?x\s*)+$""", RegexOption.IGNORE_CASE)
+    private val scales = Regex("""^(?:\d(?:/\d)?\s?x\s*){1,12}$""", RegexOption.IGNORE_CASE)
     private val word = Regex("""[\p{L}\p{N}]+""")
     private fun wordsOf(t: String): List<String> = word.findAll(t.lowercase()).map { it.value }.toList()
     private val urlOnly = Regex("""^(?:https?://|www\.)\S+$""", RegexOption.IGNORE_CASE)
@@ -106,7 +106,7 @@ object TextRecipeParser {
     private class Read(val draft: ImportDraft, val rows: List<Int>?, val recipes: Int)
     /** The parts of a text whose words a person picked (Markup.linesToText): each stands under the app's own heading, in this order. */
     private val pickedHeads = listOf("ing" to Regex("""^ingredients:?$""", RegexOption.IGNORE_CASE), "dir" to Regex("""^directions:?$""", RegexOption.IGNORE_CASE), "note" to Regex("""^notes:?$""", RegexOption.IGNORE_CASE))
-    private val pickedTime = Regex("""^\W*(?:\p{L}+\s+)?time\s*:""", RegexOption.IGNORE_CASE)
+    private val pickedTime = Regex("""^[^\p{L}\p{N}]*(?:\p{L}+\s+)?time\s*:""", RegexOption.IGNORE_CASE)
     private val saysBake = Regex("""^\W*bak""", RegexOption.IGNORE_CASE)
 
     /** [picked]: the words were picked on "Pick the words": every line belongs to the part it stands in, so there is nothing to look for and nothing to cut. */
@@ -137,6 +137,7 @@ object TextRecipeParser {
         // a recipe card is often copied with the label on one line and its value on the next ("Cook Time:" / "1 hr 15 mins")
         val below = HashMap<Int, Int>()   // the line a value was taken from
         for (i in 0 until lines.size - 1) {
+            if (lines[i].isEmpty()) continue
             var next = i + 1
             while (next < lines.size && lines[next].isEmpty()) next++
             Facts.factAcross(lines[i], lines.getOrNull(next))?.let { lines[i] = it; lines[next] = ""; below[i] = next }
@@ -322,7 +323,7 @@ object TextRecipeParser {
 
     private const val PARTS = "appetizers?|starters|snacks|beverages|drinks|breads|breakfasts?|brunch|lunch(?:es)?|dinners|soups|stews|salads|dressings|sandwiches|dish(?:es)?|courses?|entr[eé]es|meats?|poultry|seafood|fish|vegetables|sides|sauces|desserts?|cakes|cookies|pies|candies|sweets|holidays?|miscellaneous"
     /** A chapter of a cookbook, or the book itself: "Soups & Salads", "The Smith Family Cookbook". It is no name when one stands below it. */
-    internal val CHAPTER = Regex("""^(?=.*\b(?:$PARTS)\b)\W*(?:(?:hearty|easy|quick|holiday|christmas|family|our|favorite|main|side|first|sweet|savory|homemade|other)\s+)*(?:(?:$PARTS|rolls|biscuits|muffins|beef|pork|chicken|pasta|rice|eggs|cheese|casseroles|relishes|pickles|brownies|bars|pastries|puddings)(?:\s*(?:,|&|\band\b|/|\+|-)\s*|\W*$))+$|\b(?:cook\s?books?|recipes|recipe (?:book|box|collection))\W*$""", RegexOption.IGNORE_CASE)
+    internal val CHAPTER = Regex("""^(?=.*\b(?:$PARTS)\b)\W*(?:(?:hearty|easy|quick|holiday|christmas|family|our|favorite|main|side|first|sweet|savory|homemade|other)\s+){0,6}(?:(?:$PARTS|rolls|biscuits|muffins|beef|pork|chicken|pasta|rice|eggs|cheese|casseroles|relishes|pickles|brownies|bars|pastries|puddings)(?:\s*(?:,|&|\band\b|/|\+|-)\s*|\W*$)){1,40}$|\b(?:cook\s?books?|recipes|recipe (?:book|box|collection))\W*$""", RegexOption.IGNORE_CASE)
     /** Words that tell a dish from a person: "Beef Stew" and "Rose Miller". */
     internal val DISH = Regex("""\b(?:soups?|stews?|salads?|sandwich(?:es)?|cakes?|cupcakes?|pies?|tarts?|breads?|rolls?|buns?|biscuits?|muffins?|pancakes?|waffles?|cookies|brownies|bars|fudge|candy|pudding|custard|cobbler|crisp|casseroles?|chili|curry|pasta|spaghetti|noodles|lasagna|pizza|tacos|rice|beans|potatoes|slaw|dip|sauce|gravy|dressing|jam|jelly|relish|pickles|punch|tea|chicken|turkey|beef|pork|ham|lamb|meat\s?loaf|meatballs|fish|salmon|shrimp|eggs?|omelet|cheese|roast|steaks?|ribs|squares|balls|bake)\b""", RegexOption.IGNORE_CASE)
     /** Lines of a page that are never the name of its recipe. */
@@ -393,7 +394,8 @@ object TextRecipeParser {
     /** A line that is only a step label ("Step 2", "Step 2:") carries no instruction; the next line is that step. */
     private val loneStepLabel = Regex("""^\W*steps?\s*\d{1,2}\s*[.):\-]?\W*$""", RegexOption.IGNORE_CASE)
     private val forPart = Regex("""^(?:For|FOR) \p{L}""")
-    private val headingAtTheEnd = Regex("""^(.*\p{Ll}.*\S)\s+(FOR(?: THE)? [A-Z][A-Z '&-]{2,30}:?|For the [\p{L} '&-]{3,30}:)$""")
+    private val headingAtTheEnd = Regex("""^(.*\S)\s+(FOR(?: THE)? [A-Z][A-Z '&-]{2,30}:?|For the [\p{L} '&-]{3,30}:)$""")
+    private val notAllCapitals = Regex("""\p{Ll}.*\S""")
 
     /**
      * A line that names the part of the dish what follows belongs to: "FOR THE FRY MIX", "For the sauce", "Dressing:". It is a line of
@@ -408,7 +410,10 @@ object TextRecipeParser {
         return (forPart.containsMatchIn(t) && words <= 6) || (!capitals && t == t.uppercase() && !(open && words == 1))
     }
     /** "1 tsp salt FOR THE FRY MIX": two lines of a page read as one. */
-    private fun apartFromHeading(line: String): List<String> = headingAtTheEnd.find(line)?.let { listOf(it.groupValues[1], it.groupValues[2]) } ?: listOf(line)
+    private fun apartFromHeading(line: String): List<String> {
+        val cut = (line.length - 80).coerceAtLeast(0); val m = headingAtTheEnd.find(line.substring(cut)) ?: return listOf(line)   // only the end of a line: a whole page can come as a single one
+        val front = line.substring(0, cut) + m.groupValues[1]; return if (notAllCapitals.containsMatchIn(front)) listOf(front, m.groupValues[2]) else listOf(line)
+    }
 
     /** A short line ending in ":" ("Chill the dough:") heads the steps under it; it is not a step itself. */
     private fun stepHeading(t: String) = t.length < 50 && t.endsWith(":") && t.trim().split(Regex("""\s+""")).size <= 7
@@ -416,7 +421,7 @@ object TextRecipeParser {
     private val dangling = Regex("""\b(?:at|to|for|in|on|of|and|or|the|a|an|with|until|about|into|than|by|from|over|under|every|each|around|between)$""", RegexOption.IGNORE_CASE)
     private val numberStart = Regex("""^[\d¼½¾⅐-⅞]""")
     /** "20 minutes more.", "350°F", "1/4 inch thick": how long, how hot or how thick is never the beginning of a step. */
-    private val howLong = Regex("""^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–—-]*(?:(?:to|or|more|full|additional)\s+[\d\s./⁄¼½¾⅐-⅞–—-]*)*(?:[°º]|(?:degrees?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|inch(?:es)?|times)\b)""", RegexOption.IGNORE_CASE)
+    private val howLong = Regex("""^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–—-]*(?:(?:to|or|more|full|additional)\s+[\d\s./⁄¼½¾⅐-⅞–—-]*){0,6}(?:[°º]|(?:degrees?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|inch(?:es)?|times)\b)""", RegexOption.IGNORE_CASE)
     /** Words no step ends on, whatever the next line starts with. */
     internal val stuck = Regex("""\b(?:the|a|an|and|or|of|with|at|into|from|than|until|between)$""", RegexOption.IGNORE_CASE)
     /** Is this line the rest of the one above it? A semicolon is a clause break, not the end of a step; nothing goes on across an empty line. */
@@ -462,7 +467,7 @@ object TextRecipeParser {
     /** What an ingredient never ends on when its line is full: "2 cups freshly grated" / "Parmesan cheese". */
     private val unfinished = Regex("""\b(?:freshly|finely|roughly|coarsely|thinly|lightly|ground|grated|shredded|unsalted|salted|fresh|dried|frozen|cooked|smoked|cold|hot|warm|large|medium|small|whole|extra|virgin|plain|light|dark|heavy|sweet|black|white|red|green|yellow|brown|golden|all-purpose|self-rising|granulated|powdered|unsweetened|skinless|boneless|baking|cooking|whipping|vanilla|cocoa|olive|vegetable|canola|coconut|almond|sesame|maple|soy|chili|cider|parmesan|cheddar|mozzarella|greek|italian|organic|low-sodium|reduced-sodium|kosher|sea|lemon|lime|chicken|beef|monk|gluten|free|gourmet|room|see|use|your|any|other|not|on|by|if|from|but|as)$""", RegexOption.IGNORE_CASE)
     /** What begins an ingredient of its own although no amount stands before it: "pinch of salt", "zest from 1 lemon". */
-    private val begins = Regex("""^(?:(?:a |an |good |small |large |big |generous )*(?:pinch|handful|dash|splash|squeeze|drizzle|sprinkle|zest|juice|knob)|(?:sea |kosher |table |flaky )?salt|flaky|toasted|nutritional|edible|assorted|additional|extra|optional:|(?:non-?stick |cooking )*spray|olive oil|ice|honey|water)\b""", RegexOption.IGNORE_CASE)
+    private val begins = Regex("""^(?:(?:a |an |good |small |large |big |generous ){0,6}(?:pinch|handful|dash|splash|squeeze|drizzle|sprinkle|zest|juice|knob)|(?:sea |kosher |table |flaky )?salt|flaky|toasted|nutritional|edible|assorted|additional|extra|optional:|(?:non-?stick |cooking ){0,3}spray|olive oil|ice|honey|water)\b""", RegexOption.IGNORE_CASE)
     private val capitalEnd = Regex("""\s\p{Lu}[^\s]*$""")   // "2 Tablespoons Crushed Nilla": in such a list a capital does not begin anything
     /** An amount and nothing it is of: "3 tablespoons (21 grams)", "1 cup /". */
     private val amountAlone = Regex("""^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–-]*(?:(?:to|or)\s[\d\s./⁄¼½¾⅐-⅞–-]+)?\s*(?:x\s)?(?:cups?|c\.?|tablespoons?|tbsps?\.?|tbs\.?|teaspoons?|tsps?\.?|grams?|g|kg|ml|l|lit(?:er|re)s?|ounces?|oz\.?|pounds?|lbs?\.?|fl\.? ?oz\.?|cans?|boxe?s?|packages?|packets?|pkgs?\.?|bottles?|jars?|bags?|sticks?|cloves?|large|medium|small)?\s*(?:\([^)]*\)\s*)?[/+]?$""", RegexOption.IGNORE_CASE)
@@ -477,12 +482,12 @@ object TextRecipeParser {
         val out = ArrayList<Item>()
         items.forEachIndexed { i, item ->
             val t = item.text; val last = out.lastOrNull(); val above = last?.takeIf { !it.header }?.text; val comma = !commas && above?.endsWith(",") == true
-            val open = above != null && above.count { it == '(' } > above.count { it == ')' }
-            val part = namesAPart(t, capitals = last != null && last.text == last.text.uppercase(), open = comma) || (listName.containsMatchIn(t) && !comma && !open && !(above != null && hangs.containsMatchIn(above)))
+            val open = above != null && above.count { it == '(' } > above.count { it == ')' }; val end = above?.takeLast(60).orEmpty()   // how the line above ends; it can grow long
+            val part = namesAPart(t, capitals = last != null && last.text == last.text.uppercase(), open = comma) || (listName.containsMatchIn(t) && !comma && !open && !hangs.containsMatchIn(end))
             val rest = above != null && !part && !item.mark && !t.endsWith(":") && t.length < 80 && !almostAmount.containsMatchIn(t) &&
-                if (qtyStart.containsMatchIn(t)) (open && closes.containsMatchIn(t)) || hangs.containsMatchIn(above)
-                else comma || open || hangs.containsMatchIn(above) || goesOn.containsMatchIn(t) ||
-                    (noRoom(items[i - 1].text, t) && (unfinished.containsMatchIn(above) || amountAlone.containsMatchIn(above) || ((small(t) || capitalEnd.containsMatchIn(above)) && !above.endsWith(")") && !begins.containsMatchIn(t))))
+                if (qtyStart.containsMatchIn(t)) (open && closes.containsMatchIn(t)) || hangs.containsMatchIn(end)
+                else comma || open || hangs.containsMatchIn(end) || goesOn.containsMatchIn(t) ||
+                    (noRoom(items[i - 1].text, t) && (unfinished.containsMatchIn(end) || amountAlone.containsMatchIn(above) || ((small(t) || capitalEnd.containsMatchIn(end)) && !above.endsWith(")") && !begins.containsMatchIn(t))))
             if (rest) { last!!.text = "$above $t"; return@forEachIndexed }
             val header = part || t.endsWith(":") || (t.length < 40 && t.startsWith("For ", true) && t.split(' ').size <= 4 && t.none { it.isDigit() || it == ',' }) || (t.length < 40 && t == t.uppercase() && t.any { it.isLetter() } && !qtyStart.containsMatchIn(t))
             out += Item(t, header)

@@ -78,6 +78,20 @@ class ReadingTest {
         same(texts(x["names"]).flatMap { name -> above.map { Triple(it + name, both(it + name), listOf(name, name)) } } + texts(x["alone"]).map { Triple(it, both(listOf(it)), listOf(it, it)) })
     }
 
+    @Test fun aPageThatComesAsOneEndlessLineOrAsThousandsOfTinyOnesNeitherHangsTheAppNorStopsIt() {
+        var wrong: Throwable? = null
+        val worker = Thread(null, {
+            try {
+                for (bit in texts(shared["endless"])) {
+                    val long = bit.repeat(12000 / bit.length); val lines = listOf("Cake", "Prep Time: 10 min", "Ingredients", "1 cup $long", "2 eggs", "Directions", "1. Mix $long")
+                    TextRecipeParser.parse(long); TextRecipeParser.parse(lines.joinToString("\n")); Rescue.stepLines(long); Durations.timerSeconds(long); Durations.toMinutes(long)
+                    assertEquals(bit, "Cake", TextRecipeParser.parse(Markup.linesToText(Markup.assembleLines(Markup.resolve(start(lines), emptyList(), 390f))), ImportMethod.OCR, picked = true).recipe.title)
+                }
+            } catch (e: Throwable) { wrong = e }
+        }, "worker", 1_040_000L)   // as little room as Android gives such a thread
+        worker.start(); worker.join(240_000); wrong?.let { throw AssertionError("$it", it) }; assertEquals("it takes too long", false, worker.isAlive)
+    }
+
     @Test fun aPastedTextStartsWithTheRecipeColoredAndWithEverythingWhenNothingLooksLikeOne() {
         for (x in recipes("starts")) {
             val above = texts(x["above"]); val times = x["times"].number!!; val lines = above + List(times) { x["talk"].text!! } + texts(x["below"]); val n = above.size

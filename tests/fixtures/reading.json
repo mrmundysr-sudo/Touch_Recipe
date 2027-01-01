@@ -101,5 +101,6 @@
    "below": ["Directions", "Mix the flour with the sugar.", "Fold in the apples and bake for 40 minutes."], "kept": "around"},
   {"about": "the recipe of a text without headings, with what stands around it", "above": ["Share", "Apple Cake", "2 cups flour", "1 cup sugar", "3 apples", "Mix the flour with the sugar in a large bowl.", "Fold in the apples and bake for 40 minutes."], "talk": "", "times": 0, "below": ["Subscribe"], "kept": [1, 6]},
   {"about": "a text in which nothing looks like a recipe starts with all of it", "above": ["The orchard lies behind the hill.", "We went there every fall.", "Nobody remembers who planted it."], "talk": "", "times": 0, "below": [], "kept": [0, 2]}
- ]
+ ],
+ "endless": ["the ", "a ", "word ", "2 x ", "1 to ", "1 cup ", "1/2 ", "½ ", "easy ", "soups, ", "- ", "食べる", "варить ", "\n", "a\n", "Home / Recipes\n"]
 }

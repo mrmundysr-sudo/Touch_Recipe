@@ -88,7 +88,7 @@ object Rescue {
             val clean = stepNum.replace(bullet.replace(t, ""), "").trim()
             if (clean.isEmpty()) continue
             val prev = out.lastOrNull()
-            if (prev != null && !marked && !blankBefore && !Regex("""[.!?:;]$""").containsMatchIn(prev) && clean.first().isLowerCase() && (!careless || prev.last() in ",(" || TextRecipeParser.stuck.containsMatchIn(prev))) out[out.lastIndex] = "$prev $clean"
+            if (prev != null && !marked && !blankBefore && prev.last() !in ".!?:;" && clean.first().isLowerCase() && (!careless || prev.last() in ",(" || TextRecipeParser.stuck.containsMatchIn(prev.takeLast(60)))) out[out.lastIndex] = "$prev $clean"
             else out += clean
             blankBefore = false
         }

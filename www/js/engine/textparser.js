@@ -12,7 +12,7 @@ const ingHeader = new RegExp('^\\W*(ingredients?|what you.?ll need|you will need
 const dirHeader = new RegExp('^\\W*(directions?|instructions?|method|preparation|steps?|procedure|how to make( it)?)\\W*' + HEAD_TAIL + '\\W*$', 'i');
 // the same, said in more words: "Cooking Instructions", "Ingredients needed", "Ingredients (US cup = 240 ml)"
 const ingLonger = /^\W*(?:(?:the|recipe|all|your|our)\s+)?ingredients?(?:\s+(?:list|needed|required|(?:that\s+)?(?:you|we)(?:.?ll)?\s+need))?(?:\s*\([^()]{1,40}\))?\W*$/i;
-const dirLonger = /^\W*(?:(?:(?:the|cooking|recipe|baking|preparation|assembly|step[- ]by[- ]step)\s+)*(?:directions?|instructions?|method|steps?)|step[- ]by[- ]step)(?:\s*\([^()]{1,40}\))?\W*$/i;
+const dirLonger = /^\W*(?:(?:(?:the|cooking|recipe|baking|preparation|assembly|step[- ]by[- ]step)\s+){0,4}(?:directions?|instructions?|method|steps?)|step[- ]by[- ]step)(?:\s*\([^()]{1,40}\))?\W*$/i;
 // what can be a heading as well, or a name: "Ingredients for banana bread", "How to make banana bread". It opens a part and never cuts one that is running
 const ingMaybe = /^\W*(?:ingredients? (?:for|of)\s.{3,40}|(?:list of|main) ingredients|shopping list)\W*$/i;
 const dirMaybe = /^\W*(?:how (?:to|i|we) (?:make|cook|bake|prepare)\b.{0,50}|steps to make it|(?:let.?s )?make it|the process)\W*$/i;
@@ -27,7 +27,7 @@ const unitWord = /\b(cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|poun
 const FURNITURE = new Set(['learn more', 'print', 'print recipe', 'save', 'save recipe', 'share', 'pin', 'pin it', 'pin recipe', 'jump to recipe', 'jump to video', 'advertisement', 'advertisement continue reading below', 'ad', 'skip to content', 'menu', 'cook mode', 'prevent your screen from going dark',
   'cook mode prevent your screen from going dark', 'scale', 'units', 'units scale', 'us customary', 'metric', 'imperial', 'us customary metric', 'get recipe ingredients', 'loading', 'email', 'tweet', 'facebook', 'pinterest']);
 /** "1x 2x 3x", the buttons that make more of a recipe. */
-const SCALES = /^(?:\d(?:\/\d)?\s?x\s*)+$/i;
+const SCALES = /^(?:\d(?:\/\d)?\s?x\s*){1,12}$/i;
 const plain = (t) => (t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
 const URL_ONLY = /^(?:https?:\/\/|www\.)\S+$/i;
 const STAMP = /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}[,\s]+\d{1,2}[: ]\d{2}(?:\s*[AaPp]\.?[Mm]\.?)?$/;
@@ -120,7 +120,7 @@ const DANGLING = /\b(?:at|to|for|in|on|of|and|or|the|a|an|with|until|about|into|
 // words no step ends on, whatever the next line starts with
 export const STUCK = /\b(?:the|a|an|and|or|of|with|at|into|from|than|until|between)$/i;
 // "20 minutes more.", "350°F", "1/4 inch thick": how long, how hot or how thick is never the beginning of a step
-const HOW_LONG = /^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–—-]*(?:(?:to|or|more|full|additional)\s+[\d\s./⁄¼½¾⅐-⅞–—-]*)*(?:[°º]|(?:degrees?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|inch(?:es)?|times)\b)/i;
+const HOW_LONG = /^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–—-]*(?:(?:to|or|more|full|additional)\s+[\d\s./⁄¼½¾⅐-⅞–—-]*){0,6}(?:[°º]|(?:degrees?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|inch(?:es)?|times)\b)/i;
 /** Is this line the rest of the one above it? Nothing goes on across an empty line. */
 export function continues(prev, text) {
   if (!prev || !text || /[.!?:]$/.test(prev)) return false;   // a semicolon is a clause break, not the end of a step
@@ -158,9 +158,9 @@ const HANGS = /\b(?:and|or|plus|of|with|for|to|in|into|at|about|a|an|the)$/i;
 // what an ingredient never ends on when its line is full: "2 cups freshly grated" / "Parmesan cheese"
 const UNFINISHED = /\b(?:freshly|finely|roughly|coarsely|thinly|lightly|ground|grated|shredded|unsalted|salted|fresh|dried|frozen|cooked|smoked|cold|hot|warm|large|medium|small|whole|extra|virgin|plain|light|dark|heavy|sweet|black|white|red|green|yellow|brown|golden|all-purpose|self-rising|granulated|powdered|unsweetened|skinless|boneless|baking|cooking|whipping|vanilla|cocoa|olive|vegetable|canola|coconut|almond|sesame|maple|soy|chili|cider|parmesan|cheddar|mozzarella|greek|italian|organic|low-sodium|reduced-sodium|kosher|sea|lemon|lime|chicken|beef|monk|gluten|free|gourmet|room|see|use|your|any|other|not|on|by|if|from|but|as)$/i;
 // what begins an ingredient of its own although no amount stands before it: "pinch of salt", "zest from 1 lemon"
-const BEGINS = /^(?:(?:a |an |good |small |large |big |generous )*(?:pinch|handful|dash|splash|squeeze|drizzle|sprinkle|zest|juice|knob)|(?:sea |kosher |table |flaky )?salt|flaky|toasted|nutritional|edible|assorted|additional|extra|optional:|(?:non-?stick |cooking )*spray|olive oil|ice|honey|water)\b/i;
-// an amount and nothing it is of: "3 tablespoons (21 grams)", "1 cup /"
+const BEGINS = /^(?:(?:a |an |good |small |large |big |generous ){0,6}(?:pinch|handful|dash|splash|squeeze|drizzle|sprinkle|zest|juice|knob)|(?:sea |kosher |table |flaky )?salt|flaky|toasted|nutritional|edible|assorted|additional|extra|optional:|(?:non-?stick |cooking ){0,3}spray|olive oil|ice|honey|water)\b/i;
 const CAPITAL_END = /\s\p{Lu}[^\s]*$/u;   // "2 Tablespoons Crushed Nilla": in such a list a capital does not begin anything
+// an amount and nothing it is of: "3 tablespoons (21 grams)", "1 cup /"
 const AMOUNT_ALONE = /^[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞–-]*(?:(?:to|or)\s[\d\s./⁄¼½¾⅐-⅞–-]+)?\s*(?:x\s)?(?:cups?|c\.?|tablespoons?|tbsps?\.?|tbs\.?|teaspoons?|tsps?\.?|grams?|g|kg|ml|l|lit(?:er|re)s?|ounces?|oz\.?|pounds?|lbs?\.?|fl\.? ?oz\.?|cans?|boxe?s?|packages?|packets?|pkgs?\.?|bottles?|jars?|bags?|sticks?|cloves?|large|medium|small)?\s*(?:\([^)]*\)\s*)?[/+]?$/i;
 const LIST_NAME = /^(?=\p{Lu})(?:[Ii]ngredients? for .{2,40}|(?:[\p{L}'’&-]+\s+){1,3}[Ii]ngredients)$/u;   // "Dry ingredients", "Ingredients for the filling": a part of the list
 /** The ingredients and the headings of a block of lines: "1 cup butter," and "softened" are one ingredient, "1 egg" and "pinch of salt" are two. */
@@ -171,11 +171,11 @@ function ingredientsOf(block, unbroken) {
   const out = [];
   items.forEach(({ mark, t }, i) => {
     const last = out[out.length - 1], above = last && !last.header ? last.text : null, comma = !commas && !!above?.endsWith(',');
-    const open = !!above && (above.match(/\(/g) ?? []).length > (above.match(/\)/g) ?? []).length;
-    const part = namesAPart(t, { capitals: !!last && last.text === last.text.toUpperCase(), open: comma }) || (LIST_NAME.test(t) && !comma && !open && !(above && HANGS.test(above)));
+    const open = !!above && (above.match(/\(/g) ?? []).length > (above.match(/\)/g) ?? []).length, end = (above ?? '').slice(-60);   // how the line above ends; it can grow long
+    const part = namesAPart(t, { capitals: !!last && last.text === last.text.toUpperCase(), open: comma }) || (LIST_NAME.test(t) && !comma && !open && !HANGS.test(end));
     const goesOn = !!above && !part && !mark && !t.endsWith(':') && t.length < 80 && !/^[Il]\d/.test(t)
-      && (qtyStart.test(t) ? (open && /^[^(]*\)/.test(t)) || HANGS.test(above) : comma || open || HANGS.test(above) || GOES_ON.test(t)
-        || (noRoom(items[i - 1].t, t) && (UNFINISHED.test(above) || AMOUNT_ALONE.test(above) || ((small(t) || CAPITAL_END.test(above)) && !above.endsWith(')') && !BEGINS.test(t)))));
+      && (qtyStart.test(t) ? (open && /^[^(]*\)/.test(t)) || HANGS.test(end) : comma || open || HANGS.test(end) || GOES_ON.test(t)
+        || (noRoom(items[i - 1].t, t) && (UNFINISHED.test(end) || AMOUNT_ALONE.test(above) || ((small(t) || CAPITAL_END.test(end)) && !above.endsWith(')') && !BEGINS.test(t)))));
     if (goesOn) { last.text = `${above} ${t}`; return; }
     const header = part || t.endsWith(':') || (t.length < 40 && /^for /i.test(t) && t.split(' ').length <= 4 && !/[\d,]/.test(t)) || (t.length < 40 && t === t.toUpperCase() && [...t].some(isLetter) && !qtyStart.test(t));
     out.push({ text: t, header });
@@ -185,7 +185,7 @@ function ingredientsOf(block, unbroken) {
 
 // a line that is only a step label ("Step 2", "Step 2:") carries no instruction; the next line is that step
 const LONE_STEP_LABEL = /^\W*steps?\s*\d{1,2}\s*[.):\-]?\W*$/i;
-const HEADING_AT_THE_END = /^(.*\p{Ll}.*\S)\s+(FOR(?: THE)? [A-Z][A-Z '&-]{2,30}:?|For the [\p{L} '&-]{3,30}:)$/u;
+const HEADING_AT_THE_END = /^(.*\S)\s+(FOR(?: THE)? [A-Z][A-Z '&-]{2,30}:?|For the [\p{L} '&-]{3,30}:)$/u, NOT_ALL_CAPITALS = /\p{Ll}.*\S/u;
 /**
  * A line that names the part of the dish what follows belongs to: "FOR THE FRY MIX", "For the sauce", "Dressing:". It is a line of its own,
  * never the end of the line above. capitals: everything around it is in capitals too, so capitals say nothing. open: the line above ends in
@@ -199,7 +199,10 @@ export function namesAPart(t, { capitals = false, open = false } = {}) {
   return (/^(?:For|FOR) \p{L}/u.test(t) && words <= 6) || (!capitals && t === t.toUpperCase() && !(open && words === 1));
 }
 /** "1 tsp salt FOR THE FRY MIX": two lines of a page read as one. */
-const apartFromHeading = (line) => { const m = HEADING_AT_THE_END.exec(line); return m ? [m[1], m[2]] : [line]; };
+const apartFromHeading = (line) => {
+  const cut = Math.max(0, line.length - 80), m = HEADING_AT_THE_END.exec(line.slice(cut)), front = m && line.slice(0, cut) + m[1];   // only the end of a line: a whole page can come as a single one
+  return m && NOT_ALL_CAPITALS.test(front) ? [front, m[2]] : [line];
+};
 
 // a short line ending in ":" ("Chill the dough:") heads the steps under it; it is not a step itself
 const stepHeading = (t) => t.length < 50 && t.endsWith(':') && t.split(/\s+/).length <= 7;
@@ -250,6 +253,7 @@ function readWith(raw, method, sourceUrl, titleHint, picked, wide) {
   // a recipe card is often copied with the label on one line and its value on the next ("Cook Time:" / "1 hr 15 mins")
   const below = new Map();   // the line a value was taken from
   for (let i = 0; i < lines.length - 1; i++) {
+    if (!lines[i]) continue;
     let next = i + 1;
     while (next < lines.length && !lines[next]) next++;
     const both = factAcross(lines[i], lines[next]);
@@ -364,7 +368,7 @@ function readWith(raw, method, sourceUrl, titleHint, picked, wide) {
   }
 
   if (known.bake != null && known.cook != null && known.bake !== known.cook && !extras.some((x) => /^\W*bak/i.test(x))) extras.push(`Bake time: ${known.bake} minutes`);
-  if (picked) { const name = sections.pre.findIndex((l) => !/^\W*(?:\p{L}+\s+)?time\s*:/iu.test(l)); extras.push(...sections.pre.filter((_, i) => i !== name)); sections.pre = name < 0 ? [] : [sections.pre[name]]; }
+  if (picked) { const name = sections.pre.findIndex((l) => !/^[^\p{L}\p{N}]*(?:\p{L}+\s+)?time\s*:/iu.test(l)); extras.push(...sections.pre.filter((_, i) => i !== name)); sections.pre = name < 0 ? [] : [sections.pre[name]]; }
   const hint = titleHint ?? cleaned.titleHint;
   const pagePrint = above + sections.pre.length > 12;   // a whole printed page: what precedes the recipe is mostly menus
   const rows = sawIngHeader && sawDirHeader && !picked ? rowsOf(used, factRows, noteRows) : null, named = pagePrint && hint == null && rows ? nameOnPage(raw.split('\n'), rows) : -1;
@@ -398,7 +402,7 @@ function readWith(raw, method, sourceUrl, titleHint, picked, wide) {
 
 /** A chapter of a cookbook, or the book itself: "Soups & Salads", "The Smith Family Cookbook". It is no name when one stands below it. */
 const PARTS = 'appetizers?|starters|snacks|beverages|drinks|breads|breakfasts?|brunch|lunch(?:es)?|dinners|soups|stews|salads|dressings|sandwiches|dish(?:es)?|courses?|entr[eé]es|meats?|poultry|seafood|fish|vegetables|sides|sauces|desserts?|cakes|cookies|pies|candies|sweets|holidays?|miscellaneous';
-export const CHAPTER = new RegExp(`^(?=.*\\b(?:${PARTS})\\b)\\W*(?:(?:hearty|easy|quick|holiday|christmas|family|our|favorite|main|side|first|sweet|savory|homemade|other)\\s+)*(?:(?:${PARTS}|rolls|biscuits|muffins|beef|pork|chicken|pasta|rice|eggs|cheese|casseroles|relishes|pickles|brownies|bars|pastries|puddings)(?:\\s*(?:,|&|\\band\\b|\\/|\\+|-)\\s*|\\W*$))+$|\\b(?:cook\\s?books?|recipes|recipe (?:book|box|collection))\\W*$`, 'i');
+export const CHAPTER = new RegExp(`^(?=.*\\b(?:${PARTS})\\b)\\W*(?:(?:hearty|easy|quick|holiday|christmas|family|our|favorite|main|side|first|sweet|savory|homemade|other)\\s+){0,6}(?:(?:${PARTS}|rolls|biscuits|muffins|beef|pork|chicken|pasta|rice|eggs|cheese|casseroles|relishes|pickles|brownies|bars|pastries|puddings)(?:\\s*(?:,|&|\\band\\b|\\/|\\+|-)\\s*|\\W*$)){1,40}$|\\b(?:cook\\s?books?|recipes|recipe (?:book|box|collection))\\W*$`, 'i');
 /** Words that tell a dish from a person: "Beef Stew" and "Rose Miller". */
 export const DISH = /\b(?:soups?|stews?|salads?|sandwich(?:es)?|cakes?|cupcakes?|pies?|tarts?|breads?|rolls?|buns?|biscuits?|muffins?|pancakes?|waffles?|cookies|brownies|bars|fudge|candy|pudding|custard|cobbler|crisp|casseroles?|chili|curry|pasta|spaghetti|noodles|lasagna|pizza|tacos|rice|beans|potatoes|slaw|dip|sauce|gravy|dressing|jam|jelly|relish|pickles|punch|tea|chicken|turkey|beef|pork|ham|lamb|meat\s?loaf|meatballs|fish|salmon|shrimp|eggs?|omelet|cheese|roast|steaks?|ribs|squares|balls|bake)\b/i;
 /** Lines of a page that are never the name of its recipe. */

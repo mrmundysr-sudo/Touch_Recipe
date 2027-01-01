@@ -24,7 +24,7 @@ export function onlyTimes(t) {
 const JUNK = /(https?:\/\/|www\.|\.com\b|(^|\s)#[a-z]|(^|\s)@\w|\bsubscribe\b|\bsponsored\b|\badd to cart\b|\bshop now\b|see more|view all|\d+(\.\d+)?\s?[km]?\s+(likes|views)\b|\b\d+\s?(h|m|d|w|hr|min|mins|hours?|days?|weeks?)\s+ago\b|^\W*(like|reply|send|share|save)\W*$)/i;
 /** Words of a button or a count that stand in steps too: "follow the directions on the box", "share between four bowls". Only a line with hardly a word more is no step. */
 const BUTTON = /\bfollow\b(?!\s+(?:the|these|this|with|by|up)\b)|\bcomments?\b|\bshares?\b/i;
-const MEASURED = /^\W*[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞-]*(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|cans?|cloves?|sticks?)\b/i;
+const MEASURED = /^[^\p{L}\p{N}]*[\d¼½¾⅐-⅞][\d\s./⁄¼½¾⅐-⅞-]*(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|cans?|cloves?|sticks?)\b/iu;
 const NUMBERED = /^\W*(?:step\s*)?\d{1,2}(?:\s*[.):](?!\d)|\s*-\s+(?!\d)|\s+-(?!\s*\d))\s*\S/i;   // not "3-4 lb", "1.5 cups" or "2-inch"
 const VERBS = ['add', 'bake', 'beat', 'blend', 'boil', 'bring', 'broil', 'brown', 'chill', 'chop', 'combine', 'cook', 'cover', 'cream(?! (?:cheese|of))', 'cut', 'drain', 'drizzle', 'fold', 'fry', 'garnish', 'grate', 'grill', 'heat', 'knead', 'let', 'marinate', 'mash', 'melt', 'mix', 'place', 'pour', 'preheat', 'prep', 'put', 'reduce', 'remove', 'rest', 'roast', 'roll', 'saute', 'sauté', 'season', 'serve', 'set', 'simmer', 'slice', 'spread', 'sprinkle', 'stir', 'toss', 'top', 'transfer', 'turn', 'whisk', 'wash', 'dice', 'mince', 'rinse', 'spoon', 'layer', 'repeat', 'enjoy', 'arrange', 'assemble', 'brush', 'crush', 'discard', 'dissolve', 'divide', 'fill', 'flip', 'form', 'grease', 'halve', 'lay', 'lift', 'line', 'lower', 'pat(?! of)', 'peel(?! of)', 'press', 'rub', 'scoop', 'scrape', 'sear', 'shape', 'shred', 'sift', 'skim', 'soak', 'soften', 'squeeze', 'steam', 'strain', 'stuff', 'trim', 'tuck', 'warm(?! (?:water|milk))'];
 const VERB_RE = new RegExp(`^\\W*(?:then\\s+)?(?:${VERBS.join('|')})(?!\\p{L})`, 'iu');   // no \b: behind "sauté" it sees no end of a word
@@ -90,7 +90,7 @@ export function lineKind(text) {
   if (!t) return 'blank';
   if (isJunk(t)) return 'junk';
   if (HEADING.test(t) && !/^\p{Ll}.*\.$/u.test(t)) return 'heading';   // "ingredients." is how a wrapped step ends
-  if (LIST_HEAD.test(t) && /^\P{L}*\p{Lu}/u.test(t) && !/\.$/.test(t) && !VERB_RE.test(t)) return 'heading';
+  if (t.length < 90 && LIST_HEAD.test(t) && /^\P{L}*\p{Lu}/u.test(t) && !/\.$/.test(t) && !VERB_RE.test(t)) return 'heading';
   if (META.test(t) && t.length <= 90) return 'meta';
   if (NUMBERED.test(t)) return 'step';
   if (onlyTimes(t)) return 'meta';
