@@ -70,7 +70,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | iPhone: the words of a PDF were taken from the wrong places, so 1 to 3 of 9 lines were right | 9 of 9 in all four test files, read on a Mac |
 | Android phones: a photographed card could hardly be straightened by hand. Next to nothing was left of the button "Use this" at the edge of the screen | Every button has its room, also on narrow phones and in large letters |
 | Android phones: until a website's first picture was there, the app's browser was a blank white page, without an address, a Close button or a sign that it was loading | All three can be seen from the start |
-| Small iPhones with an enlarged display, or the largest letters: in the planner no dish could be picked, because its list had no room. On every iPhone the list jumped to its top with each tick | The whole sheet can be scrolled, and it stays where it is |
+| Small iPhones with an enlarged display: in the planner no dish could be picked, because the list of recipes had no room at all. With extra large letters a narrow strip was left | The whole sheet can be scrolled |
 | iPhones: when a photo was cut out of a page, the lower corners could lie below the edge of the screen | The picture always fits, and every corner can be taken |
 
 **What looked unfinished**

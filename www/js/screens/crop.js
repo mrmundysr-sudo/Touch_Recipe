@@ -8,7 +8,7 @@ const AROUND = 22;    // half a handle stands out over the edge of the picture
 const LEAST = 120;    // a very long page would become a thread if all of it had to be seen at once; from here on it is scrolled
 
 export function cropSheet(blob, { title = 'Crop', onDone }) {
-  let watch = null;
+  let done = () => {};   // lets go of the picture, whether a part of it is kept or not
   sheet({ label: title, tall: true, content: (close) => {
     const url = URL.createObjectURL(blob);
     const img = h('img', { src: url, alt: 'Picture to crop', style: 'width:100%;display:block;pointer-events:none' });
@@ -21,7 +21,7 @@ export function cropSheet(blob, { title = 'Crop', onDone }) {
       const w = img.naturalWidth, t = img.naturalHeight, wide = room.clientWidth - 2 * AROUND, high = room.clientHeight - 2 * AROUND; if (!w || !t || wide <= 0) return;
       stage.style.width = `${Math.floor(Math.min(wide, Math.max(LEAST, high * w / t)))}px`;
     };
-    img.addEventListener('load', fit); watch = new ResizeObserver(fit); watch.observe(room);
+    img.addEventListener('load', fit); const watch = new ResizeObserver(fit); watch.observe(room); done = () => { watch.disconnect(); URL.revokeObjectURL(url); };
     const r = { l: 0.1, t: 0.1, r: 0.9, b: 0.9 };
     const put = (k, x, y) => {
       if (k.includes('l')) r.l = Math.max(0, Math.min(x, r.r - 0.05)); else r.r = Math.min(1, Math.max(x, r.l + 0.05));
@@ -48,7 +48,7 @@ export function cropSheet(blob, { title = 'Crop', onDone }) {
       note.textContent = f ? 'Found. Drag a handle if it is a little off.' : 'No photo could be told apart here. Drag the handles to it.';
     };
     return h('div', { class: 'sheet-col' }, h('h2', { class: 'sheet-title' }, title), note, room,
-      h('div', { class: 'sheet-row' }, bigButton('Find the photo for me', auto, { primary: false, testid: 'crop-auto' }), bigButton('Keep this part', async () => { close(false); watch.disconnect(); onDone(await Img.cropRegion(blob, { left: r.l, top: r.t, right: r.r, bottom: r.b })); URL.revokeObjectURL(url); }, { testid: 'crop-keep' })),
+      h('div', { class: 'sheet-row' }, bigButton('Find the photo for me', auto, { primary: false, testid: 'crop-auto' }), bigButton('Keep this part', async () => { close(false); done(); onDone(await Img.cropRegion(blob, { left: r.l, top: r.t, right: r.r, bottom: r.b })); }, { testid: 'crop-keep' })),
       bigButton('Cancel', () => close(), { primary: false }));
-  }, onDismiss: () => watch?.disconnect() });
+  }, onDismiss: () => done() });
 }
