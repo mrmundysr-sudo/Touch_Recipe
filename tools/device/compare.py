@@ -42,7 +42,7 @@ sh("cmd uimode night yes"); time.sleep(3)
 for name, way in PAGES[:4]:
     p.step(f"{which}: {name} in the evening", lambda: go("dark-" + name, way))
 sh("cmd uimode night no"); sh("settings put system font_scale 2.0"); time.sleep(3)          # Android's largest text
-for name, way in PAGES[2:4]:
-    p.step(f"{which}: {name} at Android's largest text", lambda: go("large-" + name, way))
+for name, way in PAGES[2:4]:                                                                 # the list is several times as long then, so the way leads over the favorites
+    p.step(f"{which}: {name} at Android's largest text", lambda: go("large-" + name, [way[0], ("Favorites", "Favorites"), *way[1:]]))
 sh("settings put system font_scale 1.0")
 sys.exit(0 if all(ok for _, ok, _ in p.steps) else 1)

@@ -1,6 +1,7 @@
 # What .github/workflows/device-walk.yml tries when this file is pushed: a JSON list. "do" is walk, upgrade, move, compare, measure or engines; each entry has a virtual phone of its own.
 # A walk goes through the "areas" named (see walk.py); first_start brings the sample kitchen onto the phone, so every walk begins with it. "mode": see ci.sh.
 # "websites" asks real websites for their recipe pages: what they answer to one of GitHub's computers is not what they answer to a phone at home.
+# Any change to this file starts a round, even one word in a comment; a round that is still running is stopped.
 [{"do": "walk", "api": 36, "areas": "first_start collection recipe"},
  {"do": "walk", "api": 36, "areas": "first_start cooking"},
  {"do": "walk", "api": 36, "areas": "first_start planning groceries"},

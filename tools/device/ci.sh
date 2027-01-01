@@ -57,10 +57,10 @@ compare)                                                                        
     adb install -r -g built/eyes.apk; python3 tools/device/kitchen.py kitchen.touchrecipe; rm -rf shots; mkdir -p shots
     adb install -r -g built/old.apk || exit 1; adb install -r -g built/old-test.apk || exit 1; adb push kitchen.touchrecipe /data/local/tmp/; adb shell run-as $P.debug mkdir -p cache; adb shell run-as $P.debug cp /data/local/tmp/kitchen.touchrecipe cache/
     adb shell am instrument -w -e class $P.Kitchen151 $P.debug.test/androidx.test.runner.AndroidJUnitRunner | tee moved.txt | tail -12 | cut -c1-400; grep -q '^OK (' moved.txt || ok=1; adb logcat -d -s KITCHEN151 | tail -1
-    timeout 700 python3 tools/device/compare.py $P.debug shots before || ok=1
+    timeout 900 python3 tools/device/compare.py $P.debug shots before || ok=1
     adb uninstall $P.debug.test; adb uninstall $P.debug; adb install -r built/app-preview.apk || exit 1
     timeout 300 python3 tools/device/walk.py $P.preview moving first_start --kitchen kitchen.touchrecipe --fresh || ok=1
-    timeout 700 python3 tools/device/compare.py $P.preview shots after || ok=1
+    timeout 900 python3 tools/device/compare.py $P.preview shots after || ok=1
     python3 tools/device/pictures.py print shots 1800 84 ;;
 measure)
     adb install -r built/old-release.apk || exit 1; adb install -r built/app-preview.apk || exit 1

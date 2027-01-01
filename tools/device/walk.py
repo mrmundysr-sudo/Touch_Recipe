@@ -375,15 +375,20 @@ def websites(w, a):
     read = []
 
     def one(url):
-        name = re.sub(r"^https://(www\.)?|/.*", "", url); how = w.address(url, copied=True); seen = w.wait("#result-continue", "#title-field", "#browser-done", "#browser-checking", "#import-error", seconds=70); time.sleep(1 * SLOW)
-        if seen == "#title-field":                                              # everything was on the page: it opens to be looked over, and is saved
-            title = w.text_of("#title-field"); w.shot(f"web-{name}"); w.tap("#art:save"); w.wait("#ingredient-list", seconds=60); time.sleep(1.5 * SLOW); w.shot(f"web-{name}-saved"); read.append(name)
-            nodes = w.nodes(); facts = [n.words for n in nodes if re.search(r"^(Prep|Cook|Total) time|^Serves|^Photo of", n.words)]; w.home(); return f"{how}; {title}: {'; '.join(facts)[:200]}"
-        if seen == "#result-continue":
-            w.shot(f"web-{name}"); nodes = w.nodes(); said = " ".join(n.words for n in nodes); facts = re.search(r"\d+ ingredients?.{0,40}", said); read.append(name)
-            w.reach("Discard"); w.tap("Discard"); time.sleep(0.6 * SLOW); w.home(); return f"{w.text_of('#result-headline')} {facts[0] if facts else said[:80]}".strip()
-        said = w.text_of("#import-error") or "it only opens for a real browser, so the app opened its own there"; w.shot(f"web-{name}"); time.sleep(6 * SLOW); brought = w.sees("#browser-recipe", "#result-continue", "#title-field"); waits = w.sees("#browser-checking"); w.shot(f"web-{name}-later"); said += "; the website is still making sure that a person is reading, and the app says so" if waits else ""
-        w.stop(); w.start(); w.wait("#art:stove", seconds=60); return f"{said[:120]}{' and found the recipe on the page: ' + brought if brought else ''}"
+        name = re.sub(r"^https://(www\.)?|/.*", "", url); said = w.address(url, copied=True); seen = w.wait("#result-continue", "#title-field", "#browser-done", "#browser-checking", "#import-error", seconds=70); time.sleep(1 * SLOW); w.shot(f"web-{name}")
+        if seen not in ("#title-field", "#result-continue"):
+            said = w.text_of("#import-error")[:120] or "it only opens for a real browser, so the app opened its own there"; time.sleep(6 * SLOW); seen = w.sees("#title-field", "#result-continue", "#browser-recipe"); waits = w.sees("#browser-checking"); w.shot(f"web-{name}-later")
+            if not seen:
+                w.stop(); w.start(); w.wait("#art:stove", seconds=60); return said + ("; the website is still making sure that a person is reading, and the app says so" if waits else "")
+            if seen == "#browser-recipe":                                       # a whole recipe is on the page, and one tap brings it in
+                w.tap(seen); seen = w.wait("#title-field", "#result-continue", seconds=40)
+            said += " and found the recipe on the page"
+        read.append(name)
+        if seen == "#title-field":                                              # everything was there: it opens to be looked over, and is saved
+            title = w.text_of("#title-field"); w.tap("#art:save"); w.wait("#ingredient-list", seconds=60); time.sleep(1.5 * SLOW); w.shot(f"web-{name}-saved")
+            facts = [n.words for n in w.nodes() if re.search(r"^(Prep|Cook|Total) time|^Serves|^Photo of", n.words)]; w.home(); return f"{said}; {title}: {'; '.join(facts)[:200]}"
+        whole = " ".join(n.words for n in w.nodes()); facts = re.search(r"\d+ ingredients?.{0,40}", whole); headline = w.text_of("#result-headline")
+        w.reach("Discard"); w.tap("Discard"); time.sleep(0.6 * SLOW); w.home(); return f"{said}; {headline} {facts[0] if facts else whole[:80]}"
     for url in SITES:
         w.step("From " + re.sub(r"^https://(www\.)?|/.*", "", url), lambda u=url: one(u))
     w.step("Most recipe websites arrive by their address", lambda: f"{len(read)} of {len(SITES)}: {', '.join(read)}")

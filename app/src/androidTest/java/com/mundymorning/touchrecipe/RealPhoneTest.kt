@@ -131,16 +131,19 @@ class RealPhoneTest {
         (a.source!!.files + s.source!!.files).forEach { c.originals.file(it).delete() }
     }
 
+    /** The web view stands on no page here, so somebody has to hold it until it has answered: otherwise Android may clear it away while it loads, and no answer ever comes. */
+    private var held: WebView? = null
+
     private fun ask(html: String, script: String): String {
         val got = CountDownLatch(1); var said = ""
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            WebView(app).apply {
+            held = WebView(app).apply {
                 settings.javaScriptEnabled = true
                 webViewClient = object : WebViewClient() { override fun onPageFinished(v: WebView, u: String?) { v.evaluateJavascript(script) { said = it.orEmpty(); got.countDown(); v.destroy() } } }
                 loadDataWithBaseURL("https://recipes.example/", html, "text/html", "utf-8", null)
             }
         }
-        assertTrue("the page answered", got.await(40, TimeUnit.SECONDS)); return said
+        val answered = got.await(40, TimeUnit.SECONDS); held = null; assertTrue("the page answered", answered); return said
     }
 
     @Test fun theBrowserKnowsAPageWithARecipe() {

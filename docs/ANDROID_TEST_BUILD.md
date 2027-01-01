@@ -88,4 +88,4 @@ A script used the app the way a person does: it looked at the screen, tapped, ty
 | Updating 1.5.1 | The new version installed over a filled 1.5.1, then compared field by field |
 | Engines | 213 tests of reading, scaling and planning on the phones themselves |
 
-These areas ran on Android 16, and many of them also on Android 9, 11 and 13, with dark theme, large text, on a tablet upright and lying down. The two builds for ARM processors were tried as well, because that is the file you get. How to start all this again is in [Testing](TESTING.md).
+These areas ran on Android 16, and many of them also on Android 9, 11 and 13, with dark theme, large text, on a tablet upright and lying down. The file you get holds the app twice, for 64-bit and for 32-bit ARM processors, and both were tried from this very file, on Android 16 and 11. Only the reading of pictures with 32 bits had to be tried with a twin of the app for Intel processors, because the virtual phone cannot translate that part ([K-048](knowledge/KNOWN_ISSUES.md)). How to start all this again is in [Testing](TESTING.md).
