@@ -170,6 +170,7 @@ Kept here because each was a new fault that a test on the computer had not shown
 - On the help page a question that was tapped slid away from under the finger in both apps, because the answer above it closed at the same time. Now a question opens and closes its own answer only.
 - On Android, a recipe that is sure opens on its review page at once. On the way there its result, or the slip "Just brought in", could show for a moment. Found because a trial took that moment for the page it was waiting for.
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
+- Whoever pressed Back in the fifth of a second in which the review page opens was on the import page again without the slip that says what was just brought in. Nothing was lost, but it looked like it until the page was opened again. Found while reading the last changes once more (`whoGoesBackAtOnceStillSeesWhatWasBroughtIn`).
 
 ## Changes made
 

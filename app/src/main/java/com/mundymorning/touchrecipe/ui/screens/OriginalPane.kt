@@ -291,7 +291,7 @@ fun OriginalPane(
                         val old = list.getOrNull(page).orEmpty(); if (page in list.indices) list[page] = saved
                         onEditSource?.invoke(source.copy(cleaned = list)); showCleaned = true
                         if (old.isNotBlank()) c.originals.file(old).delete()   // only the previous straightened copy; never the photo itself
-                        snack.say("Straightened. Use Read the text again to re-read it.")
+                        snack.say("Straightened. “Picture tools” can read its text again.")
                     }
                 }
             })

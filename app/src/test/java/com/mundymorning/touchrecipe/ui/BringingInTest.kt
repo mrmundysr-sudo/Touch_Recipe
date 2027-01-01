@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -90,6 +91,18 @@ class BringingInTest {
         kitchen(); copy("Look at this! $pie so good", "text/html"); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe")
         rule.tapArt("url"); rule.waitTag("url-field"); rule.onNodeWithText("Paste and bring it in").performClick()
         rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara"); assertTrue("nothing is saved by itself", recipes().isEmpty())
+    }
+
+    @Test fun whoGoesBackAtOnceStillSeesWhatWasBroughtIn() {
+        kitchen(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe")
+        fun there(page: String) = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, page)).fetchSemanticsNodes().size
+        rule.tapArt("url"); rule.waitTag("url-field"); rule.onNodeWithTag("url-field").performTextReplacement(pie); rule.waitForIdle()
+        rule.mainClock.autoAdvance = false; rule.onNodeWithTag("url-import").performClick()
+        val until = System.currentTimeMillis() + 25_000; while (there("Review and save") == 0 && System.currentTimeMillis() < until) { rule.tick(16); Thread.sleep(2) }
+        assertEquals("the review page is only just opening, over the import page", listOf(1, 1), listOf(there("Review and save"), there("Import Recipe")))
+        rule.systemBack(); rule.mainClock.autoAdvance = true
+        rule.waitUntil(25000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); there("Review and save") == 0 }; rule.assertPage("Import Recipe")
+        rule.waitTag("waiting-bar"); rule.waitText("Just brought in"); rule.waitText("Imported Carbonara")
     }
 
     @Test fun withNothingToPasteTheSheetSaysWhatToDo() {
