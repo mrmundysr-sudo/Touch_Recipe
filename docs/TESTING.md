@@ -46,7 +46,8 @@ Measured 2026-11-11 (same pages, same scoring, before -> after): complete import
 |---|---|---|
 | Android rules, data and pages | `./gradlew :app:testDebugUnitTest` | Compose's runtime 1.9.5 is used **for the tests only** (`testImplementation`): 1.8.2 loses about 6 percent of the changes that another thread reports (`ui/ChangesFromOtherThreadsTest.kt` provokes it). On a phone everything is reported from the main thread. |
 | iPhone engine and data | `npm test` | |
-| iPhone pages | `NODE_PATH=$(npm root -g) SHOTS=<folder> node tools/e2e….cjs`, `python3 tools/e2e-….py` (17 and 2 files, each by itself) | in a phone-sized Chromium; Chromium is no proof for WebKit, see the tour below |
+| iPhone pages | `NODE_PATH=$(npm root -g) SHOTS=<folder> node tools/e2e….cjs`, `python3 tools/e2e-….py` (18 and 2 files, each by itself) | in a phone-sized Chromium; Chromium is no proof for WebKit, see the tour below |
+| Update of the iPhone app | `NODE_PATH=$(npm root -g) node tools/e2e-update.cjs` (one of the files above) | takes 1.5.1 out of the history, fills it with its own code, lets this version open the same store and compares everything. `tools/iphone/update.sh` does the same in Apple's simulator, as a step of `ios-check.yml`. What is filled in and how it is judged stands in `tools/iphone/update.mjs`; whoever adds something a person can keep adds it there |
 | Whether a finger can reach everything | `KITCHEN=… W=320 H=568 NODE_PATH=$(npm root -g) node tools/reach.cjs 1.2` | asks every control of every iPhone page and sheet, and lists what a person should look at. A tool for looking, not a test; how to start it stands at its top |
 | Android 8.0 and 9 | part of the first row (`data/OldPhonesTest.kt` repeats the data tests on both) | on these versions every backup and restore of 1.5.1 fails |
 

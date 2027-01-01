@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 79 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 80 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -142,7 +142,8 @@ What the virtual phones did, step by step, is in [Android test build](ANDROID_TE
 
 | What | How | Result |
 |---|---|---|
-| Update from 1.5.1 | 1.5.1 was filled with its own code: 41 recipes, 36 pictures and scanned pages, a plan, a note, a menu, categories, 10 groceries, a pot on the stove, timers, settings. Then the new version was installed over it and compared field by field, pictures by checksum | *(follows with the last test run: upgrade)* |
+| Update from 1.5.1 on Android | 1.5.1 was filled with its own code: 41 recipes, 36 pictures and scanned pages, a plan, a note, a menu, categories, 10 groceries, a pot on the stove, timers, settings. Then the new version was installed over it and compared field by field, pictures by checksum | *(follows with the last test run: upgrade)* |
+| Update from 1.5.1 on the iPhone | 1.5.1's own pages were filled with their own code: 22 recipes, 9 pictures, 6 scanned pages, 3 unfinished or kept cards, 8 meals, a note, a menu, 9 groceries, a price, a receipt, a coupon, a pot on the stove, settings. Then this version opened the same store, in a browser and in Apple's simulator | nothing missing, nothing changed, also after the app has tidied up twice |
 | Interrupted restore | Broken off on purpose, for adding and for replacing: on Android in the middle of the last step and on a phone without space, on the iPhone's storage at 14 different points | the old library is still there, to the last word and file, and the same backup works afterwards |
 | Damaged and foreign files | Truncated, wrong kinds of values, a newer version's file, somebody else's zip | read piece by piece or refused in plain words, never a crash, nothing lost |
 | Moving from 1.5.1 | The untouched 1.5.1 saved its own backup on a virtual phone, this version beside it brought it in, and both files were compared: 18 recipes with 159 lines, 6 pictures, 5 meals, a note, a category, 36 groceries | nothing missing, nothing changed |

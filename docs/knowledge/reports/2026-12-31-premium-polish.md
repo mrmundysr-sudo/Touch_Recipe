@@ -136,14 +136,15 @@ What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), wh
 
 ### The smallest iPhones, and a slow website
 
-Found last, by asking every one of about 1,150 controls of the iPhone app whether a finger can reach it, on the two smallest iPhones and in the largest letters, and in the picture of a trial that failed.
+Found last, by asking every one of about 1,150 controls of the iPhone app whether a finger can reach it, on the two smallest iPhones and in the largest letters, and in pictures of trials.
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
 | 76 | On the page for cutting a photo out of the original, the two lower corners lay below the edge of the screen with an ordinary photo on a small iPhone, and with a screenshot on any iPhone | iPhone | run | The picture fits into its room, and a very long page is scrolled with a finger. The corners are named in words and move with the arrow keys (`tools/e2e-rescue.cjs`) |
-| 77 | When a meal was planned on an iPhone SE or 8 with its enlarged display, the list of recipes had no room at all, and no dish could be picked. On the same iPhones with the usual display, but "Extra large" letters, a strip of 28 points was left | iPhone | run, measured | The whole sheet can be scrolled, and what is found stands right below the search (`tools/e2e-small.cjs`). Only the row that is ticked is drawn anew; in a browser the list jumped to its top with each tick, and whether iPhones did so is not known |
+| 77 | When a meal was planned on an iPhone SE or 8 with its enlarged display, the list of recipes had no room at all, and no dish could be picked. On the same iPhones with the usual display, but "Extra large" letters, a strip of 28 points was left | iPhone | run, measured | The whole sheet can be scrolled, and what is found stands right below the search (`tools/e2e-small.cjs`). Only the row that is ticked is drawn anew. In a browser, with real touches, the list of 1.5.1 jumped to its top with each tick (from 1,430 and 1,268 points down on two sizes of iPhone), so the recipe just ticked was out of sight; whether iPhones did so is not known |
 | 78 | The app's own browser was a blank white page until the website's first picture was there, which takes seconds on a slow connection: no address, no Close button, no line to say that it is loading | Android | code; picture of a virtual phone with the same line of code | The page keeps to its own place, and all three can be seen from the start (walk area `bringing_in`) |
 | 79 | On the painted heads of the planner and of the grocery list, the week and the totals could only be touched on 22 to 27 points of height | iPhone | measured | 42 to 54 points. Nothing looks different: the pictures before and after are the same, dot for dot |
+| 80 | A coupon said its last day as "2031-01-01" on Android and without its year on the iPhone, and one that was over still said "Expires" | both | code, pictures | It is written out: "Expires January 1, 2031", "Expires today", "Expired December 31, 2026" |
 
 ## Found in this branch's own work, and repaired
 
@@ -169,6 +170,7 @@ Kept here because each was a new fault that a test on the computer had not shown
 - The grocery page on Android came up without its tools and without the line for writing, which followed a moment later. Found in the picture of a trial that had passed.
 - On the help page a question that was tapped slid away from under the finger in both apps, because the answer above it closed at the same time. Now a question opens and closes its own answer only.
 - On Android, a recipe that is sure opens on its review page at once. On the way there its result, or the slip "Just brought in", could show for a moment. Found because a trial took that moment for the page it was waiting for.
+- On the iPhone every pale painted button had a gray smudge at its right side, and beside long headings half a leaf or a dot of the golden line was left over. Both found by looking at every page at its full size; the line is now drawn whole or not at all.
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made

@@ -16,9 +16,10 @@ The studio's portfolio TestFlight launcher (`Touch_Music_ID` → `.github/workfl
 | `www/js/ui/`, `www/js/screens/` | art/touch engine, widgets, and every screen |
 | `tools/patch_ios.py` | runs after `cap sync`: portrait iPhone, opaque icon, export compliance, launch screen, the native bridges (text recognition, PDF, in-app browser, speech, video), the `.touchrecipe` file type, `PrivacyInfo.xcprivacy`, iOS 16.4 as the oldest version |
 | `www/js/tour.js`, `tools/iphone/tour.sh` | a walk through the app in the iPhone simulator that takes a picture of every page and checks what only a real WebKit can show |
+| `tools/iphone/update.sh`, `update.mjs` | an iPhone with 1.5.1 gets this version, in the simulator: everything that was stored is compared |
 | `tests/` | `npm test` (Node): ports of the Android engine/importer/data tests + art sync |
 | `.github/workflows/ios-check.yml` | unsigned simulator build check (no secrets, never uploads) |
-| `tools/e2e*.cjs`, `tools/serve.mjs` | developer tools: 15 browser checks, dev server (`npm run serve`) |
+| `tools/e2e*.cjs`, `tools/serve.mjs` | developer tools: 18 browser checks (two more are `tools/e2e-*.py`), dev server (`npm run serve`) |
 
 The visual source is `touch_recipe_visual_assets.zip` (chunked in `.touch-uploads/`). `app/src/main/assets/art` is generated from it by `tools/build_assets.py`; `www/art` is a copy of that output.
 
