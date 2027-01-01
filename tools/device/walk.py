@@ -238,8 +238,8 @@ def cooking(w, a):
             if w.sees("#cook-finish"):
                 break
             if not pot:
-                time.sleep(0.6 * SLOW); w.shot("cook-pots"); pot = w.text_of("#other-timer:*"); now = room()
-                assert pot, "the timer of step 2 is not in sight"; assert w.w > w.h or now >= before - 2, f"the step had {before} points, and {now} beside another pot"
+                time.sleep(0.6 * SLOW); w.shot("cook-pots"); pot = w.inside("#other-timer:*"); now = room()      # what is said about a thing that holds others stands on a child of it
+                assert "Step 2 timer" in pot and "left" in pot, f"the timer of step 2 is not in sight, only “{pot}”"; assert w.w > w.h or now >= before - 2, f"the step had {before} points, and {now} beside another pot"
         w.wait("#cook-finish"); w.shot("cook-done"); w.tap("#cook-finish"); w.wait("#ingredient-list", "#art:rolodex", "#recipe-list"); return f"beside it: {pot}"
     w.step("Cooking step by step with a timer", cook)
     w.step("Leaving the app while it counts, and coming back", leave)
