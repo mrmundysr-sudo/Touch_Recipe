@@ -313,9 +313,11 @@ def bringing_in(w, a):
         seen = w.wait("#browser-done", "#result-continue", "#markup-done", seconds=60)
         if seen != "#browser-done":
             w.shot("import-picked"); return f"no picking needed: {seen}"
-        time.sleep(4 * SLOW); w.shot("browser")
-        if w.sees("~Viewing full screen", "~Immersive mode"):                    # a phone that has never shown anything in full screen explains it, once
-            w.tap("Got it"); time.sleep(1 * SLOW); w.shot("browser-ready")
+        first = w.shot("browser-loading"); assert not w.covered("#browser-close", first), "while the page is loading, its Close button and the address cannot be seen"
+        w.wait("Techniques", "Equipment", "~Viewing full screen", "~Immersive mode", seconds=60)   # a page takes its time, and a finger waits for the words as well
+        if w.wait("~Viewing full screen", "~Immersive mode", seconds=30, quiet=True):               # from here on words can be picked; a phone that has never shown anything in full screen explains it, once
+            w.shot("browser"); w.tap("Got it")
+        time.sleep(2 * SLOW); w.shot("browser-ready")
         for y in (0.42, 0.5, 0.58, 0.66):                                       # one swipe to the right along a line keeps its words
             w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
         time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.inside("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
@@ -397,6 +399,8 @@ def websites(w, a):
 
     def one(url):
         name = re.sub(r"^https://(www\.)?|/.*", "", url); said = w.address(url, copied=True); seen = w.wait("#result-continue", "#title-field", "#browser-done", "#browser-checking", "#import-error", seconds=70); time.sleep(1 * SLOW); w.shot(f"web-{name}")
+        if seen == "#result-continue":                                          # a recipe that is sure opens on its review page by itself, and its result is not to be seen in passing
+            assert w.sees(seen), "the result was shown for a moment on the way to the review page"
         if seen not in ("#title-field", "#result-continue"):
             said = w.text_of("#import-error")[:120] or "it only opens for a real browser, so the app opened its own there"; time.sleep(6 * SLOW); seen = w.sees("#title-field", "#result-continue", "#browser-recipe"); waits = w.sees("#browser-checking"); w.shot(f"web-{name}-later")
             if not seen:

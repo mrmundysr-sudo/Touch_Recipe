@@ -248,6 +248,11 @@ class Phone:
             print(f"      note: {name} was not looked over: {e}"[:200], flush=True)
         return path
 
+    def covered(self, what, picture):
+        """Does something lie over this thing in the picture? Then there is nothing but one colour where it stands."""
+        from PIL import Image
+        l, t, r, b = (int(x) for x in self.find(what)[0].box); dark, light = Image.open(picture).convert("L").crop((l, t, r, b)).getextrema(); return light - dark < 16
+
     def look_over(self, page):
         """What can be touched needs a name a screen reader can say, and room for a finger: 48 dp is what Android asks for, 44 what is let pass here. Things cut off by the edge of the screen or a bar are only judged by their whole side."""
         nodes = [n for n in self.nodes() if self.p in n.get("package", "")]

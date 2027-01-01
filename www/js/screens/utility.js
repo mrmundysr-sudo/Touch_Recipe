@@ -96,9 +96,9 @@ const TOPICS = [
   ['Globe', 'When a website can’t be read', 'Some sites don’t let apps read them, or ask you to sign in. Open the page in Safari, copy the recipe, and paste it on the import page.'],
 ];
 export function helpScreen(params, ctx, nav) {
-  const page = drawerPage('Help', nav), vm = (params.__vm ||= { open: 0 });
-  const draw = () => page.show(sheetOf(TOPICS.map(([icon, title, text], i) => { const on = vm.open === i;
-    return h('div', { class: 'topic' + (on ? ' on' : ''), 'data-testid': `help:${i}` }, h('button', { type: 'button', 'aria-expanded': String(on), onclick: () => { vm.open = on ? -1 : i; draw(); } }, h('span', { class: 'action-icon' }, glyph(icon, 23)), h('strong', null, title), glyph('ChevronDown', 20, 'dim')), on ? text.split('\n\n').map((t) => words(t)) : null); }), { cls: 'group' }),
+  const page = drawerPage('Help', nav), vm = (params.__vm ||= { open: new Set([0]) });
+  const draw = () => page.show(sheetOf(TOPICS.map(([icon, title, text], i) => { const on = vm.open.has(i);   // a question opens and closes its own answer only: if the one above closed with it, the line just tapped would slide away from under the finger
+    return h('div', { class: 'topic' + (on ? ' on' : ''), 'data-testid': `help:${i}` }, h('button', { type: 'button', 'aria-expanded': String(on), onclick: () => { if (on) vm.open.delete(i); else vm.open.add(i); draw(); } }, h('span', { class: 'action-icon' }, glyph(icon, 23)), h('strong', null, title), glyph('ChevronDown', 20, 'dim')), on ? text.split('\n\n').map((t) => words(t)) : null); }), { cls: 'group' }),
     inkLink('Show the first-time tips again', () => replayTips(ctx), { icon: 'Repeat' }));
   draw(); return page;
 }

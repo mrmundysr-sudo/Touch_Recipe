@@ -29,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -190,11 +191,12 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     val picking = !checking && (selected > 0 || boxOn || told && !whole)
     if (picking) EdgesBelongToThePage()
 
+    // the page is kept to its own place: until its first picture is there, a web view paints white wherever it may, also over the address, the Close button and the line that says it is loading
     BrowserFrame(address, { address = it }, { go(address) }, { if (selected > 0) losing = close else leave = true }, loading, toast,
         bar = {
             if (checking) CheckingBar(r.readIt) else BrowserBar(whole && selected == 0, reading, selected, canUndo, canRedo, boxOn, onWhole = { bringIn(true) }, onBox = { js("window.__trLive&&window.__trLive.setBox(!window.__trLive.boxMode)") },
                 onUndo = { js("window.__trLive&&window.__trLive.undo()") }, onRedo = { js("window.__trLive&&window.__trLive.redo()") }, onDone = { finish() })
-        }) { AndroidView({ webView }, Modifier.fillMaxSize().then(if (picking) Modifier.systemGestureExclusion() else Modifier).testTag("browser-web")) }
+        }) { AndroidView({ webView }, Modifier.fillMaxSize().clipToBounds().then(if (picking) Modifier.systemGestureExclusion() else Modifier).testTag("browser-web")) }
 
     losing?.let { go -> LosingWords(selected, { losing = null }) { losing = null; go() } }
     if (leave) AlertDialog(onDismissRequest = { leave = false }, title = { Text("Close the browser?") },

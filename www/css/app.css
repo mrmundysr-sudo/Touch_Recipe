@@ -98,6 +98,8 @@ html[data-reduced='1'] .glow.flash { animation-duration: 250ms; }
 .chip { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--brass); background: #FBF4E6; color: var(--ink); font-size: calc(15px * var(--ts)); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.selected { background: var(--forest); border-color: var(--forest); color: var(--cream); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+/* a name that is wider than the page takes a second row, and is not cut off */
+.chips:not(.scroll) > .chip, .own-name > .chip { white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.25; padding-top: 5px; padding-bottom: 5px; }
 
 .snack-host { position: fixed; left: 0; right: 0; top: calc(var(--safe-t) + 68px); display: flex; justify-content: center; z-index: 50; pointer-events: none; }
 .snack-host.low { top: auto; bottom: calc(var(--safe-b) + 168px); }
@@ -222,9 +224,11 @@ hr.div { border: 0; border-top: 1px solid var(--outline); opacity: .4; margin: 1
 .sp-body.has-bar > .sp-bar { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .sp-bar > * { flex: 1 1 40%; }
 .sp-photo { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 14px; background: #e8dcc4; }
-.crop-stage { position: relative; touch-action: none; user-select: none; }
+.crop-room { display: flex; padding: 22px; box-sizing: border-box; }
+.crop-stage { position: relative; flex: none; margin: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.crop-shade { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .crop-box { position: absolute; border: 2px solid var(--tomato); box-shadow: 0 0 0 9999px rgba(0,0,0,.42); box-sizing: border-box; }
-.crop-handle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(207,74,39,.9); border: 3px solid #fff; box-sizing: border-box; }
+.crop-handle { position: absolute; touch-action: none; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(207,74,39,.9); border: 3px solid #fff; box-sizing: border-box; }
 
 /* Share between Touch Recipe users */
 .sh-list{display:flex;flex-direction:column;gap:2px;max-height:46vh;overflow-y:auto;overscroll-behavior:contain}
@@ -417,6 +421,11 @@ select.field { appearance: auto; }
 .plan-range, .plan-views { display: flex; align-items: center; gap: 8px; }
 .plan-range { gap: 0; }
 .plan-title { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; color: inherit; font-family: var(--display); font-weight: 700; font-size: calc(21px * var(--ts)); text-align: center; overflow: hidden; }
+/* painted small, but easy to hit: a finger may touch more than the eye sees */
+.plan-head .plan-week, .shop-head .summary { overflow: visible; }
+.plan-head .plan-week::after, .shop-head .summary::after, .shop-head [data-testid='shop-week']::after, .plan-views .plan-icon::after { content: ''; position: absolute; inset: -9px -5px; }
+.shop-head [data-testid='shop-week'] { z-index: 1; } .shop-head [data-testid='shop-week']::after { inset: -12px -8px -2px; }
+.plan-views .plan-icon { position: relative; }
 .plan-icon { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--primary); font-size: 24px; font-weight: 700; }
 .plan .text-btn { min-height: 44px; }
 .day-strip { display: flex; gap: 4px; }

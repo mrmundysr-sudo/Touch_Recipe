@@ -208,6 +208,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     var scanSheet by remember { mutableStateOf(false) }
     var shareHelp by remember { mutableStateOf(false) }
     var resultOpen by remember { mutableStateOf(ui !is ImportUi.Idle) }
+    var onItsWay by remember { mutableStateOf(false) }     // the review page is opening; until it is there, nothing else shows up here for a moment
 
     // the word-by-word review ("Pick the words") is its own page: go there while an import waits for it, and take its result back
     val markupReq by c.markup.request.collectAsState()
@@ -222,11 +223,12 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     }
     val moved by vm.movedAside.collectAsState()
     LaunchedEffect(moved) { moved?.let { vm.movedAside.value = null; snack.say("“$it” is kept under Unfinished recipes") } }
-    LaunchedEffect(cardKept) { if (cardKept) { vm.cardKept.value = false; resultOpen = false; nav.navigate(Routes.review()) } }
+    LaunchedEffect(cardKept) { if (cardKept) { vm.cardKept.value = false; resultOpen = false; onItsWay = true; nav.navigate(Routes.review()) } }
     LaunchedEffect(share) { share?.let { vm.start(it); resultOpen = true; c.pendingShare.value = null } }
+    val sure = share == null && (ui as? ImportUi.Done)?.draft?.isSure() == true     // it goes straight to the review page, so its result is not shown in passing
     LaunchedEffect(ui) {
         val found = (ui as? ImportUi.Done)?.draft
-        if (found != null && share == null && found.isSure()) { resultOpen = false; vm.ui.value = ImportUi.Idle; nav.navigate(Routes.review()) }
+        if (found != null && share == null && found.isSure()) { resultOpen = false; onItsWay = true; vm.ui.value = ImportUi.Idle; nav.navigate(Routes.review()) }
         else if (ui !is ImportUi.Idle) resultOpen = true
     }
 
@@ -259,7 +261,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     }
     // a web address copied a moment ago comes first; put away, it makes room for what is still to be finished
     val left = rememberWaiting(c, nav) { vm.keepUnplaced() }
-    val waiting = if (copiedAt != null) Waiting(Glyph.Globe, "You copied a web address", "Bring in its recipe?", "") { bringInCopied(c, copiedAt) } else left
+    val waiting = if (sure || onItsWay) null else if (copiedAt != null) Waiting(Glyph.Globe, "You copied a web address", "Bring in its recipe?", "") { bringInCopied(c, copiedAt) } else left
     val away: (() -> Unit)? = if (copiedAt != null) ({ c.prefs.setCopiedSeen(copiedAt) }) else null
     val measure = rememberTextMeasurer(); val tag: DrawScope.() -> Unit = remember(measure) { { startHere(measure) } }
     if (largeText) PlainPage("Import Recipe", { go("back") }, corner = "lemon_corner", cornerWidth = 120.dp, backTag = "art:back") {
@@ -301,7 +303,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
         PaintedButton("Got it", { shareHelp = false }, Modifier.fillMaxWidth())
     }
     val notKept: () -> Unit = { scope.launch { snack.say("It couldn’t be put aside. The phone may be full. It still waits here.") } }
-    if (resultOpen && ui !is ImportUi.Idle) ResultSheet(c, ui, onCancel = { vm.cancel(); resultOpen = false }, onRetry = vm::retry,
+    if (resultOpen && ui !is ImportUi.Idle && !sure) ResultSheet(c, ui, onCancel = { vm.cancel(); resultOpen = false }, onRetry = vm::retry,
         onMend = { toMend = vm.lastUrl.orEmpty(); resultOpen = false; vm.dismiss(); urlSheet = true },
         onClose = { resultOpen = false; vm.dismiss() }, onPasteInstead = { resultOpen = false; vm.dismiss(); textSheet = true },
         onContinue = { resultOpen = false; vm.keepUnplaced(); nav.navigate(Routes.review()) }, onDiscard = { resultOpen = false; vm.discard() },

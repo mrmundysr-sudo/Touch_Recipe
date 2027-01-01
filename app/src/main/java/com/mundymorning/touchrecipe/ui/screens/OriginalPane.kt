@@ -209,7 +209,7 @@ fun OriginalPane(
                             } }, Modifier.testTag("orig-read-page"), size = 15.sp)
                         }
                         key(savedCopy) {
-                            AndroidView(modifier = Modifier.fillMaxSize().testTag("orig-web"), factory = { ctx ->
+                            AndroidView(modifier = Modifier.fillMaxSize().clipToBounds().testTag("orig-web"), factory = { ctx ->
                                 WebView(ctx).apply {
                                     settings.allowFileAccess = false; settings.allowContentAccess = false
                                     settings.builtInZoomControls = true; settings.displayZoomControls = false

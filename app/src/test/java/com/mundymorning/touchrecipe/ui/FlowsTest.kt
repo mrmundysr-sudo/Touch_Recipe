@@ -77,6 +77,14 @@ class FlowsTest {
         rule.tapArt("back"); rule.assertPage("Kitchen Hub")
     }
 
+    @Test fun aHelpQuestionStaysUnderTheFingerThatOpensIt() {
+        start(); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.tapArt("help"); rule.assertPage("Help")
+        val first = rule.onNodeWithText("Is it on a website?", substring = true); first.assertExists(); val line = rule.onNodeWithText("Never lose a recipe"); line.performScrollTo(); rule.waitForIdle()
+        val at = line.fetchSemanticsNode().boundsInRoot.top; line.performClick(); rule.waitText("Deleted recipes wait under Recently deleted", substring = true)
+        assertEquals("the question that was tapped has not moved", at, line.fetchSemanticsNode().boundsInRoot.top, 1f); first.assertExists()
+        line.performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Deleted recipes wait under Recently deleted", substring = true).assertCountEquals(0); first.assertExists()
+    }
+
     @Test fun everyPageBackControlWorks() {
         start(); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.tapArt("back"); rule.assertPage("Kitchen Hub")
         rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")

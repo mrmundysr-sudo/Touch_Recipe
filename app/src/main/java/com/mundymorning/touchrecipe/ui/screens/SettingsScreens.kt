@@ -304,13 +304,13 @@ private val TOPICS = listOf(
 @Composable
 fun HelpScreen(c: AppContainer, nav: NavController) {
     val p = paperNow; val snack = LocalSnack.current; val scope = rememberLastingScope(); val still = LocalReducedMotion.current
-    var open by rememberSaveable { mutableIntStateOf(0) }; MovesWith(open)
+    var open by rememberSaveable { mutableStateOf(listOf(0)) }; MovesWith(open)   // a question opens and closes its own answer only: if the one above closed with it, the line just tapped would slide away from under the finger
     UtilityPage("Help", { nav.goBackOr(Routes.DRAWER) }) {
         PaperGroup(null, gap = 0.dp) {
             TOPICS.forEachIndexed { i, t ->
-                val on = open == i
+                val on = i in open
                 Column(Modifier.fillMaxWidth().testTag("help:$i")) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (on) "Closes the answer" else "Opens the answer", role = Role.Button) { open = if (on) -1 else i }.semantics { stateDescription = if (on) "Open" else "Closed" }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (on) "Closes the answer" else "Opens the answer", role = Role.Button) { open = if (on) open - i else open + i }.semantics { stateDescription = if (on) "Open" else "Closed" }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(p.sage.copy(alpha = if (p.dark) 1f else 0.65f)), contentAlignment = Alignment.Center) { Ink(t.icon, p.heading, 22.dp) }
                         Text(t.title, Modifier.weight(1f).padding(horizontal = 14.dp), color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                         Ink(Glyph.ChevronDown, p.soft, 20.dp, Modifier.rotate(if (on) 180f else 0f))

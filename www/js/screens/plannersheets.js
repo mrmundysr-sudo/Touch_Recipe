@@ -58,9 +58,10 @@ export function plannerSheets(ctx, nav, shop) {
     let slot = startSlot, q = '', pick = 'ALL', written = '';
     const chosen = [];
     const recipes = repo.recipes();
-    const search = h('input', { class: 'field', type: 'search', placeholder: 'Search your recipes', 'aria-label': 'Search your recipes', 'data-testid': 'picker-search', oninput: (e) => { q = e.target.value; drawList(); } });
+    const search = h('input', { class: 'field', type: 'search', placeholder: 'Search your recipes', 'aria-label': 'Search your recipes', 'data-testid': 'picker-search', oninput: (e) => { q = e.target.value; own.hidden = quick.hidden = !!q.trim(); drawList(); } });   // what was found stands right below the search, above the keyboard
     const own = h('input', { class: 'field', placeholder: 'Or write it in: garlic bread…', 'aria-label': 'Write a dish in', autocapitalize: 'sentences', maxlength: 120, 'data-testid': 'written-field', oninput: (e) => { written = e.target.value; drawGo(); } });
-    const title = h('h2', { class: 'sheet-title' }), slots = h('div'), filters = h('div', { class: 'chips scroll' }), list = h('div', { class: 'sheet-scroll', 'data-testid': 'picker-list' }), go = h('div');
+    const title = h('h2', { class: 'sheet-title' }), slots = h('div'), filters = h('div', { class: 'chips scroll' }), list = h('div', { 'data-testid': 'picker-list' }), go = h('div');
+    const quick = h('div', { class: 'chips' }, ['Leftovers', 'Eating out', 'Takeout'].map((x) => h('button', { type: 'button', class: 'chip', 'data-testid': `quick:${x}`, onclick: () => commit(entries(x)) }, x)));
     const entries = (extra = null) => {
       const picked = chosen.map((id) => recipes.find((r) => r.id === id)).filter(Boolean).map((r) => entry(date, r, slot));
       const text = (extra ?? written).trim();
@@ -83,13 +84,16 @@ export function plannerSheets(ctx, nav, shop) {
       const found = filter(recipes, [], q, null, false, Sort.TITLE);
       const shown = pick === 'ALL' ? found : pick === 'FAVORITES' ? found.filter((r) => r.favorite) : pick === 'RECENT' ? recent(date).map((id) => found.find((r) => r.id === id)).filter(Boolean) : found.filter((r) => M.courseOf(r) === pick);
       mount(list, shown.map((r) => {
-        const on = chosen.includes(r.id), pic = recipePicture(ctx, r, { cls: 'dish-pic' });
-        return h('button', { type: 'button', class: 'pick', role: 'checkbox', 'aria-checked': String(on), 'data-testid': `pick:${r.id}`, onclick: () => { if (on) chosen.splice(chosen.indexOf(r.id), 1); else chosen.push(r.id); drawList(); drawGo(); } },
-          pic, h('span', { class: 'dish-text' }, h('strong', null, (r.favorite ? '★ ' : '') + (r.title || 'Untitled recipe')), h('small', null, metaLine(r))), h('span', { class: 'box', 'aria-hidden': 'true' }, on ? '✓' : ''));
+        const pic = recipePicture(ctx, r, { cls: 'dish-pic' }), box = h('span', { class: 'box', 'aria-hidden': 'true' }), show = () => { const on = chosen.includes(r.id); row.setAttribute('aria-checked', String(on)); box.textContent = on ? '✓' : ''; };
+        // only this row changes: drawn anew, the list would begin at its top again with every tick
+        const row = h('button', { type: 'button', class: 'pick', role: 'checkbox', 'data-testid': `pick:${r.id}`, onclick: () => { const at = chosen.indexOf(r.id); if (at < 0) chosen.push(r.id); else chosen.splice(at, 1); show(); drawGo(); } },
+          pic, h('span', { class: 'dish-text' }, h('strong', null, (r.favorite ? '★ ' : '') + (r.title || 'Untitled recipe')), h('small', null, metaLine(r))), box);
+        show(); return row;
       }), shown.length ? null : h('div', null, h('p', null, recipes.length ? 'No recipes match.' : 'No saved recipes yet. Import one, or write the dish in above.'), recipes.length ? null : bigButton('Import a recipe', () => { close(false); nav.go(Routes.IMPORT); })));
     }
-    ({ close } = sheet({ label: 'Add to meal plan', tall: true, content: h('div', { class: 'sheet-col' }, title, slots, search, filters, own,
-      h('div', { class: 'chips' }, ['Leftovers', 'Eating out', 'Takeout'].map((x) => h('button', { type: 'button', class: 'chip', 'data-testid': `quick:${x}`, onclick: () => commit(entries(x)) }, x))), list, go) }));
+    ({ close } = sheet({ label: 'Add to meal plan', tall: true, content: h('div', { class: 'sheet-col' }, title,
+      // all of it is scrolled, not only the recipes: on a small iPhone with an enlarged display, or in large letters, what stands above them filled the sheet, and no room was left for them
+      h('div', { class: 'sheet-scroll gap' }, slots, search, filters, own, quick, list), go) }));
     drawHead(); drawList(); drawGo();
   }
 
