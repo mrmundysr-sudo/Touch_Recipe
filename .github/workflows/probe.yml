@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :app:testDebugUnitTest --tests '*ProbeBackTest*' --tests '*BringingInTest.whoGoesBack*' --stacktrace
+      - run: ./gradlew :app:testDebugUnitTest --tests '*BringingInTest*' --stacktrace
       - if: always()
         run: |
           grep -rhao "PROBE .*\|ASSERT PAGE .*" app/build/test-results/testDebugUnitTest/*.xml || true

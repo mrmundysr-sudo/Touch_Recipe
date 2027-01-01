@@ -313,11 +313,13 @@ def bringing_in(w, a):
         seen = w.wait("#browser-done", "#result-continue", "#markup-done", seconds=60)
         if seen != "#browser-done":
             w.shot("import-picked"); return f"no picking needed: {seen}"
-        first = w.shot("browser-loading"); assert not w.covered("#browser-close", first), "while the page is loading, its Close button and the address cannot be seen"
+        first = w.shot("browser-loading"); assert w.covered("#browser-close", first) is not True, "while the page is loading, its Close button and the address cannot be seen"
         w.wait("Techniques", "Equipment", "~Viewing full screen", "~Immersive mode", seconds=60)   # a page takes its time, and a finger waits for the words as well
         if w.wait("~Viewing full screen", "~Immersive mode", seconds=30, quiet=True):               # from here on words can be picked; a phone that has never shown anything in full screen explains it, once
             w.shot("browser"); w.tap("Got it")
-        time.sleep(2 * SLOW); w.shot("browser-ready")
+        time.sleep(2 * SLOW); ready = w.shot("browser-ready")
+        for what in ("#browser-close", "#browser-address", "#browser-go"):
+            assert w.covered(what, ready) is False, f"{what} cannot be seen, or a screen reader is not told about it"
         for y in (0.42, 0.5, 0.58, 0.66):                                       # one swipe to the right along a line keeps its words
             w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
         time.sleep(1 * SLOW); w.shot("browser-picked"); said = w.inside("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"

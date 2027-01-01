@@ -39,7 +39,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
@@ -210,7 +209,6 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     var shareHelp by remember { mutableStateOf(false) }
     var resultOpen by remember { mutableStateOf(ui !is ImportUi.Idle) }
     var onItsWay by remember { mutableStateOf(false) }     // the review page is opening; until it is there, nothing else shows up here for a moment
-    LifecycleResumeEffect(Unit) { onItsWay = false; onPauseOrDispose { } }     // whoever goes back before it has opened is here again, and has to see what was brought in
 
     // the word-by-word review ("Pick the words") is its own page: go there while an import waits for it, and take its result back
     val markupReq by c.markup.request.collectAsState()

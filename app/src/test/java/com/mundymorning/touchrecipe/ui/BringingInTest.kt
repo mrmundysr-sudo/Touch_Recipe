@@ -93,7 +93,8 @@ class BringingInTest {
         rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara"); assertTrue("nothing is saved by itself", recipes().isEmpty())
     }
 
-    @Test fun whoGoesBackAtOnceStillSeesWhatWasBroughtIn() {
+    /** An unsaved recipe is never left without a question, not even in the fifth of a second in which its page is still opening. */
+    @Test fun whoGoesBackAtOnceIsAskedAndLosesNothing() {
         kitchen(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe")
         fun there(page: String) = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, page)).fetchSemanticsNodes().size
         rule.tapArt("url"); rule.waitTag("url-field"); rule.onNodeWithTag("url-field").performTextReplacement(pie); rule.waitForIdle()
@@ -101,8 +102,8 @@ class BringingInTest {
         val until = System.currentTimeMillis() + 25_000; while (there("Review and save") == 0 && System.currentTimeMillis() < until) { rule.tick(16); Thread.sleep(2) }
         assertEquals("the review page is only just opening, over the import page", listOf(1, 1), listOf(there("Review and save"), there("Import Recipe")))
         rule.systemBack(); rule.mainClock.autoAdvance = true
-        rule.waitUntil(25000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); there("Review and save") == 0 }; rule.assertPage("Import Recipe")
-        rule.waitTag("waiting-bar"); rule.waitText("Just brought in"); rule.waitText("Imported Carbonara")
+        rule.waitText("Leave without saving?"); rule.clickTag("keep-for-later"); rule.assertPage("Import Recipe")
+        rule.waitTag("waiting-bar"); rule.waitText("Still being written"); rule.waitText("Imported Carbonara"); assertTrue("nothing is saved by itself", recipes().isEmpty())
     }
 
     @Test fun withNothingToPasteTheSheetSaysWhatToDo() {
