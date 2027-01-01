@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 75 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 79 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -69,6 +69,9 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | A page or PDF with the step numbers in a column of their own never came out right | Right on all 360 test pages of that kind |
 | iPhone: the words of a PDF were taken from the wrong places, so 1 to 3 of 9 lines were right | 9 of 9 in all four test files, read on a Mac |
 | Android phones: a photographed card could hardly be straightened by hand. Next to nothing was left of the button "Use this" at the edge of the screen | Every button has its room, also on narrow phones and in large letters |
+| Android phones: until a website's first picture was there, the app's browser was a blank white page, without an address, a Close button or a sign that it was loading | All three can be seen from the start |
+| Small iPhones with an enlarged display, or the largest letters: in the planner no dish could be picked, because its list had no room. On every iPhone the list jumped to its top with each tick | The whole sheet can be scrolled, and it stays where it is |
+| iPhones: when a photo was cut out of a page, the lower corners could lie below the edge of the screen | The picture always fits, and every corner can be taken |
 
 **What looked unfinished**
 

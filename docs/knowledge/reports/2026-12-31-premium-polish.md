@@ -134,6 +134,17 @@ What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), wh
 | 74 | Straightening a photographed card by hand was practically out of reach on a phone. The five controls of that page stood in one row that needs about 450 dp, and a phone has 336 to 388 there: next to nothing was left of "Use this" at its end | Android | code, measured with the letters of the app | Two rows, and every button has its room on narrow phones and in the largest letters (`CropToolTest`). A screen reader can move the corners in small steps |
 | 75 | Whoever opened a saved recipe there only to compare it with its original, and went back without changing anything, had an "unfinished recipe" waiting afterwards | Android | code, test | Nothing stays behind after a mere look. "Later" still keeps it |
 
+### The smallest iPhones, and a slow website
+
+Found last, by asking every one of about 1,150 controls of the iPhone app whether a finger can reach it, on the two smallest iPhones and in the largest letters, and in the picture of a trial that failed.
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 76 | On the page for cutting a photo out of the original, the two lower corners lay below the edge of the screen with an ordinary photo on a small iPhone, and with a screenshot on any iPhone | iPhone | run | The picture fits into its room, a very long page is scrolled with a finger, and the corners can be moved with a screen reader and a keyboard (`tools/e2e-rescue.cjs`) |
+| 77 | When a meal was planned on a small iPhone with its enlarged display, or in the largest letters, the list of recipes had no room at all, and no dish could be picked. On every iPhone the list jumped back to its top with each dish that was ticked | iPhone | run | The whole sheet can be scrolled, and it stays where it is. What is found stands right below the search (`tools/e2e-small.cjs`) |
+| 78 | The app's own browser was a blank white page until the website's first picture was there, which takes seconds on a slow connection: no address, no Close button, no line to say that it is loading | Android | picture of a virtual phone | The page keeps to its own place, and all three can be seen from the start (walk area `bringing_in`) |
+| 79 | On the painted heads of the planner and of the grocery list, the week and the totals could only be touched on 22 to 28 points of height, on the smallest iPhones | iPhone | measured | 42 to 54 points. Nothing looks different: the pictures before and after are the same, dot for dot |
+
 ## Found in this branch's own work, and repaired
 
 Kept here because each was a new fault that a test on the computer had not shown.
@@ -156,6 +167,8 @@ Kept here because each was a new fault that a test on the computer had not shown
 - On Android, as soon as a second timer was running, its row took a line or two from the step being cooked. On small phones one to three lines were left of it, and the letters became smaller to fit. The row now stands at the head of the lower half. Found because three tests failed after a change that had nothing to do with it.
 - What is looked at closely on Android, an enlarged page or a family photo, had gray strips behind the clock and behind the navigation line, and the clock could not be read on them (K-051). Found in pictures of trials that had passed.
 - The grocery page on Android came up without its tools and without the line for writing, which followed a moment later. Found in the picture of a trial that had passed.
+- On the help page a question that was tapped slid away from under the finger in both apps, because the answer above it closed at the same time. Now a question opens and closes its own answer only.
+- On Android, a recipe that is sure opens on its review page at once. On the way there its result, or the slip "Just brought in", could show for a moment. Found because a trial took that moment for the page it was waiting for.
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made
@@ -203,13 +216,14 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 | Three of 29 trials on virtual phones failed on commit `01d6004`. All three faults were in the trials, not in the app | A test let go of its web page before the page had answered; one comparison of pages took longer than its limit at Android's largest text; one trial did not know the app's own browser as a way a recipe can arrive | Repaired in `cf29fb9` |
 | Three Android tests failed on commit `1d940e2` ([53131702828](https://github.com/mrmundysr-sudo/Touch_Recipe/actions/runs/53131702828)), while all trials on virtual phones passed | The tests now let a second pass before they pause a timer, and so for the first time there was another pot on the stove on a small phone. They were right: the step had too little room | The page was changed, not the limit in the test; the walk now measures the same |
 | Nine trials stopped on commit `a44e812` ([53170384490](https://github.com/mrmundysr-sudo/Touch_Recipe/actions/runs/53170384490)), all at the same step: "the timer of step 2 is not in sight" | The trial asked wrongly. What is said about a thing that holds other things stands on a child of it, and the trial read only the thing itself. In all nine pictures the timer was in its place | The trial reads what stands inside. A failed step now also writes down everything a screen reader is told at that moment. The tests on the computer check on every page of the tour that whatever can be pressed exists for a screen reader |
+| Two trials stopped on commit `48b0881` ([53175095550](https://github.com/mrmundysr-sudo/Touch_Recipe/actions/runs/53175095550)): picking words on a page, and bringing recipes in from websites | The website took longer than the trial waited, so the finger went over a page that was still blank. And the result of a recipe was seen in the moment before its review page opened | A finger now waits until the words are there. Both pictures also showed something to repair in the app: row 78, and the moment before the review page |
 | The longest trial used 1,181 of its 1,200 seconds | Too many steps for one slow virtual phone | It and the trial on the tablet are two trials each, and the limit is 1,500 seconds |
 | Amounts were right in every test and wrong on phones | Android reads `\G` in text patterns differently | `matchAt` everywhere, a test that forbids the old way, and engine tests on phones |
 
 ## Knowledge updates
 
 - Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-051 were added or closed during this pass.
-- Patterns P-008 to P-013, and P-004 brought up to date. Lessons L-009 to L-025. A row in the testing history.
+- Patterns P-008 to P-013, and P-004 brought up to date. Lessons L-009 to L-026. A row in the testing history.
 - `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
 
 ## Outstanding work and approvals
