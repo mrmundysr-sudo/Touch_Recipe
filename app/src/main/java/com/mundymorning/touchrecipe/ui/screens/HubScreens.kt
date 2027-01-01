@@ -217,7 +217,7 @@ fun HubScreen(c: AppContainer, nav: NavController) {
         }
     }
     LaunchedEffect(Unit) { delay(1200); withContext(Dispatchers.IO) { c.art.warm("import", "drawer") } }   // the pages most people open next
-    if (choosing) CookChooser(c, recipes.orEmpty(), meals.filter { it.date == today.toString() && it.slot == MealSlot.DINNER.name }.map { it.recipeId }.toSet(), onDismiss = { choosing = false }, onImport = { choosing = false; nav.navigate(Routes.IMPORT) }, onPick = { choosing = false; nav.navigate(Routes.cook(it)) })
+    recipes?.takeIf { choosing }?.let { all -> CookChooser(c, all, meals.orEmpty().filter { it.date == today.toString() && it.slot == MealSlot.DINNER.name }.map { it.recipeId }.toSet(), onDismiss = { choosing = false }, onImport = { choosing = false; nav.navigate(Routes.IMPORT) }, onPick = { choosing = false; nav.navigate(Routes.cook(it)) }) }
     if (showWelcome) Welcome(onDone = { c.prefs.welcomeSeen = true; showWelcome = false }, onRestore = { c.prefs.welcomeSeen = true; showWelcome = false; nav.navigate(Routes.BACKUP) })
 }
 
