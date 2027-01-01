@@ -37,8 +37,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
@@ -338,8 +336,7 @@ private fun PhotoViewer(c: AppContainer, photos: List<FamilyPhoto>, first: Strin
     fun keep() { if (text.trim() != at.caption) onCaption(at.file, text) }
     val shows by c.prefs.fridgePhoto.collectAsState(); var pinned by remember { mutableStateOf(c.prefs.fridgePinned) }; val up = shows && pinned == at.file
     LaunchedEffect(text) { if (text.trim() != at.caption) { kotlinx.coroutines.delay(700); keep() } }
-    Dialog({ keep(); onDismiss() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        NotTappedTwice()
+    WholeScreen({ keep(); onDismiss() }, dark = true) {
         Column(Modifier.namedForTests().fillMaxSize().background(Color(0xFF1B1712)).windowInsetsPadding(WindowInsets.safeDrawing).testTag("photo-viewer"), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalPaper provides LightPaper) {

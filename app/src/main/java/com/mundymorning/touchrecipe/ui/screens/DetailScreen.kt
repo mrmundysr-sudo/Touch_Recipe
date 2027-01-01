@@ -123,10 +123,10 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     val parent by remember(r.variationOf) { r.variationOf?.let { c.repo.nameOf(it) } ?: flowOf(null) }.collectAsState(initial = null)
     fun openRescue() {
         // one unfinished repair per recipe: reopen it rather than start a second copy
-        val existing = c.drafts.all().firstOrNull { it.recipeId == r.id }
+        val existing = c.drafts.all().firstOrNull { it.recipeId == r.id }; val now = c.clock()
         val draft = existing ?: com.mundymorning.touchrecipe.core.rescue.RescueDraft(recipe = r, recipeId = r.id, helpNotes = original?.helpNotes.orEmpty(),
-            source = original?.source?.takeIf { !it.isEmpty } ?: OriginalSource(if (r.rawSource.isNullOrBlank()) SourceKind.NONE else SourceKind.TEXT, r.sourceUrl, emptyList(), r.rawSource.orEmpty(), c.clock()),
-            createdAt = c.clock(), updatedAt = c.clock()).also { c.drafts.save(it) }
+            source = original?.source?.takeIf { !it.isEmpty } ?: OriginalSource(if (r.rawSource.isNullOrBlank()) SourceKind.NONE else SourceKind.TEXT, r.sourceUrl, emptyList(), r.rawSource.orEmpty(), now),
+            createdAt = now, updatedAt = now).also { c.drafts.save(it) }
         nav.navigate(Routes.rescue(draft.id))
     }
     val bodyStyle = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink)

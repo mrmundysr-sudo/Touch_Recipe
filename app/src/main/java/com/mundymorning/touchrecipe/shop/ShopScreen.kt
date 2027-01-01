@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
@@ -128,7 +129,9 @@ internal fun ShopScreen(
     page: ShopPage, plan: WeekPlan?, draft: TextFieldValue, onDraft: (TextFieldValue) -> Unit, suggest: (String) -> List<String>, fresh: Set<String>, snack: SnackbarHostState, act: ShopActions,
     list: LazyListState = rememberLazyListState(),
 ) {
-    val p = paperNow; val typing = WindowInsets.isImeVisible; val density = LocalDensity.current
+    val p = paperNow; val density = LocalDensity.current; var writing by remember { mutableStateOf(false) }
+    // A window that has just opened counts as one with an open keyboard until Android has said otherwise, so the keyboard alone does not decide: the page began without its painting and its tools, and then jumped.
+    val typing = writing && WindowInsets.isImeVisible
     val wide = Modifier.widthIn(max = 640.dp).fillMaxWidth()
     val passed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 92.dp.toPx() } } }
     var box by remember { mutableStateOf<Rect?>(null) }
@@ -171,7 +174,7 @@ internal fun ShopScreen(
                 ShopBar(page, passed || typing, act)
                 SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 62.dp)) { MessageSlip(it) }
             }
-            ShopDock(page, draft, onDraft, suggest, typing, act)
+            ShopDock(page, draft, onDraft, suggest, typing, writing, { writing = it }, act)
         }
     }
 }
@@ -215,27 +218,18 @@ private fun Modifier.edgeSelect(list: LazyListState, onBox: (Rect?) -> Unit, onP
 
 @Composable
 private fun ShopHeader(page: ShopPage, plan: WeekPlan?, act: ShopActions) {
-    val p = paperNow; val density = LocalDensity.current; val art = rememberPiece("grocery_top"); val table = kraft(p)
+    val p = paperNow; val density = LocalDensity.current; val art = rememberPiece(SHOP_TOP); val table = kraft(p)
     val screen = LocalConfiguration.current; val low = screen.screenHeightDp < 700; val broad = screen.screenWidthDp >= 600
     val title = if (p.dark) Color(0xFFF8EBD2) else Color(0xFF0F3324); val evening = Color(0xFF6B6C62); val wall = Color(0xFFF3E4CF).let { if (p.dark) Color(it.red * evening.red, it.green * evening.green, it.blue * evening.blue) else it }
     // On a phone the words keep to the light wall beside the basket, as they do in the painting.
     val words = Modifier.width(if (broad) 300.dp else (screen.screenWidthDp * BASKET).dp - 22.dp)
     Box(Modifier.fillMaxWidth().heightIn(min = if (broad) 250.dp else 0.dp)) {
-        if (art != null) Canvas(Modifier.matchParentSize().clipToBounds()) {
-            // On a wide screen the picture keeps its size at the right, and the plain wall and table run on to the left of it.
-            val scale = if (broad) size.height * 1.04f / art.height else size.width / art.width * 1.06f; val h = art.height * scale; val top = size.height - h; val soft = 46.dp.toPx(); val low = 34.dp.toPx()
-            val left = size.width - art.width * scale; val tint = if (p.dark) ColorFilter.tint(evening, BlendMode.Multiply) else null
-            drawRect(wall)
-            if (left > 0) {
-                val from = left + PLAIN * art.width * scale; val strip = (0.12f * art.width).toInt()
-                drawImage(art, IntOffset((PLAIN * art.width).toInt(), 0), IntSize(strip, art.height), IntOffset(0, top.toInt()), IntSize(from.toInt() + (strip * scale).toInt(), h.toInt() + 1), colorFilter = tint, filterQuality = FilterQuality.High)
-                val at = ((PLAIN + 0.12f) * art.width).toInt()
-                drawImage(art, IntOffset(at, 0), IntSize(art.width - at, art.height), IntOffset((left + at * scale).toInt(), top.toInt()), IntSize(((art.width - at) * scale).toInt() + 1, h.toInt() + 1), colorFilter = tint, filterQuality = FilterQuality.High)
-            } else drawImage(art, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize((art.width * scale).toInt() + 1, h.toInt() + 1), colorFilter = tint, filterQuality = FilterQuality.High)
-            // The picture ends below the clock and the signal bars: up there the room is only light.
-            if (top > 0) drawRect(Brush.verticalGradient(0f to wall, 0.25f to wall.copy(alpha = 0.82f), 1f to wall.copy(alpha = 0f), startY = top - 1, endY = top + soft), Offset(0f, top - 1), Size(size.width, soft + 1))
+        Canvas(Modifier.matchParentSize().clipToBounds()) {
+            drawRect(wall)   // the words stand on their wall from the first moment, also while the picture is still being read
+            if (art != null) painting(art, broad, wall, if (p.dark) ColorFilter.tint(evening, BlendMode.Multiply) else null)
             // The far edge of the table goes over into the paper the list lies on.
-            drawRect(Brush.verticalGradient(listOf(table.copy(alpha = 0f), table), size.height - low, size.height), Offset(0f, size.height - low), Size(size.width, low))
+            val edge = 34.dp.toPx()
+            drawRect(Brush.verticalGradient(listOf(table.copy(alpha = 0f), table), size.height - edge, size.height), Offset(0f, size.height - edge), Size(size.width, edge))
         }
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.BottomCenter).statusBarsPadding().padding(start = 18.dp, top = 56.dp, bottom = 11.dp)) {
             val size = with(density) { (if (broad) 52.dp else (screen.screenWidthDp * (if (low) 0.104f else 0.112f)).dp).toSp() }
@@ -257,12 +251,28 @@ private fun ShopHeader(page: ShopPage, plan: WeekPlan?, act: ShopActions) {
     }
 }
 
+/** The basket on its table. On a wide screen the picture keeps its size at the right, and the plain wall and table run on to the left of it. */
+private fun DrawScope.painting(art: ImageBitmap, broad: Boolean, wall: Color, tint: ColorFilter?) {
+    val scale = if (broad) size.height * 1.04f / art.height else size.width / art.width * 1.06f; val h = art.height * scale
+    val top = size.height - h; val left = size.width - art.width * scale; val soft = 46.dp.toPx()
+    if (left > 0) {
+        val from = left + PLAIN * art.width * scale; val strip = (0.12f * art.width).toInt()
+        drawImage(art, IntOffset((PLAIN * art.width).toInt(), 0), IntSize(strip, art.height), IntOffset(0, top.toInt()), IntSize(from.toInt() + (strip * scale).toInt(), h.toInt() + 1), colorFilter = tint, filterQuality = FilterQuality.High)
+        val at = ((PLAIN + 0.12f) * art.width).toInt()
+        drawImage(art, IntOffset(at, 0), IntSize(art.width - at, art.height), IntOffset((left + at * scale).toInt(), top.toInt()), IntSize(((art.width - at) * scale).toInt() + 1, h.toInt() + 1), colorFilter = tint, filterQuality = FilterQuality.High)
+    } else drawImage(art, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize((art.width * scale).toInt() + 1, h.toInt() + 1), colorFilter = tint, filterQuality = FilterQuality.High)
+    // The picture ends below the clock and the signal bars: up there the room is only light.
+    if (top > 0) drawRect(Brush.verticalGradient(0f to wall, 0.25f to wall.copy(alpha = 0.82f), 1f to wall.copy(alpha = 0f), startY = top - 1, endY = top + soft), Offset(0f, top - 1), Size(size.width, soft + 1))
+}
+
 /** A breath of the wall's light behind the end of "Grocery", where the painted basil stands. */
 private fun Modifier.lightBehind(wall: Color) = drawBehind {
     val middle = Offset(size.width * 0.78f, size.height * 0.27f); val reach = size.width * 0.46f
     scale(1f, 0.62f, middle) { drawCircle(Brush.radialGradient(0f to wall.copy(alpha = 0.78f), 0.55f to wall.copy(alpha = 0.62f), 1f to wall.copy(alpha = 0f), center = middle, radius = reach), reach, middle) }
 }
 
+/** The picture above the list. */
+internal const val SHOP_TOP = "grocery_top"
 /** Where the basket begins in the picture, as a part of a phone's width. */
 private const val BASKET = 0.475f
 /** Where, in the picture, there is nothing but wall and table. */
@@ -530,8 +540,8 @@ private fun NothingToGet(page: ShopPage, plan: WeekPlan?, act: ShopActions, modi
 // ---- The bottom of the page -----------------------------------------------------------------
 
 @Composable
-private fun ShopDock(page: ShopPage, draft: TextFieldValue, onDraft: (TextFieldValue) -> Unit, suggest: (String) -> List<String>, typing: Boolean, act: ShopActions) {
-    val p = paperNow; var focus by remember { mutableStateOf(false) }; val field = remember { FocusRequester() }; val leave = LocalFocusManager.current
+private fun ShopDock(page: ShopPage, draft: TextFieldValue, onDraft: (TextFieldValue) -> Unit, suggest: (String) -> List<String>, typing: Boolean, focus: Boolean, onFocus: (Boolean) -> Unit, act: ShopActions) {
+    val p = paperNow; val field = remember { FocusRequester() }; val leave = LocalFocusManager.current
     // Closing the keyboard ends the typing, as it does everywhere else on a phone.
     var was by remember { mutableStateOf(false) }
     LaunchedEffect(typing) { if (was && !typing) leave.clearFocus(); was = typing }
@@ -545,7 +555,7 @@ private fun ShopDock(page: ShopPage, draft: TextFieldValue, onDraft: (TextFieldV
                     found.forEach { name -> PaintedButton(name, { act.suggestion(name) }, Modifier.testTag("suggest:$name"), Tone.SAGE, minHeight = 44.dp, fontSize = 15.sp, padding = 13.dp, hint = "Add $name", maxLines = 1) }
                 }
             }
-            if (page.selected == 0 || focus) AddCard(draft, onDraft, focus, { focus = it }, field, act)
+            if (page.selected == 0 || focus) AddCard(draft, onDraft, focus, onFocus, field, act)
             if (page.selected > 0 && !focus) PickedBar(page.selected, act)
             else if (!typing) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(bottom = 4.dp)) {
                 Tool(Glyph.Scan, "Scan", act::scan); Tool(Glyph.Receipt, "Receipt", act::receipt); Tool(Glyph.Shop, "Stores", act::stores); Tool(Glyph.Ticket, "Coupons", act::coupons); Tool(Glyph.Clipboard, "Paste list", act::paste)

@@ -285,6 +285,10 @@ class Phone:
                 gone = True
             if gone:
                 print("GONE  the virtual phone is no longer there", flush=True); raise SystemExit(75)
+            try:                                                                 # what a screen reader is told at this moment, and where it is
+                print("      told: " + "; ".join(f"{(n.get('resource-id') or n.words)[:30]} {','.join(map(str, n.box))}" for n in self.nodes() if self.p in n.get("package", "") and (n.get("resource-id") or n.words))[:3800], flush=True)
+            except Exception:                                                    # noqa: BLE001  looking closer must never end the walk
+                pass
             try:
                 os.replace(os.path.join(self.shots, f"{self.prefix}missing.png"), os.path.join(self.shots, f"{self.prefix}FAIL-{re.sub('[^a-z0-9]+', '-', name.lower())}.png"))
             except OSError:

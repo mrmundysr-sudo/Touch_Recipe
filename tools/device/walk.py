@@ -177,11 +177,24 @@ def recipe(w, a):
 
     def family():
         w.recipe(); w.reach("#story-card"); w.shot("recipe-family"); w.tap("#story-card"); w.wait("#family-page"); w.shot("family")
+        w.reach("#family-photo:0"); w.tap("#family-photo:0"); w.wait("#viewer-close"); time.sleep(0.8 * SLOW); w.shot("family-photo"); w.tap("#viewer-close"); w.wait("#family-page")
         w.reach("#memory-add"); w.tap("#memory-add"); w.wait("#memory-text"); w.tap("#memory-text"); w.write("Mia made the gravy all by herself"); w.hide_keyboard(); w.shot("family-memory")
         w.reach("#memory-save"); w.tap("#memory-save"); w.reach("~Mia made the gravy"); w.shot("family-remembered")
 
     def original():
         w.recipe(); w.reach("#view-original", tries=34); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("original")
+
+    def rescue():
+        """The card beside the recipe, and the tool that straightens a photographed one: first only to look, which leaves nothing unfinished behind, then in earnest."""
+        def compare():
+            w.recipe(); w.tap("#detail-more"); w.reach("#detail-rescue"); w.tap("#detail-rescue"); w.wait("#orig-tools", seconds=40); time.sleep(0.8 * SLOW)
+        def corners():
+            w.tap("#orig-tools"); w.wait("#orig-straighten"); w.reach("#orig-straighten"); w.tap("#orig-straighten"); w.wait("#crop-apply", seconds=40); time.sleep(0.8 * SLOW)
+        def new():
+            w.tap("#rescue-back"); w.wait("#detail-more"); w.hub("new_recipe", "#art:url"); time.sleep(0.8 * SLOW)
+        compare(); w.shot("rescue"); corners(); w.shot("rescue-straighten"); seen = len(w.find("#crop-corner:*")); w.tap("#crop-cancel"); new(); assert seen == 4, seen; assert not w.sees("#waiting-bar"), w.inside("#waiting-bar")
+        compare(); corners(); w.tap("#crop-find"); w.tap("#crop-apply"); w.wait("~Straightened", seconds=60); time.sleep(0.8 * SLOW); w.shot("rescue-straightened"); new(); waits = w.inside("#waiting-bar"); assert "1 unfinished recipe" in waits, waits
+        w.tap("#waiting-bar"); w.wait("#unfinished-list"); time.sleep(0.6 * SLOW); w.shot("unfinished"); w.tap("Delete this unfinished recipe"); w.tap("Delete"); w.wait("#unfinished-empty"); return "a look leaves nothing behind; the straightened card waits with “1 unfinished recipe”"
 
     def heart():
         w.recipe(); on = w.sees("#heart-glyph:on", "#heart-glyph:off"); w.tap("#art:favorite"); time.sleep(0.5 * SLOW); assert w.sees("#heart-glyph:on", "#heart-glyph:off") != on, "the heart did not change"; w.tap("#art:favorite")
@@ -195,6 +208,7 @@ def recipe(w, a):
     w.step("The heart", heart)
     w.step("The family's story, and a new memory", family)
     w.step("The handwritten card behind the recipe", original)
+    w.step("The card beside the recipe, in Recipe Rescue", rescue)
     w.step("Deleting a recipe and bringing it back", deleted)
 
 

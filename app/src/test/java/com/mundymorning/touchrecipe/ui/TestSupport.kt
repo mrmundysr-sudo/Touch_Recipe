@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -147,6 +149,21 @@ const val LD_PAGE = """<html><head><title>Pasta | Site</title><script type="appl
 fun ComposeContentTestRule.openCard(id: String) {
     waitTag("recipe-list"); onNodeWithTag("recipe-list").performScrollToNode(hasTestTag("recipe-card:$id")); waitForIdle(); clickTag("recipe-card:$id")
 }
+
+/**
+ * What can be pressed on this page, and can be seen, and yet does not exist for a screen reader: nothing, if all is well. Compose leaves out what it takes
+ * for covered by something drawn later, and nobody who sees the page would notice.
+ */
+fun ComposeContentTestRule.untold(page: String): List<String> {
+    waitForIdle(); val all = onAllNodes(SemanticsMatcher("anything") { true }, useUnmergedTree = true).fetchSemanticsNodes()
+    fun name(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.TestTag) ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text.take(30) } ?: n.config.getOrNull(SemanticsProperties.PaneTitle) ?: "something without a name"
+    fun inside(n: SemanticsNode, other: SemanticsNode) = generateSequence(n.parent) { it.parent }.any { it.id == other.id }
+    val lost = all.filter { SemanticsActions.OnClick in it.config && it.boundsInRoot.width > 12 && it.boundsInRoot.height > 12 }.filter { n ->
+        runOnIdle { (n.root as androidx.compose.ui.platform.ViewRootForTest).view.accessibilityNodeProvider?.createAccessibilityNodeInfo(n.id) } == null
+    }
+    return lost.map { n -> "$page: ${name(n)} ${n.boundsInRoot}, below " + all.drop(all.indexOfFirst { it.id == n.id } + 1).filter { it.root === n.root && !inside(it, n) && it.touchBoundsInRoot.overlaps(n.touchBoundsInRoot) }.joinToString { "${name(it)} ${it.touchBoundsInRoot}" }.ifEmpty { "nothing" } }
+}
+fun nothingUntold(found: List<String>) = org.junit.Assert.assertTrue("a screen reader is not told of ${found.size} things that can be pressed:\n" + found.joinToString("\n"), found.isEmpty())
 
 /** Moves the clock by hand and lets pictures that are being read on other threads arrive in between. */
 fun ComposeContentTestRule.tick(ms: Long) {

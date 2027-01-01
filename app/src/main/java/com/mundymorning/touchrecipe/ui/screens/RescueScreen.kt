@@ -95,6 +95,7 @@ class RescueViewModel(private val c: AppContainer, private val draftId: String) 
     val missing = MutableStateFlow(false)
     private val pending = MutableStateFlow<RescueDraft?>(null)
     private var closed = false
+    private var left = false
 
     init {
         val d = c.drafts.get(draftId)
@@ -107,13 +108,19 @@ class RescueViewModel(private val c: AppContainer, private val draftId: String) 
         val s = state.value ?: return
         val n = f(s)
         if (n == s) return
-        val out = if (n.draft != s.draft) n.copy(draft = n.draft.copy(updatedAt = c.clock())) else n
+        val out = if (n.draft != s.draft) n.copy(draft = n.draft.copy(updatedAt = maxOf(c.clock(), s.draft.updatedAt + 1))) else n
         state.value = out
         if (out.draft != s.draft) pending.value = out.draft
     }
 
     fun flush() { if (!closed) state.value?.let { c.drafts.save(it.draft) } }
-    override fun onCleared() { flush() }
+    /** The page is being left, and not only put aside by Android. [keep]: "Later", so it waits among the unfinished recipes even if nothing is different yet. */
+    fun leave(keep: Boolean) { if (keep) update { it.copy(draft = it.draft.copy(updatedAt = it.draft.updatedAt + 1)) } else left = true; flush() }
+    /** Whoever opened a saved recipe only to compare it with its original, and has not changed anything since, leaves nothing unfinished behind. */
+    override fun onCleared() {
+        val looked = state.value?.draft?.let { it.recipeId != null && it.updatedAt == it.createdAt } == true
+        if (left && looked && !closed) { closed = true; c.drafts.delete(draftId) } else flush()
+    }
 
     /** Sends text from the original into one field. Returns what happened, in words, for the user. */
     fun transfer(target: String, text: String): String {
@@ -440,7 +447,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP || e == Lifecycle.Event.ON_PAUSE) vm.flush() }
         owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    fun leave() { focus.clearFocus(); vm.flush(); nav.popBackStack() }
+    fun leave(keep: Boolean = false) { focus.clearFocus(); vm.leave(keep); nav.popBackStack() }
     BackHandler { leave() }
 
     if (missing) { UtilityPage("Recipe Rescue", { nav.popBackStack() }) { Text("This unfinished recipe is no longer here. It may have been saved or deleted.") }; return }
@@ -510,7 +517,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
                         }
                     } else if (sending || (orig.tab == 0 && s.draft.source.kind == SourceKind.WEB)) TransferBar(s.draft.source, orig) { target, text -> vm.transfer(target, text) }
                     if (!s.selecting && !sending) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PaintedButton("Later", { leave(); scope.launch { snack.say("Kept in Unfinished recipes") } }, Modifier.weight(0.8f).fillMaxHeight().testTag("rescue-later"), Tone.PAPER, Glyph.Clock, hint = "Keeps it with the unfinished recipes", minHeight = 50.dp, fontSize = 17.sp)
+                        PaintedButton("Later", { leave(keep = true); scope.launch { snack.say("Kept in Unfinished recipes") } }, Modifier.weight(0.8f).fillMaxHeight().testTag("rescue-later"), Tone.PAPER, Glyph.Clock, hint = "Keeps it with the unfinished recipes", minHeight = 50.dp, fontSize = 17.sp)
                         PaintedButton(if (s.draft.recipeId != null) "Update recipe" else "Save recipe", { save() }, Modifier.weight(1.2f).fillMaxHeight().testTag("rescue-save"), Tone.MAIN, minHeight = 50.dp, fontSize = 17.sp)
                     }
                 }

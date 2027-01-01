@@ -70,6 +70,13 @@ abstract class ShopBase {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w384dp-h832dp-xxhdpi")
 class ShopPageTest : ShopBase() {
+    /** A window that has just opened counts as one with an open keyboard until Android has told it more: the page began without its painting and its tools, and then jumped. */
+    @Test fun thePageIsWholeFromItsFirstMoment() {
+        fill(); rule.mainClock.autoAdvance = false; rule.activityRule.open()   // the clock stands still, so this is what the window begins with
+        assertTrue("its name", has("shop-title")); assertTrue("its tools", has("shop-tool:Scan")); assertTrue("the place to write", has("shop-entry"))
+        rule.mainClock.autoAdvance = true; settle(); assertTrue(has("shop-title") && has("shop-tool:Scan"))
+    }
+
     @Test fun whatIsTypedGoesOnTheListAndCanBeTakenBack() {
         fill(); open()
         rule.onNodeWithTag("shop-entry").performTextInput("tortillas, salsa"); tap("shop-add-now")

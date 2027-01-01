@@ -79,8 +79,9 @@ class ArtLoader(private val context: Context) {
         soft[path] = b.asImageBitmap()
     }
 
-    /** Reads a page's picture. Call it off the main thread. */
-    fun read(path: String): ImageBitmap? = busy { bitmap(path)?.also { blur(path, it) }?.asImageBitmap() }
+    /** Reads a page's picture. Call it off the main thread. Two who ask at the same time get it from one reading. */
+    fun read(path: String): ImageBitmap? = busy { synchronized(reading.getOrPut(path) { Any() }) { bitmap(path)?.also { blur(path, it) }?.asImageBitmap() } }
+    private val reading = java.util.concurrent.ConcurrentHashMap<String, Any>()
     fun warm(vararg pages: String) = pages.forEach { k -> manifest.pages[k]?.let { read(it.clean) } }
     fun trim() = cache.evictAll()
 

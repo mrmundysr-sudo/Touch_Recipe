@@ -3,8 +3,11 @@ package com.mundymorning.touchrecipe.shop
 import android.content.Context
 import android.content.Intent
 import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.TouchRecipeApplication
 import com.mundymorning.touchrecipe.data.toModel
+import com.mundymorning.touchrecipe.ui.art.Pieces
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import com.mundymorning.touchrecipe.core.grocery.Family
@@ -176,7 +179,12 @@ object RecipeShopping {
 
 }
 
-fun openShopping(context: Context) = context.startActivity(Intent(context, ShoppingActivity::class.java))
+/** Opens the list. The painting above it is read while its window is still on the way, so that it is there together with the first words. */
+fun openShopping(context: Context) {
+    val c = (context.applicationContext as TouchRecipeApplication).container
+    c.scope.launch(Dispatchers.IO) { c.art.read(Pieces.path(SHOP_TOP)) }
+    context.startActivity(Intent(context, ShoppingActivity::class.java))
+}
 
 /** The planned meals of [week] whose recipes still exist. */
 suspend fun AppContainer.plannedMeals(week: LocalDate): List<ShopMeal> = repo.mealsFor(week, week.plusDays(6))

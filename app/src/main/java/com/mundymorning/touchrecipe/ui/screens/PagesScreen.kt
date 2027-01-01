@@ -26,8 +26,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.navigation.NavController
 import com.mundymorning.touchrecipe.AppContainer
@@ -143,12 +141,11 @@ fun PagesScreen(c: AppContainer, nav: NavController, what: Paper, id: String, se
         }
     }
     close?.let { leaf ->
-        Dialog({ close = null }, DialogProperties(usePlatformDefaultWidth = false)) {
-            NotTappedTwice()
-            Box(Modifier.namedForTests().fillMaxSize().background(p.page)) {
+        WholeScreen({ close = null }, p.dark) {
+            Box(Modifier.namedForTests().fillMaxSize().paper(p.page).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
                 val big by produceState<Bitmap?>(null, leaf) { value = withContext(Dispatchers.Default) { leaf.picture(if (leaf.sheet.small) 1500 else 1900, WHITE) } }
                 big?.let { ZoomableImage(it, emptyList(), Modifier.fillMaxSize(), null, leaf.name) }
-                SealButton(Glyph.Close, "Close", { close = null }, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).testTag("page-close"))
+                SealButton(Glyph.Close, "Close", { close = null }, Modifier.align(Alignment.TopEnd).padding(12.dp).testTag("page-close"))
             }
         }
     }

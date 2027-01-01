@@ -97,8 +97,9 @@ abstract class ResponsiveBase {
         rule.tapArt("back"); rule.onNodeWithText("Discard").performClick(); rule.waitTag("message"); rule.shot("${tag}_message"); rule.onNodeWithTag("message").performTouchInput { swipeUp() }; rule.waitForIdle(); rule.onAllNodesWithTag("message").assertCountEquals(0)
         rule.tapArt("back"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.waitTag("dish:0:DINNER:0"); rule.shot("${tag}_planner"); inBounds()
         rule.onNodeWithTag("add:1:DINNER").performScrollTo(); rule.shot("${tag}_planner_days"); rule.onNodeWithTag("view-month").performScrollTo().performClick(); rule.waitTag("month-grid"); rule.shot("${tag}_planner_month")
-        rule.backChip(); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds()
+        rule.backChip(); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds(); nothingUntold(untold)
     }
+    private val untold = ArrayList<String>()
 
     /** Every painted object answers a finger put on the middle of it, whatever the shape of the screen. */
     protected fun touchEverything() {
@@ -124,6 +125,7 @@ abstract class ResponsiveBase {
 
     /** No illustrated control may be pushed off-screen. */
     private fun inBounds() {
+        untold += rule.untold(rule.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).fetchSemanticsNodes().joinToString { it.config[androidx.compose.ui.semantics.SemanticsProperties.PaneTitle].take(40) })
         val root = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
         rule.onAllNodes(SemanticsMatcher("art target") { true }, useUnmergedTree = true).fetchSemanticsNodes().filter { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("art:") == true }.forEach { n ->
             val b = n.boundsInRoot

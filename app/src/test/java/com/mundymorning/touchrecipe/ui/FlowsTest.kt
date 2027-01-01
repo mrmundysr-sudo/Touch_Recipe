@@ -603,6 +603,16 @@ class FlowsTest {
         rule.onNodeWithTag("orig-zoom").performTouchInput { doubleClick(center) }; rule.waitForIdle(); says("Enlarged")
     }
 
+    @Test fun whoOnlyLooksAtARecipeInRecipeRescueLeavesNothingUnfinished() {
+        start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
+        fun repair() { rule.clickTag("detail-more"); rule.clickTag("detail-rescue"); rule.assertPage("Recipe Rescue"); rule.waitTag("rescue-select"); assertEquals(1, c.drafts.count()) }
+        repair(); rule.clickTag("rescue-back"); rule.assertPage("Spaghetti al Pomodoro"); rule.waitUntil(20000) { c.drafts.count() == 0 }
+        repair(); rule.clickTag("rescue-later"); rule.assertPage("Spaghetti al Pomodoro"); rule.tick(1500); assertEquals("put aside on purpose", 1, c.drafts.count())
+        repair(); rule.clickTag("rescue-back"); rule.assertPage("Spaghetti al Pomodoro"); rule.tick(1500); assertEquals("and it stays there when it is only looked at again", 1, c.drafts.count())
+        repair(); rule.clickTag("rescue-select"); rule.clickTag("rescue-all-steps"); rule.clickTag("rescue-remove-selected"); rule.clickTag("rescue-back"); rule.assertPage("Spaghetti al Pomodoro"); rule.tick(1500)
+        assertTrue("what was changed is kept", c.drafts.all().single().recipe.directions.isEmpty())
+    }
+
     @Test fun savedRecipeCanBeRepairedAndUpdatesOnlyAfterConfirmation() {
         start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
         rule.clickTag("detail-more"); rule.clickTag("detail-rescue"); rule.assertPage("Recipe Rescue")
