@@ -182,6 +182,9 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | C17 | An amount that seems to have lost the line of its fraction ("12 teaspoon salt") is pointed out with what it may mean, on the slip after an import and at the ingredients on "Review and save". It is never changed by itself, because a family may really cook with 12 cups | both |
 | C18 | A page says nothing before it knows it. While recipes, meal plan and notes are still being read, the meal plan, the month, the kitchen, "Print & Share" and the backup page keep the place free and stay silent, and a button that depends on it waits. So nothing is called "Deleted recipe", "Nothing planned" or "Everything is backed up" for a moment | Android (the iPhone app has everything in memory) |
 | C19 | What is sent from the app is not offered to the app itself: "Import to Touch Recipe" and "Add to Grocery List" are left out of Android's share window there. For everything that comes from other apps they stay | Android |
+| C20 | Every word that is colored on "Pick the words" arrives in the recipe; only a line that is nothing but a button of the page ("Print") does not. Times with fractions, times and servings that stand side by side or below their word, and lines that end in the middle of an ingredient are read the way they are meant | both |
+| C21 | From a whole web page that is pasted, the recipe is colored, and the menu, the introduction and the comments stay out. "Home", a rating or a date is never taken for its name. More headings count, such as "Cooking Instructions" and "Ingredients (US cup = 240 ml)" | both |
+| C22 | A pasted text in which nothing looks like a recipe starts with everything colored, as on the iPhone. A web address may hold every sign a browser accepts | Android |
 
 **D. The family**
 
@@ -294,3 +297,4 @@ Record confirmed choices separately from open proposals. Never rewrite history s
 | 2026-12-04 | Owner: catch the whole to-do list up in one pass (iPhone Cook Mode split screen, the time-only description fix) and let Android choose several photos. Report: `docs/knowledge/reports/2026-12-04-todo-catch-up.md`. |
 | 2026-12-30 | Owner: a premium polish pass with a free hand on a branch of its own, `claude-premium-polish`, not merged (DEC-029, for review); and, while it ran, the web address first (DEC-028). Report: `docs/knowledge/reports/2026-12-31-premium-polish.md`. |
 | 2026-12-31 | DEC-029 completed: C11 to C16, E9, H10, H11 and I8 added after the second review and the trials with backups that 1.5.1 wrote itself. |
+| 2027-01-01 | DEC-029 completed: C17 to C22 added. Words that are picked all arrive in the recipe, times with fractions are right, a whole web page can be pasted, and no page speaks before it has read everything. |

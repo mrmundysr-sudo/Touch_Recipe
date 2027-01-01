@@ -62,9 +62,9 @@ What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), wh
 |---|---|---|---|---|
 | 28 | On "Pick the words" a long pasted line that wrapped lost words: "softened at room temperature for at least one hour before you start" became "softened at room start" | both | run | A line stays one line |
 | 29 | The first sorting into title, times, ingredients and steps put many lines in the wrong place. In 24 invented recipes it had 88 percent of the lines right, 70 percent without headings, 89 and 64 percent when the lines were wrapped | both | run | All of them |
-| 30 | The same step often missed the recipe's name, and lost or misplaced who it is from, the words about it, its notes and the last steps. Nothing at all to correct had 71 of 100 pasted recipes, 17 of 100 in a wide column and 1 of 100 in a narrow one; with an author and an introduction above the ingredients 8, 3 and 0 of 100, and there the whole name was right on 12, 8 and 4 of 100 | both | run (904 real English recipes, laid out as pages by a script) | Nothing to correct: 96, 94 and 87 of 100; with an author and an introduction 91, 82 and 69. The whole name: 98, nearly 100 and 99 of 100 |
+| 30 | The same step often missed the recipe's name, and lost or misplaced who it is from, the words about it, its notes and the last steps. Nothing at all to correct had 71 of 100 pasted recipes, 17 of 100 in a wide column and 1 of 100 in a narrow one; with an author and an introduction above the ingredients 8, 3 and 0 of 100, and there the whole name was right on 12, 8 and 4 of 100 | both | run (904 real English recipes, laid out as pages by a script) | Nothing to correct: 99, 96 and 88 of 100; with an author and an introduction 94, 85 and 71. The whole name: 98, nearly 100 and 99 of 100 |
 | 31 | What stands around a recipe on a book's page was taken for its name or mixed into it: the title of the chapter, a page number, the end of the recipe above, the next recipe. On such pages exactly the name was found on 8 to 45 of 100 | both | run (7,232 pages of each of 12 kinds, laid out by a script) | 78 to 99 of 100. The hardest are pages on which every letter has the same size |
-| 32 | On a page with two recipes only the first was colored. The iPhone app advised to draw a box over the other one, which gives everything inside it one and the same category; it also said so on 18 of 100 narrow pages that hold only one recipe. Android said nothing | both | code, run | The app names the recipe it colored, "Use the other one" changes to the other, and Undo takes that back. Said wrongly on at most 1 page in 1,000 |
+| 32 | On a page with two recipes only the first was colored. The iPhone app advised to draw a box over the other one, which gives everything inside it one and the same category; it also said so on 18 of 100 narrow pages that hold only one recipe. Android said nothing | both | code, run | The app names the recipe it colored, "Use the other one" changes to the other, and Undo takes that back. Said wrongly on at most 1 of 904 pages that hold one recipe, and on 4 of 189 whole web pages |
 | 33 | A 1 that was read as the letter l or as an upright line joined two ingredients ("2 cups flour l cup butter") or vanished ("cup sugar") | both | run | "1 cup butter" and "1 cup sugar" |
 | 34 | An amount that lost the line of its fraction on the way was taken over without a word. A coarse scan of a test page says "1/2 teaspoon fine sea salt"; on Android 9 and 11 it was read as "12 teaspoon" | both | run | The amount stays as it was read, and before anything is saved the app says what it may mean, with a mark at the ingredients. Of 13,509 ingredient lines from 1,129 real recipes it questions one, and that one is wrong on the website itself ("14 cup dried cranberries"). When the line is taken out of the 3,229 fractions among them, it notices 2,925 (91 of 100) |
 | 35 | Pages whose step numbers stand in a column of their own never came out right: 0 of 360 invented pages. With ordinary numbering all 432 were right | both | run | All 792 |
@@ -76,39 +76,46 @@ What the owner needs to know is in [Premium polish](../../PREMIUM_POLISH.md), wh
 | 41 | An e-mail address or a bare number was taken for a web address | iPhone | run | No longer |
 | 42 | Picking words from a web page also took text nobody can see | both | code | Left out |
 | 43 | An unfinished recipe from an older version that lacked a list did not open | iPhone | run | Opens |
+| 44 | On the whole way from a text to the recipe, with nobody correcting anything, words got lost. Of 900 real recipes that were pasted, 719 had lost some, and 5 of 100 arrived whole; from the rows of a picture 9 of 100 in one wide column, 6 in two columns and fewer than 1 in a narrow one | both | run (laid out by a script) | 3 of 900 have lost some. 95 of 100 arrive whole, and from a picture 89, 71 and 72 of 100. Without any headings 72 of 100 pasted ones, where it was none |
+| 45 | What only begins like a time or a number of servings was taken for one. "Cooking spray" and "Cooked rice, for serving" vanished from the ingredients, and "Cook on low for 8 hours." took the steps behind it along | both | run, test | They stay what they are |
+| 46 | Times with fractions: "1 1/2 hours" became 2 hours, "3/4 hour" 4 hours, "1 hour 30" 1 hour, "45 minutes to 1 hour" 1 hour 45 minutes. "1½ hours" was no time at all. Of 60 examples 33 were misread. "Chill for 1-1/2 hours" got a timer of one hour | both | run, test | All read right |
+| 47 | On recipe cards the word often stands on one line and its value below ("Prep Time", then "15 minutes"): the times were lost, and the values became ingredients. Three facts on one line were lost when the gaps between them were not read ("Servings: 36Prep time: 20 minutesCook time: 11 minutes"). "2 dozen cookies" was for 2 | both | run, test | Read, and for 24 |
+| 48 | A line that ended in the middle of an ingredient made two of it ("1/2 cup freshly grated", "Parmesan"). Steps typed in small letters, one on each line, became a single step | both | run, test | One ingredient, and one step for each line |
+| 49 | Of a whole web page that was copied with its menu and its comments, 12 of 100 words of the directions arrived, and the name was right on 8 of 100 pages. Headings such as "Cooking Instructions" and "Ingredients (US cup = 240 ml)" were not known, and "Home" or "4.8 from 120 votes" above the name was taken for it | both | run (888 saved pages of English recipe websites), test | 97 of 100 words, and the right name on 76 of 100 pages. On 20 of 100 much more than the recipe is colored at first (K-049) |
+| 50 | A web address with an upright line or curly brackets in it, as links from advertisements have them, was "not a web address" | Android | code, test | Opens |
 
 ### Shopping, planning, searching
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
-| 44 | 156 of 473 example groceries stood in the wrong aisle, for example celery ribs under "Meat & seafood" | both | run | None |
-| 45 | Amounts read "0.5 cup"; "Mixed units" stood beside amounts that were added correctly; garlic typed by hand stood beside the recipe's garlic | both | code | "½ cup", one line for garlic |
-| 46 | Undoing "Add planned meals" on the grocery list left the week marked as added in the planner | Android | code | The mark goes too |
-| 47 | A search for "creme brulee", "mac and cheese" or "mom's cookie" did not find Crème Brûlée, Mac & Cheese or Mom’s Cookies | both | run | Finds them |
-| 48 | For a moment the meal plan could call a planned recipe "Deleted recipe", and the pages for saved menus and for printing could say "No menus yet" and "Save a recipe first" to a full kitchen: they spoke before everything had been read | Android | code, run (this branch) | They keep their place and say nothing until they know |
-| 49 | Android's share window offered the app itself for what was being sent from it, as "Import to Touch Recipe" and "Add to Grocery List" | Android | code, run (this branch) | Left out |
+| 51 | 156 of 473 example groceries stood in the wrong aisle, for example celery ribs under "Meat & seafood" | both | run | None |
+| 52 | Amounts read "0.5 cup"; "Mixed units" stood beside amounts that were added correctly; garlic typed by hand stood beside the recipe's garlic | both | code | "½ cup", one line for garlic |
+| 53 | Undoing "Add planned meals" on the grocery list left the week marked as added in the planner | Android | code | The mark goes too |
+| 54 | A search for "creme brulee", "mac and cheese" or "mom's cookie" did not find Crème Brûlée, Mac & Cheese or Mom’s Cookies | both | run | Finds them |
+| 55 | For a moment the meal plan could call a planned recipe "Deleted recipe", and the pages for saved menus and for printing could say "No menus yet" and "Save a recipe first" to a full kitchen: they spoke before everything had been read | Android | code, run (this branch) | They keep their place and say nothing until they know |
+| 56 | Android's share window offered the app itself for what was being sent from it, as "Import to Touch Recipe" and "Add to Grocery List" | Android | code, run (this branch) | Left out |
 
 ### Looks
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
-| 50 | Strips with the words "artwork: recipe_detail_top" and "artwork: import_review_top" on the recipe and review pages | Android | run | Finished pages |
-| 51 | A letter on green for every recipe without a photo | both | run | One of the owner's still lifes |
-| 52 | The dark theme left the kitchen and the recipe cards as bright as before, on Android the recipe pages too | both | run | Evening light, and dark paper |
-| 53 | Painted pages stood in a plain frame, dark green around the kitchen | both | run | They fill the screen |
-| 54 | On tablets a recipe was one narrow column with its name on the photo | Android | run | It lies open like a cookbook on wide tablets |
-| 55 | Labels and rows cut off at large text and on phones 360 dp wide | both | run | All pages are tested at 200 percent and on small phones |
-| 56 | Printing gave plain text | Android | code | Set pages with photos |
-| 57 | The icon for Android's one-color icons was a shapeless blob | Android | code | Its own drawing |
+| 57 | Strips with the words "artwork: recipe_detail_top" and "artwork: import_review_top" on the recipe and review pages | Android | run | Finished pages |
+| 58 | A letter on green for every recipe without a photo | both | run | One of the owner's still lifes |
+| 59 | The dark theme left the kitchen and the recipe cards as bright as before, on Android the recipe pages too | both | run | Evening light, and dark paper |
+| 60 | Painted pages stood in a plain frame, dark green around the kitchen | both | run | They fill the screen |
+| 61 | On tablets a recipe was one narrow column with its name on the photo | Android | run | It lies open like a cookbook on wide tablets |
+| 62 | Labels and rows cut off at large text and on phones 360 dp wide | both | run | All pages are tested at 200 percent and on small phones |
+| 63 | Printing gave plain text | Android | code | Set pages with photos |
+| 64 | The icon for Android's one-color icons was a shapeless blob | Android | code | Its own drawing |
 
 ### Privacy and stores
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
-| 58 | Google's text recognition could send figures about its use | Android | code | Its sender is taken out; a test looks at the finished app (DEC-029, I1) |
-| 59 | No privacy policy in either app; both stores ask for one | both | code | Settings, About |
-| 60 | The iPhone project said iOS 14.0, but the code needs 16.4; on an older iPhone the app could not start. Apple's privacy file was missing | iPhone | code | 16.4, and the file is in the app |
-| 61 | Built for Android 15 (level 35). Google Play has asked for 36 for updates since August 31, 2026 | Android | code | 36, with "Back" working on Android 16 |
+| 65 | Google's text recognition could send figures about its use | Android | code | Its sender is taken out; a test looks at the finished app (DEC-029, I1) |
+| 66 | No privacy policy in either app; both stores ask for one | both | code | Settings, About |
+| 67 | The iPhone project said iOS 14.0, but the code needs 16.4; on an older iPhone the app could not start. Apple's privacy file was missing | iPhone | code | 16.4, and the file is in the app |
+| 68 | Built for Android 15 (level 35). Google Play has asked for 36 for updates since August 31, 2026 | Android | code | 36, with "Back" working on Android 16 |
 
 ## Found in this branch's own work, and repaired
 
@@ -124,6 +131,7 @@ Kept here because each was a new fault that a test on the computer had not shown
 - With a chapter's title in large letters above the recipe, the first version of the new guess took the title for the recipe's name.
 - An empty line in the wrong place could have stopped the new reading of a text on Android. Found by comparing both apps on 29,832 pages; no build that was handed over had it.
 - The note on the kitchen counter and the front card of the Rolodex were chosen before the meal plan had been read, and changed a moment later. Right after a backup the page could still say "1 recipe changed since your last backup". Both found in pictures of trials that had passed (lesson L-022).
+- The better first guess had been measured only up to the colored page. Behind "Make my recipe" the old reading still dropped and glued lines. Found in the picture of a trial that had passed: the saved recipe had its servings, but not its times (lesson L-023). Rows 44 to 50 are the repair.
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made
@@ -173,8 +181,8 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 
 ## Knowledge updates
 
-- Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-047 were added or closed during this pass.
-- Patterns P-008 to P-012, and P-004 brought up to date. Lessons L-009 to L-022. A row in the testing history.
+- Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-049 were added or closed during this pass.
+- Patterns P-008 to P-012, and P-004 brought up to date. Lessons L-009 to L-023. A row in the testing history.
 - `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
 
 ## Outstanding work and approvals

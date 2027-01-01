@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 61 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 68 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -54,9 +54,12 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | In 1.5.1 | Now |
 |---|---|
 | On "Pick the words" the first sorting had 12 of 100 lines in the wrong place, and 30 of 100 when the text had no headings | None in the 24 test recipes |
-| Of 904 real recipes, which a script laid out as pages, 71 of 100 needed no correction when they were pasted, and only 1 to 17 of 100 the way a picture shows them | 96 of 100, and 87 to 94 of 100 |
+| Of 904 real recipes, which a script laid out as pages, 71 of 100 needed no correction when they were pasted, and only 1 to 17 of 100 the way a picture shows them | 99 of 100, and 88 to 96 of 100 |
 | With an author and an introduction above the ingredients, the whole name of the recipe was found on 4 to 12 of 100 pages | On 98 to nearly 100 of 100 |
 | On a book's page the title of the chapter, a page number or the recipe next to it was taken for the name or mixed in. The name was right on 8 to 45 of 100 such pages | On 78 to 99 of 100 |
+| Words got lost on the way into the recipe: "Cooking spray" and "Cook on low for 8 hours" were taken for times, lines were cut or glued together. Of 900 real recipes that were pasted and taken as they came, 5 of 100 arrived whole | 95 of 100. Only 3 of the 900 have lost any words |
+| "1 1/2 hours" became 2 hours and "3/4 hour" 4 hours, and a step that says "1-1/2 hours" got a timer of one hour | Right in all 60 ways of writing a time that were tried |
+| Of a whole web page, copied with its menu and its comments, 12 of 100 words of the directions arrived. The name was right on 8 of 100 pages | 97 of 100 words, and the name on 76 of 100. Some pages still color more than the recipe; that can be wiped away before saving |
 | With two recipes on a page it colored the first, and on Android it did not say so. What the iPhone app advised for getting the other one did not work | It names the recipe it colored, and "Use the other one" is one tap |
 | A 1 that was read as the letter l joined two ingredients: "2 cups flour l cup butter" | "1 cup butter", in a line of its own |
 | When a coarse scan was read, "1/2 teaspoon salt" could become "12 teaspoon salt", and nothing said so | The app points it out before you save: "may mean ½ teaspoon". It changes nothing by itself |
@@ -78,7 +81,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 
 **The kitchen.** The calendar on the wall shows this month and the days you have planned. The Rolodex shows one of your own dishes. The bag says what is still to buy. A family photo hangs on the fridge. The pot steams while something is on the stove. A slip on the counter says the one thing worth saying right now.
 
-**Bringing recipes in.** The web address comes first, as you asked, and all the other ways are still there at their old size. A site that turns the app away opens in the app's own browser, where one tap brings the recipe in. A wrong address gets a plain sentence instead of "HTTP 404". On cards and long pages you can still pick the words yourself, and the app’s first guess is right far more often. When a page holds two recipes, it says which one it took and offers the other.
+**Bringing recipes in.** The web address comes first, as you asked, and all the other ways are still there at their old size. A site that turns the app away opens in the app's own browser, where one tap brings the recipe in. A wrong address gets a plain sentence instead of "HTTP 404". On cards and long pages you can still pick the words yourself, and the app’s first guess is right far more often. What is colored arrives in the recipe. When a page holds two recipes, it says which one it took and offers the other.
 
 **The family.** Every recipe has a page for where it comes from; a plain recipe shows nothing of it. Sending a recipe sends its story, its photos and the picture of the card too. Receiving never overwrites.
 
