@@ -55,8 +55,9 @@ body, button, input, select, textarea { font-variant-numeric: lining-nums; }
 .heading h2, .heading h3 { margin: 0; font-family: var(--display); font-weight: 700; line-height: 1.18; color: var(--p-heading); } .heading h2 { font-size: calc(24px * var(--ts)); overflow-wrap: break-word; } .heading h3 { font-size: calc(20px * var(--ts)); }
 .heading > h2, .heading > h3 { flex: 0 1 auto; }
 .heading-rule { flex: 1 1 24px; min-width: 0; height: 24px; display: flex; align-items: center; gap: 10px; overflow: hidden; }
-.heading-rule.sprig::before { content: ''; flex: none; width: 30px; height: 22px; background: url('../art/pieces/leaf.webp') center / contain no-repeat; }
-.heading-rule::after { content: ''; flex: 1; height: 2px; border-radius: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--p-rule) 35%, transparent), var(--p-rule) 40%, color-mix(in srgb, var(--p-rule) 15%, transparent)); }
+/* leaf and rule are drawn whole or not at all: beside a long heading half a leaf was left of the one, and a dot of the other */
+.heading-rule.sprig::before { content: ''; flex: none; width: clamp(0px, calc((100% - 29px) * 999), 30px); height: 22px; background: url('../art/pieces/leaf.webp') center / contain no-repeat; }
+.heading-rule::after { content: ''; flex: 1; height: 2px; border-radius: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--p-rule) 35%, transparent), var(--p-rule) 40%, color-mix(in srgb, var(--p-rule) 15%, transparent)) left / clamp(0px, calc((100% - 21px) * 999), 100%) 100% no-repeat; }
 .brass-rule { height: 2px; border-radius: 1px; margin: 2px 0; background: linear-gradient(90deg, color-mix(in srgb, var(--p-rule) 30%, transparent), var(--p-rule) 35%, color-mix(in srgb, var(--p-rule) 80%, transparent) 65%, color-mix(in srgb, var(--p-rule) 25%, transparent)); }
 .story { font-family: var(--story); font-size: calc(17px * var(--ts)); line-height: 1.5; color: var(--p-ink); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .soft { color: var(--p-soft); } .small { font-size: calc(14.5px * var(--ts)); line-height: 1.4; }

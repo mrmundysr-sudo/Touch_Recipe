@@ -46,10 +46,10 @@ export function sheet(color, fiber, { seed = 7, dark = false, edge = null } = {}
   return picture(SIDE, SIDE, `${shadow}<path d="${outer}" fill="${fiber}"/><path d="${inner}" fill="${color}"${edge ? ` stroke="${edge}" stroke-width="1.2"` : ''}/>`);
 }
 
-/** A control painted on the page: the colour dries a little deeper at its rim and is never quite even. */
-export function paint(color, { seed = 11, edge = null } = {}) {
+/** A control painted on the page: the colour dries a little deeper at its rim and is never quite even. `pool` is how much deeper: what is hardly seen on red or green would be a gray smudge on pale paper. */
+export function paint(color, { seed = 11, edge = null, pool = 0.12 } = {}) {
   const shape = outline(seed, 1.1, 5, 13);
-  return picture(SIDE, SIDE, `<defs><radialGradient id="a" cx=".24" cy=".3" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="b" cx=".78" cy=".7" r=".5"><stop offset="0" stop-color="#2A1A08" stop-opacity=".12"/><stop offset="1" stop-color="#2A1A08" stop-opacity="0"/></radialGradient></defs>`
+  return picture(SIDE, SIDE, `<defs><radialGradient id="a" cx=".24" cy=".3" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="b" cx=".78" cy=".7" r=".5"><stop offset="0" stop-color="#2A1A08" stop-opacity="${pool}"/><stop offset="1" stop-color="#2A1A08" stop-opacity="0"/></radialGradient></defs>`
     + `<path d="${shape}" transform="translate(0 1.6)" fill="#3A2A14" fill-opacity=".16"/><path d="${shape}" fill="${color}"/><path d="${shape}" fill="url(#a)"/><path d="${shape}" fill="url(#b)"/><path d="${shape}" fill="none" stroke="${edge ?? '#000'}" stroke-opacity="${edge ? 1 : 0.14}" stroke-width="1.2"/>`);
 }
 
@@ -69,7 +69,7 @@ export function paperVariables(theme) {
   for (const [name, color] of Object.entries(p)) if (typeof color === 'string') v[`--p-${name}`] = color;
   Object.assign(v, {
     '--sheet': sheet(p.card, p.fiber, { seed: 7, dark: p.dark }), '--sheet-lifted': sheet(p.lifted, p.fiber, { seed: 12, dark: p.dark }), '--sheet-sage': sheet(p.sage, p.fiber, { seed: 21, dark: p.dark }), '--sheet-apricot': sheet(p.apricot, p.fiber, { seed: 33, dark: p.dark }),
-    '--paint-main': paint(p.button, { seed: 11 }), '--paint-green': paint(p.green, { seed: 17 }), '--paint-paper': paint(p.lifted, { seed: 23, edge: p.rule }), '--torn-edge': tornEdge(p.page, p.fiber),
+    '--paint-main': paint(p.button, { seed: 11 }), '--paint-green': paint(p.green, { seed: 17 }), '--paint-paper': paint(p.lifted, { seed: 23, edge: p.rule, pool: 0.03 }), '--torn-edge': tornEdge(p.page, p.fiber),
     // the pages' own names for ink and green, readable on this theme's paper
     '--p-green-ink': p.dark ? (theme === 'berry' ? '#E6A8D7' : '#9FD6B7') : p.green, '--p-on-green-ink': p.dark ? p.page : p.onGreen,
   });
