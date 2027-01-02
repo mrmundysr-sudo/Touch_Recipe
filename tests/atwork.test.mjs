@@ -48,8 +48,7 @@ test('the review page changes only what it shows', () => {
 test('what is being written is still there after the app was closed, and is never written over by another recipe', async () => {
   const h = await phone(), r = recipe('Rye Bread'); assert.equal(await h.editor.save(open(r, null, { sourceText: 'Aunt May' })), true); assert.equal(await h.drafts.count(), 0, 'it is not listed twice');
   const b = await h.again(); assert.equal(b.editor.find().recipe.title, 'Rye Bread'); assert.equal(b.editor.find().sourceText, 'Aunt May'); assert.equal(b.editor.find('other'), null);
-  assert.equal(await b.editor.save(open(recipe('Soup'))), false); assert.equal(b.editor.open.recipe.title, 'Rye Bread');
-  assert.equal(await b.editor.setAside(), true); assert.equal(await b.editor.save(open(recipe('Soup'))), true); assert.deepEqual(await titles(b), ['Rye Bread']); assert.equal((await b.drafts.list())[0].id, openName(r));
+  assert.equal(await b.editor.save(open(recipe('Soup'))), true); assert.equal(b.editor.open.recipe.title, 'Soup'); assert.deepEqual(await titles(b), ['Rye Bread'], 'the one that was open waits with the unfinished recipes'); assert.equal((await b.drafts.list())[0].id, openName(r));
   const c = await b.again(), d = (await c.drafts.list())[0]; assert.equal(await c.editor.takeUp(d), true); assert.equal(c.editor.open.recipe.title, 'Rye Bread'); assert.equal(c.editor.open.sourceText, 'Aunt May'); assert.deepEqual(await titles(c), ['Soup'], 'the one that was open waits instead');
   await c.editor.clear(); assert.equal((await c.again()).editor.open, null);
 });
@@ -57,6 +56,7 @@ test('what is being written is still there after the app was closed, and is neve
 test('a blank page is not worth keeping, and a full phone says so without losing anything', async () => {
   const h = await phone(); await h.editor.save(open(Recipe())); assert.equal(h.editor.open, null);
   await h.editor.save(open(recipe('Rye Bread'))); const room = full(h); assert.equal(await h.editor.save(open(h.editor.open.recipe, null, { sourceText: 'x' })), false); assert.equal(await h.editor.setAside(), false); assert.equal(h.editor.open.recipe.title, 'Rye Bread');
+  assert.equal(await h.editor.save(open(recipe('Soup'))), false, 'another recipe has to wait then'); assert.equal(h.editor.open.recipe.title, 'Rye Bread'); assert.equal((await h.again()).editor.open.recipe.title, 'Rye Bread');
   room(); assert.equal(await h.editor.setAside(), true); assert.deepEqual(await titles(h), ['Rye Bread']);
 });
 

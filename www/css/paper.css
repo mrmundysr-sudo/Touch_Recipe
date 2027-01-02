@@ -190,7 +190,7 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 .shelf input::-webkit-search-cancel-button { display: none; }
 .shelf .empty { height: auto; min-height: 100%; padding: 14px 6px; } .empty-page h2 { font-family: var(--display); font-weight: 700; line-height: 1.18; color: var(--p-heading); margin: 0; }
 .empty-page img { position: static; max-width: 210px; max-height: calc(var(--vh) * .23); object-fit: contain; }   /* a page's own art lies free on it (.art-viewport img); this picture stands in the text */
-:root[data-big='1'] .rcard .photo, :root[data-big='1'] .rcard .still { width: 82px; } :root[data-big='1'] .rcard .info { padding-left: 11px; } :root[data-big='1'] .rcard .fav { width: 46px; } :root[data-big='1'] .rcard .t { font-size: calc(17px * var(--ts)); -webkit-line-clamp: 5; hyphens: auto; -webkit-hyphens: auto; } .rcard .m > span { white-space: nowrap; }
+:root[data-big='1'] .rcard .photo, :root[data-big='1'] .rcard .still { width: 82px; } :root[data-big='1'] .rcard .info { padding-left: 11px; } :root[data-big='1'] .rcard .fav { width: 46px; } :root[data-big='1'] .rcard .t { font-size: calc(17px * var(--ts)); -webkit-line-clamp: 5; } .rcard .m > span { white-space: nowrap; }
 
 /* in the dark themes it is evening in the painted kitchen, too: blue at the window, lamps over the stove and the counter */
 .art-evening { position: absolute; inset: 0; display: none; pointer-events: none; mix-blend-mode: multiply; background: #A9998A; }
@@ -369,7 +369,7 @@ h1, h2, h3, .hand, .pp-title, .dialog-title, .sheet-title, .action-words, .switc
 @media (max-height: 700px) { .cook-top .paint { white-space: nowrap; } .cook-headwrap { padding-top: 0; } .sp-head { padding: 4px 10px; } .sp-title { -webkit-line-clamp: 1; font-size: calc(21px * min(var(--ts), 1.25)); } }
 @media (max-width: 350px) { .cook-nav .paint .glyph, .pp-bar .paint .glyph, .pair > .whole-words .glyph { display: none; } .torn.story-card { gap: 11px; } .story-card .print { width: 92px; }   /* an iPhone SE, or a larger one with "Larger Text" as its display: words before pictures, and none torn apart or on top of another */
   .pp-title { font-size: min(calc(25px * var(--ts)), 7.8vw); } .fact b { white-space: normal; text-wrap: balance; }
-  .rcard .photo, .rcard .still { width: 82px; } .rcard .info { padding-left: 11px; } .rcard .fav { width: 46px; } .rcard .t { font-size: calc(17px * var(--ts)); hyphens: auto; -webkit-hyphens: auto; } }
+  .rcard .photo, .rcard .still { width: 82px; } .rcard .info { padding-left: 11px; } .rcard .fav { width: 46px; } .rcard .t { font-size: calc(17px * var(--ts)); } }
 html[data-big='1'] .cook-nav .paint { padding: 6px 8px; gap: 6px; } html[data-big='1'] .step-needs { margin-left: 0; }
 /* the planner's row of buttons on a narrow phone with large letters: closer together, so the last one stays on the page */
 @media (max-width: 400px) { html[data-big='1'] .plan-views { gap: 5px; } html[data-big='1'] .plan-views .chip { padding-left: 9px; padding-right: 9px; } html[data-big='1'] .plan-views .text-btn { padding-left: 4px; padding-right: 4px; } html[data-big='1'] .plan-views .plan-icon { width: 38px; margin-left: -4px; } }

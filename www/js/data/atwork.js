@@ -20,10 +20,10 @@ export class EditorStore extends Kept {
   async load() { const d = await this.drafts.get(this.id); if (d) this.open = { editId: d.recipeId ?? null, recipe: Recipe(d.recipe), sourceText: d.sourceText ?? '', source: d.source ?? emptySource(), imageCandidates: d.imageCandidates ?? [], helpNotes: d.helpNotes ?? [], savedAt: d.updatedAt }; }
   _unfinished(e) { return { ...newDraft({ id: openName(e.recipe), recipe: e.recipe, source: e.source, recipeId: e.editId, imageCandidates: e.imageCandidates, helpNotes: e.helpNotes ?? [], createdAt: e.savedAt, updatedAt: e.savedAt }), by: 'review', sourceText: e.sourceText }; }
   _keep() { const d = this._unfinished(this.open); return this._then(() => this.drafts.put({ ...d, id: this.id, key: d.id })); }
-  /** -> false when it could not be kept. It is never written over another recipe that is still open. */
-  save(e) {
-    if (!hasWords(e.recipe) && sourceIsEmpty(e.source)) return this.queue; const was = this.open;
-    if (was && (was.editId !== e.editId || was.recipe.id !== e.recipe.id)) return Promise.resolve(false);
+  /** -> false when it could not be kept: the phone is full, or another recipe that is still open could not be put aside. It is never written over that one. */
+  async save(e) {
+    if (!hasWords(e.recipe) && sourceIsEmpty(e.source)) return this.queue;
+    while (this.open && (this.open.editId !== e.editId || this.open.recipe.id !== e.recipe.id)) if (!(await this.setAside())) return false;
     this.open = { ...e, savedAt: this.clock() }; return this._keep();
   }
   /** What was being written for this recipe (null: a new one), or null when there is nothing. */

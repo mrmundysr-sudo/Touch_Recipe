@@ -572,6 +572,19 @@ open class SafekeepingTest {
         assertTrue("with room again it is kept", onMain { page.keepForLater() }); assertEquals("Better Soup", c.editor.find("r1")!!.recipe.title); assertEquals("Porch Lemonade", c.importSession.draft.value!!.recipe.title); assertEquals(listOf("Half changed"), c.drafts.all().map { it.recipe.title })
     }
 
+    /** "Undo" brings a discarded recipe back while another one is being written. That one waits with the unfinished recipes, once, and its page does not push the first away again when it is closed. */
+    @Test fun undoWhileAnotherRecipeIsWrittenKeepsBoth() = pumped {
+        val c = newPhone(); suspend fun page() = onMain { ReviewViewModel(c, null) }.also { it.ready.first { r -> r } }
+        val first = page(); onMain { first.edit { it.copy(title = "Apple Cake") } }; val was = onMain { first.discard() }; assertNull(c.editor.open.value)
+        val second = page(); assertTrue(onMain { second.edit { it.copy(title = "Pear Tart") }; second.flush() }); assertEquals("Pear Tart", c.editor.open.value!!.recipe.title)
+        assertTrue(c.editor.setAside() && c.editor.save(was)); val again = page(); assertEquals("Apple Cake", again.state.value.title); assertTrue(again.state.value.restored)
+        assertTrue(onMain { second.flush() }); assertEquals("Apple Cake", c.editor.open.value!!.recipe.title); assertEquals(listOf("Pear Tart"), c.drafts.all().map { it.recipe.title }); assertNull(second.trouble.value)
+        // what was typed there in the very last moment is kept as well, and nothing is written over
+        assertTrue(onMain { second.edit { it.copy(title = "Pear Tart with Almonds") }; second.flush() }); assertEquals("Pear Tart with Almonds", c.editor.open.value!!.recipe.title); assertEquals(setOf("Pear Tart", "Apple Cake"), c.drafts.all().map { it.recipe.title }.toSet())
+        // "Keep for later" means it, even when its unfinished recipe was thrown away meanwhile
+        c.editor.clear(); assertTrue(onMain { second.keepForLater() }); assertEquals("Pear Tart with Almonds", c.editor.open.value!!.recipe.title)
+    }
+
     /** The app's own browser hands over picked words the same way. The picture of the recipe that waited goes with that one and not to the next. */
     @Test fun anImportThatWaitsMakesRoomWithItsPicture() = pumped {
         val c = newPhone(); c.importSession.photoFile = "cover.jpg"; c.importSession.draft.value = lemonade(); val moved = ArrayList<String>()

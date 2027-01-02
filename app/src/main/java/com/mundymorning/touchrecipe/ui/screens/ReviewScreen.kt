@@ -86,6 +86,8 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     /** From the tap on Save until the recipe is stored. */
     var saving = false; private set
     private val typed = MutableStateFlow(0)
+    /** As far as this [typed] is on the phone. */
+    private var kept = 0
 
     init {
         viewModelScope.launch { load(c.editor.find(editId)); ready.value = true }
@@ -105,7 +107,7 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
             else -> { base = editId?.let { c.repo.getRecipe(it) } ?: Recipe(); source = OriginalSource(); read(base) }
         }
         state.value = s.copy(ingredients = s.ingredients.ifEmpty { listOf(EditRow(newId(), "")) }, directions = s.directions.ifEmpty { listOf(EditRow(newId(), "")) })
-        if (arrived != null) flush()
+        if (arrived != null) flush(always = true)
     }
 
     private fun read(r: Recipe) = ReviewState(
@@ -131,9 +133,14 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     fun showErrors() { state.value = state.value.copy(showErrors = true) }
     fun seenRestored() { state.value = state.value.copy(restored = false) }
     private fun snapshot() = state.value.let { OpenEdit(editId, it.into(base, blankLines = true), it.sourceText, source, it.candidates, c.clock()) }
-    /** Writes the page to the phone. False when it could not be kept; that is said once. */
-    fun flush(): Boolean {
-        if (closed || !state.value.dirty || c.editor.save(snapshot())) return true
+    /**
+     * Writes the page to the phone: only what was typed since the last time, for another page may have put the rest with the unfinished recipes by now, and it would be there twice.
+     * [always]: whatever became of it. False when it could not be kept; that is said once.
+     */
+    @Synchronized fun flush(always: Boolean = false): Boolean {
+        val now = typed.value
+        if (closed || !state.value.dirty || (now == kept && !always)) return true
+        if (c.editor.save(snapshot())) { kept = now; return true }
         if (!told) { told = true; trouble.value = "What you write can’t be kept as you go right now. The phone may be full. Please save the recipe soon." }
         return false
     }
@@ -164,7 +171,7 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     }
 
     /** Leaves it with the unfinished recipes (or, for a saved recipe, ready to go on with when it is edited next). False when it could not be written; then it is still here. */
-    fun keepForLater(): Boolean { told = true; if (!flush()) return false; closed = true; if (editId == null) c.importSession.clear(); return true }
+    fun keepForLater(): Boolean { told = true; if (!flush(always = true)) return false; closed = true; if (editId == null) c.importSession.clear(); return true }
     /** What was thrown away, so it can be brought back. */
     fun discard(): OpenEdit { val was = snapshot(); closed = true; c.editor.clear(); if (editId == null) c.importSession.clear(); return was }
     /** Back to how it was before anything was typed. [then] gets what was written, so that it can be had once more. */
@@ -234,7 +241,10 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     LaunchedEffect(ready) { if (ready && !s.restored && s.confidence != null && s.confidence != Confidence.HIGH) snack.showSnackbar("Some parts were guessed. Look for the marks that say what to check.") }
 
     fun leave() { if (s.dirty && saved == null) asking = true else nav.popBackStack() }
-    fun reopen(was: com.mundymorning.touchrecipe.data.OpenEdit) { c.editor.setAside(); c.editor.save(was); nav.navigate(Routes.review(editId)) }
+    /** "Undo" after this page was left. Another recipe may be open by now: it waits with the unfinished ones. */
+    fun reopen(was: com.mundymorning.touchrecipe.data.OpenEdit) {
+        if (c.editor.setAside() && c.editor.save(was)) nav.navigate(Routes.review(editId)) else lasting.launch { snack.say("It couldn’t be brought back. The phone may be full.") }
+    }
     BackHandler { leave() }
     fun warn(vararg fields: String) = s.warnings.filter { it.field in fields && (it.severity != Severity.INFO || it.field in listOf("photo", "servings", "times", "source")) }.map { it.message }
     fun trySave() {

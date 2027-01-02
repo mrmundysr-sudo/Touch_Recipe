@@ -54,6 +54,18 @@ const { chromium } = require('playwright'); const assert = require('assert');
   await page.evaluate(() => { delete window.__app.ctx.drafts.backend.putDraft; }); await q('back-chip').click(); await q('dialog-confirm').click(); await page.waitForFunction(() => window.__app.nav.current?.name !== 'review'); await wait(200); assert.match(await snack().innerText(), /Kept for later/);
   assert.equal(await page.evaluate(() => window.__app.ctx.editor.open?.recipe.title), 'Full Phone Pie'); await page.evaluate(() => window.__app.ctx.editor.clear()); await wait(400); ok('on a full phone it says so, and nothing is called kept that is not');
 
+  // "Undo" when another recipe was begun meanwhile: that one waits with the unfinished recipes, once, and nothing is said about a full phone
+  const both = () => page.evaluate(async () => { const { ctx } = window.__app; return [ctx.editor.open?.recipe.title ?? null, [...document.querySelectorAll('[data-testid=title-field]')].pop()?.value, ...(await ctx.drafts.list()).map((d) => d.recipe.title)]; }), undo = async () => { await page.locator('.snack button', { hasText: 'Undo' }).last().click(); await wait(700); };
+  const begin = async (title) => { await page.evaluate(() => window.__app.nav.go('review', {})); await wait(350); await q('title-field').last().fill(title); }, tidy = () => page.evaluate(async () => { const { ctx, nav } = window.__app; for (const d of await ctx.drafts.list()) await ctx.drafts.discard(d.id); await ctx.editor.clear(); nav.go('import'); });
+  for (const pause of [600, 20]) {
+    await begin('Apple Cake'); await wait(600); await q('back-chip').last().click(); await wait(250); await page.locator('[data-testid=discard]').click(); await wait(300); await begin('Pear Tart'); await wait(pause); await undo();
+    assert.deepEqual(await both(), ['Apple Cake', 'Apple Cake', 'Pear Tart'], `${pause} ms after the last letter`); assert.equal(await page.locator('.snack', { hasText: 'full' }).count(), 0);
+    if (pause === 600) { await tidy(); await wait(400); }
+  }
+  ok('Undo brings a discarded recipe back, and the one that was begun meanwhile is kept, too');
+  await start(); assert.deepEqual((await both()).filter(Boolean), ['Apple Cake', 'Pear Tart'], 'after the app was closed'); await page.evaluate(() => window.__app.nav.go('review', {})); await q('restored').waitFor(); await wait(300); await q('start-over').click(); await wait(300); assert.equal(await q('title-field').inputValue(), '');
+  await q('back-chip').click(); await wait(350); await begin('Plum Jam'); await undo(); assert.deepEqual((await both()).sort(), ['Apple Cake', 'Apple Cake', 'Pear Tart', 'Plum Jam']); await tidy(); await wait(400); ok('the same after “Start over”, when its page was left');
+
   // "1/2 teaspoon" that lost the line of its fraction on the way: the words stay, and a mark says what they may mean
   await page.evaluate(async () => { const { parse } = await import('/js/engine/textparser.js'), { ctx, nav } = window.__app; ctx.importSession.draft = parse('Salted Butter Cookies\nIngredients\n2 cups flour\n12 teaspoon fine sea salt\nDirections\nMix everything and bake for 10 minutes.', 'OCR'); nav.go('review'); });
   await q('warn:ingredients').waitFor(); assert.equal(await ing(1).inputValue(), '12 teaspoon fine sea salt'); assert.equal(await q('warn:directions').count(), 0); await wait(500); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-lost-line.png` });

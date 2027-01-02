@@ -18,6 +18,8 @@ import { formOf, intoRecipe, problems, hasWords } from '../engine/editrows.js';
 import { emptySource, newDraft, openName, sourceIsEmpty } from '../engine/rescue.js';
 
 const SHOWN = ['photo', 'servings', 'times', 'source'];
+/** Writes the last words of the page that is open. */
+let writing = null;
 /** The pictures the words were read from: the straightened page where there is one. */
 const pagesOf = (s) => (['IMAGE', 'PDF', 'TEXT'].includes(s?.kind) ? (s.files?.length ? s.files.map((f, i) => s.cleaned?.[i] || f) : s.cleaned ?? []) : []).filter((n) => /\.(jpe?g|png|webp|heic|gif)$/i.test(n ?? ''));
 
@@ -27,15 +29,20 @@ const unchanged = (now, base) => sameContent(now, base) && JSON.stringify([...no
 export function reviewScreen(params, ctx, nav) {
   const editId = params.edit ?? null, { repo, editor, drafts, importSession: session } = ctx, big = document.documentElement.dataset.big === '1';
   let base, form, source = emptySource(), warnings = [], confidence = null, candidates = [], pictures = [], restored = false, dirty = false, showErrors = false, candidate = 0;
-  let closed = false, typed = false, asked = [], timer = null, told = false, redrawChips = () => {}, unlive = () => {};
+  let closed = false, typed = false, unkept = false, asked = [], timer = null, told = false, redrawChips = () => {}, unlive = () => {};
   const page = PaperPage({ title: editId ? 'Edit recipe' : 'Review and save', corner: big ? null : 'lemon_corner', cornerWidth: 128, testid: 'review', slot: 'page_07', onBack: () => leave() });
   const peek = h('div', { class: 'peek', hidden: true, 'data-testid': 'original-peek' }); page.body.before(peek);
 
   // ---- on the phone a moment after every change ----
   const snapshot = () => ({ editId, recipe: intoRecipe(form, base, { blankLines: true }), sourceText: form.sourceText, source, imageCandidates: candidates, helpNotes: asked });
-  async function flush() { clearTimeout(timer); timer = null; if (closed || !dirty) return true; const ok = await editor.save(snapshot()); if (!ok && !told) { told = true; say('What you write can’t be kept as you go right now. The phone may be full. Please save the recipe soon.', { ms: 7000 }); } return ok; }
-  const set = (change) => { form = { ...form, ...change }; dirty = typed = true; clearTimeout(timer); timer = setTimeout(flush, 400); };
-  const away = () => { if (document.hidden) flush(); }; document.addEventListener('visibilitychange', away); window.addEventListener('pagehide', flush);
+  /** Only what was typed since the last time: another page may have put the rest with the unfinished recipes by now, and it would be there twice. `always`: whatever became of it. */
+  async function flush({ always = false } = {}) {
+    clearTimeout(timer); timer = null; if (closed || !dirty) return true; if (!unkept && !always) return editor.queue;
+    unkept = false; const ok = await editor.save(snapshot()); if (ok) return true; unkept = true;
+    if (!told) { told = true; say('What you write can’t be kept as you go right now. The phone may be full. Please save the recipe soon.', { ms: 7000 }); } return false;
+  }
+  const set = (change) => { form = { ...form, ...change }; dirty = typed = unkept = true; clearTimeout(timer); timer = setTimeout(flush, 400); };
+  const away = () => { if (document.hidden) flush(); }, gone = () => { flush(); }; document.addEventListener('visibilitychange', away); window.addEventListener('pagehide', gone); writing = flush;
 
   /** `again`: begin once more with what was there before anything was typed. */
   async function load({ again = false } = {}) {
@@ -48,11 +55,19 @@ export function reviewScreen(params, ctx, nav) {
     if (arrived) pictures = (session.photos?.candidates ?? []).filter((c) => c.blob);
     base = stored ?? back?.recipe ?? (arrived ? { ...arrived.recipe, photo: session.photoFile ?? arrived.recipe.photo ?? null } : Recipe());
     form = back ? { ...formOf(back.recipe), sourceText: back.sourceText } : formOf(base); restored = !!back; dirty = !!(back || arrived); showErrors = false; candidate = 0;
-    draw(); if (arrived && !back) flush();
+    draw(); if (arrived && !back) flush({ always: true });
     if (!back && confidence && confidence !== Confidence.HIGH && warnings.some((w) => w.severity !== Severity.INFO)) setTimeout(() => { if (page.el.isConnected) say('Some parts were guessed. Look for the marks that say what to check.'); }, 350);
   }
   /** Goes back to how it was, and offers what was typed once more. */
-  async function startOver() { const was = snapshot(); await editor.clear(); await load({ again: true }); undoable('Started over', async () => { await editor.clear(); await editor.save(was); load(); }); }
+  async function startOver() {
+    const was = snapshot(); await editor.clear(); await load({ again: true });
+    undoable('Started over', async () => { if (closed || !page.el.isConnected) return reopen(was); await editor.clear(); await editor.save(was); load(); });
+  }
+  /** "Undo" after this page was left. Another recipe may be open by now: it hands over its last words and waits with the unfinished ones. */
+  async function reopen(was) {
+    await writing?.(); if (!(await editor.setAside()) || !(await editor.save(was))) return say('It couldn’t be brought back. The phone may be full.', { ms: 7000 });
+    nav.go(Routes.REVIEW, editId ? { edit: editId } : {});
+  }
 
   // ---- saving and leaving ----
   async function save() {
@@ -84,8 +99,8 @@ export function reviewScreen(params, ctx, nav) {
     if (!form || closed || !dirty || (editId ? unchanged(now, base) : !hasWords(now) && sourceIsEmpty(source))) { closed = true; clearTimeout(timer); if (form && dirty) editor.clear(); return to(); }
     if (restored && !typed) { closed = true; to(); return say('Kept for later'); }   // looked at, nothing changed: it waits as it did
     const discard = async () => { const was = snapshot(), brought = editId ? null : session.draft, photo = session.photoFile; closed = true; clearTimeout(timer); await editor.clear(); if (brought) await session.clear(); to();
-      undoable('Discarded', async () => { if (brought) { await session.makeRoom(); session.photoFile = photo; session.draft = brought; } await editor.setAside(); await editor.save(was); nav.go(Routes.REVIEW, editId ? { edit: editId } : {}); }); };
-    const keep = async () => { if (!(await flush())) { told = true; return say('It couldn’t be kept for later. The phone may be full. What you wrote is still here.', { ms: 7000 }); } closed = true; to(); say('Kept for later'); };
+      undoable('Discarded', async () => { await writing?.(); if (brought) { await session.makeRoom(); session.photoFile = photo; session.draft = brought; } await reopen(was); }); };
+    const keep = async () => { if (!(await flush({ always: true }))) { told = true; return say('It couldn’t be kept for later. The phone may be full. What you wrote is still here.', { ms: 7000 }); } closed = true; to(); say('Kept for later'); };
     dialog({ title: editId ? 'Save your changes?' : 'Leave without saving?', text: editId ? 'You changed this recipe and haven’t saved it yet.' : 'You can keep it and finish it another time. It will wait for you on the Import Recipe page.',
       confirm: editId ? 'Save' : 'Keep for later', onConfirm: editId ? trySave : keep, cancel: 'Keep writing', other: { label: 'Discard', destructive: true, testid: 'discard', onClick: discard } });
   }
@@ -155,6 +170,6 @@ export function reviewScreen(params, ctx, nav) {
 
   load().then(() => { if (form && pagesOf(source).length && !form.title.trim() && !form.ingredients.some((i) => i.text.trim())) { drawPeek(true); draw(); } }).catch((e) => console.error(e));   // a card kept as a picture is what the person types from
   unlive = live(ctx, page.el, () => redrawChips());
-  page.destroy = () => { unlive(); document.removeEventListener('visibilitychange', away); window.removeEventListener('pagehide', flush); flush(); };
+  page.destroy = () => { unlive(); document.removeEventListener('visibilitychange', away); window.removeEventListener('pagehide', gone); flush(); if (writing === flush) writing = null; };
   return page;
 }
