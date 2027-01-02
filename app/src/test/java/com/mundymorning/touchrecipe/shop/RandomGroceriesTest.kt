@@ -83,7 +83,7 @@ class RandomGroceriesTest : ShopBase() {
     private fun close() {
         did += "Android closes the app"; closings++; val before = holds(); val words = typed(); val door = rule.activityRule
         door.scenario!!.moveToState(Lifecycle.State.CREATED); ShadowDialog.getShownDialogs().filter { it.isShowing }.forEach { it.dismiss() }; GrocerySession.close(); PlannerSession.reset()
-        door.scenario!!.recreate(); door.scenario!!.onActivity { door.activity = it }; rule.waitTag("shop-list"); settle(); differ(before, holds(), "after Android closed the app"); if (words != null && typed() != null && typed() != words) note("what was being typed is not kept: “$words” → “${typed()}”")
+        door.scenario!!.recreate(); door.scenario!!.moveToState(Lifecycle.State.RESUMED); door.scenario!!.onActivity { door.activity = it }; rule.waitTag("shop-list"); settle(); differ(before, holds(), "after Android closed the app"); if (words != null && typed() != null && typed() != words) note("what was being typed is not kept: “$words” → “${typed()}”")
     }
     private fun look() {
         if (rule.activity.isFinishing) { did += "the list is opened again"; rule.activityRule.scenario!!.close(); open() }
