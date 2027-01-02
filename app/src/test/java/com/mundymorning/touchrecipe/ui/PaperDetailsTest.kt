@@ -29,9 +29,11 @@ import com.mundymorning.touchrecipe.ui.screens.momentInside
 import com.mundymorning.touchrecipe.ui.screens.momentText
 import com.mundymorning.touchrecipe.ui.art.Excerpt
 import com.mundymorning.touchrecipe.ui.art.FactLine
+import com.mundymorning.touchrecipe.ui.art.Handwritten
 import com.mundymorning.touchrecipe.ui.art.beginnings
 import com.mundymorning.touchrecipe.ui.art.drawArtPage
 import com.mundymorning.touchrecipe.ui.art.shorter
+import com.mundymorning.touchrecipe.ui.art.wholeWords
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -52,6 +54,22 @@ class PaperDetailsTest {
     private fun start(r: Recipe = sampleRecipe()) { c = testContainer(ctx, clock = clock); runBlocking { c.repo.saveRecipe(r) }; rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub") }
     private fun open() { rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.openCard("r1"); rule.assertPage("Spaghetti al Pomodoro") }
     private fun boundsOf(tag: String): Rect = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    /** A word wider than its place is drawn smaller. Nothing that people write gets too small to read that way: a web address as a name goes on in the next line, and a long line ends earlier. */
+    @Test fun wordsAreDrawnSmallerButNeverTiny() {
+        val from = "From my grandmother Rose, who had it from her neighbor in Ohio and cooked it every Sunday"
+        rule.setContent { com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme { Column(Modifier.width(150.dp)) {
+            androidx.compose.material3.Text("Worcestershire", Modifier.wholeWords().testTag("word"), fontSize = 28.sp, lineHeight = 34.sp)
+            androidx.compose.material3.Text("www." + "grandmasfavoriterecipes".repeat(6), Modifier.wholeWords().testTag("endless"), fontSize = 28.sp, lineHeight = 34.sp)
+            Handwritten("From Uncle Tony", Modifier.wholeWords(line = true, least = 0.6f).testTag("short"), size = 20.sp, maxLines = 1)
+            Handwritten(from, Modifier.wholeWords(line = true, least = 0.6f).testTag("long"), size = 20.sp, maxLines = 1)
+        } } }
+        fun high(tag: String) = boundsOf(tag).also { assertTrue("$tag stays in its place: $it", it.width <= rule.density.run { 151.dp.toPx() }) }.height / rule.density.density
+        assertTrue("one line, drawn smaller: ${high("word")}", high("word") in 20f..33f)
+        assertTrue("several lines in their own size: ${high("endless")}", high("endless") > 4 * 33f)
+        assertEquals("what fits keeps its size", 21.6f, high("short"), 1f)
+        assertEquals("one line, not smaller than that", 21.6f * 0.6f, high("long"), 1f); rule.onNodeWithTag("long", useUnmergedTree = true).assertTextEquals(from)   // a screen reader still reads all of it
+    }
 
     /** A row ends between two facts, never inside one; the next row starts at the edge, and the dot between the two is gone. */
     @Test fun factsStayInOnePiece() {

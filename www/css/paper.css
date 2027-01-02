@@ -38,7 +38,7 @@ body, button, input, select, textarea { font-variant-numeric: lining-nums; }
 /* a page that opens under a photograph */
 .pp.floating { padding-top: 0; }
 .pp.floating .pp-head { position: absolute; left: 0; right: 0; top: 0; padding-top: calc(8px + var(--safe-t)); }
-.pp.floating .pp-title { opacity: 0; font-size: calc(18px * var(--ts)); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; text-wrap: wrap; transition: opacity .15s; }   /* one line of whole words: "Sunday Pot…" */
+.pp.floating .pp-title { opacity: 0; margin: 0; font-size: min(calc(18px * var(--ts)), 5.8vw); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; text-wrap: wrap; transition: opacity .15s; }   /* one line of whole words: "Sunday Pot…"; the recipe's name itself stands on the page, as large as all its letters */
 .pp.floating.past .pp-head { background: var(--p-page); box-shadow: 0 1px 0 color-mix(in srgb, var(--p-rule) 45%, transparent); max-width: none; }
 .pp.floating.past .pp-title { opacity: 1; }
 .pp.floating .pp-body { padding-top: 0; }
@@ -179,7 +179,7 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 .shelf .field { min-height: 48px; } .shelf .scroll-y { padding: 3px 2px 0; } .shelf-end { display: flex; justify-content: center; min-height: 10px; }
 .rcard { background: var(--p-lifted); border-color: color-mix(in srgb, var(--p-rule) 45%, transparent); color: var(--p-ink); box-shadow: 0 1px 4px rgba(58, 42, 20, .14); -webkit-touch-callout: none; }
 .rcard .info { display: flex; flex-direction: column; justify-content: center; padding: 9px 0 9px 13px; }
-.rcard .t { color: var(--p-heading); line-height: 1.18; overflow-wrap: break-word; } .rcard .from { font-size: calc(19px * var(--ts)); margin-top: 2px; }
+.rcard .t { color: var(--p-heading); line-height: 1.18; overflow-wrap: break-word; -webkit-line-clamp: 4; } .rcard .from { font-size: calc(19px * var(--ts)); margin-top: 2px; }
 .rcard .m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 13px; margin-top: 5px; opacity: 1; color: var(--p-soft); } .rcard .m > span { display: inline-flex; align-items: center; gap: 5px; }
 .rcard .fav { display: flex; align-items: center; justify-content: center; color: var(--p-accent); }
 .still { position: relative; display: flex; align-items: flex-end; justify-content: flex-end; overflow: hidden; background: #F6DDB8; }   /* most of the paintings run off the page at the right, so they stand in that corner */
@@ -258,7 +258,9 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 .pp-bar .wider { flex-grow: 1.7; }
 .timer-card .timer-name { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--p-heading); font: inherit; text-align: left; } .timer-name strong { font-family: var(--display); font-size: calc(19px * var(--ts)); line-height: 1.2; overflow-wrap: anywhere; }
 .timer-card .time { font-weight: 700; font-size: calc(46px * var(--ts)); line-height: 1.12; font-variant-numeric: tabular-nums lining-nums; color: var(--p-ink); } .timer-card.done { border-image-source: var(--sheet-apricot); } .timer-card.done .time { color: var(--p-accent); font-size: calc(34px * var(--ts)); }
-.timer-row { display: flex; align-items: center; gap: 9px; margin-top: 10px; } .timer-row .paint { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 7px 8px; font-size: calc(16px * var(--ts)); }
+/* where the two buttons with words need the line for themselves, the two seals stand below them */
+.timer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 10px; } .timer-row .paint { flex: 1 1 0; min-width: max-content; min-height: 50px; padding: 7px 8px; font-size: calc(16px * var(--ts)); } .timer-seals { display: flex; gap: 9px; margin-left: auto; }
+@media (max-width: 389px) { .timer-row .paint .glyph { display: none; } }
 .own-minutes { display: flex; align-items: flex-end; gap: 10px; } .own-minutes .lbl { flex: 1; min-width: 0; }
 .convert-out { margin: 14px 0; padding: 13px 16px; border-radius: 14px; background: color-mix(in srgb, var(--p-sage) 70%, transparent); color: var(--p-soft); } .convert-out b { display: block; font-family: var(--display); font-feature-settings: 'lnum'; font-size: calc(31px * var(--ts)); line-height: 1.2; color: var(--p-heading); overflow-wrap: anywhere; } .label-row { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .table > div { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--p-line); } .table > div:last-child { border-bottom: 0; } .table strong { flex: .9; min-width: 0; font-weight: 600; color: var(--p-heading); } .table span { flex: 1.1; min-width: 0; }
@@ -365,9 +367,9 @@ h1, h2, h3, .hand, .pp-title, .dialog-title, .sheet-title, .action-words, .switc
 .step-needs li { position: relative; padding: 3px 0 3px 15px; } .step-needs li::before { content: ''; position: absolute; left: 1px; top: calc(3px + .62em); width: 6px; height: 6px; border-radius: 50%; background: var(--p-accent); } .step-needs small { color: var(--p-soft); font-size: calc(14px * var(--ts)); }
 /* on a short phone every line belongs to the step */
 @media (max-height: 700px) { .cook-top .paint { white-space: nowrap; } .cook-headwrap { padding-top: 0; } .sp-head { padding: 4px 10px; } .sp-title { -webkit-line-clamp: 1; font-size: calc(21px * min(var(--ts), 1.25)); } }
-@media (max-width: 350px) { .cook-nav .paint .glyph, .pp-bar .paint .glyph { display: none; }   /* an iPhone SE, or a larger one with "Larger Text" as its display: words before pictures, and none torn apart or on top of another */
+@media (max-width: 350px) { .cook-nav .paint .glyph, .pp-bar .paint .glyph, .pair > .whole-words .glyph { display: none; } .torn.story-card { gap: 11px; } .story-card .print { width: 92px; }   /* an iPhone SE, or a larger one with "Larger Text" as its display: words before pictures, and none torn apart or on top of another */
   .pp-title { font-size: min(calc(25px * var(--ts)), 7.8vw); } .fact b { white-space: normal; text-wrap: balance; }
-  .rcard .photo, .rcard .still { width: 82px; } .rcard .info { padding-left: 11px; } .rcard .fav { width: 46px; } .rcard .t { font-size: calc(17px * var(--ts)); -webkit-line-clamp: 3; hyphens: auto; -webkit-hyphens: auto; } }
+  .rcard .photo, .rcard .still { width: 82px; } .rcard .info { padding-left: 11px; } .rcard .fav { width: 46px; } .rcard .t { font-size: calc(17px * var(--ts)); hyphens: auto; -webkit-hyphens: auto; } }
 html[data-big='1'] .cook-nav .paint { padding: 6px 8px; gap: 6px; } html[data-big='1'] .step-needs { margin-left: 0; }
 /* the planner's row of buttons on a narrow phone with large letters: closer together, so the last one stays on the page */
 @media (max-width: 400px) { html[data-big='1'] .plan-views { gap: 5px; } html[data-big='1'] .plan-views .chip { padding-left: 9px; padding-right: 9px; } html[data-big='1'] .plan-views .text-btn { padding-left: 4px; padding-right: 4px; } html[data-big='1'] .plan-views .plan-icon { width: 38px; margin-left: -4px; } }

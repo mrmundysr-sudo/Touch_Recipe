@@ -171,7 +171,7 @@ fun CookbookScreen(c: AppContainer, nav: NavController, id: String) {
                         DishPicture(c, r, Modifier.size(50.dp).clip(RoundedCornerShape(9.dp)), 220)
                         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
                             Text(r.named(), Modifier.wholeWords(), color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp)
-                            r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true), size = 19.sp, maxLines = 1) }
+                            r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true, least = 0.6f), size = 19.sp, maxLines = 1) }
                         }
                         Ink(Glyph.MoreVertical, p.soft, 20.dp)
                     }

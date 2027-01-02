@@ -34,7 +34,7 @@ export function toolsScreen(params, ctx, nav) {
       const c = T.namedTimerClock(t), running = T.timerRunning(c), done = !running && t.remainingMs === 0, time = h('div', { class: 'time', 'data-testid': `timer-time:${t.id}` }); times.set(t.id, [t, time]);
       return sheetOf([h('button', { type: 'button', class: 'timer-name', 'aria-label': `Change the name ${t.name}`, onclick: () => rename(t) }, h('strong', null, t.name), glyph('Pencil', 16, 'dim')), time, h('div', { class: 'timer-row' },
         painted(running ? 'Pause' : done ? 'Again' : 'Start', () => change(t, T.pressed(c, clock())), { tone: 'green', icon: running ? 'Pause' : 'Play' }), painted('+1 min', () => change(t, T.plus(c, 60000, clock())), { tone: 'paper', hint: `One minute more for ${t.name}` }),
-        !done && T.remaining(c, clock()) !== t.totalMs ? seal('Repeat', `Start ${t.name} over`, () => change(t, running ? T.start(T.reset(c), clock()) : T.reset(c))) : null, seal('Close', `Remove ${t.name}`, () => { prefs.saveTimers(prefs.timers.filter((x) => x.id !== t.id)); notifier.cancel('kt-' + t.id); }))], { cls: 'timer-card' + (done ? ' done' : ''), testid: `timer:${t.id}` });
+        h('span', { class: 'timer-seals' }, !done && T.remaining(c, clock()) !== t.totalMs ? seal('Repeat', `Start ${t.name} over`, () => change(t, running ? T.start(T.reset(c), clock()) : T.reset(c))) : null, seal('Close', `Remove ${t.name}`, () => { prefs.saveTimers(prefs.timers.filter((x) => x.id !== t.id)); notifier.cancel('kt-' + t.id); })))], { cls: 'timer-card' + (done ? ' done' : ''), testid: `timer:${t.id}` });
     }
     const drawList = () => { times.clear(); mount(list, prefs.timers.map(card)); tick(); };
     function tick() {

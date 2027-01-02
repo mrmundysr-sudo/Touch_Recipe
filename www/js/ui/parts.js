@@ -37,11 +37,11 @@ export const paperBox = (checked) => h('span', { class: 'paper-box' + (checked ?
  * The beginning of something longer: it ends after a whole word, never in the middle of one. How many lines there is room for is up to the style sheet;
  * with `upTo`, a text of no more lines than that is shown whole. `onCut(true|false)` hears whether something was left out.
  */
-export function excerpt(text, cls = '', { upTo = 0, onCut = null, testid = null } = {}) {
-  const words = text.trim().split(/\s+/), el = h('p', { class: `clamp ${cls}`, 'data-testid': testid }, text.trim()); let wide = 0;
-  const fits = (n) => { el.textContent = n < words.length ? `${words.slice(0, n).join(' ').replace(/[\s.,;:·–—-]+$/, '')}…` : text.trim(); return el.scrollHeight <= el.clientHeight + 1; };
-  const fit = () => { if (upTo) el.style.webkitLineClamp = String(upTo); const all = fits(words.length); onCut?.(!all); if (all) return; el.style.webkitLineClamp = ''; let a = 1, b = words.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (fits(m)) a = m; else b = m - 1; } fits(a); };
-  new ResizeObserver(() => { if (el.clientWidth && el.clientWidth !== wide) { wide = el.clientWidth; fit(); } }).observe(el);
+export function excerpt(text, cls = '', { upTo = 0, onCut = null, testid = null, tag = 'p' } = {}) {
+  const words = text.trim().split(/\s+/), el = h(tag, { class: `clamp ${cls}`, 'data-testid': testid }, text.trim()); let wide = 0, line = 0;
+  const fits = (n) => { el.textContent = n < words.length ? `${words.slice(0, n).join(' ').replace(/[\s.,;:·–—-]+$/, '')}…` : text.trim(); return el.scrollHeight < el.clientHeight + line / 2; };   // letters may stand out of a tight line, a line more never goes unnoticed
+  const fit = () => { line = parseFloat(getComputedStyle(el).lineHeight) || 20; if (upTo) el.style.webkitLineClamp = String(upTo); const all = fits(words.length); onCut?.(!all); if (all) return; el.style.webkitLineClamp = ''; let a = 1, b = words.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (fits(m)) a = m; else b = m - 1; } fits(a); };
+  new ResizeObserver(() => { if (el.clientWidth && el.clientWidth !== wide) { wide = el.clientWidth; fit(); } }).observe(el); el.again = () => { if (el.clientWidth) fit(); };
   return el;
 }
 /** One of the cut-out paintings, laid on the page as decoration. */
@@ -56,7 +56,9 @@ export const actionRow = (icon, title, detail, onclick, { testid = null, tone = 
  * With `photo` the page opens under a photograph that reaches the top of the screen, and the title bar floats over it.
  */
 export function PaperPage({ title, onBack, actions = [], corner = null, cornerWidth = 150, testid = null, slot = null, floating = false }) {
-  const words = h('h1', { class: 'pp-title', role: 'heading', 'aria-level': '1' }, title);
+  // the bar over a photograph has room for one line: as many whole words as fit, and VoiceOver reads all of them
+  const written = (t) => { if (!floating) return h('h1', { class: 'pp-title', role: 'heading', 'aria-level': '1' }, t); const e = excerpt(t, 'pp-title', { tag: 'h1' }); e.setAttribute('aria-label', t); return e; };
+  let words = written(title);
   // a title never runs into the painted sprig: it takes a second line instead
   const head = h('div', { class: 'pp-head', style: corner && !floating && !actions.length ? `padding-right:${Math.round(cornerWidth * 0.8)}px` : null }, seal('Back', 'Back', onBack, { testid: 'back-chip' }), words, h('div', { class: 'pp-actions' }, actions));
   const body = h('div', { class: 'pp-body', 'data-testid': testid ? `${testid}-body` : null }), bar = h('div', { class: 'pp-bar', hidden: true }), inner = h('div', { class: 'pp-column' });
@@ -66,7 +68,7 @@ export function PaperPage({ title, onBack, actions = [], corner = null, cornerWi
   if (sprig) { let gone = 0; body.addEventListener('scroll', () => { const g = Math.min(1, Math.max(0, body.scrollTop / 48)); if (g === gone) return; gone = g; sprig.style.setProperty('--gone', g); sprig.style.setProperty('--end', `${head.offsetTop + head.offsetHeight}px`); }, { passive: true }); }
   return {
     el, body, inner, head, bar, destroy: null,
-    setTitle(t) { words.textContent = t; el.setAttribute('aria-label', t); },
+    setTitle(t) { if (floating) { const e = written(t); words.replaceWith(e); words = e; } else words.textContent = t; el.setAttribute('aria-label', t); },
     setActions(...a) { mount(head.lastElementChild, a); },
     setBar(...kids) { const k = kids.flat().filter(Boolean); mount(bar, h('div', { class: 'pp-column' }, k)); bar.hidden = !k.length; el.classList.toggle('barred', !!k.length); },
     show(...kids) { const at = body.scrollTop; mount(inner, kids); body.scrollTop = at; },

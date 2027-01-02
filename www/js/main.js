@@ -36,6 +36,7 @@ function phoneTextScale() {
   document.body.append(probe); const px = parseFloat(getComputedStyle(probe).fontSize); probe.remove();
   return px > 0 ? Math.min(1.6, Math.max(1, px / 17)) : 1;
 }
+let letters = 0;
 function applyTheme(prefs) {
   const root = document.documentElement;
   const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -48,6 +49,7 @@ function applyTheme(prefs) {
   applyPaper(root, root.dataset.theme);
   const reduced = prefs.motion === 'REDUCED' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   root.dataset.reduced = reduced ? '1' : '0';
+  if (size !== letters) { letters = size; wordsAgain(); }
 }
 
 import { ImportService } from './data/importer.js';
@@ -59,6 +61,7 @@ import { Housekeeping } from './data/housekeeping.js';
 import { EditorStore, ImportSession } from './data/atwork.js';
 import { openLibrary, watchSaving } from './data/safekeeping.js';
 import { leaveOutSecondTaps } from './ui/secondtap.js';
+import { keepWordsWhole, wordsAgain } from './ui/wholewords.js';
 import { BrowserNative } from './data/browser.js';
 export async function boot({ backend = new IdbBackend(), storage = globalThis.localStorage } = {}) {
   const prefs = new Prefs(storage);
@@ -81,7 +84,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   ctx.housekeeping = new Housekeeping(ctx);
   const host = h('div', { id: 'host', style: 'position:absolute;inset:0' });
   root.append(host);
-  initOverlays(root); initSnack(root); leaveOutSecondTaps();
+  initOverlays(root); initSnack(root); leaveOutSecondTaps(); keepWordsWhole();
   watchSaving(root, { repo, say, sendCopy: () => import('./screens/backup.js').then((m) => m.sendBackup(ctx)).catch((e) => console.error(e)) });
   // one-time amount clean-up (decimals -> fractions), after a backup, with Undo
   try { const [{ runAmountTidy }, { undoable }] = await Promise.all([import('./data/tidyrun.js'), import('./ui/widgets.js')]); setTimeout(() => runAmountTidy(ctx, { say, undoable }).catch((e) => console.error(e)), 1500); } catch (e) { console.error(e); }

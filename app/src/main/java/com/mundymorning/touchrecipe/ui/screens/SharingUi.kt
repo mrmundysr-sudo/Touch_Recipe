@@ -119,7 +119,7 @@ internal fun ChooseRecipes(
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f)) {
                         Text(r.title.trim().ifEmpty { "Untitled recipe" }, Modifier.wholeWords(), color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp)
-                        r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true), size = 20.sp, maxLines = 2) }
+                        r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true, least = 0.6f), size = 20.sp, maxLines = 2) }
                     }
                 }
             }
@@ -315,7 +315,7 @@ private fun ReceivedRow(c: AppContainer, a: Arrival, row: RecipeShare.Row, choic
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     RecipeName(title, 18.sp, 22.sp, if (largeText) 6 else 3)
-                    r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true), size = 20.sp, maxLines = 2) }
+                    r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true, least = 0.6f), size = 20.sp, maxLines = 2) }
                     Text(when (row.state) {
                         State.NEW -> "New to you" + if (a.hasCard(r.id)) ", with the original card" else ""
                         State.SAME -> "You already have this recipe, just the same"

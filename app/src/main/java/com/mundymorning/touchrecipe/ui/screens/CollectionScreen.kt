@@ -277,7 +277,7 @@ fun RecipeCard(c: AppContainer, r: Recipe, cats: List<Category>, onOpen: () -> U
     val body: @Composable (Modifier) -> Unit = { m ->
         Column(m.padding(start = 12.dp, top = 8.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
             RecipeName(r.title, 18.5.sp, 22.sp, if (large) 8 else 4)
-            if (from != null) Handwritten(from, Modifier.wholeWords(line = true), size = 19.sp, maxLines = 1)
+            if (from != null) Handwritten(from, Modifier.wholeWords(line = !large, least = 0.6f), size = 19.sp, maxLines = if (large) 3 else 1)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 minutesLabel(r.effectiveTotal)?.let { SmallFact(Glyph.Clock, it) }
                 r.servings?.let { SmallFact(Glyph.People, "$it") }
