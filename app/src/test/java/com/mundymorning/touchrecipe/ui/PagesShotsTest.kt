@@ -290,3 +290,7 @@ class PagesShotsTest : PagesBase("page") {
 
 @RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w384dp-h832dp-night-xxhdpi")
 class PagesDarkShotsTest : PagesBase("night")
+
+/** Every page in the largest letters Android has: what grandparents see. */
+@RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi", fontScale = 2f)
+class PagesInLargeLettersTest : PagesBase("large")

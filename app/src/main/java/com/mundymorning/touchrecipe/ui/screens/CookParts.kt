@@ -106,8 +106,8 @@ fun SwitchRow(icon: ImageVector?, label: String, on: Boolean, onChange: (Boolean
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 4.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(p.sage.copy(alpha = if (p.dark) 1f else 0.65f)), contentAlignment = Alignment.Center) { Ink(icon, p.heading, 22.dp) }; Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f)) {
-            Text(label, color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-            if (note != null) Text(note, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp)
+            Text(label, Modifier.wholeWords(), color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            if (note != null) Text(note, Modifier.wholeWords(), color = p.soft, fontSize = 14.sp, lineHeight = 18.sp)
         }
         Spacer(Modifier.width(10.dp))
         Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = p.green, checkedThumbColor = p.onGreen, uncheckedTrackColor = p.card, uncheckedThumbColor = p.soft, uncheckedBorderColor = p.soft))

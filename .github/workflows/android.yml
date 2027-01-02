@@ -12,6 +12,10 @@ on:
         description: "Store the APKs and reports as artifacts (needed before running DEV/TEST release from this run). Off = build and test only."
         type: boolean
         default: false
+      look_at:
+        description: "Only draw pages: a pattern of test classes, for example *PagesInLargeLettersTest. Their pictures are printed into the log (tools/device/pictures.py reads them back). Nothing else runs."
+        type: string
+        default: ''
 
 concurrency:
   group: android-${{ github.ref }}
@@ -55,15 +59,21 @@ jobs:
           END
           echo "ROBOLECTRIC_DEPS_DIR=$PWD" >> "$GITHUB_ENV"
       - name: Unit + Robolectric UI tests (includes the real-page importer benchmark when the corpus was fetched)
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        env: { LOOK_AT: "${{ inputs.look_at }}" }
+        run: ./gradlew :app:testDebugUnitTest --stacktrace ${LOOK_AT:+--tests "$LOOK_AT"}
+      - name: Print the pages into the log
+        if: always() && inputs.look_at
+        run: |
+          pip install -q pillow
+          python3 tools/device/pictures.py print app/build/screens 1000
       - name: Show the importer benchmark line
-        if: always()
+        if: always() && !inputs.look_at
         run: |
           line=$(grep -rhao "REAL-PAGE BENCHMARK[^]]*" app/build/test-results/testDebugUnitTest | head -1 || true)
           if [ -n "$line" ]; then echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "::warning::The real-page importer benchmark did not run (corpus not fetched)."; fi
       - name: Upload test reports and review screenshots
         # Stored only on a failed run (where the report is needed) or when asked for; artifact storage is limited.
-        if: failure() || inputs.upload_artifacts
+        if: (failure() && !inputs.look_at) || inputs.upload_artifacts
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
@@ -73,14 +83,16 @@ jobs:
             app/build/test-results/testDebugUnitTest
             app/build/screens
       - name: Show the generated Room schema (so it can be committed to app/schemas)
-        if: always()
+        if: always() && !inputs.look_at
         run: |
           for f in app/schemas/*/*.json; do echo "=== $f ($(wc -c < "$f") bytes)"; done
           cat "$(ls app/schemas/com.mundymorning.touchrecipe.data.AppDatabase/*.json | sort -V | tail -1)" || true
       - name: Lint (debug)
+        if: ${{ !inputs.look_at }}
         run: ./gradlew :app:lintDebug --stacktrace
         continue-on-error: true
       - name: Assemble debug and release (R8) APKs
+        if: ${{ !inputs.look_at }}
         run: ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
         env:
           TR_VERSION_CODE: ${{ github.run_number }}
@@ -101,13 +113,14 @@ jobs:
         run: |
           python3 - <<'PY'
           import glob, re, html
-          total = failed = 0
+          total = failed = 0; words = set()
           for p in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
-              x = open(p, encoding='utf8', errors='replace').read()
+              x = open(p, encoding='utf8', errors='replace').read(); words.update(re.findall(r'^(?:TORN-WORD|CUT-WORDS) .*$', x, re.M))
               m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', x)
               if m: total += int(m.group(1)); failed += int(m.group(3)) + int(m.group(4))
               for c in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<(?:failure|error) message="([^"]*)"', x):
                   print('FAILED-TEST', c.group(2).split('.')[-1] + '.' + c.group(1), '::', html.unescape(c.group(3)).replace('\n', ' | ')[:700])
+          print('\n'.join(sorted(words)))
           print('TEST-TOTALS tests=%d failed=%d' % (total, failed))
           PY
 
@@ -116,6 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: build-test
+    if: ${{ !inputs.look_at }}
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

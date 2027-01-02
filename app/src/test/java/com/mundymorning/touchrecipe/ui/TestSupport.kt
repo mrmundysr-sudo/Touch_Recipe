@@ -88,7 +88,7 @@ fun ComposeContentTestRule.tapArt(id: String) {
     node.performClick(); waitForIdle()
 }
 
-/** Saves a PNG of the current screen under build/screens so layouts can be reviewed. */
+/** Saves a PNG of the current screen under build/screens so layouts can be reviewed. Words that are broken in the middle or cut off on it are written down beside it. */
 fun AndroidComposeTestRule<*, ComponentActivity>.shot(name: String) {
     val dir = File("build/screens").apply { mkdirs() }
     // pictures are read on other threads: give them time to arrive, then let the page settle
@@ -115,6 +115,7 @@ fun AndroidComposeTestRule<*, ComponentActivity>.shot(name: String) {
         canvas.save(); canvas.translate(if (centred) (page.width - v.width) / 2f else at[0].toFloat(), if (centred) (page.height - v.height) / 2f else at[1].toFloat()); v.draw(canvas); canvas.restore()
     }
     File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    torn(name).distinct().forEach { println("TORN-WORD $it") }; cut(name).distinct().forEach { println("CUT-WORDS $it") }
 }
 
 fun fileUri(context: Context, name: String, bytes: ByteArray): Uri {
@@ -165,18 +166,20 @@ fun ComposeContentTestRule.untold(page: String): List<String> {
 }
 fun nothingUntold(found: List<String>) = org.junit.Assert.assertTrue("a screen reader is not told of ${found.size} things that can be pressed:\n" + found.joinToString("\n"), found.isEmpty())
 
-/** Words that are broken in the middle because the place they stand in is too narrow for them. Web addresses may be broken anywhere. */
-fun ComposeContentTestRule.torn(page: String): List<String> {
-    waitForIdle()
-    return onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().flatMap { n ->
-        val found = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
-        runOnIdle { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(found) }
-        found.filter { "://" !in it.layoutInput.text.text }.flatMap { l ->
-            val t = l.layoutInput.text.text
-            (0 until l.lineCount - 1).map { l.getLineEnd(it) }.filter { it in 1 until t.length && t[it - 1].isLetterOrDigit() && t[it].isLetterOrDigit() }.map { "$page: ${t.substring(0, it).takeLast(20)}|${t.substring(it).take(20)}" }
-        }
+/** Every text on the screen, as it is set. */
+private fun ComposeContentTestRule.texts(): List<androidx.compose.ui.text.TextLayoutResult> =
+    onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false).flatMap { n ->
+        ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { found -> runOnIdle { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(found) } }
     }
+
+/** Words that are broken in the middle because the place they stand in is too narrow for them. Web addresses may be broken anywhere. */
+fun ComposeContentTestRule.torn(page: String): List<String> = texts().filter { "://" !in it.layoutInput.text.text }.flatMap { l ->
+    val t = l.layoutInput.text.text
+    (0 until l.lineCount - 1).map { l.getLineEnd(it) }.filter { it in 1 until t.length && t[it - 1].isLetterOrDigit() && t[it].isLetterOrDigit() }.map { "$page: ${t.substring(0, it).takeLast(20)}|${t.substring(it).take(20)}" }
 }
+
+/** Texts that do not fit into their place, so that a part of them is missing. */
+fun ComposeContentTestRule.cut(page: String): List<String> = texts().filter { it.hasVisualOverflow }.map { l -> "$page: ${l.layoutInput.text.text.take(60)}" }
 fun nothingTorn(found: List<String>) = org.junit.Assert.assertTrue("${found.distinct().size} words are torn apart:\n" + found.distinct().joinToString("\n"), found.isEmpty())
 
 /** Moves the clock by hand and lets pictures that are being read on other threads arrive in between. */
