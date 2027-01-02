@@ -81,7 +81,7 @@ fun EmptyPage(title: String, text: String, modifier: Modifier = Modifier, art: S
 /** Every earlier version of one recipe. Going back to one keeps today's as another, so nothing here can lose anything. */
 @Composable
 fun VersionsScreen(c: AppContainer, nav: NavController, id: String) {
-    val p = paperNow; val scope = rememberCoroutineScope(); val snack = LocalSnack.current
+    val p = paperNow; val lasting = rememberLastingScope(); val snack = LocalSnack.current
     val versions by remember(id) { c.repo.versions(id) }.collectAsState(initial = null)
     val now by remember(id) { c.repo.recipe(id) }.collectAsState(initial = null)
     var open by remember { mutableStateOf<KeptVersion?>(null) }
@@ -105,7 +105,7 @@ fun VersionsScreen(c: AppContainer, nav: NavController, id: String) {
         PaperSheet(v.recipe.title.ifBlank { "Untitled recipe" }, { open = null }, "As it was before the change ${momentInside(v.at)}") {
             PaintedButton("Go back to this version", {
                 open = null
-                scope.launch { val before = now; c.repo.returnTo(v.id); snack.undoable("This version is the recipe again") { before?.let { c.repo.saveRecipe(it) } } }
+                lasting.launch { val before = now; c.repo.returnTo(v.id); snack.undoable("This version is the recipe again") { before?.let { c.repo.saveRecipe(it) } } }
             }, Modifier.fillMaxWidth().testTag("version-restore"), icon = Glyph.History)
             Text("Today’s version is kept here too.", color = p.soft, fontSize = 15.sp)
             RecipeGlance(v.recipe, c)

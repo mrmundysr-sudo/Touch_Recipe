@@ -33,8 +33,9 @@ python3 tools/device/walk.py com.mundymorning.touchrecipe.preview pictures --fre
 ```
 
 Without area names the walk goes everywhere except `restart` (restarts the phone while a timer counts), `android_backup` (removes the
-app and brings it back from Android's own backup), `bell` (waits for two timers with the screen dark) and `websites` (real recipe pages
-from the internet); name those to try them. `SLOW=2.5` gives a slow virtual phone more time. Set the
+app and brings it back from Android's own backup), `bell` (waits for two timers with the screen dark), `websites` (real recipe pages
+from the internet) and `camera` (two photos with the camera app of a virtual phone, which Android's own test images bring along; a real phone's
+camera app looks different); name those to try them. `SLOW=2.5` gives a slow virtual phone more time. Set the
 three animation scales back to 1 afterwards.
 
 ## On GitHub

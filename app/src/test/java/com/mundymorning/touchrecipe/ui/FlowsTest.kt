@@ -621,6 +621,37 @@ class FlowsTest {
         assertTrue("what was changed is kept", c.drafts.all().single().recipe.directions.isEmpty())
     }
 
+    /** A change that was begun in the editor and put aside looks as untouched as a recipe that is only looked at: its two times are the same. But its words are nowhere else. */
+    @Test fun aChangeThatWasPutAsideIsNotTakenForOneThatWasOnlyLookedAt() {
+        start(); val page = c.originals.saveBytes(jpegBytes(), "jpg")!!; val card = OriginalSource(SourceKind.IMAGE, files = listOf(page), text = "3 tomatoes"); assertTrue(c.originals.link("r1", card, listOf(HelpNote("h1", "recipe", "Which basil?"))))
+        c.editor.save(OpenEdit("r1", sampleRecipe("r1", "Grandma Rose Spaghetti", categories = listOf("b_lunch")), "Grandma Rose", savedAt = clock.now)); assertTrue(c.editor.setAside()); val d = c.drafts.all().single(); assertEquals(d.createdAt, d.updatedAt)
+        rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick(); rule.assertPage("Unfinished Recipes")
+        fun open() { rule.waitTag("unfinished:${d.id}"); rule.onNodeWithTag("unfinished:${d.id}", useUnmergedTree = true).performClick(); rule.assertPage("Recipe Rescue"); rule.waitTag("rescue-select"); rule.waitTag("orig-image") }   // the recipe's own card lies beside it
+        open(); rule.clickTag("rescue-back"); rule.assertPage("Unfinished Recipes"); rule.tick(1500); assertEquals("looked at and left: it waits with its words", "Grandma Rose Spaghetti", c.drafts.get(d.id)?.recipe?.title)
+        // weeks go by, and the recipe gets a heart, stars and a memory meanwhile
+        runBlocking { c.repo.editRecipe("r1") { it.copy(favorite = true, rating = 5, family = FamilyStory(memories = listOf(Memory("m1", "2026-12-25", "Snow outside.")))) } }
+        open(); rule.clickTag("rescue-save"); rule.waitText("Update the saved recipe?"); rule.onNodeWithText("Update").performClick(); rule.waitText("Recipe updated"); rule.assertPage("Grandma Rose Spaghetti")
+        val r = runBlocking { c.repo.getRecipe("r1") }!!; assertEquals(listOf("b_lunch"), r.categoryIds); assertEquals(true to 5, r.favorite to r.rating); assertEquals("Snow outside.", r.family!!.memories.single().text)
+        assertEquals("its card is still its card", card, c.originals.forRecipe("r1")!!.source); assertEquals("Which basil?", c.originals.forRecipe("r1")!!.helpNotes.single().text); assertEquals(0, c.drafts.count())
+    }
+
+    /** One tap on "Start over" lies right beside the one that only hides the message. */
+    @Test fun startingOverCanBeTakenBackAlsoWhenThePageWasLeft() {
+        start(); c.editor.save(OpenEdit("r1", sampleRecipe("r1", "Grandma Rose Spaghetti", categories = listOf("b_dinner")), "Grandma Rose", savedAt = clock.now))
+        fun reads(title: String) { rule.waitTag("title-field"); rule.waitUntil(20000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); runCatching { rule.onNodeWithTag("title-field").assertTextContains(title) }.isSuccess } }
+        rule.runOnUiThread { c.pendingRoute.value = "detail/r1" }; rule.assertPage("Spaghetti al Pomodoro"); rule.clickTag("detail-more"); rule.onNodeWithText("Edit details").performClick(); rule.assertPage("Edit recipe"); reads("Grandma Rose Spaghetti")
+        rule.clickTag("start-over"); reads("Spaghetti al Pomodoro"); rule.waitText("Undo"); rule.onNodeWithText("Undo").performClick(); reads("Grandma Rose Spaghetti"); rule.waitUntil(20000) { c.editor.find("r1")?.recipe?.title == "Grandma Rose Spaghetti" }
+        rule.tick(1000); rule.clickTag("start-over"); reads("Spaghetti al Pomodoro"); rule.waitText("Undo"); rule.systemBack(); rule.assertPage("Spaghetti al Pomodoro"); rule.onNodeWithText("Undo").performClick(); rule.assertPage("Edit recipe"); reads("Grandma Rose Spaghetti")
+    }
+
+    /** A message belongs to what was done, not to the page it was done on: it stays long enough to be read, although that page closes. */
+    @Test fun whatIsSaidWhenAPageClosesCanBeRead() {
+        start(); fun stays(text: String) { rule.waitText(text); rule.tick(1200); rule.onNodeWithText(text, useUnmergedTree = true).assertExists() }
+        rule.runOnUiThread { c.pendingRoute.value = "detail/r1" }; rule.assertPage("Spaghetti al Pomodoro"); rule.clickTag("detail-more"); rule.onNodeWithText("Edit details").performClick(); rule.assertPage("Edit recipe"); rule.waitTag("title-field")
+        rule.onNodeWithTag("title-field").performTextReplacement("Spaghetti for Sundays"); rule.tapArt("save"); stays("Saved"); rule.assertPage("Spaghetti for Sundays"); rule.tick(5000)
+        rule.clickTag("detail-more"); rule.clickTag("detail-rescue"); rule.assertPage("Recipe Rescue"); rule.clickTag("rescue-later"); stays("Kept in Unfinished recipes"); rule.assertPage("Spaghetti for Sundays"); assertEquals(1, c.drafts.count())
+    }
+
     @Test fun savedRecipeCanBeRepairedAndUpdatesOnlyAfterConfirmation() {
         start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
         rule.clickTag("detail-more"); rule.clickTag("detail-rescue"); rule.assertPage("Recipe Rescue")

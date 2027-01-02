@@ -75,7 +75,7 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
     val p = paperNow
     var loaded by remember { mutableStateOf(false) }
     val recipe by produceState<Recipe?>(null, id) { c.repo.recipe(id).collect { value = it; loaded = true } }
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for Undo after something was removed
     val snack = LocalSnack.current
     val tick by c.originals.changes.collectAsState()
     val original by produceState<RecipeOriginal?>(null, id, tick) { value = withContext(Dispatchers.IO) { c.originals.forRecipe(id) } }
@@ -170,14 +170,14 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
     memory?.let { m ->
         MemorySheet(c, m, { memory = null }, onDelete = {
             memory = null
-            scope.launch { c.repo.editRecipe(id) { it.withStory { f -> f.copy(memories = f.memories.filter { x -> x.id != m.id }) } }; snack.undoable("Memory removed") { c.repo.editRecipe(id) { it.withMemory(m) } } }
+            lasting.launch { c.repo.editRecipe(id) { it.withStory { f -> f.copy(memories = f.memories.filter { x -> x.id != m.id }) } }; snack.undoable("Memory removed") { c.repo.editRecipe(id) { it.withMemory(m) } } }
         }) { n -> memory = null; change { it.copy(memories = it.memories.map { x -> if (x.id == n.id) n else x }) } }
     }
     val photos = r?.family?.photos.orEmpty()
     viewing?.let { name ->
         if (photos.any { it.file == name }) PhotoViewer(c, photos, name, { viewing = null }, onCaption = { file, text -> change { it.copy(photos = it.photos.map { x -> if (x.file == file) x.copy(caption = text.trim()) else x }) } }, onRemove = { x ->
             viewing = null; val at = photos.indexOf(x)
-            scope.launch { c.repo.editRecipe(id) { it.withStory { f -> f.copy(photos = f.photos - x) } }; snack.undoable("Photo removed") { c.repo.editRecipe(id) { it.withStory { f -> f.copy(photos = f.photos.toMutableList().also { l -> l.add(at.coerceIn(0, l.size), x) }) } } } }
+            lasting.launch { c.repo.editRecipe(id) { it.withStory { f -> f.copy(photos = f.photos - x) } }; snack.undoable("Photo removed") { c.repo.editRecipe(id) { it.withStory { f -> f.copy(photos = f.photos.toMutableList().also { l -> l.add(at.coerceIn(0, l.size), x) }) } } } }
         })
     }
 }

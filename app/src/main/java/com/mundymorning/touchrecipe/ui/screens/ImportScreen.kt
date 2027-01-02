@@ -72,6 +72,25 @@ sealed interface ImportUi {
     data class Failed(val message: String, val retryable: Boolean, val offline: Boolean, val blocked: Boolean, val wrongAddress: Boolean = false) : ImportUi
 }
 
+/** Said when a recipe is not taken because the one before it still waits. */
+const val NO_ROOM = "The recipe you brought in before still waits and couldn’t be put aside, so this one was not taken. The phone may be full. Nothing was lost."
+
+/**
+ * Another recipe is on its way: one that still waits to be looked over is kept with the unfinished recipes, never dropped; [moved] gets its title. The same page read once
+ * more replaces it. False when it could not be put aside: then it still waits, and nothing may take its place.
+ */
+suspend fun AppContainer.makeRoom(url: String?, moved: (String) -> Unit): Boolean {
+    val waiting = importSession.draft.value ?: return true; val title = waiting.recipe.title.ifBlank { "The recipe you brought in before" }
+    val same = url != null && waiting.source.url != null && importer.normalizeUrl(url)?.trimEnd('/') == waiting.source.url.trimEnd('/')
+    if (editor.open.value?.isOf(waiting) == true) {   // already being looked over: what was corrected is what is kept
+        if (!withContext(Dispatchers.IO) { editor.setAside() }) return false
+        importSession.clear(); moved(title)
+    } else if (same || waiting.recipe.title.isBlank() && waiting.recipe.ingredients.isEmpty() && waiting.recipe.directions.isEmpty() && waiting.source.files.isEmpty()) importSession.clear()
+    else { if (withContext(Dispatchers.IO) { draftFromImport(this@makeRoom) } == null) return false; moved(title) }
+    return true
+}
+internal fun keptAside(title: String) = "“$title” is kept under Unfinished recipes"
+
 class ImportViewModel(private val c: AppContainer) : ViewModel() {
     val ui = MutableStateFlow<ImportUi>(c.importSession.draft.value?.let { ImportUi.Done(it) } ?: ImportUi.Idle)
     private var last: ImportInput? = null
@@ -87,25 +106,20 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
     val movedAside = MutableStateFlow<String?>(null)
     private var job: Job? = null
 
-    /** Another import begins: one that still waits to be looked over is kept, never dropped. Reading the same page again replaces it. */
-    private suspend fun makeRoom(url: String?) {
-        val waiting = c.importSession.draft.value ?: return
-        val same = url != null && waiting.source.url != null && c.importer.normalizeUrl(url)?.trimEnd('/') == waiting.source.url.trimEnd('/')
-        if (c.editor.open.value?.isOf(waiting) == true) {   // already being looked over: what was corrected is what is kept
-            if (withContext(Dispatchers.IO) { c.editor.setAside() }) { c.importSession.clear(); movedAside.value = waiting.recipe.title.ifBlank { "The recipe you brought in before" } }
-        } else if (same || waiting.recipe.title.isBlank() && waiting.recipe.ingredients.isEmpty() && waiting.recipe.directions.isEmpty() && waiting.source.files.isEmpty()) c.importSession.clear()
-        else if (withContext(Dispatchers.IO) { draftFromImport(c) } != null) movedAside.value = waiting.recipe.title.ifBlank { "The recipe you brought in before" }
-    }
+    private suspend fun makeRoom(url: String?): Boolean = c.makeRoom(url) { movedAside.value = it }.also { if (!it) ui.value = ImportUi.Failed(NO_ROOM, false, false, false) }
+
+    /** Another recipe begins: no page on which the words of the one before it were to be picked opens by itself any more. What was read of that one waits in the import session. */
+    private fun begins() { job?.cancel(); c.markup.request.value = null; c.browser.request.value = null }
 
     /** Makes room for a card that is written by hand. */
-    fun beginBlank(then: () -> Unit) { job?.cancel(); viewModelScope.launch { makeRoom(null); ui.value = ImportUi.Idle; then() } }
+    fun beginBlank(then: () -> Unit) { begins(); viewModelScope.launch { if (makeRoom(null)) { ui.value = ImportUi.Idle; then() } } }
 
     fun start(input: ImportInput) {
-        last = input; job?.cancel()
+        last = input; begins()
         ui.value = ImportUi.Working("Starting…")
         job = viewModelScope.launch {
             try {
-                makeRoom((input as? ImportInput.Url)?.url ?: (input as? ImportInput.Page)?.url)
+                if (!makeRoom((input as? ImportInput.Url)?.url ?: (input as? ImportInput.Page)?.url)) return@launch
                 var draft = c.importer.import(input) { m -> ui.value = ImportUi.Working(m) }
                 if (draft.recipe.title.isBlank() && draft.recipe.ingredients.isEmpty() && draft.recipe.directions.isEmpty() && draft.warnings.any { it.severity == Severity.ERROR }) {
                     ui.value = ImportUi.Failed(draft.warnings.first { it.severity == Severity.ERROR }.message, retryable = input is ImportInput.Url, offline = false, blocked = input is ImportInput.Url)
@@ -125,8 +139,9 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
                     return@launch
                 }
                 if (markupEligible(draft)) {
-                    // the picture, PDF or pasted text opens on the page so the words can be picked (swipe right to keep, left to drop, Box for a block)
-                    c.markup.request.value = draft; ui.value = ImportUi.Working(MARKUP_WAIT)
+                    // the picture, PDF or pasted text opens on the page so the words can be picked (swipe right to keep, left to drop, Box for a block).
+                    // As it was read it waits from now on like every recipe that arrives: closing the app or another import costs nothing of it
+                    c.importSession.draft.value = draft; c.markup.request.value = draft; ui.value = ImportUi.Working(MARKUP_WAIT)
                     return@launch
                 }
                 c.importSession.draft.value = draft
@@ -140,10 +155,10 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
     }
     /** Keeps pictures of a card as they are and hands them to the editor. */
     fun keepCard(uris: List<android.net.Uri>) {
-        job?.cancel(); last = if (uris.size == 1) ImportInput.Image(uris[0]) else ImportInput.Images(uris)
+        begins(); last = if (uris.size == 1) ImportInput.Image(uris[0]) else ImportInput.Images(uris)
         ui.value = ImportUi.Working("Keeping the card…")
         job = viewModelScope.launch {
-            try { makeRoom(null); c.importSession.draft.value = c.importer.keepPictures(uris); cardKept.value = true; ui.value = ImportUi.Idle }
+            try { if (!makeRoom(null)) return@launch; c.importSession.draft.value = c.importer.keepPictures(uris); cardKept.value = true; ui.value = ImportUi.Idle }
             catch (e: ImportFailure) { ui.value = ImportUi.Failed(e.userMessage, e.retryable, false, false) }
         }
     }
@@ -200,11 +215,11 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     val ui by vm.ui.collectAsState()
     val share by c.pendingShare.collectAsState()
     val copiedAt = rememberCopiedAddress(c)
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()
     val snack = LocalSnack.current
     var urlSheet by remember { mutableStateOf(false) }
     var toMend by remember { mutableStateOf("") }          // an address that led nowhere, to be looked at again
-    var textSheet by remember { mutableStateOf(false) }
+    var textSheet by rememberSaveable { mutableStateOf(false) }   // what is typed there is still there after Android closed the app meanwhile, and so are pages already photographed
     var scanSheet by remember { mutableStateOf(false) }
     var shareHelp by remember { mutableStateOf(false) }
     var resultOpen by remember { mutableStateOf(ui !is ImportUi.Idle) }
@@ -217,12 +232,13 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     val cardKept by vm.cardKept.collectAsState()
     LaunchedEffect(markupReq, browserReq, sessionDraft, ui) {
         val cur = ui
+        if (share != null) return@LaunchedEffect   // something new has just arrived, and begins first
         if (markupReq != null) { if (nav.currentDestination?.route != Routes.MARKUP) nav.navigate(Routes.MARKUP) }
         else if (browserReq != null) { if (nav.currentDestination?.route != Routes.BROWSER) nav.navigate(Routes.BROWSER) }
-        else if (share == null && cur is ImportUi.Working && (cur.message == MARKUP_WAIT || cur.message == BROWSER_WAIT)) vm.ui.value = sessionDraft?.let { ImportUi.Done(it) } ?: ImportUi.Idle
+        else if (cur is ImportUi.Working && (cur.message == MARKUP_WAIT || cur.message == BROWSER_WAIT)) vm.ui.value = sessionDraft?.let { ImportUi.Done(it) } ?: ImportUi.Idle
     }
     val moved by vm.movedAside.collectAsState()
-    LaunchedEffect(moved) { moved?.let { vm.movedAside.value = null; snack.say("“$it” is kept under Unfinished recipes") } }
+    LaunchedEffect(moved) { moved?.let { vm.movedAside.value = null; lasting.launch { snack.say(keptAside(it)) } } }
     LaunchedEffect(cardKept) { if (cardKept) { vm.cardKept.value = false; resultOpen = false; onItsWay = true; nav.navigate(Routes.review()) } }
     LaunchedEffect(share) { share?.let { vm.start(it); resultOpen = true; c.pendingShare.value = null } }
     val sure = share == null && (ui as? ImportUi.Done)?.draft?.isSure() == true     // it goes straight to the review page, so its result is not shown in passing
@@ -233,9 +249,9 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     }
 
     // pictures of a recipe: several can be chosen from the gallery at once, and the camera adds one page at a time
-    var cameraPages by remember { mutableStateOf(listOf<android.net.Uri>()) }
+    var cameraPages by rememberSaveable { mutableStateOf(listOf<android.net.Uri>()) }
     // a handwritten card is kept and typed in, not read
-    var byHand by remember { mutableStateOf(false) }
+    var byHand by rememberSaveable { mutableStateOf(false) }
     fun take(uris: List<android.net.Uri>) { if (byHand) vm.keepCard(uris) else vm.start(if (uris.size == 1) ImportInput.Image(uris[0]) else ImportInput.Images(uris)) }
     val pickers = rememberPageImagePickers(onGallery = { take(it) }, onCamera = { cameraPages = cameraPages + it }, onError = { scope.launch { snack.showSnackbar(it) } })
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -261,7 +277,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     }
     // a web address copied a moment ago comes first; put away, it makes room for what is still to be finished
     val left = rememberWaiting(c, nav) { vm.keepUnplaced() }
-    val waiting = if (sure || onItsWay) null else if (copiedAt != null) Waiting(Glyph.Globe, "You copied a web address", "Bring in its recipe?", "") { bringInCopied(c, copiedAt) } else left
+    val waiting = if (sure || onItsWay || markupReq != null) null else if (copiedAt != null) Waiting(Glyph.Globe, "You copied a web address", "Bring in its recipe?", "") { bringInCopied(c, copiedAt) } else left
     val away: (() -> Unit)? = if (copiedAt != null) ({ c.prefs.setCopiedSeen(copiedAt) }) else null
     val measure = rememberTextMeasurer(); val tag: DrawScope.() -> Unit = remember(measure) { { startHere(measure) } }
     if (largeText) PlainPage("Import Recipe", { go("back") }, corner = "lemon_corner", cornerWidth = 120.dp, backTag = "art:back") {

@@ -32,7 +32,6 @@ import kotlinx.coroutines.launch
 /** Snackbar access for undo actions anywhere in the UI. */
 val LocalSnack = staticCompositionLocalOf<SnackbarHostState> { SnackbarHostState() }
 
-/** Shows a message now: an older message never blocks a newer, more relevant one. */
 /** Lives as long as the app is on screen: for a message, and its Undo, about something done on a page the person has already left. */
 val LocalAppScope = staticCompositionLocalOf<kotlinx.coroutines.CoroutineScope?> { null }
 @Composable fun rememberLastingScope(): kotlinx.coroutines.CoroutineScope { val own = rememberCoroutineScope(); return LocalAppScope.current ?: own }
@@ -44,7 +43,9 @@ class Once(private val scope: CoroutineScope) {
 }
 @Composable fun rememberOnce(scope: CoroutineScope = rememberCoroutineScope()): Once = remember(scope) { Once(scope) }
 
-suspend fun SnackbarHostState.say(message: String) { currentSnackbarData?.dismiss(); showSnackbar(message) }
+/** Shows a message now: an older message never blocks a newer, more relevant one. A long one stays longer, so it can be read to its end.
+ *  It goes when its coroutine does. Said on a page that is closing, or from an effect whose own key changes, it needs [rememberLastingScope]. */
+suspend fun SnackbarHostState.say(message: String) { currentSnackbarData?.dismiss(); showSnackbar(message, duration = if (message.length > 70) SnackbarDuration.Long else SnackbarDuration.Short) }
 
 suspend fun SnackbarHostState.undoable(message: String, onUndo: suspend () -> Unit) {
     currentSnackbarData?.dismiss()

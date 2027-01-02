@@ -4,6 +4,7 @@ import android.content.Context
 import com.mundymorning.touchrecipe.core.model.ImportDraft
 import com.mundymorning.touchrecipe.core.model.OriginalSource
 import com.mundymorning.touchrecipe.core.model.Recipe
+import com.mundymorning.touchrecipe.core.rescue.Rescue
 import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,7 +22,7 @@ data class OpenEdit(
 ) {
     /** Whether this is the recipe that was brought in as [d], being looked over. */
     fun isOf(d: ImportDraft?): Boolean = d != null && editId == null && recipe.id == d.recipe.id
-    fun asUnfinished() = RescueDraft(id = "open-${recipe.id}", recipe = recipe, source = source, recipeId = editId, imageCandidates = imageCandidates, createdAt = savedAt, updatedAt = savedAt)
+    fun asUnfinished() = RescueDraft(id = Rescue.OPEN + recipe.id, recipe = recipe, source = source, recipeId = editId, imageCandidates = imageCandidates, createdAt = savedAt, updatedAt = savedAt)
     val isEmpty: Boolean get() = recipe.title.isBlank() && recipe.ingredients.all { it.text.isBlank() } && recipe.directions.all { it.text.isBlank() } && recipe.notes.isBlank() && recipe.description.isBlank() && recipe.photo == null && source.isEmpty && recipe.family == null
 }
 
@@ -36,11 +37,13 @@ class EditorStore(context: Context, private val drafts: DraftStore) {
     /** What was being written when the app last stopped, until it is saved, discarded or continued. */
     val open: StateFlow<OpenEdit?> = _open.asStateFlow()
 
-    @Synchronized fun save(e: OpenEdit) {
-        if (e.isEmpty) return
+    /** False when it could not be written: the phone is full, or another recipe that is still open could not be put aside. */
+    @Synchronized fun save(e: OpenEdit): Boolean {
+        if (e.isEmpty) return true
         val was = _open.value
-        if (was != null && (was.editId != e.editId || was.recipe.id != e.recipe.id) && !setAside()) return   // never written over another recipe
-        if (runCatching { SafeFiles.write(file, json.encodeToString(OpenEdit.serializer(), e).toByteArray()) }.isSuccess) _open.value = e
+        if (was != null && (was.editId != e.editId || was.recipe.id != e.recipe.id) && !setAside()) return false   // never written over another recipe
+        if (runCatching { SafeFiles.write(file, json.encodeToString(OpenEdit.serializer(), e).toByteArray()) }.isFailure) return false
+        _open.value = e; return true
     }
 
     /** The saved edit for this recipe (null for a new recipe), or null when there is none. */

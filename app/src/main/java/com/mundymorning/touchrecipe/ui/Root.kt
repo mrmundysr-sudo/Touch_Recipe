@@ -114,7 +114,8 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
     val share by c.pendingShare.collectAsState()
 
     LaunchedEffect(share) {
-        if (share != null && nav.currentDestination?.route != Routes.IMPORT) {
+        // the two pages where words are picked hand over what they have so far and go back to the import page by themselves
+        if (share != null && nav.currentDestination?.route !in listOf(Routes.IMPORT, Routes.MARKUP, Routes.BROWSER)) {
             nav.navigate(Routes.IMPORT) { launchSingleTop = true }
         }
     }

@@ -93,15 +93,17 @@ fun draftForPage(c: AppContainer, url: String): RescueDraft =
 class RescueViewModel(private val c: AppContainer, private val draftId: String) : ViewModel() {
     val state = MutableStateFlow<RescueState?>(null)
     val missing = MutableStateFlow(false)
+    /** A change could not be written: the phone is full. */
+    val unkept = MutableStateFlow(false)
     private val pending = MutableStateFlow<RescueDraft?>(null)
     private var closed = false
     private var left = false
 
     init {
         val d = c.drafts.get(draftId)
-        if (d == null) missing.value = true else state.value = RescueState(d)
+        if (d == null) missing.value = true else state.value = RescueState(if (d.recipeId == null) d else Rescue.withOriginal(d, c.originals.forRecipe(d.recipeId), c.clock()))
         // every change is written a moment later; flush() writes at once when the screen is left or the app is stopped
-        viewModelScope.launch(Dispatchers.IO) { pending.collectLatest { d2 -> if (d2 != null) { delay(300); if (!closed) c.drafts.save(d2) } } }
+        viewModelScope.launch(Dispatchers.IO) { pending.collectLatest { d2 -> if (d2 != null) { delay(300); keep(d2) } } }
     }
 
     fun update(f: (RescueState) -> RescueState) {
@@ -113,13 +115,29 @@ class RescueViewModel(private val c: AppContainer, private val draftId: String) 
         if (out.draft != s.draft) pending.value = out.draft
     }
 
-    fun flush() { if (!closed) state.value?.let { c.drafts.save(it.draft) } }
-    /** The page is being left, and not only put aside by Android. [keep]: "Later", so it waits among the unfinished recipes even if nothing is different yet. */
-    fun leave(keep: Boolean) { if (keep) update { it.copy(draft = it.draft.copy(updatedAt = it.draft.updatedAt + 1)) } else left = true; flush() }
-    /** Whoever opened a saved recipe only to compare it with its original, and has not changed anything since, leaves nothing unfinished behind. */
+    private fun keep(d: RescueDraft): Boolean { if (closed || c.drafts.save(d)) return true; unkept.value = true; return false }
+    /** Writes it to the phone. False when it could not be kept. */
+    fun flush(): Boolean = state.value?.let { keep(it.draft) } != false
+    /** The page is being left, and not only put aside by Android. [keep]: "Later", so it waits among the unfinished recipes even if nothing is different yet. False when what was changed could not be kept. */
+    fun leave(keep: Boolean): Boolean { if (keep) update { it.copy(draft = it.draft.copy(updatedAt = it.draft.updatedAt + 1)) } else left = true; return flush() }
+    /** Whoever opened a saved recipe only to compare it with its original leaves nothing unfinished behind. It goes only when the collection has every word of it. */
     override fun onCleared() {
-        val looked = state.value?.draft?.let { it.recipeId != null && it.updatedAt == it.createdAt } == true
-        if (left && looked && !closed) { closed = true; c.drafts.delete(draftId) } else flush()
+        flush(); closed = true
+        if (left) c.scope.launch(Dispatchers.IO) { c.drafts.get(draftId)?.let { d -> if (d.holdsNothingNew(d.recipeId?.let { c.repo.getRecipe(it) })) c.drafts.delete(draftId) } }
+    }
+
+    /**
+     * The original was worked on: a page straightened, its text read again, the dish cut out. A straightened copy this replaces goes, unless the saved recipe still shows it: whoever
+     * stops here without saving finds the recipe as it was. The photo itself is never touched.
+     */
+    fun changeSource(src: OriginalSource) {
+        val was = state.value?.draft?.source ?: return
+        update { x -> x.copy(draft = x.draft.copy(source = src)) }
+        letGo(was, src)
+    }
+    private fun letGo(was: OriginalSource?, now: OriginalSource) {
+        val gone = (was?.cleaned.orEmpty() + listOfNotNull(was?.dishPhoto)).filter { it.isNotBlank() && it !in now.allFiles }; if (gone.isEmpty()) return
+        flush(); c.scope.launch(Dispatchers.IO) { c.originals.deleteUnreferenced(gone, c.drafts) }
     }
 
     /** Sends text from the original into one field. Returns what happened, in words, for the user. */
@@ -142,19 +160,20 @@ class RescueViewModel(private val c: AppContainer, private val draftId: String) 
         }
     }
 
-    /** Saves the finished recipe. A new import becomes a new recipe; a repair updates the recipe it was opened from. */
+    /** Saves the finished recipe. A new import becomes a new recipe; a repair goes onto the recipe it was opened from, as that is now. */
     fun saveRecipe(onFailed: () -> Unit, onDone: (String) -> Unit) {
         val d = state.value?.draft ?: return
         viewModelScope.launch {
             val r = Rescue.cleaned(d.recipe).let { it.copy(id = d.recipeId ?: it.id, rawSource = d.source.text.take(60_000).ifBlank { null }, sourceUrl = it.sourceUrl ?: d.source.url) }
             // The original and any open questions stay with the recipe, and are put there first: until both are safe the unfinished recipe stays as it is.
+            val before = withContext(Dispatchers.IO) { c.originals.forRecipe(r.id) }; val (source, notes) = Rescue.originalOf(d, before)
             val saved = runCatching {
-                withContext(Dispatchers.IO) { check(c.originals.link(r.id, d.source, d.helpNotes)) }
-                c.repo.saveRecipe(r)
+                withContext(Dispatchers.IO) { check(c.originals.link(r.id, source, notes)) }
+                d.recipeId?.let { id -> c.repo.editRecipe(id) { now -> Rescue.onto(now, r, d.fromEditor) } } ?: c.repo.saveRecipe(r)
             }.getOrNull()
             if (saved == null) { onFailed(); return@launch }
             closed = true; pending.value = null
-            c.drafts.delete(d.id)
+            c.drafts.delete(d.id); letGo(before?.source, source)
             onDone(saved.id)
         }
     }
@@ -419,7 +438,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
     val vm = vmOf("rescue-$draftId") { RescueViewModel(c, draftId) }
     val st by vm.state.collectAsState()
     val missing by vm.missing.collectAsState()
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for what is said when it closes
     val snack = LocalSnack.current
     val context = LocalContext.current
     val focus = LocalFocusManager.current
@@ -447,8 +466,13 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP || e == Lifecycle.Event.ON_PAUSE) vm.flush() }
         owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    fun leave(keep: Boolean = false) { focus.clearFocus(); vm.leave(keep); nav.popBackStack() }
+    var losing by remember { mutableStateOf(false) }; val unkept by vm.unkept.collectAsState()
+    /** Leaves the page, unless that would cost what was changed: then it asks. */
+    fun leave(keep: Boolean = false, then: () -> Unit = {}) { focus.clearFocus(); if (vm.leave(keep)) { nav.popBackStack(); then() } else losing = true }
     BackHandler { leave() }
+    LaunchedEffect(unkept) { if (unkept) snack.say("What you change can’t be kept as you go right now. The phone may be full. Please save the recipe soon.") }
+    if (losing) AlertDialog({ losing = false }, title = { Text("This can’t be kept right now") }, text = { Text("The phone may be full, so what you changed last is only on this page. You can save the recipe, or make some room on the phone first.") },
+        confirmButton = { TextButton({ losing = false }) { Text("Stay here") } }, dismissButton = { TextButton({ losing = false; nav.popBackStack() }) { Text("Leave anyway", color = MaterialTheme.colorScheme.error) } })
 
     if (missing) { UtilityPage("Recipe Rescue", { nav.popBackStack() }) { Text("This unfinished recipe is no longer here. It may have been saved or deleted.") }; return }
     val s = st ?: return
@@ -460,7 +484,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
         if (problems.isNotEmpty()) { scope.launch { snack.say(problems.first()) }; return }
         if (now.draft.recipeId != null && !confirmUpdate) { confirmUpdate = true; return }
         confirmUpdate = false
-        vm.saveRecipe({ scope.launch { snack.say("This couldn’t be saved. The phone may be out of space. Your work is still here.") } }) { id -> nav.navigate(Routes.detail(id)) { popUpTo(Routes.HUB) }; scope.launch { snack.say(if (now.draft.recipeId != null) "Recipe updated" else "Saved to your collection") } }
+        vm.saveRecipe({ scope.launch { snack.say("This couldn’t be saved. The phone may be out of space. Your work is still here.") } }) { id -> nav.navigate(Routes.detail(id)) { popUpTo(Routes.HUB) }; lasting.launch { snack.say(if (now.draft.recipeId != null) "Recipe updated" else "Saved to your collection") } }
     }
 
     val p = paperNow; val orig = rememberOriginalState(c, s.draft.source)
@@ -480,7 +504,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
                 val original: @Composable (Modifier) -> Unit = { m ->
                     OriginalPane(c, s.draft.source, s.draft.helpNotes, orig, m, picking = true,
                         onAskAbout = { p, x, y -> pinAt = Triple(p, x, y) },
-                        onEditSource = { src -> vm.update { x -> x.copy(draft = x.draft.copy(source = src)) } },
+                        onEditSource = vm::changeSource,
                         onCover = { name -> vm.update { x -> Rescue.setPhoto(x, name) } },
                         onReadPage = { html, url ->
                             val d = WebRecipeExtractor.extract(html, url); val r = d.recipe
@@ -517,7 +541,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
                         }
                     } else if (sending || (orig.tab == 0 && s.draft.source.kind == SourceKind.WEB)) TransferBar(s.draft.source, orig) { target, text -> vm.transfer(target, text) }
                     if (!s.selecting && !sending) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PaintedButton("Later", { leave(keep = true); scope.launch { snack.say("Kept in Unfinished recipes") } }, Modifier.weight(0.8f).fillMaxHeight().testTag("rescue-later"), Tone.PAPER, Glyph.Clock, hint = "Keeps it with the unfinished recipes", minHeight = 50.dp, fontSize = 17.sp)
+                        PaintedButton("Later", { leave(keep = true) { lasting.launch { snack.say("Kept in Unfinished recipes") } } }, Modifier.weight(0.8f).fillMaxHeight().testTag("rescue-later"), Tone.PAPER, Glyph.Clock, hint = "Keeps it with the unfinished recipes", minHeight = 50.dp, fontSize = 17.sp)
                         PaintedButton(if (s.draft.recipeId != null) "Update recipe" else "Save recipe", { save() }, Modifier.weight(1.2f).fillMaxHeight().testTag("rescue-save"), Tone.MAIN, minHeight = 50.dp, fontSize = 17.sp)
                     }
                 }

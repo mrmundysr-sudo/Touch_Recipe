@@ -62,6 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 
 /** Messages the page script sends to the app (window.webkit.messageHandlers.trLive on the iPhone; this object on Android). */
@@ -93,7 +94,7 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     val r = req
     val hadRequest = remember { c.browser.request.value != null }
     if (r == null) { if (!hadRequest) LaunchedEffect(Unit) { nav.goBackOr(Routes.IMPORT) }; return }
-    val context = LocalContext.current; val scope = rememberCoroutineScope(); val focus = LocalFocusManager.current
+    val context = LocalContext.current; val scope = rememberCoroutineScope(); val lasting = rememberLastingScope(); val snack = LocalSnack.current; val focus = LocalFocusManager.current
     var leave by remember { mutableStateOf(false) }
     var losing by remember { mutableStateOf<(() -> Unit)?>(null) }   // what was asked for while words are picked that it would lose
     var checking by remember { mutableStateOf(false) }               // the website is making sure that a person is reading
@@ -106,9 +107,10 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     var whole by remember { mutableStateOf(false) }         // this page carries the recipe as data
     var told by remember { mutableStateOf(false) }          // this page tells its recipe in words only, so a finger is going to pick them
     var reading by remember { mutableStateOf(false) }; var tried by remember { mutableStateOf(false) }
+    var handing by remember { mutableStateOf(false) }       // the picked words are on their way to the review
     val liveJs = remember { runCatching { context.assets.open("livepage.js").bufferedReader().readText() }.getOrDefault("") }
     val hasRecipe = remember { hasRecipeScript(context) }
-    LaunchedEffect(toast) { if (toast != null) { delay(3500); toast = null } }
+    LaunchedEffect(toast) { toast?.let { delay(maxOf(3500L, it.length * 60L)); toast = null } }   // long enough to read it
     fun useAutomatic() { r.base?.let { c.importSession.draft.value = it }; c.browser.request.value = null; nav.popBackStack() }
 
     val webView = remember {
@@ -176,16 +178,32 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
         }
     }
     LaunchedEffect(whole) { if (whole && r.readIt && !tried) { tried = true; bringIn(false) } }
+    /** The recipe made of the words picked so far; null as long as there are none. */
+    suspend fun picked(): ImportDraft? {
+        val raw = ask("JSON.stringify(window.__trLive ? window.__trLive.result() : null)")
+        return LiveSelection.parse(runCatching { Json.parseToJsonElement(raw).jsonPrimitive.contentOrNull }.getOrNull())?.let { LiveSelection.toDraft(it, r.base, c.clock()) }
+    }
+    /** From here on it waits to be looked over. When the recipe before this one could not be put aside, the picked words stay on the page: then this says false. */
+    suspend fun handOver(draft: ImportDraft): Boolean {
+        var moved: String? = null
+        if (!c.makeRoom(draft.source.url) { moved = it }) { toast = NO_ROOM; return false }
+        c.importSession.draft.value = draft; c.browser.request.value = null; nav.popBackStack()
+        moved?.let { lasting.launch { snack.say(keptAside(it)) } }
+        return true
+    }
     fun finish() {
-        webView.evaluateJavascript("JSON.stringify(window.__trLive ? window.__trLive.result() : null)") { raw ->
-            val json = runCatching { Json.parseToJsonElement(raw).jsonPrimitive.contentOrNull }.getOrNull()
-            val res = LiveSelection.parse(json)
-            val draft = res?.let { LiveSelection.toDraft(it, r.base, c.clock()) }
-            if (draft == null) toast = "Nothing is selected yet. Swipe right along the recipe’s words, or use the box tool."
-            else { c.importSession.draft.value = draft; c.browser.request.value = null; nav.popBackStack() }
-        }
+        if (handing) return
+        handing = true
+        scope.launch { val draft = picked(); if (draft == null) toast = "Nothing is selected yet. Swipe right along the recipe’s words, or use the box tool."; handing = draft != null && handOver(draft) }   // handed over once is enough, however often it is tapped
     }
     val close = { c.browser.request.value = null; nav.popBackStack(); Unit }
+    // something else arrives from another app: this page makes room for it, and the words picked here so far wait like every recipe that was brought in
+    val share by c.pendingShare.collectAsState()
+    LaunchedEffect(share) {
+        if (share == null || c.browser.request.value !== r) return@LaunchedEffect
+        val draft = if (selected > 0) withTimeoutOrNull(3000) { picked() } else null
+        if (draft == null) close() else if (!handOver(draft)) c.pendingShare.value = null
+    }
     fun back() { if (webView.canGoBack()) webView.goBack() else if (selected > 0) close() else leave = true }
     BackHandler { if (selected > 0) losing = ::back else back() }
     val picking = !checking && (selected > 0 || boxOn || told && !whole)

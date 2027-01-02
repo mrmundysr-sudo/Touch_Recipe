@@ -288,9 +288,8 @@ fun OriginalPane(
                     busy = false
                     if (saved == null) snack.say("That crop couldn’t be made. Try moving the corners.") else {
                         val list = MutableList(source.files.size) { i -> source.cleaned.getOrNull(i).orEmpty() }
-                        val old = list.getOrNull(page).orEmpty(); if (page in list.indices) list[page] = saved
+                        if (page in list.indices) list[page] = saved
                         onEditSource?.invoke(source.copy(cleaned = list)); showCleaned = true
-                        if (old.isNotBlank()) c.originals.file(old).delete()   // only the previous straightened copy; never the photo itself
                         snack.say("Straightened. “Picture tools” can read its text again.")
                     }
                 }
@@ -307,8 +306,7 @@ fun OriginalPane(
                     val cover = bytes?.let { c.photos.saveBytes(it) }
                     busy = false
                     if (cover == null) snack.say("That picture couldn’t be cut out.") else {
-                        val kept = bytes?.let { b -> c.originals.saveBytes(b, "jpg") }; val old = source.dishPhoto
-                        if (kept != null) { onEditSource?.invoke(source.copy(dishPhoto = kept)); if (old != null) c.originals.file(old).delete() }
+                        bytes?.let { b -> c.originals.saveBytes(b, "jpg") }?.let { onEditSource?.invoke(source.copy(dishPhoto = it)) }
                         onCover?.invoke(cover); snack.say("Set as the recipe’s cover picture.")
                     }
                 }

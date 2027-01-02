@@ -92,6 +92,13 @@ const assert = require('assert');
   const both = await steps(); assert.ok(both[0].startsWith('First. ') && both[1].startsWith('Second. '), 'both are on the page: ' + both);
   const kept = await page.evaluate(async () => (await window.__app.ctx.drafts.list())[0].recipe.directions.map((d) => d.text)); assert.deepEqual(kept, both, 'and in the draft'); ok('what is typed while the draft is being written is kept');
   await tid('rescue-undo').click(); await page.waitForTimeout(250); const one = await steps(); assert.ok(one[0].startsWith('First. ') && !one[1].startsWith('Second. '), 'one Undo takes back the last change only: ' + one); ok('and one Undo takes back that change only');
+  // a full phone: it is said, and leaving asks, instead of costing the last change or not answering at all
+  await page.waitForTimeout(700); await page.evaluate(() => { window.__app.ctx.drafts.backend.putDraft = async () => { throw new DOMException('No room', 'QuotaExceededError'); }; });
+  await write(1, 'Third. '); await tid('rescue-add').focus(); await page.waitForTimeout(800); assert.match(await page.locator('.snack').last().innerText(), /can’t be kept as you go/);
+  const where = () => page.evaluate(() => window.__app.nav.current.name), ask = page.locator('.dialog-title', { hasText: 'This can’t be kept right now' });
+  await tid('back-chip').click(); await ask.waitFor(); await page.locator('.dialog button', { hasText: 'Stay here' }).click(); await page.waitForTimeout(300); assert.equal(await where(), 'rescue'); assert.ok((await steps())[1].startsWith('Third. '), 'the words are still on the page');
+  await page.evaluate(() => { delete window.__app.ctx.drafts.backend.putDraft; }); await page.waitForTimeout(400); await tid('back-chip').click(); await page.waitForFunction(() => window.__app.nav.current.name !== 'rescue'); assert.equal(await ask.count(), 0);
+  assert.ok((await page.evaluate(async () => (await window.__app.ctx.drafts.list())[0].recipe.directions[1].text)).startsWith('Third. ')); ok('on a full phone leaving asks; once there is room again the change is kept');
   assert.deepEqual(errors, [], 'no console errors: ' + errors.join('\n'));
   await browser.close(); srv.close(); console.log('rescue edit e2e passed');
 })().catch((e) => { console.error('FAILED', e); process.exit(1); });

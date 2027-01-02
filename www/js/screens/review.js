@@ -20,6 +20,9 @@ const SHOWN = ['photo', 'servings', 'times', 'source'];
 /** The pictures the words were read from: the straightened page where there is one. */
 const pagesOf = (s) => (['IMAGE', 'PDF', 'TEXT'].includes(s?.kind) ? (s.files?.length ? s.files.map((f, i) => s.cleaned?.[i] || f) : s.cleaned ?? []) : []).filter((n) => /\.(jpe?g|png|webp|heic|gif)$/i.test(n ?? ''));
 
+/** Nothing that can be changed on this page is different. The groups count here, too: for an earlier version worth keeping they don't, but whoever put a recipe into another group is asked before that is dropped. */
+const unchanged = (now, base) => sameContent(now, base) && JSON.stringify([...now.categoryIds].sort()) === JSON.stringify([...(base.categoryIds ?? [])].sort());
+
 export function reviewScreen(params, ctx, nav) {
   const editId = params.edit ?? null, { repo, editor, drafts, importSession: session } = ctx, big = document.documentElement.dataset.big === '1';
   let base, form, source = emptySource(), warnings = [], confidence = null, candidates = [], pictures = [], restored = false, dirty = false, showErrors = false, candidate = 0;
@@ -74,11 +77,11 @@ export function reviewScreen(params, ctx, nav) {
   }
   function leave() {
     const now = form && intoRecipe(form, base), to = () => nav.backOr(editId ? Routes.DETAIL : Routes.IMPORT, editId ? { id: editId } : {});
-    if (!form || closed || !dirty || (editId ? sameContent(now, base) : !hasWords(now) && sourceIsEmpty(source))) { closed = true; clearTimeout(timer); if (form && dirty) editor.clear(); return to(); }
+    if (!form || closed || !dirty || (editId ? unchanged(now, base) : !hasWords(now) && sourceIsEmpty(source))) { closed = true; clearTimeout(timer); if (form && dirty) editor.clear(); return to(); }
     if (restored && !typed) { closed = true; to(); return say('Kept for later'); }   // looked at, nothing changed: it waits as it did
     const discard = async () => { const was = snapshot(), brought = editId ? null : session.draft, photo = session.photoFile; closed = true; clearTimeout(timer); await editor.clear(); if (brought) await session.clear(); to();
       undoable('Discarded', async () => { if (brought) { await session.makeRoom(); session.photoFile = photo; session.draft = brought; } await editor.setAside(); await editor.save(was); nav.go(Routes.REVIEW, editId ? { edit: editId } : {}); }); };
-    const keep = async () => { await flush(); closed = true; to(); say('Kept for later'); };
+    const keep = async () => { if (!(await flush())) { told = true; return say('It couldn’t be kept for later. The phone may be full. What you wrote is still here.', { ms: 7000 }); } closed = true; to(); say('Kept for later'); };
     dialog({ title: editId ? 'Save your changes?' : 'Leave without saving?', text: editId ? 'You changed this recipe and haven’t saved it yet.' : 'You can keep it and finish it another time. It will wait for you on the Import Recipe page.',
       confirm: editId ? 'Save' : 'Keep for later', onConfirm: editId ? trySave : keep, cancel: 'Keep writing', other: { label: 'Discard', destructive: true, testid: 'discard', onClick: discard } });
   }

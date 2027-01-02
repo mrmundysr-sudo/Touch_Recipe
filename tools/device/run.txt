@@ -4,35 +4,8 @@
 # "websites" asks real websites for their recipe pages: what they answer to one of GitHub's computers is not what they answer to a phone at home.
 # "bringing_in" also looks at the app's own browser while a page is still loading, and waits for the words before a finger picks them. By then its address and
 # its Close button have to be in sight, and a screen reader has to know of them.
+# "camera" takes two photos with the camera app that comes with Android's own test images, while Android closes the app; it shows a test picture.
 # Any change to this file starts a round, even one word in a comment; a round that is still running is stopped.
-[{"do": "walk", "api": 36, "areas": "first_start collection recipe"},
- {"do": "walk", "api": 36, "areas": "first_start cooking"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries"},
- {"do": "walk", "api": 36, "areas": "first_start bringing_in"},
- {"do": "walk", "api": 36, "areas": "first_start scanning"},
- {"do": "walk", "api": 36, "areas": "first_start safekeeping twice"},
- {"do": "walk", "api": 36, "areas": "first_start sharing"},
- {"do": "walk", "api": 36, "areas": "first_start printing drawer"},
- {"do": "walk", "api": 36, "areas": "first_start restart"},
- {"do": "walk", "api": 36, "areas": "first_start android_backup"},
- {"do": "walk", "api": 36, "areas": "first_start bell"},
- {"do": "walk", "api": 33, "areas": "first_start bell"},
- {"do": "walk", "api": 36, "areas": "first_start websites"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking", "mode": "dark"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries", "mode": "dark"},
- {"do": "walk", "api": 36, "areas": "first_start recipe cooking planning", "mode": "large"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking", "mode": "tablet"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries drawer", "mode": "tablet"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking planning", "mode": "tablet-wide"},
- {"do": "walk", "api": 28, "areas": "first_start recipe cooking safekeeping twice"},
- {"do": "walk", "api": 28, "areas": "first_start scanning"},
- {"do": "walk", "api": 33, "areas": "first_start cooking sharing"},
- {"do": "walk", "api": 36, "areas": "first_start recipe cooking scanning", "mode": "arm64"},
- {"do": "walk", "api": 30, "areas": "first_start recipe cooking", "mode": "arm32"},
- {"do": "walk", "api": 30, "areas": "first_start recipe cooking scanning", "mode": "x86"},
- {"do": "move", "api": 36},
- {"do": "compare", "api": 36},
- {"do": "engines", "api": 36},
- {"do": "engines", "api": 28},
- {"do": "measure", "api": 36},
- {"do": "upgrade", "api": 36}]
+[{"do": "walk", "api": 36, "areas": "first_start bringing_in"},
+ {"do": "walk", "api": 36, "areas": "first_start camera recipe"},
+ {"do": "walk", "api": 28, "areas": "first_start camera"}]

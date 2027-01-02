@@ -4,9 +4,16 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mundymorning.touchrecipe.AppContainer
@@ -138,7 +145,7 @@ class BringingInTest {
     @Test fun anImportNobodyLookedOverIsKeptWhenAnotherOneStarts() {
         kitchen(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub")
         rule.runOnUiThread { c.pendingShare.value = ImportInput.Text("Porch Lemonade\nIngredients\n6 lemons\n1 cup sugar\nDirections\n1. Squeeze the lemons.\n2. Stir in the sugar.") }; rule.waitTag("result-continue"); rule.waitText("Porch Lemonade")
-        rule.runOnUiThread { c.pendingShare.value = ImportInput.Url(pie) }; rule.assertPage("Review and save")
+        rule.runOnUiThread { c.pendingShare.value = ImportInput.Url(pie) }; val said = "“Porch Lemonade” is kept under Unfinished recipes"; rule.waitText(said); rule.tick(1200); rule.onNodeWithText(said, useUnmergedTree = true).assertExists(); rule.assertPage("Review and save")
         assertEquals(listOf("Porch Lemonade"), c.drafts.all().map { it.recipe.title }); assertEquals("Imported Carbonara", c.importSession.draft.value!!.recipe.title)
     }
 
@@ -164,6 +171,67 @@ class BringingInTest {
         assertEquals("the page is kept as the original", LD_PAGE, c.originals.file(d.source.files.single()).readText())
         assertFalse(runBlocking { c.importer.fromPage(pie, "<html><body><h1>Pie</h1></body></html>") }.isWhole())
         rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.runOnUiThread { c.pendingShare.value = ImportInput.Page(pie, LD_PAGE) }; rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Imported Carbonara"); assertEquals(0, f.calls)
+    }
+
+    // ---- whatever was begun is kept ----
+
+    private fun share(words: String) = rule.runOnUiThread { c.pendingShare.value = ImportInput.Text(words) }
+    private val lemonade = "Porch Lemonade\nIngredients\n6 lemons\n1 cup sugar\nDirections\n1. Squeeze the lemons.\n2. Stir in the sugar."
+    private val rice = "Fried Rice\nIngredients\n1 cup rice\n2 eggs\nDirections\n1. Cook the rice.\n2. Fry it with the eggs."
+    private fun waitFor(what: () -> Boolean) = rule.waitUntil(20000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); what() }
+
+    /** While the words of one recipe are being picked, another one is shared from elsewhere: the first waits as it was picked, and the page of the second one opens. */
+    @Test fun whatIsBeingPickedIsKeptWhenSomethingElseIsShared() {
+        kitchen(); c.prefs.setMarkupReview(true); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); share(lemonade); rule.waitTag("markup-pages")
+        assertEquals("what was read is kept from the first moment", "Porch Lemonade", c.importSession.draft.value!!.recipe.title)
+        rule.clickTag("markup-more"); rule.clickTag("markup-type"); rule.onNodeWithTag("markup-type-field").performTextInput("1 sprig of mint"); rule.onNodeWithText("Add").performClick(); rule.waitForIdle()
+        share(rice); rule.waitText("“Porch Lemonade” is kept under Unfinished recipes"); waitFor { c.markup.request.value?.recipe?.title == "Fried Rice" }; rule.waitTag("markup-pages")
+        val kept = c.drafts.all().single().recipe; assertEquals("Porch Lemonade", kept.title); assertTrue("with the line added by hand: $kept", "mint" in kept.toString())
+        rule.clickTag("markup-more"); rule.clickTag("markup-make"); rule.clickTag("result-continue"); rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Fried Rice"); rule.tapArt("save"); rule.assertPage("Fried Rice")
+        assertEquals(listOf("Fried Rice"), recipes().map { it.title }); assertEquals(1, c.drafts.count()); assertNull(c.importSession.draft.value)
+    }
+
+    /** The same when that page lies under another one: it does not come back on top by itself, and nothing of it is dropped. */
+    @Test fun aPageOfWordsThatWasLeftOpenIsNotInTheWay() {
+        kitchen(); c.prefs.setMarkupReview(true); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); share(lemonade); rule.waitTag("markup-pages")
+        rule.runOnUiThread { c.pendingRoute.value = "planner" }; rule.assertPage("Meal Planner"); share(rice); waitFor { c.markup.request.value?.recipe?.title == "Fried Rice" }; rule.waitTag("markup-pages")
+        assertEquals(listOf("Porch Lemonade"), c.drafts.all().map { it.recipe.title }); assertEquals("Fried Rice", c.importSession.draft.value!!.recipe.title)
+    }
+
+    /** Somebody looks around in the app's browser, finds the recipe elsewhere and shares it: that is what opens, and the browser does not come back. */
+    @Test fun theBrowserMakesRoomForWhatIsShared() {
+        kitchen(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.tapArt("browse"); rule.waitTag("browser-address")
+        share(rice); rule.waitTag("result-continue"); rule.waitForIdle(); assertNull(c.browser.request.value); rule.onAllNodesWithTag("browser-address", useUnmergedTree = true).assertCountEquals(0)
+        rule.clickTag("result-continue"); rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Fried Rice"); assertEquals(0, c.drafts.count())
+    }
+
+    @Test fun whoLeavesThePageOfWordsOnPurposeLeavesNothingWaiting() {
+        kitchen(); c.prefs.setMarkupReview(true); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); share(lemonade); rule.waitTag("markup-pages")
+        rule.clickTag("markup-back"); rule.waitText("Leave without making a recipe?"); rule.onNodeWithText("Leave").performClick(); rule.assertPage("Import Recipe"); rule.tick(1000)
+        assertNull(c.importSession.draft.value); assertNull(c.markup.request.value); assertEquals(0, c.drafts.count()); rule.onAllNodesWithTag("waiting-bar", useUnmergedTree = true).assertCountEquals(0); rule.onAllNodesWithTag("import-result", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    private class Camera : ActivityResultRegistryOwner {
+        private var asked = -1
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) { asked = requestCode }
+        }
+        fun takesAPhoto() { assertTrue("the camera was opened", asked >= 0); assertTrue(activityResultRegistry.dispatchResult(asked, true)); asked = -1 }
+    }
+
+    /** Phones short of memory close the app while the camera is open. The photo, the page before it, and that it is a handwritten card are still known when it comes back. */
+    @Test fun aPhotoIsNotLostWhenAndroidClosesTheAppWhileTheCameraIsOpen() {
+        org.robolectric.Shadows.shadowOf(ctx as android.app.Application).grantPermissions(android.Manifest.permission.CAMERA)
+        val camera = Camera(); val app = StateRestorationTester(rule); c = testContainer(ctx, ocr = ocr); app.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides camera) { TouchRecipeRoot(c) } }
+        rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.tapArt("scan"); rule.clickTag("scan-hand"); rule.clickTag("scan-camera")
+        app.emulateSavedInstanceStateRestore(); rule.assertPage("Import Recipe"); rule.runOnUiThread { camera.takesAPhoto() }; rule.waitText("Got the card")
+        rule.clickTag("camera-add"); app.emulateSavedInstanceStateRestore(); rule.assertPage("Import Recipe"); rule.runOnUiThread { camera.takesAPhoto() }; rule.waitText("2 pages taken"); rule.onNodeWithText("Start typing").assertExists()
+    }
+
+    @Test fun whatWasTypedToBeSortedIsStillThereAfterAndroidClosedTheApp() {
+        val app = StateRestorationTester(rule); c = testContainer(ctx, ocr = ocr); app.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.tapArt("text"); rule.waitTag("text-field")
+        rule.onNodeWithTag("text-field").performTextInput("Grandma's long recipe\n2 cups flour"); rule.waitForIdle(); app.emulateSavedInstanceStateRestore(); rule.waitTag("text-field")
+        rule.onNodeWithTag("text-field").assert(hasText("Grandma's long recipe", substring = true)); rule.clickTag("text-import"); rule.waitTag("result-continue"); rule.waitForIdle(); rule.onAllNodesWithTag("text-field").assertCountEquals(0)
     }
 
     @Test fun pastedTextIsNotDroppedByAnAccidentalSwipe() {

@@ -25,6 +25,10 @@ data class RescueDraft(
     val updatedAt: Long = 0L,
 ) {
     val openQuestions: Int get() = helpNotes.count { !it.resolved }
+    /** A change to a saved recipe that was begun in the editor and put aside. There, more can be changed than Recipe Rescue shows: the source, the cuisine, the groups, and whom it is from. */
+    val fromEditor: Boolean get() = recipeId != null && id.startsWith(Rescue.OPEN)
+    /** Opened from a saved recipe and never changed: everything it says is in [saved], too. Its times alone do not tell: an edit that was put aside in the editor looks as untouched, and holds other words. */
+    fun holdsNothingNew(saved: Recipe?): Boolean = recipeId != null && updatedAt == createdAt && recipe == saved
 }
 
 /** Editing state on screen: the draft plus what is currently selected. */
@@ -42,13 +46,15 @@ object Rescue {
     const val TITLE = "f:title"; const val PHOTO = "f:photo"; const val SERVINGS = "f:servings"; const val TIMES = "f:times"
     const val NOTES = "f:notes"; const val DESCRIPTION = "f:description"; const val INGREDIENTS = "f:ingredients"; const val DIRECTIONS = "f:directions"
     private const val HISTORY = 40
+    /** How the name of something begins that was put aside while it was being written or looked over. */
+    const val OPEN = "open-"
 
     /** A recipe that was brought in, as an unfinished one: with what the import check found, and what could not be placed. Its name follows the recipe, so a backup never holds it twice. */
     fun fromImport(d: ImportDraft, photo: String?, now: Long): RescueDraft {
         val src = if (d.source.isEmpty) OriginalSource(if (d.recipe.rawSource.isNullOrBlank()) SourceKind.NONE else SourceKind.TEXT, d.recipe.sourceUrl, emptyList(), d.recipe.rawSource.orEmpty(), now) else d.source
         return RescueDraft(
             // the raw text lives once, in the source, not in every undo step
-            id = "open-${d.recipe.id}", recipe = d.recipe.copy(photo = photo ?: d.recipe.photo, rawSource = null), source = src.copy(text = src.text.take(300_000)),
+            id = OPEN + d.recipe.id, recipe = d.recipe.copy(photo = photo ?: d.recipe.photo, rawSource = null), source = src.copy(text = src.text.take(300_000)),
             findings = d.warnings.filter { it.severity != Severity.INFO }.map { it.message } + d.unplaced.map { "Found in the original but not placed: $it" }, imageCandidates = d.imageCandidates, createdAt = now, updatedAt = now,
         )
     }
@@ -237,6 +243,42 @@ object Rescue {
         ingredients = r.ingredients + p.ingredients.map { it.copy(id = newId(), checked = false) }, directions = r.directions + p.directions.map { it.copy(id = newId()) },
         notes = listOf(r.notes, p.notes).filter { it.isNotBlank() }.joinToString("\n"),
     ) }
+
+    // ---- a recipe that is in the collection already ----
+    /** What a saved recipe can be compared with: its original, or at least the text it was read from. */
+    fun sourceOf(r: Recipe, kept: RecipeOriginal?, now: Long): OriginalSource = kept?.source?.takeIf { !it.isEmpty }
+        ?: OriginalSource(if (r.rawSource.isNullOrBlank()) SourceKind.NONE else SourceKind.TEXT, r.sourceUrl, emptyList(), r.rawSource.orEmpty(), now)
+
+    /** An edit that was put aside in the editor knows nothing of the recipe's original. It gets it here: to compare with, and so that saving does not cut the card off from its recipe. */
+    fun withOriginal(d: RescueDraft, kept: RecipeOriginal?, now: Long): RescueDraft =
+        if (d.recipeId == null || !d.source.isEmpty) d else d.copy(source = sourceOf(d.recipe, kept, now), helpNotes = d.helpNotes.ifEmpty { kept?.helpNotes.orEmpty() })
+
+    /**
+     * The finished work [r], put onto the saved recipe as it is [now]. Work can lie unfinished for weeks, and what came to the recipe meanwhile is not undone by it: the heart and the stars,
+     * the story with its photos and memories, the ticks. Only what the page shows is written, and with [all] also what else the editor can change.
+     */
+    fun onto(now: Recipe, r: Recipe, all: Boolean): Recipe {
+        val ticks = now.ingredients.associate { it.id to it.checked }
+        val done = now.copy(title = r.title, description = r.description, notes = r.notes, photo = r.photo, servings = r.servings, prepMinutes = r.prepMinutes, cookMinutes = r.cookMinutes, totalMinutes = r.totalMinutes,
+            ingredients = r.ingredients.map { it.copy(checked = ticks[it.id] ?: it.checked) }, directions = r.directions, sourceUrl = now.sourceUrl ?: r.sourceUrl, rawSource = r.rawSource ?: now.rawSource)
+        return if (!all) done else done.copy(sourceUrl = r.sourceUrl, sourceName = r.sourceName, cuisine = r.cuisine, categoryIds = r.categoryIds,
+            family = (now.family ?: FamilyStory()).copy(from = r.family?.from.orEmpty()).takeIf { !it.isEmpty })
+    }
+
+    /** The original as it was worked on in [d], with what came to the recipe's own ([kept]) meanwhile: a card or another page that was added, and questions that were answered. */
+    fun originalOf(d: RescueDraft, kept: RecipeOriginal?): Pair<OriginalSource, List<HelpNote>> {
+        val mine = d.source; val theirs = kept?.source ?: OriginalSource(); val new = theirs.files.filter { it !in mine.files }
+        val source = when {
+            mine.isEmpty || (new.isNotEmpty() && mine.files.isEmpty()) -> theirs.takeIf { !it.isEmpty } ?: mine
+            new.isNotEmpty() && mine.kind == SourceKind.IMAGE && theirs.kind == SourceKind.IMAGE -> {
+                val straight = mine.files.indices.map { mine.cleaned.getOrNull(it).orEmpty() } + new.map { theirs.cleaned.getOrNull(theirs.files.indexOf(it)).orEmpty() }
+                mine.copy(files = mine.files + new, cleaned = if (straight.all { it.isBlank() }) emptyList() else straight)
+            }
+            else -> mine
+        }
+        val answered = kept?.helpNotes.orEmpty().filter { it.resolved }.map { it.id }.toSet()
+        return source to d.helpNotes.map { if (it.id in answered) it.copy(resolved = true) else it }
+    }
 
     // ---- questions for the family ----
     fun addHelp(s: RescueState, target: String, text: String, page: Int = 0, x: Float? = null, y: Float? = null): RescueState =

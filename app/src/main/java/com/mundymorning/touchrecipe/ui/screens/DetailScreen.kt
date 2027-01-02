@@ -33,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -97,7 +98,8 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     val context = LocalContext.current
     val snack = LocalSnack.current
     val p = paperNow
-    var sheet by remember { mutableStateOf<DetailSheet?>(null) }
+    // lines being edited stay open when Android closes the app meanwhile: many compare them with a page in their browser. Every other sheet is opened again quickly
+    var sheet by rememberSaveable(stateSaver = Saver<DetailSheet?, String>({ it?.takeIf { s -> s == DetailSheet.INGREDIENTS || s == DetailSheet.DIRECTIONS }?.name }, { DetailSheet.valueOf(it) })) { mutableStateOf<DetailSheet?>(null) }
     val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { vm.setPhoto(it) } ?: snack.showSnackbar("That photo couldn’t be used.") } }, { scope.launch { snack.showSnackbar(it) } })
 
     val r = recipe
@@ -125,8 +127,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
         // one unfinished repair per recipe: reopen it rather than start a second copy
         val existing = c.drafts.all().firstOrNull { it.recipeId == r.id }; val now = c.clock()
         val draft = existing ?: com.mundymorning.touchrecipe.core.rescue.RescueDraft(recipe = r, recipeId = r.id, helpNotes = original?.helpNotes.orEmpty(),
-            source = original?.source?.takeIf { !it.isEmpty } ?: OriginalSource(if (r.rawSource.isNullOrBlank()) SourceKind.NONE else SourceKind.TEXT, r.sourceUrl, emptyList(), r.rawSource.orEmpty(), now),
-            createdAt = now, updatedAt = now).also { c.drafts.save(it) }
+            source = com.mundymorning.touchrecipe.core.rescue.Rescue.sourceOf(r, original, now), createdAt = now, updatedAt = now).also { c.drafts.save(it) }
         nav.navigate(Routes.rescue(draft.id))
     }
     val bodyStyle = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink)
@@ -286,7 +287,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
         DetailSheet.PHOTO -> PaperSheet("Recipe photo", close) {
             SheetAction(Glyph.Picture, "Choose from gallery", { close(); pickers.gallery() })
             SheetAction(Glyph.Camera, "Take a photo", { close(); pickers.camera() })
-            if (r.photo != null) SheetAction(Glyph.Trash, "Remove photo", { val was = r.photo; close(); vm.setPhoto(null); scope.launch { snack.undoable("Photo removed") { vm.setPhoto(was) } } })
+            if (r.photo != null) SheetAction(Glyph.Trash, "Remove photo", { val was = r.photo; close(); vm.setPhoto(null); lasting.launch { snack.undoable("Photo removed") { c.repo.editRecipe(r.id) { it.copy(photo = was) } } } })
         }
         DetailSheet.MENU -> PaperSheet(r.title.ifBlank { "Recipe" }, close) {
             // what is done most often lies side by side at the top; with very large letters it joins the list

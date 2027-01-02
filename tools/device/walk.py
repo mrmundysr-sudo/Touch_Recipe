@@ -93,6 +93,13 @@ class Walk(Phone):
             self.shot(name + "-twice"); self.tap("Save as new"); self.wait("#ingredient-list", seconds=40)
         self.shot(name + "-saved")
 
+    def made_room(self):
+        """Android closes the app to make room for another one, as it does on phones short of memory. What was open on its pages must come back with it."""
+        was = sh(f"pidof {self.p}").strip(); end = time.time() + 20 * SLOW; assert was, "the app was not running"
+        while sh(f"pidof {self.p}").strip() == was:
+            assert time.time() < end, "Android did not close the app"
+            sh(f"am kill {self.p}"); time.sleep(0.8 * SLOW)
+
     def whole_page(self, tries=14):
         """Every word of a page, from its top to its end."""
         said, still = [], 0
@@ -292,10 +299,39 @@ def groceries(w, a):
 
 @area
 def bringing_in(w, a):
+    def send(words):
+        """Another app shares words, whatever the app is showing right now."""
+        said = sh("am start -a android.intent.action.SEND -t text/plain -n %s/com.mundymorning.touchrecipe.ShareImport --es android.intent.extra.TEXT '%s'" % (w.p, words)); assert "Error" not in said and "Exception" not in said, said[-400:]
+
     def shared():
-        w.home()
-        sh("am start -a android.intent.action.SEND -t text/plain -n %s/com.mundymorning.touchrecipe.ShareImport --es android.intent.extra.TEXT '%s'" % (w.p, "Skillet Peach Crisp\nServes 6\nIngredients\n6 ripe peaches\n1/2 cup brown sugar\n1 cup rolled oats\n1/3 cup flour\n1/2 cup butter\nDirections\n1. Heat the oven to 375 F.\n2. Slice the peaches into a skillet.\n3. Rub the rest into crumbs, scatter over and bake for 35 minutes."))
+        w.home(); send("Skillet Peach Crisp\nServes 6\nIngredients\n6 ripe peaches\n1/2 cup brown sugar\n1 cup rolled oats\n1/3 cup flour\n1/2 cup butter\nDirections\n1. Heat the oven to 375 F.\n2. Slice the peaches into a skillet.\n3. Rub the rest into crumbs, scatter over and bake for 35 minutes.")
         w.read_and_save("import"); assert w.sees("~Skillet Peach Crisp")
+
+    def kept(count, *titles):
+        """Looks at what waits with the unfinished recipes, and clears it away again."""
+        w.hub("new_recipe", "#waiting-bar"); said = w.inside("#waiting-bar"); w.tap("#waiting-bar"); w.wait("#unfinished-list"); time.sleep(0.6 * SLOW); w.shot("import-kept"); page = w.whole_page(); w.up(); w.up()
+        there = len(w.find("#unfinished:*")); missing = [t for t in titles if t not in page]; assert there == count and not missing, f"{there} recipes wait instead of {count}, missing: {missing}; {page[:500]}"
+        for _ in range(count):
+            w.tap("Delete this unfinished recipe"); w.tap("Delete"); time.sleep(1 * SLOW)
+        w.wait("#unfinished-empty"); return said
+
+    def meanwhile():
+        """While its words are being picked, Android closes the app; then a second recipe is shared, and while its words are being picked a third. The newest opens every time, and the two before it wait."""
+        w.home(); send("Porch Lemonade\nIngredients\n6 lemons\n1 cup sugar\nDirections\n1. Squeeze the lemons.\n2. Stir in the sugar."); w.wait("#markup-done", seconds=60); time.sleep(1 * SLOW)
+        w.key(3); time.sleep(2 * SLOW); w.made_room(); w.start(); seen = w.wait("#result-continue", "#art:new_recipe", seconds=60)
+        if seen == "#art:new_recipe":
+            w.tap(seen); w.wait("#result-continue")
+        w.shot("picking-after-kill"); assert w.sees("~Porch Lemonade"), "what was read is gone"
+        send("Fried Rice\nIngredients\n1 cup rice\n2 eggs\nDirections\n1. Cook the rice.\n2. Fry it with the eggs."); w.wait("~“Porch Lemonade” is kept under Unfinished recipes", seconds=40); w.wait("#markup-done", seconds=60); time.sleep(4.5 * SLOW)
+        send("Skillet Corn\nIngredients\n4 ears corn\n2 tbsp butter\nDirections\n1. Cut the corn off the cob.\n2. Fry it in the butter."); w.wait("~“Fried Rice” is kept under Unfinished recipes", seconds=40); w.shot("picking-shared"); time.sleep(4.5 * SLOW)
+        w.read_and_save("import-third"); assert w.sees("~Skillet Corn"), "another recipe than the one shared last was saved"; return kept(2, "Porch Lemonade", "Fried Rice")
+
+    def typed():
+        """Words in the sheet for pasting, and lines being edited on a recipe, while Android closes the app for another one."""
+        w.hub("new_recipe", "#art:text"); w.tap("#art:text"); w.wait("#text-field"); w.reach("#text-field"); w.tap("#text-field"); w.write("Grandma Rose and her biscuits"); w.hide_keyboard()
+        w.key(3); time.sleep(2 * SLOW); w.made_room(); w.start(); w.wait("#text-field", seconds=60); time.sleep(0.8 * SLOW); w.shot("paste-after-kill"); assert w.sees("~Grandma Rose and her biscuits"), "the words are gone"
+        w.recipe(); w.reach("#edit-ingredients"); w.tap("#edit-ingredients"); w.wait("#editor-rows"); w.tap("Add line"); time.sleep(0.6 * SLOW); w.write("1 bay leaf for luck"); w.hide_keyboard()
+        w.key(3); time.sleep(2 * SLOW); w.made_room(); w.start(); w.wait("#editor-rows", seconds=60); w.reach("~1 bay leaf for luck"); w.shot("lines-after-kill"); w.tap("Cancel"); w.wait("Save your changes?"); w.tap("Discard"); w.wait("#detail-more")
 
     def web():
         """A page with a recipe in it (one written for these tests), by its web address: title, amounts, steps and photo arrive without any help."""
@@ -329,10 +365,22 @@ def bringing_in(w, a):
             w.reach("Discard"); w.tap("Discard"); time.sleep(0.8 * SLOW)
         return f"{said}, then {seen}"
 
+    def elsewhere():
+        """Words are picked in the app's browser, and then something is shared from another app. What was picked waits with the unfinished recipes, and the browser does not come back."""
+        w.address("https://en.wikibooks.org/wiki/Cookbook:Chocolate_Chip_Cookies", copied=True)
+        if w.wait("#browser-done", "#result-continue", "#markup-done", seconds=60) != "#browser-done":
+            return "no picking needed"
+        w.wait("Techniques", "Equipment", seconds=60); time.sleep(4 * SLOW)
+        for y in (0.42, 0.5, 0.58, 0.66):
+            w.swipe(w.w * 0.06, w.h * y, w.w * 0.8, w.h * y, 700)
+        time.sleep(1 * SLOW); said = w.inside("#browser-done"); assert re.search(r"[0-9]", said), f"nothing is picked: {said}"
+        send("Skillet Corn\nIngredients\n4 ears corn\n2 tbsp butter\nDirections\n1. Cut the corn off the cob.\n2. Fry it in the butter."); w.wait("~is kept under Unfinished recipes", seconds=40); told = w.text_of("~is kept under Unfinished recipes"); w.wait("#markup-done", seconds=60); w.shot("browser-shared")
+        assert not w.sees("#browser-address"), "the browser came back over what was shared"; w.tap("#markup-back"); w.tap("Leave"); w.wait("#art:url"); kept(1); return f"{said}; {told}"
+
     def by_hand():
         w.hub("new_recipe", "#art:text"); w.tap("#art:text"); w.wait("#write-blank"); w.shot("import-write"); w.tap("#write-blank"); w.wait("#title-field"); w.tap("#title-field"); w.write("Midnight Toast"); w.hide_keyboard(); w.reach("#ing-rows:row:0"); w.tap("#ing-rows:row:0"); w.write("2 slices bread\nbutter"); w.hide_keyboard(); w.shot("write")
         rows = " ".join(n.words for n in w.nodes()); assert "butter" in rows, rows[:300]
-        w.key(3); time.sleep(2 * SLOW); sh(f"am kill {w.p}"); w.start(); w.wait("#art:rolodex", "#title-field", seconds=60); w.shot("write-after-kill")
+        w.key(3); time.sleep(2 * SLOW); w.made_room(); w.start(); w.wait("#art:rolodex", "#title-field", seconds=60); w.shot("write-after-kill")
         if not w.sees("#title-field"):
             w.home(); w.tap("#art:new_recipe"); w.wait("#art:url")
         seen = w.wait("#waiting-bar", "#title-field", "~Midnight Toast"); 
@@ -343,7 +391,44 @@ def bringing_in(w, a):
     w.step("A recipe shared from another app", shared)
     w.step("A recipe from the internet, by its web address", web)
     w.step("Words picked from a page in the app's browser", picked)
+    w.step("Something is shared while words are being picked in that browser", elsewhere)
+    w.step("Something is shared while the words of another recipe are being picked", meanwhile)
     w.step("Writing one by hand, interrupted", by_hand)
+    w.step("Android closes the app over words and lines that are not saved yet", typed)
+
+
+@area
+def camera(w, a):
+    """A handwritten card with its back, photographed with the camera app of the virtual phone. That shows a test picture and no card; what is tried is the way there and back,
+    and that the first photo arrives although Android closes the app while the camera is open, as it does on phones short of memory."""
+    def photo(away=False):
+        """The camera app asks a few things when it is opened for the first time; then the shutter, and the tick under the picture."""
+        end = time.time() + 120 * SLOW; done = False
+        while time.time() < end:
+            seen = w.sees("#com.android.camera2:id/done_button", "Done", "While using the app", "WHILE USING THE APP", "Allow", "ALLOW", "No thanks", "NO THANKS", "Don’t allow", "Next", "NEXT", "Got it", "GOT IT", "#com.android.camera2:id/shutter_button", "Shutter")
+            if seen in ("#com.android.camera2:id/done_button", "Done"):
+                w.shot("camera-taken"); w.tap(seen); return
+            if seen in ("#com.android.camera2:id/shutter_button", "Shutter"):
+                if not done:
+                    time.sleep(2 * SLOW); w.shot("camera-open")
+                    if away:
+                        w.made_room()
+                w.tap(seen); done = True; time.sleep(2.5 * SLOW)
+            elif seen:
+                w.shot("camera-asks"); w.tap(seen); time.sleep(0.8 * SLOW)
+            else:
+                time.sleep(0.5 * SLOW)
+        w.shot("missing"); raise AssertionError("the camera app did not take a picture; there is: " + "; ".join(n.words[:40] for n in w.nodes() if n.words)[:700])
+
+    def card():
+        if "No activity found" in sh("cmd package resolve-activity --brief -a android.media.action.IMAGE_CAPTURE"):
+            return "this virtual phone has no camera app"
+        w.hub("new_recipe", "#art:scan"); w.tap("#art:scan"); w.wait("#scan-hand"); w.tap("#scan-hand"); time.sleep(0.6 * SLOW); w.tap("#scan-camera"); photo(away=True)
+        w.wait("Got the card", seconds=60); w.shot("camera-first"); w.tap("#camera-add"); photo(); w.wait("2 pages taken", seconds=60); w.shot("camera-both"); w.tap("#camera-read")
+        w.wait("#title-field", seconds=60); w.shot("camera-typing"); w.reach("#title-field"); w.tap("#title-field"); w.write("Roses Biscuits"); w.hide_keyboard(); w.reach("#ing-rows:row:0"); w.tap("#ing-rows:row:0"); w.write("2 cups flour"); w.hide_keyboard()
+        w.tap("#art:save"); w.wait("#ingredient-list", seconds=40); w.reach("#view-original", tries=34); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("camera-original"); page = " ".join(n.words for n in w.nodes()); assert "1 of 2" in page, page[:500]
+        return "both sides of the card are kept with the recipe, and the first photo arrived although the app was closed while the camera was open"
+    w.step("A handwritten card and its back, with the phone's camera", card)
 
 
 @area
@@ -638,7 +723,7 @@ def android_backup(w, a):
 def main():
     p = argparse.ArgumentParser(); p.add_argument("--anna", default="from-anna.touchrecipe"); p.add_argument("--apk", default="built/app-preview.apk"); p.add_argument("package"); p.add_argument("shots"); p.add_argument("areas", nargs="*"); p.add_argument("--kitchen", default="kitchen.touchrecipe"); p.add_argument("--fresh", action="store_true"); p.add_argument("--prefix", default="")
     a = p.parse_args(); w = Walk(a.package, a.shots, a.prefix); adb("logcat", "-b", "crash", "-c"); began = time.time()
-    for name in a.areas or [x for x in AREAS if x not in ("restart", "android_backup", "bell", "websites")]:                   # those two change the phone, so they are only done when asked for
+    for name in a.areas or [x for x in AREAS if x not in ("restart", "android_backup", "bell", "websites", "camera")]:         # they change the phone, or need something outside the app, so they are only done when asked for
         print(f"-- {name.replace('_', ' ')}", flush=True)
         AREAS[name](w, a)
         try:

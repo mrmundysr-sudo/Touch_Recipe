@@ -22,7 +22,7 @@ export function askText({ title, hint = '', initial = '', multiline = false, ok 
 
 export function rescueScreen(params, ctx, nav) {
   const drafts = ctx.drafts;
-  let st = null, tab = 'recipe', alive = true, saveTimer = null, originalLines = [], urls = {};
+  let st = null, tab = 'recipe', alive = true, saveTimer = null, told = false, originalLines = [], urls = {};
   const page = ScrollPage({ title: 'Recipe Rescue', testid: 'rescue', slot: 'page_15', onBack: () => leave() });
   const undoBtn = iconBtn('Undo', glyph('Undo', 22), () => apply(R.undo(st)), ''); const redoBtn = iconBtn('Redo', h('span', { style: 'transform:scaleX(-1);display:inline-flex' }, glyph('Undo', 22)), () => apply(R.redo(st)), '');
   undoBtn.dataset.testid = 'rescue-undo'; redoBtn.dataset.testid = 'rescue-redo';
@@ -30,12 +30,22 @@ export function rescueScreen(params, ctx, nav) {
 
   const apply = (next) => { st = next; schedule(); render(); };
   const schedule = () => { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 400); };
+  /** -> false when it could not be kept: the phone is full. That is said once. */
   const flush = async () => {
-    clearTimeout(saveTimer); saveTimer = null; if (!st || st.draft.recipeId) return;
-    const { createdAt, updatedAt } = await drafts.save(st.draft);
-    st = { ...st, draft: { ...st.draft, createdAt, updatedAt } };   // only the times: what was typed while it was being written stays
+    clearTimeout(saveTimer); saveTimer = null; if (!st || st.draft.recipeId) return true;
+    try {
+      const { createdAt, updatedAt } = await drafts.save(st.draft);
+      st = { ...st, draft: { ...st.draft, createdAt, updatedAt } }; return true;   // only the times: what was typed while it was being written stays
+    } catch (e) {
+      console.warn('The unfinished recipe could not be kept', e);
+      if (!told && alive) { told = true; say('What you change can’t be kept as you go right now. The phone may be full. Please save the recipe soon.', { ms: 7000 }); }
+      return false;
+    }
   };
-  const leave = async () => { await flush(); nav.backOr(Routes.HUB); };
+  const leave = async () => {
+    if (await flush()) return nav.backOr(Routes.HUB);
+    dialog({ title: 'This can’t be kept right now', text: 'The phone may be full, so what you changed last is only on this page. You can save the recipe, or make some room on the phone first.', confirm: 'Leave anyway', destructive: true, cancel: 'Stay here', onConfirm: () => nav.backOr(Routes.HUB) });
+  };
 
   const recipe = () => st.draft.recipe;
   const hasImg = () => R.allFiles(st.draft.source).length > 0;

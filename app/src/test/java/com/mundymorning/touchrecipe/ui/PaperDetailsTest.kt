@@ -145,6 +145,15 @@ class PaperDetailsTest {
         rule.waitUntil(10000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); runBlocking { c.repo.getRecipe("r1") }!!.ingredients[0].text == "2 lb rigatoni" }; assertEquals(5, runBlocking { c.repo.getRecipe("r1") }!!.ingredients.size)
     }
 
+    /** Many compare the lines with a page in their browser, and a browser can take all the memory of a small phone. */
+    @Test fun linesBeingEditedAreStillThereAfterAndroidClosedTheApp() {
+        c = testContainer(ctx, clock = clock); runBlocking { c.repo.saveRecipe(sampleRecipe()) }; val app = androidx.compose.ui.test.junit4.StateRestorationTester(rule); app.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub")
+        open(); rule.onNodeWithTag("ingredient-list").performScrollToNode(hasTestTag("edit-ingredients")); rule.clickTag("edit-ingredients"); rule.waitTag("editor-rows")
+        rule.onNode(hasSetTextAction() and hasText("1 lb spaghetti")).performTextReplacement("2 lb rigatoni"); rule.waitForIdle(); app.emulateSavedInstanceStateRestore(); rule.waitTag("editor-rows")
+        rule.onNode(hasSetTextAction() and hasText("2 lb rigatoni")).assertExists(); assertEquals("nothing is saved by itself", "1 lb spaghetti", runBlocking { c.repo.getRecipe("r1") }!!.ingredients[0].text)
+        rule.onAllNodesWithText("Save").onLast().performClick(); rule.waitUntil(10000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); runBlocking { c.repo.getRecipe("r1") }!!.ingredients[0].text == "2 lb rigatoni" }; assertEquals(5, runBlocking { c.repo.getRecipe("r1") }!!.ingredients.size)
+    }
+
     @Test fun theTimerFollowsTheTimeWrittenInAStep() {
         val r = sampleRecipe().let { it.copy(directions = it.directions.mapIndexed { i, d -> if (i == 1) d.copy(timerSeconds = 777, image = "sauce.jpg") else d }) }
         fun edited(f: (EditRow) -> EditRow) = r.withDirectionRows(r.directionRows().map(f)).directions

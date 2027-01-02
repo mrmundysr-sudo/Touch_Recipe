@@ -151,6 +151,9 @@ class MarkupViewModel(private val c: AppContainer, val draft: ImportDraft, priva
     /** The category the picker shows for [boxId] now (its own, or the one the person last picked for it). */
     fun categoryOfBox(boxId: String): String = (actions.lastOrNull { it is MAction.Cat && it.boxId == boxId } as? MAction.Cat)?.cat ?: (actions.firstOrNull { it is MAction.Box && it.id == boxId } as? MAction.Box)?.cat ?: "title"
 
+    /** What this page holds right now, for when something else takes its place: the recipe made of the words as they are picked, or the automatic reading as long as nothing was changed. */
+    fun asItIs(): ImportDraft = (state.value as? MarkupState.Ready)?.takeIf { actions.isNotEmpty() }?.let { finish(Markup.resolve(it.doc, actions, 1000f)) } ?: draft
+
     /** The draft made from the words the person kept: the same parser as every import, with the original kept. */
     fun finish(res: Resolved): ImportDraft? {
         val text = Markup.linesToText(Markup.assembleLines(res)); if (text.isBlank()) return null
@@ -203,6 +206,9 @@ fun MarkupScreen(c: AppContainer, nav: NavController) {
     val st = vm.state.value
     var leave by remember { mutableStateOf(false) }
     fun useAutomatic() { c.importSession.draft.value = d; c.markup.request.value = null; nav.popBackStack() }
+    // something else arrives from another app: this page makes room for it, and what it holds so far waits like every recipe that was brought in
+    val share by c.pendingShare.collectAsState()
+    LaunchedEffect(share) { if (share != null && c.markup.request.value === d) { c.importSession.draft.value = vm.asItIs(); c.markup.request.value = null; nav.popBackStack() } }
     // the tools keep one size however large the phone's text setting is: this is a drawing surface, not a page of reading
     CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density, 1f)) {
         Box(Modifier.fillMaxSize().paper(paperNow.page).statusBarsPadding().navigationBarsPadding()) {

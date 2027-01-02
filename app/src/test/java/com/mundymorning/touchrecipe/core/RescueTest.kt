@@ -143,4 +143,49 @@ class RescueTest {
         val t = Rescue.pageText("<html><body><nav><li>Home</li></nav><h1>Stew</h1><ul><li><span>2</span><span>cups</span> stock</li><li>1 onion</li></ul><p>Brown the meat.</p><script>x()</script></body></html>")
         assertEquals(listOf("Stew", "2 cups stock", "1 onion", "Brown the meat."), t.lines())
     }
+
+    // ---- recipes that are in the collection already ----
+    private val saved = imported.copy(id = "r1", createdAt = 5, updatedAt = 9, categoryIds = listOf("b_bread"), sourceName = "The tin box", family = FamilyStory(from = "Grandma Rose", story = "Every Sunday."))
+
+    @Test fun onlyWhatTheCollectionHasTooCountsAsNothingNew() {
+        val looked = RescueDraft(recipe = saved, recipeId = "r1", createdAt = 100, updatedAt = 100)
+        assertTrue(looked.holdsNothingNew(saved)); assertFalse("put aside on purpose, or changed", looked.copy(updatedAt = 101).holdsNothingNew(saved))
+        assertFalse("the recipe is gone", looked.holdsNothingNew(null)); assertFalse("a new one", looked.copy(recipeId = null).holdsNothingNew(saved))
+        // an edit that was put aside in the editor has two equal times as well
+        assertFalse(looked.copy(id = "open-r1", recipe = saved.copy(title = "Grandma's Biscuits")).holdsNothingNew(saved)); assertFalse("only another group", looked.copy(recipe = saved.copy(categoryIds = emptyList())).holdsNothingNew(saved))
+    }
+
+    @Test fun aRepairGoesOntoTheRecipeAsItIsNow() {
+        // the repair was put aside; then the recipe got a heart, stars, a memory, another group and a tick
+        val now = saved.copy(favorite = true, rating = 5, updatedAt = 50, categoryIds = listOf("b_bread", "mine"), ingredients = saved.ingredients.map { it.copy(checked = it.id == "i1") },
+            family = saved.family!!.copy(from = "Grandma Rose Miller", memories = listOf(Memory("m1", "2026-12-25", "Snow outside."))))
+        val work = Rescue.removeSelected(Rescue.toggle(Rescue.setTitle(state(saved), "Grandma's Biscuits"), "i2")).recipe
+        val r = Rescue.onto(now, work, false)
+        assertEquals("Grandma's Biscuits", r.title); assertEquals(listOf("i1" to true, "i3" to false), r.ingredients.map { it.id to it.checked })
+        assertEquals("everything the page does not show is as it was", now, r.copy(title = now.title, ingredients = now.ingredients))
+        // put aside in the editor: whom it is from, the source and the groups were written there, and the memory still stays
+        val edit = Rescue.onto(now, saved.copy(title = "Biscuits", cuisine = "Southern", sourceName = "Her own book", categoryIds = listOf("b_dinner"), family = saved.family!!.copy(from = "Rose")), true)
+        assertEquals(listOf("Biscuits", "Southern", "Her own book", "Rose", "Every Sunday."), listOf(edit.title, edit.cuisine, edit.sourceName, edit.family!!.from, edit.family!!.story)); assertEquals(listOf("b_dinner"), edit.categoryIds)
+        assertEquals(now.family!!.memories, edit.family!!.memories); assertEquals(true to 5, edit.favorite to edit.rating)
+        assertNull("nobody is named any more, and there is no story", Rescue.onto(now.copy(family = null), saved.copy(family = null), true).family)
+    }
+
+    @Test fun theOriginalKeepsWhatCameToItWhileTheRepairWaited() {
+        val card = OriginalSource(SourceKind.IMAGE, files = listOf("front.jpg"), text = "2 cups flour"); val note = HelpNote("h1", "recipe", "Is this butter?")
+        fun kept(s: OriginalSource, vararg n: HelpNote) = RecipeOriginal("r1", s, n.toList())
+        // put aside in the editor: the draft has no original, the recipe has one
+        val edit = Rescue.withOriginal(RescueDraft(id = "open-r1", recipe = saved, recipeId = "r1"), kept(card, note), 7); assertTrue(edit.fromEditor); assertEquals(card, edit.source); assertEquals(listOf(note), edit.helpNotes)
+        val asked = edit.copy(helpNotes = edit.helpNotes + HelpNote("h2", "recipe", "How hot?")); assertEquals("a question does not cut off the card", card, Rescue.originalOf(asked, kept(card, note)).first)
+        assertEquals(card, Rescue.originalOf(asked.copy(source = OriginalSource()), kept(card, note)).first)
+        // the recipe has no original, but the text it was read from
+        assertEquals(SourceKind.TEXT to "2 cups flour", Rescue.withOriginal(edit.copy(source = OriginalSource(), recipe = saved.copy(rawSource = "2 cups flour")), null, 7).source.let { it.kind to it.text })
+        // the back of the card was added on the recipe's own page, and a question answered there, while the front was straightened here
+        val work = RescueDraft(recipe = saved, recipeId = "r1", source = card.copy(cleaned = listOf("straight.jpg"), text = "2 cups flour, sifted"), helpNotes = listOf(note))
+        val (source, notes) = Rescue.originalOf(work, kept(card.copy(files = listOf("front.jpg", "back.jpg"), cleaned = listOf("", "back2.jpg")), note.copy(resolved = true)))
+        assertEquals(listOf("front.jpg", "back.jpg"), source.files); assertEquals(listOf("straight.jpg", "back2.jpg"), source.cleaned); assertEquals("2 cups flour, sifted", source.text); assertTrue(notes.single().resolved)
+        // a card was added to a recipe that only had its text
+        assertEquals(card, Rescue.originalOf(work.copy(source = OriginalSource(SourceKind.TEXT, text = "2 cups flour")), kept(card)).first)
+        // nothing new: what was worked on is what stays
+        assertEquals(work.source to work.helpNotes, Rescue.originalOf(work, kept(card, note))); assertEquals(work.source to work.helpNotes, Rescue.originalOf(work, null))
+    }
 }

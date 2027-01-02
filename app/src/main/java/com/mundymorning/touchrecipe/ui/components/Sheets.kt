@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,7 +31,7 @@ class PhotoPickers(val gallery: () -> Unit, val camera: () -> Unit)
 fun rememberPhotoPickers(onPicked: (Uri) -> Unit, onError: (String) -> Unit = {}): PhotoPickers {
     val context = LocalContext.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(onPicked) }
-    var pending by remember { mutableStateOf<Uri?>(null) }
+    var pending by rememberSaveable { mutableStateOf<Uri?>(null) }   // phones short of memory close the app while the camera is open; the photo still finds its way
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pending?.let(onPicked) }
     val allowed = rememberCameraPermission(onError)
     return remember {
@@ -52,7 +54,7 @@ fun rememberPhotoPickers(onPicked: (Uri) -> Unit, onError: (String) -> Unit = {}
 fun rememberPageImagePickers(onGallery: (List<Uri>) -> Unit, onCamera: (Uri) -> Unit, onError: (String) -> Unit = {}): PhotoPickers {
     val context = LocalContext.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PAGES)) { if (it.isNotEmpty()) onGallery(it) }
-    var pending by remember { mutableStateOf<Uri?>(null) }
+    var pending by rememberSaveable { mutableStateOf<Uri?>(null) }   // phones short of memory close the app while the camera is open; the photo still finds its way
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pending?.let(onCamera) }
     val allowed = rememberCameraPermission(onError)
     return remember {
@@ -104,6 +106,9 @@ fun openLink(context: Context, url: String): Boolean = try {
     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
 } catch (e: Exception) { false }
 
+/** Lines as they stand while they are edited: still there after Android closed the app meanwhile, to make room for another one. */
+private val linesSaver = listSaver<List<EditRow>, String>({ l -> l.flatMap { listOf(it.id, if (it.header) "header" else "", it.text) } }, { it.chunked(3) { (id, header, text) -> EditRow(id, text, header.isNotEmpty()) } })
+
 /** Full-height editor for ingredient/direction lists: add, edit, delete with undo, reorder, auto-renumber. Closing it with changes asks first. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,7 +117,7 @@ fun RowsEditorSheet(
     note: String? = null, onSave: (List<EditRow>) -> Unit, onDismiss: () -> Unit,
 ) {
     val start = remember { initial.ifEmpty { listOf(EditRow(newId(), "")) } }
-    var rows by remember { mutableStateOf(start) }
+    var rows by rememberSaveable(stateSaver = linesSaver) { mutableStateOf(start) }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showErrors by remember { mutableStateOf(false) }

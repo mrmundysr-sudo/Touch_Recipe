@@ -74,11 +74,15 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     val ready = MutableStateFlow(false)
     val saved = MutableStateFlow<String?>(null)
     val failed = MutableStateFlow(false)
+    /** What has to be said about keeping the words on this page: the phone is full. */
+    val trouble = MutableStateFlow<String?>(null)
+    private var told = false
     /** The recipe this began as. Everything the page does not show (its story, step pictures, ticks, rating) stays as it is there. */
     private var base = Recipe()
     var source = OriginalSource(); private set
     /** The recipe is saved, discarded or handed on: nothing may write it to the phone as unfinished any more. */
     private var closed = false
+    private var gone = false
     /** From the tap on Save until the recipe is stored. */
     var saving = false; private set
     private val typed = MutableStateFlow(0)
@@ -93,7 +97,8 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
         val arrived = if (editId == null) c.importSession.draft.value else null
         // the app can be closed while an import is being looked over: then both are here, and what was corrected counts
         val back = open.takeIf { arrived == null || it?.isOf(arrived) == true }
-        if (back == null) c.editor.setAside()   // something else was still being written: it moves to the unfinished recipes
+        // something else was still being written: it moves to the unfinished recipes
+        if (back == null && !c.editor.setAside()) trouble.value = "The recipe you were writing before could not be put aside, so it is still open. The phone may be full."
         val s = when {
             back != null -> { base = editId?.let { c.repo.getRecipe(it) } ?: back.recipe; source = back.source; read(back.recipe).copy(sourceText = back.sourceText, candidates = back.imageCandidates, warnings = arrived?.warnings.orEmpty(), confidence = arrived?.confidence, dirty = true, restored = true) }
             arrived != null -> { base = arrived.recipe.copy(photo = c.importSession.photoFile ?: arrived.recipe.photo); source = arrived.source; read(base).copy(warnings = arrived.warnings, confidence = arrived.confidence, candidates = arrived.imageCandidates, dirty = true) }
@@ -126,8 +131,13 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
     fun showErrors() { state.value = state.value.copy(showErrors = true) }
     fun seenRestored() { state.value = state.value.copy(restored = false) }
     private fun snapshot() = state.value.let { OpenEdit(editId, it.into(base, blankLines = true), it.sourceText, source, it.candidates, c.clock()) }
-    fun flush() { if (!closed && state.value.dirty) c.editor.save(snapshot()) }
-    override fun onCleared() { flush() }
+    /** Writes the page to the phone. False when it could not be kept; that is said once. */
+    fun flush(): Boolean {
+        if (closed || !state.value.dirty || c.editor.save(snapshot())) return true
+        if (!told) { told = true; trouble.value = "What you write can’t be kept as you go right now. The phone may be full. Please save the recipe soon." }
+        return false
+    }
+    override fun onCleared() { flush(); gone = true }
 
     fun problems(s: ReviewState = state.value): List<String> = buildList {
         if (s.title.isBlank()) add("Add a title.")
@@ -149,15 +159,18 @@ class ReviewViewModel(private val c: AppContainer, private val editId: String?) 
                 c.repo.saveRecipe(r)
             }
         }.getOrNull()
-        if (kept == null) { saving = false; closed = false; failed.value = true; flush(); return@launch }
+        if (kept == null) { saving = false; closed = false; told = true; failed.value = true; flush(); return@launch }
         c.editor.clear(); c.importSession.clear(); saved.value = kept.id
     }
 
-    /** Leaves it with the unfinished recipes (or, for a saved recipe, ready to go on with when it is edited next). */
-    fun keepForLater() { flush(); closed = true; c.importSession.clear() }
+    /** Leaves it with the unfinished recipes (or, for a saved recipe, ready to go on with when it is edited next). False when it could not be written; then it is still here. */
+    fun keepForLater(): Boolean { told = true; if (!flush()) return false; closed = true; if (editId == null) c.importSession.clear(); return true }
     /** What was thrown away, so it can be brought back. */
     fun discard(): OpenEdit { val was = snapshot(); closed = true; c.editor.clear(); if (editId == null) c.importSession.clear(); return was }
-    fun startOver() = viewModelScope.launch { c.editor.clear(); load(null) }
+    /** Back to how it was before anything was typed. [then] gets what was written, so that it can be had once more. */
+    fun startOver(then: (OpenEdit) -> Unit = {}) = viewModelScope.launch { val was = snapshot(); c.editor.clear(); load(null); then(was) }
+    /** What was written before "Start over" is on the page again. False when the page has been left since. */
+    fun takeBack(was: OpenEdit): Boolean { if (closed || gone) return false; viewModelScope.launch { c.editor.clear(); c.editor.save(was); load(was) }; return true }
 
     /** Goes on in Recipe Rescue with everything corrected here. Nothing joins the collection until it is saved there. */
     fun toRescue(): String? {
@@ -196,6 +209,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     val ready by vm.ready.collectAsState()
     val saved by vm.saved.collectAsState()
     val failed by vm.failed.collectAsState()
+    val trouble by vm.trouble.collectAsState()
     val cats by remember { c.repo.categories() }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope(); val lasting = rememberLastingScope(); val snack = LocalSnack.current; val p = paperNow
     var asking by remember { mutableStateOf(false) }
@@ -206,19 +220,21 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     var family by remember { mutableStateOf(false) }
     var newRow by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState(); var detailsAt by remember { mutableFloatStateOf(0f) }
-    val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { f -> vm.edit { it.copy(photo = f) } } ?: snack.showSnackbar("That photo couldn’t be used.") } }, { scope.launch { snack.showSnackbar(it) } })
+    val pickers = rememberPhotoPickers({ uri -> scope.launch { c.photos.saveFromUri(uri)?.let { f -> vm.ready.first { it }; vm.edit { it.copy(photo = f) } } ?: snack.showSnackbar("That photo couldn’t be used.") } }, { scope.launch { snack.showSnackbar(it) } })
 
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) { val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) vm.flush() }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     LaunchedEffect(saved) {
         val id = saved ?: return@LaunchedEffect
         nav.navigate(Routes.detail(id)) { popUpTo(Routes.HUB) }   // never make the user wait for the toast
-        launch { snack.say(if (editId != null) "Saved" else "Saved to your collection") }
+        lasting.launch { snack.say(if (editId != null) "Saved" else "Saved to your collection") }
     }
-    LaunchedEffect(failed) { if (failed) { vm.failed.value = false; snack.say("It couldn’t be saved. The phone may be full. What you wrote is still here.") } }
+    LaunchedEffect(failed) { if (failed) { vm.failed.value = false; lasting.launch { snack.say("It couldn’t be saved. The phone may be full. What you wrote is still here.") } } }
+    LaunchedEffect(trouble) { trouble?.let { vm.trouble.value = null; lasting.launch { snack.say(it) } } }
     LaunchedEffect(ready) { if (ready && !s.restored && s.confidence != null && s.confidence != Confidence.HIGH) snack.showSnackbar("Some parts were guessed. Look for the marks that say what to check.") }
 
     fun leave() { if (s.dirty && saved == null) asking = true else nav.popBackStack() }
+    fun reopen(was: com.mundymorning.touchrecipe.data.OpenEdit) { c.editor.setAside(); c.editor.save(was); nav.navigate(Routes.review(editId)) }
     BackHandler { leave() }
     fun warn(vararg fields: String) = s.warnings.filter { it.field in fields && (it.severity != Severity.INFO || it.field in listOf("photo", "servings", "times", "source")) }.map { it.message }
     fun trySave() {
@@ -256,7 +272,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(bottom = 28.dp).testTag("review-scroll"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (s.restored) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.sage).padding(start = 14.dp, end = 4.dp).testTag("restored"), verticalAlignment = Alignment.CenterVertically) {
                     Text("Here is what you were writing. Nothing was lost.", Modifier.weight(1f).padding(vertical = 10.dp), color = p.heading, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-                    InkLink("Start over", { vm.startOver() }, Modifier.testTag("start-over"))
+                    InkLink("Start over", { vm.startOver { was -> lasting.launch { snack.undoable("Started over") { if (!vm.takeBack(was)) reopen(was) } } } }, Modifier.testTag("start-over"))
                     IconButtonBox("Hide this message", Glyph.Close, p.heading, iconSize = 18.dp) { vm.seenRestored() }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -336,10 +352,11 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     }
     if (asking) {
         fun away() { asking = false; nav.popBackStack() }
-        fun discard() { val was = vm.discard(); away(); lasting.launch { snack.undoable("Discarded") { c.editor.setAside(); c.editor.save(was); nav.navigate(Routes.review(editId)) } } }
+        fun discard() { val was = vm.discard(); away(); lasting.launch { snack.undoable("Discarded") { reopen(was) } } }
+        fun keep() { if (vm.keepForLater()) { away(); lasting.launch { snack.say("Kept for later") } } else { asking = false; scope.launch { snack.say("It couldn’t be kept for later. The phone may be full. What you wrote is still here.") } } }
         AlertDialog({ asking = false }, title = { Text(if (editId != null) "Save your changes?" else "Leave without saving?") },
             text = { Text(if (editId != null) "You changed this recipe and haven’t saved it yet." else "You can keep it and finish it another time. It will wait for you on the Import Recipe page.") },
-            confirmButton = { if (editId != null) TextButton({ asking = false; trySave() }) { Text("Save") } else TextButton({ vm.keepForLater(); away(); lasting.launch { snack.say("Kept for later") } }, Modifier.testTag("keep-for-later")) { Text("Keep for later") } },
+            confirmButton = { if (editId != null) TextButton({ asking = false; trySave() }) { Text("Save") } else TextButton({ keep() }, Modifier.testTag("keep-for-later")) { Text("Keep for later") } },
             dismissButton = { Row { TextButton({ discard() }) { Text("Discard", color = MaterialTheme.colorScheme.error) }; TextButton({ asking = false }) { Text("Keep writing") } } })
     }
     duplicate?.let { d ->

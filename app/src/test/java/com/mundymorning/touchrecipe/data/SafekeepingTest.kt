@@ -14,6 +14,12 @@ import com.mundymorning.touchrecipe.core.timer.CookTimer
 import com.mundymorning.touchrecipe.shop.Parse
 import com.mundymorning.touchrecipe.shop.shoppingList
 import com.mundymorning.touchrecipe.ui.*
+import com.mundymorning.touchrecipe.ui.screens.ImportUi
+import com.mundymorning.touchrecipe.ui.screens.ImportViewModel
+import com.mundymorning.touchrecipe.ui.screens.NO_ROOM
+import com.mundymorning.touchrecipe.ui.screens.RescueViewModel
+import com.mundymorning.touchrecipe.ui.screens.ReviewViewModel
+import com.mundymorning.touchrecipe.ui.screens.makeRoom
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
@@ -545,6 +551,47 @@ open class SafekeepingTest {
             c.editor.save(OpenEdit(recipe = Recipe(id = "b", title = "Another one"))); assertEquals("never written over", "Half typed", EditorStore(ctx, c.drafts).open.value!!.recipe.title)
             c.importSession.draft.value = lemonade(); assertNull(com.mundymorning.touchrecipe.ui.screens.draftFromImport(c)); assertEquals("Porch Lemonade", c.importSession.draft.value!!.recipe.title)
         } finally { dir.delete(); dir.mkdirs() }
+    }
+
+    private suspend fun <T> onMain(work: suspend () -> T): T = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { work() }
+
+    /** The same on the pages: no recipe takes the place of one that could not be put aside, nothing is called kept that is not, and the person hears why. */
+    @Test fun onAFullPhoneNothingIsReplacedAndItIsSaid() = pumped {
+        val c = newPhone(); c.repo.saveRecipe(sampleRecipe("r1", "Soup")); c.importSession.draft.value = lemonade(); val dir = File(ctx.filesDir, "drafts"); dir.deleteRecursively(); dir.writeText("in the way")
+        lateinit var page: ReviewViewModel
+        try {
+            assertFalse(onMain { c.makeRoom(null) { fail("$it is not kept anywhere") } }); assertEquals("Porch Lemonade", c.importSession.draft.value!!.recipe.title)
+            val vm = onMain { ImportViewModel(c).also { it.start(ImportInput.Text("Fried Rice\nIngredients\n1 cup rice\nDirections\n1. Fry it.")) } }
+            assertEquals(NO_ROOM, (vm.ui.first { it is ImportUi.Failed } as ImportUi.Failed).message); assertEquals("Porch Lemonade", c.importSession.draft.value!!.recipe.title)
+            // one recipe is open in the editor and cannot be put aside; another one is changed
+            c.editor.save(OpenEdit("r9", sampleRecipe("r9", "Half changed"), "Mum")); page = onMain { ReviewViewModel(c, "r1") }; page.ready.first { it }
+            assertTrue("${page.trouble.value}", page.trouble.value.orEmpty().startsWith("The recipe you were writing before could not be put aside"))
+            assertFalse(onMain { page.edit { it.copy(title = "Better Soup") }; page.flush() }); assertTrue("${page.trouble.value}", page.trouble.value.orEmpty().startsWith("What you write can’t be kept"))
+            assertFalse("so it is not called kept", onMain { page.keepForLater() }); assertEquals("Better Soup", page.state.value.title); assertEquals("Half changed", c.editor.open.value!!.recipe.title)
+        } finally { dir.delete(); dir.mkdirs() }
+        assertTrue("with room again it is kept", onMain { page.keepForLater() }); assertEquals("Better Soup", c.editor.find("r1")!!.recipe.title); assertEquals("Porch Lemonade", c.importSession.draft.value!!.recipe.title); assertEquals(listOf("Half changed"), c.drafts.all().map { it.recipe.title })
+    }
+
+    /** The app's own browser hands over picked words the same way. The picture of the recipe that waited goes with that one and not to the next. */
+    @Test fun anImportThatWaitsMakesRoomWithItsPicture() = pumped {
+        val c = newPhone(); c.importSession.photoFile = "cover.jpg"; c.importSession.draft.value = lemonade(); val moved = ArrayList<String>()
+        assertTrue(onMain { c.makeRoom("https://example.com/cookies") { moved += it } }); assertEquals(listOf("Porch Lemonade"), moved); assertNull(c.importSession.draft.value); assertNull(c.importSession.photoFile)
+        assertEquals("cover.jpg", c.drafts.all().single().recipe.photo); c.importSession.draft.value = lemonade("Read once more")
+        assertTrue("the same page read once more replaces it", onMain { c.makeRoom("https://example.com/lemonade/") { moved += it } }); assertNull(c.importSession.draft.value); assertEquals(1, moved.size); assertEquals(1, c.drafts.count())
+    }
+
+    /** Recipe Rescue works on a copy. Until it is saved, the recipe shows the card as it did, and the photo itself is never touched. */
+    @Test fun aCardStraightenedOnceMoreIsReplacedOnlyWhenThatIsSaved() = pumped {
+        val c = newPhone(); c.repo.saveRecipe(sampleRecipe("r1", "Soup")); fun page(tone: Int) = c.originals.saveBytes(jpegBytes(tone), "jpg")!!
+        val photo = page(0xFF202020.toInt()); val first = page(0xFF303030.toInt()); assertTrue(c.originals.link("r1", OriginalSource(SourceKind.IMAGE, files = listOf(photo), cleaned = listOf(first), text = "2 onions"), emptyList()))
+        val saved = c.repo.getRecipe("r1")!!; c.drafts.save(RescueDraft(id = "d1", recipe = saved, recipeId = "r1", source = c.originals.forRecipe("r1")!!.source, createdAt = 1, updatedAt = 1))
+        val vm = onMain { RescueViewModel(c, "d1") }; suspend fun straighten(tone: Int) = page(tone).also { new -> onMain { vm.changeSource(vm.state.value!!.draft.source.copy(cleaned = listOf(new))) } }
+        val second = straighten(0xFF404040.toInt()); val third = straighten(0xFF505050.toInt()); while (c.originals.exists(second)) kotlinx.coroutines.delay(10)   // a copy nobody shows is let go
+        assertTrue("the recipe still shows this one", c.originals.exists(first)); assertEquals(listOf(first), c.originals.forRecipe("r1")!!.source.cleaned); assertEquals(listOf(third), c.drafts.get("d1")!!.source.cleaned)
+        onMain { vm.saveRecipe({ fail("not saved") }) { } }; while (c.originals.exists(first)) kotlinx.coroutines.delay(10)
+        assertEquals(listOf(third), c.originals.forRecipe("r1")!!.source.cleaned); assertTrue(c.originals.exists(photo) && c.originals.exists(third)); assertEquals(0, c.drafts.count())
+        // 1.5.1 let go of such a copy at once. Where that left a name without a picture, the photo is shown as it was taken, and a backup does not name what it cannot hold
+        c.originals.file(third).delete(); val now = c.originals.forRecipe("r1")!!.source; assertEquals(listOf(""), now.cleaned); assertEquals(photo, now.best(0)); assertEquals(listOf(photo), c.originals.allLinked().single().source.allFiles)
     }
 
     @Test fun cookingRemembersServingsAndEveryTimer() = blocking {

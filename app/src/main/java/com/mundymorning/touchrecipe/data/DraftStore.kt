@@ -5,6 +5,7 @@ import android.net.Uri
 import com.mundymorning.touchrecipe.core.model.HelpNote
 import com.mundymorning.touchrecipe.core.model.OriginalSource
 import com.mundymorning.touchrecipe.core.model.RecipeOriginal
+import com.mundymorning.touchrecipe.core.rescue.Rescue
 import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.encodeToString
@@ -59,7 +60,11 @@ class OriginalStore(context: Context) {
     }.getOrNull()
 
     // ---- originals of saved recipes ----
-    fun forRecipe(recipeId: String): RecipeOriginal? = if (!SafeFiles.isPlainId(recipeId)) null else runCatching { json.decodeFromString<RecipeOriginal>(File(links, "$recipeId.json").readText()) }.getOrNull()
+    fun forRecipe(recipeId: String): RecipeOriginal? = if (!SafeFiles.isPlainId(recipeId)) null else read(File(links, "$recipeId.json"))
+    /** A straightened copy that is gone is not named any more. Then the photo is shown, printed and sent as it was taken, and not an empty frame. */
+    private fun read(f: File): RecipeOriginal? = runCatching { json.decodeFromString<RecipeOriginal>(f.readText()) }.getOrNull()?.let { o ->
+        if (o.source.cleaned.all { it.isBlank() || exists(it) }) o else o.copy(source = o.source.copy(cleaned = o.source.cleaned.map { if (exists(it)) it else "" }))
+    }
 
     /** Keeps an original with a recipe. False when it could not be written (a full phone), so the caller can say so. */
     fun link(recipeId: String, source: OriginalSource, helpNotes: List<HelpNote>): Boolean {
@@ -101,7 +106,7 @@ class OriginalStore(context: Context) {
         names.filter { it !in used }.forEach { file(it).delete() }
     }
 
-    fun allLinked(): List<RecipeOriginal> = links.listFiles()?.mapNotNull { f -> runCatching { json.decodeFromString<RecipeOriginal>(f.readText()) }.getOrNull() }.orEmpty()
+    fun allLinked(): List<RecipeOriginal> = links.listFiles()?.mapNotNull(::read).orEmpty()
     fun bytesUsed(): Long = dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
     fun bytesOf(names: List<String>): Long = names.sumOf { file(it).takeIf { f -> f.isFile }?.length() ?: 0L }
 
@@ -124,8 +129,8 @@ class DraftStore(context: Context) {
         val done = SafeFiles.isPlainId(d.id) && runCatching { SafeFiles.write(File(dir, d.id + ".json"), json.encodeToString(d).toByteArray()) }.isSuccess
         changes.value++; return done
     }
-    /** Under its own name, or a new one when something else has that already. */
-    @Synchronized fun add(d: RescueDraft): Boolean = save(if (SafeFiles.isPlainId(d.id) && !File(dir, d.id + ".json").exists()) d else d.copy(id = com.mundymorning.touchrecipe.core.model.newId()))
+    /** Under its own name, or a new one of the same kind when something else has that already. */
+    @Synchronized fun add(d: RescueDraft): Boolean = save(if (SafeFiles.isPlainId(d.id) && !File(dir, d.id + ".json").exists()) d else d.copy(id = (if (d.id.startsWith(Rescue.OPEN)) Rescue.OPEN else "") + com.mundymorning.touchrecipe.core.model.newId()))
     fun get(id: String): RescueDraft? = runCatching { json.decodeFromString<RescueDraft>(File(dir, "$id.json").readText()) }.getOrNull()
     fun all(): List<RescueDraft> = dir.listFiles { f -> f.name.endsWith(".json") }?.mapNotNull { f -> runCatching { json.decodeFromString<RescueDraft>(f.readText()) }.getOrNull() }.orEmpty().sortedByDescending { it.updatedAt }
     fun count(): Int = dir.listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
