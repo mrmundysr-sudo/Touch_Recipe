@@ -1,5 +1,6 @@
 #!/bin/bash
-# What the virtual phone in .github/workflows/device-walk.yml does. $1: walk | upgrade | move | compare | measure | engines; after walk: the areas to go through. The files are in ./built.
+# What the virtual phone in .github/workflows/device-walk.yml does. $1: walk | random | upgrade | move | compare | measure | engines; after walk: the areas to go through,
+# after random: how many events, and the rounds. The files are in ./built.
 # MODE changes the phone first: dark, large (Android's text at 150 percent), tablet, tablet-wide (lying on its side). arm64 and arm32 leave the phone alone and install the
 # file a family gets, built for the processors of real phones; Google's virtual phones translate it while it runs (arm32 up to Android 11). x86 is the same app as a program
 # of 32 bits that needs no translation.
@@ -36,6 +37,12 @@ walk)
     timeout 60 adb logcat -d -b crash > crash.txt; if grep -q "F DEBUG" crash.txt; then echo "The first crash in machine code:"; sed -nE 's/^.* F DEBUG +: //p' crash.txt | awk '/^\*\*\* \*\*\*/ { if (n++) exit } { print }' | grep -vE "^ +(r|e|x)[0-9a-z]+ " | cut -c1-240 | head -45; fi
     grep -E "lowmemorykiller|lmkd|ANR in|Watchdog|system_server.*died|Timeout waiting for IME" log.txt | cut -c1-220 | tail -12
     python3 tools/device/pictures.py print shots 1000 ;;
+random)                                                                                                                       # thousands of taps wherever they fall: once in the app as a family gets it, once in the build whose recipes can be read
+    adb install -r -g built/eyes.apk; python3 tools/device/kitchen.py kitchen.touchrecipe; rm -rf shots; mkdir -p shots; adb shell settings put system end_button_behavior 0; adb shell cmd statusbar disable-for-setup true
+    for one in preview:built/app-preview.apk debug:built/new.apk; do
+        q=$P.${one%%:*}; adb install -r -g ${one#*:} || exit 1; timeout 300 python3 tools/device/walk.py $q moving first_start --kitchen kitchen.touchrecipe --fresh || ok=1
+        timeout 900 python3 tools/device/random_taps.py $q shots "${@:2}" || ok=1; adb uninstall $q
+    done; gone; python3 tools/device/pictures.py print shots 700 ;;
 upgrade)
     bash tools/device/upgrade.sh built/old.apk built/old-test.apk built/new.apk built/new-test.apk; ok=$?
     adb logcat -c; adb shell am instrument -w -e class $P.RealPhoneTest $P.debug.test/androidx.test.runner.AndroidJUnitRunner | tee real.txt | cut -c1-900; grep -q '^OK (' real.txt || ok=1

@@ -1,5 +1,6 @@
-# What .github/workflows/device-walk.yml tries when this file is pushed: a JSON list. "do" is walk, upgrade, move, compare, measure or engines; each entry gets a virtual phone of its own.
+# What .github/workflows/device-walk.yml tries when this file is pushed: a JSON list. "do" is walk, random, upgrade, move, compare, measure or engines; each entry gets a virtual phone of its own.
 # A walk goes through the "areas" named (see walk.py); first_start brings the sample kitchen onto the phone, so every walk begins with it. "mode": see ci.sh.
+# "random" taps around thousands of times (random_taps.py); its "areas" are the number of events and the rounds. The same round always does the same, so a finding can be looked at again.
 # "recipe" also opens the handwritten card beside its recipe and straightens it there; on the slowest phones that takes a minute or two.
 # "websites" asks real websites for their recipe pages: what they answer to one of GitHub's computers is not what they answer to a phone at home.
 # "bringing_in" also looks at the app's own browser while a page is still loading, and waits for the words before a finger picks them. By then its address and
@@ -7,36 +8,6 @@
 # "camera" takes two photos with the camera app that comes with Android's own test images, while Android closes the app; it shows a test picture. Not on
 # Android 9: the camera of that virtual phone breaks off as soon as it takes a picture, also when nobody but its own camera app uses it.
 # Any change to this file starts a round, even one word in a comment; a round that is still running is stopped.
-[{"do": "walk", "api": 36, "areas": "first_start collection recipe"},
- {"do": "walk", "api": 36, "areas": "first_start cooking"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries"},
- {"do": "walk", "api": 36, "areas": "first_start bringing_in"},
- {"do": "walk", "api": 36, "areas": "first_start scanning"},
- {"do": "walk", "api": 36, "areas": "first_start safekeeping twice"},
- {"do": "walk", "api": 36, "areas": "first_start sharing"},
- {"do": "walk", "api": 36, "areas": "first_start printing drawer"},
- {"do": "walk", "api": 36, "areas": "first_start restart"},
- {"do": "walk", "api": 36, "areas": "first_start android_backup"},
- {"do": "walk", "api": 36, "areas": "first_start bell"},
- {"do": "walk", "api": 33, "areas": "first_start bell"},
- {"do": "walk", "api": 36, "areas": "first_start websites"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking", "mode": "dark"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries", "mode": "dark"},
- {"do": "walk", "api": 36, "areas": "first_start recipe cooking planning", "mode": "large"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking", "mode": "tablet"},
- {"do": "walk", "api": 36, "areas": "first_start planning groceries drawer", "mode": "tablet"},
- {"do": "walk", "api": 36, "areas": "first_start collection recipe cooking planning", "mode": "tablet-wide"},
- {"do": "walk", "api": 28, "areas": "first_start recipe cooking safekeeping twice"},
- {"do": "walk", "api": 28, "areas": "first_start scanning"},
- {"do": "walk", "api": 36, "areas": "first_start camera"},
- {"do": "walk", "api": 30, "areas": "first_start camera"},
- {"do": "walk", "api": 33, "areas": "first_start cooking sharing"},
- {"do": "walk", "api": 36, "areas": "first_start recipe cooking scanning", "mode": "arm64"},
- {"do": "walk", "api": 30, "areas": "first_start recipe cooking", "mode": "arm32"},
- {"do": "walk", "api": 30, "areas": "first_start recipe cooking scanning", "mode": "x86"},
- {"do": "move", "api": 36},
- {"do": "compare", "api": 36},
- {"do": "engines", "api": 36},
- {"do": "engines", "api": 28},
- {"do": "measure", "api": 36},
- {"do": "upgrade", "api": 36}]
+[{"do": "random", "api": 36, "areas": "2500 1 2"},
+ {"do": "random", "api": 30, "areas": "2500 3 4"},
+ {"do": "random", "api": 28, "areas": "2500 5 6"}]
