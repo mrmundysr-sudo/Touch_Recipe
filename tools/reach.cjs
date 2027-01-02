@@ -15,10 +15,7 @@ const SIZE = Number(process.argv[2] || 1), ONLY = process.argv.slice(3), W = Num
       const bm = backupManager ? backupManager(ctx) : new BackupManager(ctx); const bytes = Uint8Array.from(atob(b64), (x) => x.charCodeAt(0)); await bm.restore(new Blob([bytes]), 'MERGE');
       const N = await import('/js/engine/shop/names.js'); ctx.repo.shopList().add(N.quick('flour, milk, eggs, butter, apples'));
       const R = await import('/js/engine/rescue.js'), { Recipe } = await import('/js/engine/models.js'); await ctx.drafts.save(R.newDraft({ id: 'draft1', recipe: Recipe({ title: 'Plum Cake', servings: 8, ingredients: ['2 cups flour', '6 plums'], directions: ['Mix it.', 'Bake for 40 minutes.'] }), source: { ...R.emptySource(), kind: 'TEXT', text: 'Plum Cake\n2 cups flour\n6 plums\nMix it.' } }));
-      // what shows only now and then: running timers, something deleted, and long words where there is little room
-      const T = await import('/js/engine/timer.js'), { FamilyStory, Ingredient, Direction } = await import('/js/engine/models.js'), now = Date.now(); let timers = T.addTimer([], 'Worcestershire marinade', 12, now - 5000); timers = T.addTimer(timers, '', 3, now - 9000); ctx.prefs.saveTimers(timers);
-      const crumble = Recipe({ id: 'crumble', title: 'Grandmother’s Strawberry-Rhubarb Crumble', servings: 6, prepMinutes: 25, cookMinutes: 75, ingredients: ['1 tbsp Worcestershire sauce', '4 cups strawberries'].map((text) => Ingredient({ text })), directions: [Direction({ text: 'Bake for 75 minutes.' })], favorite: true }); await ctx.repo.saveRecipe(crumble); await ctx.repo.saveRecipe(Recipe({ ...crumble, id: 'gone' })); await ctx.repo.deleteRecipe('gone');
-      const photo = ctx.repo.recipes().find((r) => r.family?.photos?.length)?.family.photos[0]; await ctx.repo.editRecipe('crumble', (r) => ({ ...r, family: FamilyStory({ from: 'Great-grandmother Bartholomea', since: '1938', occasion: 'Thanksgiving', place: 'Massachusetts', story: 'Every Thanksgiving.', photos: photo ? [photo] : [] }) })); ctx.repo.shopList().add(N.quick('Worcestershire sauce, unsweetened applesauce'));
+      await (await import('/js/tour.js')).nowAndThen(ctx);
     }, kitchen); return page;
   };
   // what can be pressed now, in the uppermost layer
@@ -34,10 +31,7 @@ const SIZE = Number(process.argv[2] || 1), ONLY = process.argv.slice(3), W = Num
       if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX === 'hidden' && !['INPUT', 'TEXTAREA'].includes(e.tagName)) why.push(`words cut off ${e.scrollWidth}>${e.clientWidth}`);
       if (b.bottom < 0 || b.top > innerHeight) why.push(`off the screen ${Math.round(b.top)}..${Math.round(b.bottom)}`); out.push({ id, name, why });
     }
-    const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), torn = new Set();
-    while (words.nextNode()) { const t = words.currentNode, e = t.parentElement; if (!t.data.trim() || !e.getClientRects().length || e.closest('svg, script, style, textarea, select')) continue;
-      for (const m of t.data.matchAll(/[\p{L}\p{N}’']{2,}/gu)) { const r = document.createRange(), goesOn = (from) => { r.setStart(t, from); r.setEnd(t, m.index + m[0].length); const at = [...r.getClientRects()].filter((b) => b.width > 0); return at.length > 1 && at[at.length - 1].top - at[0].top > at[0].height / 2; }; if (goesOn(m.index) && goesOn(m.index + 1) /* not a large first letter */) torn.add(`${m[0]}|${e.closest('[data-testid]')?.dataset.testid || ''}|${e.className || e.tagName}|${t.data.trim().slice(0, 42)}`); } }
-    for (const x of torn) { const [word, id, , text] = x.split('|'); out.push({ id, name: text, why: [`“${word}” is torn apart`], words: true }); } return out;
+    const { tornWords } = await import('/js/ui/wholewords.js'); for (const x of tornWords(root)) out.push({ id: x.place, name: x.line, why: [`“${x.word}” is torn apart`], words: true }); return out;
   });
   const PAGES = [['hub'], ['drawer'], ['collection'], ['detail', { id: 'roast' }], ['detail', { id: 'pancakes' }], ['detail', { id: 'crumble' }], ['cook', { id: 'roast' }], ['cook', { id: 'crumble' }], ['import'], ['review'], ['review', { edit: 'roast' }], ['planner'], ['grocery'], ['coupons'], ['settings'], ['categories'], ['backup'], ['themes'], ['help'], ['tools'], ['print'], ['rescue', { draftId: 'draft1' }], ['unfinished'], ['original', { id: 'roast' }], ['family', { id: 'roast' }], ['family', { id: 'crumble' }], ['versions', { id: 'roast' }], ['deleted'], ['send'], ['receive'], ['licenses'], ['privacy']].filter(([n]) => !ONLY.length || ONLY.includes(n));
   const NEVER = /wipe-go|Delete everything now/;

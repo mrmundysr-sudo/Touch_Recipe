@@ -79,7 +79,7 @@ New test classes worth knowing: `SafekeepingTest` (history, merging, restoring, 
 Lines worth looking for in a log: `ok`/`FAIL`, `ACCESS` (something that can be tapped but has no spoken name or is smaller than 44 dp; things half covered by a message slip or cut off at the edge of a sideways row are false alarms), `BELL`, `MEASURED`, `MEMORY`, `RESULT`. After a `FAIL` the line `told:` lists everything a screen reader was told at that moment, and where it stood.
 
 ### In the iPhone simulator
-`gh workflow run ios-check.yml --ref <branch>` compiles the Swift and runs the tour (`www/js/tour.js`, `tools/iphone/tour.sh`): 12 checks and 36 pictures.
+`gh workflow run ios-check.yml --ref <branch>` compiles the Swift and runs the tour (`www/js/tour.js`, `tools/iphone/tour.sh`): 14 checks and 38 pictures. Then it starts the smallest iPhone that iOS still supports (375 points wide) and asks there, in the usual and in the largest letters, whether a word is torn on any page: 2 checks and 18 pictures.
 
 ### Still to be done by hand
 Real camera pictures of real cards, voice control in a real kitchen, receiving a file over Messages and AirDrop, TalkBack and VoiceOver by somebody who uses them, a real printer, and a few weeks of ordinary use.

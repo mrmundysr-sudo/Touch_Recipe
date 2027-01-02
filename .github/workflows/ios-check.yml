@@ -92,10 +92,25 @@ jobs:
         run: |
           xcrun simctl spawn "$DEV" log show --last 15m --style compact --predicate 'process == "App" AND messageType >= 16' 2>/dev/null | grep -viE "boringssl|nw_|tcp_" | cut -c1-260 | sort | uniq -c | sort -rn | head -25 || true
           "$RUNNER_TEMP/venv/bin/python" tools/device/pictures.py print "$RUNNER_TEMP/shots" 1000
+      - name: The smallest iPhone that iOS still supports, in the usual and in the largest letters
+        if: success() || failure()
+        run: |
+          set -euo pipefail
+          xcrun simctl shutdown "$DEV" || true   # one phone at a time
+          SMALL=$(xcrun simctl create "The smallest" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation)
+          xcrun simctl bootstatus "$SMALL" -b | tail -1
+          xcrun simctl install "$SMALL" "$(find "$RUNNER_TEMP/dd" -name "App.app" -path "*Debug-iphonesimulator*" | head -1)"
+          T="$(xcrun simctl get_app_container "$SMALL" "$BUNDLE_ID" data)/Documents/tour"; mkdir -p "$T"; printf small > "$T/stage.txt"
+          xcrun simctl launch "$SMALL" "$BUNDLE_ID"
+          tools/iphone/tour.sh "$SMALL" "$BUNDLE_ID" "$RUNNER_TEMP/shots-small" "$RUNNER_TEMP/from-anna.touchrecipe" || bad=1
+          "$RUNNER_TEMP/venv/bin/python" tools/device/pictures.py print "$RUNNER_TEMP/shots-small" 800
+          exit ${bad:-0}
       - uses: actions/upload-artifact@v4
         if: inputs.upload_artifacts
         with:
           name: ios-simulator-screenshots
           retention-days: 3
-          path: ${{ runner.temp }}/shots
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/shots-small
           if-no-files-found: ignore

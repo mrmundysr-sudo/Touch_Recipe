@@ -311,7 +311,7 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 /* ---------- bringing a recipe in ---------- */
 .start-here { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 calc(var(--u) * 3) calc(var(--u) * 4) rgba(58, 42, 20, .3)); }
 .waiting { display: flex !important; align-items: center; gap: 13px; min-height: 62px; } .waiting[hidden] { display: none !important; }
-.waiting .words { flex: 1; min-width: 0; display: flex; flex-direction: column; } .waiting strong { font-family: var(--display); font-size: calc(18px * var(--ts)); line-height: 1.2; color: var(--p-heading); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.waiting .words { flex: 1; min-width: 0; display: flex; flex-direction: column; } .waiting strong { font-family: var(--display); font-size: calc(18px * var(--ts)); line-height: 1.2; color: var(--p-heading); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .waiting .clamp { margin-top: 0; }
 .waiting .hand { font-size: calc(20px * var(--ts)); line-height: 1.05; } .waiting > .glyph:first-child { color: var(--p-accent); }
 .waiting-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .waiting-main > .glyph:first-child { color: var(--p-accent); }
 .waiting-away { flex: none; display: grid; place-items: center; width: 44px; height: 48px; margin-right: -10px; padding: 0; border: 0; border-left: 1px solid var(--p-line); border-radius: 0; background: none; color: var(--p-soft); }

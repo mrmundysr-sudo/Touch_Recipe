@@ -2,17 +2,38 @@
 const PLACES = 'h1, h2, h3, strong, .hand, .t, .item-name, .chip, .paint, .big-btn, .btn', SMALLEST = 0.55, WORD = /[\p{L}\p{N}’'…]{2,}/gu;
 const before = new WeakMap();   // what is drawn smaller now, with the size it was given otherwise
 
-/** Whether a word in sight goes on in the next line. What lies inside [e] and is a place of its own is asked by itself. */
-export function torn(e) {
+/** Where a piece of text stands that goes on in the next line; null when all of it is in one line. */
+function splitAt(text, from, to) {
+  const range = document.createRange(); range.setStart(text, from); range.setEnd(text, to); const at = [...range.getClientRects()].filter((b) => b.width > 0);
+  return at.length > 1 && at[at.length - 1].top - at[0].top > at[0].height / 2 ? at[0].top : null;
+}
+
+/** Whether a word is wider than its place and would be cut off at the edge. */
+const cutOff = (e, style) => !e.childElementCount && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1 && style.whiteSpace !== 'nowrap';
+
+/** Whether a word in sight goes on in the next line, or is cut off. What lies inside [e] and is a place of its own is asked by itself. */
+function torn(e) {
   const words = e.textContent.match(WORD); if (!words || !e.getClientRects().length) return false;
   // most names are short: no letter is wider than it is high, so there is nothing to measure
-  if (!e.childElementCount && e.clientWidth) { const s = getComputedStyle(e); if (Math.max(...words.map((w) => w.length)) * parseFloat(s.fontSize) < e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) return false; }
-  const end = e.getBoundingClientRect().bottom - 2, range = document.createRange(), texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  const s = getComputedStyle(e); if (!e.childElementCount && e.clientWidth && Math.max(...words.map((w) => w.length)) * parseFloat(s.fontSize) < e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) return false;
+  if (cutOff(e, s)) return true;
+  const end = e.getBoundingClientRect().bottom - 2, texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
     const t = texts.currentNode; if (t.parentElement.closest(PLACES) !== e) continue;
-    for (const m of t.data.matchAll(WORD)) { range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length); const at = [...range.getClientRects()].filter((b) => b.width > 0); if (at.length > 1 && at[0].top < end && at[at.length - 1].top - at[0].top > at[0].height / 2) return true; }
+    for (const m of t.data.matchAll(WORD)) { const top = splitAt(t, m.index, m.index + m[0].length); if (top !== null && top < end) return true; }
   }
   return false;
+}
+
+/** For the checks (js/tour.js, tools/reach.cjs): every word of a page that is torn or cut off, whether the rule looks after its place or not. The large first letter of a story is no word. */
+export function tornWords(page) {
+  const out = [], texts = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const t = texts.currentNode, e = t.parentElement; if (!t.data.trim() || !e.getClientRects().length || e.closest('svg, script, style, textarea, select')) continue;
+    const found = (word) => out.push({ word, line: t.data.trim().slice(0, 42), place: e.closest('[data-testid]')?.dataset.testid ?? '' }), s = getComputedStyle(e); if (s.overflowX !== 'visible' && cutOff(e, s)) found('something at the edge');
+    for (const m of t.data.matchAll(WORD)) { const end = m.index + m[0].length; if (splitAt(t, m.index, end) !== null && splitAt(t, m.index + 1, end) !== null) found(m[0]); }
+  }
+  return out;
 }
 
 /** All of them together, a step at a time: a long list is laid out a few times and not once for every name. */

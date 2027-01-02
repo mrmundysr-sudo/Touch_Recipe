@@ -38,9 +38,10 @@ export const paperBox = (checked) => h('span', { class: 'paper-box' + (checked ?
  * with `upTo`, a text of no more lines than that is shown whole. `onCut(true|false)` hears whether something was left out.
  */
 export function excerpt(text, cls = '', { upTo = 0, onCut = null, testid = null, tag = 'p' } = {}) {
-  const words = text.trim().split(/\s+/), el = h(tag, { class: `clamp ${cls}`, 'data-testid': testid }, text.trim()); let wide = 0, line = 0;
-  const fits = (n) => { el.textContent = n < words.length ? `${words.slice(0, n).join(' ').replace(/[\s.,;:·–—-]+$/, '')}…` : text.trim(); return el.scrollHeight < el.clientHeight + line / 2; };   // letters may stand out of a tight line, a line more never goes unnoticed
-  const fit = () => { line = parseFloat(getComputedStyle(el).lineHeight) || 20; if (upTo) el.style.webkitLineClamp = String(upTo); const all = fits(words.length); onCut?.(!all); if (all) return; el.style.webkitLineClamp = ''; let a = 1, b = words.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (fits(m)) a = m; else b = m - 1; } fits(a); };
+  // it may end before a space, and inside "Strawberry-Rhubarb" at the hyphen
+  const whole = text.trim(), ends = [...whole.matchAll(/\s+|-(?=\p{L})/gu)].map((m) => m.index).filter((i) => i > 0), el = h(tag, { class: `clamp ${cls}`, 'data-testid': testid }, whole); let wide = 0, line = 0;
+  const fits = (n) => { el.textContent = n < ends.length ? `${whole.slice(0, ends[n]).replace(/[\s.,;:·–—-]+$/, '')}…` : whole; return el.scrollHeight < el.clientHeight + line / 2; };   // letters may stand out of a tight line, a line more never goes unnoticed
+  const fit = () => { line = parseFloat(getComputedStyle(el).lineHeight) || 20; if (upTo) el.style.webkitLineClamp = String(upTo); const all = fits(ends.length); onCut?.(!all); if (all || !ends.length) return; el.style.webkitLineClamp = ''; let a = 0, b = ends.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (fits(m)) a = m; else b = m - 1; } fits(a); };
   new ResizeObserver(() => { if (el.clientWidth && el.clientWidth !== wide) { wide = el.clientWidth; fit(); } }).observe(el); el.again = () => { if (el.clientWidth) fit(); };
   return el;
 }

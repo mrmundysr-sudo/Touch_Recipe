@@ -6,7 +6,11 @@ import { BackupManager } from './data/backup.js';
 import { BrowserNative } from './data/browser.js';
 import { renderPdfPage } from './data/importer.js';
 import { Routes } from './ui/nav.js';
+import { tornWords } from './ui/wholewords.js';
 import * as Planner from './engine/planner.js';
+import { Direction, FamilyStory, Ingredient, Recipe } from './engine/models.js';
+import { quick } from './engine/shop/names.js';
+import { addTimer } from './engine/timer.js';
 
 const DIR = 'DOCUMENTS', SITE = 'http://127.0.0.1:8123/recipe.html', sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,6 +25,15 @@ export function twoColumnPdf() {
   return `${out}xref\n0 6\n0000000000 65535 f \n${at.map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
 }
 
+/** What shows only now and then, and the longest words people use: running timers, something deleted, a story beside its photo. Without them nobody would look at those places. */
+export async function nowAndThen({ repo, prefs, photos }) {
+  const c = Object.assign(document.createElement('canvas'), { width: 600, height: 400 }), g = c.getContext('2d'), now = Date.now(); g.fillStyle = '#8A9A7B'; g.fillRect(0, 0, 600, 400); g.fillStyle = '#E8D9B8'; g.beginPath(); g.arc(300, 210, 130, 0, 7); g.fill();
+  const file = await photos.saveBlob(await new Promise((r) => c.toBlob(r, 'image/jpeg'))), crumble = Recipe({ id: 'crumble', title: 'Grandmother’s Strawberry-Rhubarb Crumble', servings: 6, prepMinutes: 25, cookMinutes: 75, favorite: true, ingredients: ['1 tbsp Worcestershire sauce', '4 cups strawberries'].map((text) => Ingredient({ text })), directions: [Direction({ text: 'Bake for 75 minutes.' })],
+    family: FamilyStory({ from: 'Great-grandmother Bartholomea', since: '1938', occasion: 'Thanksgiving', place: 'Massachusetts', story: 'Every Thanksgiving.', photos: [{ file, caption: 'Massachusetts' }] }) });
+  await repo.saveRecipe(crumble); await repo.saveRecipe({ ...crumble, id: 'gone' }); await repo.deleteRecipe('gone');
+  prefs.saveTimers(addTimer(addTimer([], 'Worcestershire marinade', 12, now - 5000), '', 3, now - 9000)); repo.shopList().add(quick('Worcestershire sauce, unsweetened applesauce'));
+}
+
 export async function runTour({ ctx, nav }) {
   const fs = plugin('Filesystem'), at = (f) => ({ path: `tour/${f}`, directory: DIR });
   const read = async (f) => { try { return (await fs.readFile({ ...at(f), encoding: 'utf8' })).data; } catch { return ''; } }, write = (f, data) => fs.writeFile({ ...at(f), data, encoding: 'utf8', recursive: true });
@@ -33,13 +46,22 @@ export async function runTour({ ctx, nav }) {
   const show = async (name, route, params = {}, then = null) => { try { nav.go(route, params, { root: true }); await sleep(1300); if (then) { await then(); await sleep(600); } } catch (e) { await report(`FAIL  the page ${name}: ${e.message}`); } await ask(name); };
   const down = (y) => () => { const s = [...document.querySelectorAll('.screen:last-child *')].filter((e) => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.clientHeight - a.clientHeight)[0]; if (s) s.scrollTop = y; };
   const browser = new BrowserNative(), { repo } = ctx;
+  const bringIn = async () => { const bytes = new Uint8Array(await (await fetch('tour/kitchen.touchrecipe')).arrayBuffer()), s = await new BackupManager({ ...ctx, appVersion: 'tour' }).restore(bytes, 'REPLACE'); must(repo.recipeCount() === 18 && !s.missing && !s.unread, JSON.stringify(s)); return s; };   // as the page does it in a kitchen that is still empty
+  const PAGES = [[Routes.HUB], [Routes.DRAWER], [Routes.COLLECTION], ...['roast', 'crumble'].flatMap((id) => [[Routes.DETAIL, { id }], [Routes.FAMILY, { id }], [Routes.COOK, { id }], [Routes.REVIEW, { edit: id }]]), [Routes.VERSIONS, { id: 'roast' }], [Routes.ORIGINAL, { id: 'roast' }],
+    ...['REVIEW', 'IMPORT', 'PLANNER', 'GROCERY', 'COUPONS', 'SETTINGS', 'CATEGORIES', 'BACKUP', 'THEMES', 'HELP', 'TOOLS', 'PRINT', 'UNFINISHED', 'DELETED', 'SEND', 'LICENSES', 'PRIVACY'].map((n) => [Routes[n]])];
+  /** Every page once more, for what only WebKit itself can tell. */
+  const wholeWords = (where) => check(`No word is torn in the middle, ${where}`, async () => {
+    const found = []; for (const [route, params] of PAGES) { nav.go(route, params ?? {}, { root: true }); await sleep(700); for (const x of tornWords(document.querySelector('.screen:last-child'))) found.push(`“${x.word}” in “${x.line}” on ${route}`); }
+    must(!found.length, found.join(', ')); return `${PAGES.length} pages, ${innerWidth} points wide`;
+  });
+
+  const smallPages = async (name) => { for (const [n, route, params] of [['kitchen', Routes.HUB], ['rolodex', Routes.COLLECTION], ['recipe', Routes.DETAIL, { id: 'crumble' }], ['cook', Routes.COOK, { id: 'crumble' }], ['planner', Routes.PLANNER], ['groceries', Routes.GROCERY], ['tools', Routes.TOOLS], ['deleted', Routes.DELETED], ['review', Routes.REVIEW, { edit: 'crumble' }]]) await show(`${name}-${n}`, route, params); };
 
   const STAGES = {
     async first() {
       await ask('welcome'); ctx.prefs.welcomeSeen = true;
       await check('A whole kitchen comes in from a backup file', async () => {
-        const bytes = new Uint8Array(await (await fetch('tour/kitchen.touchrecipe')).arrayBuffer()), s = await new BackupManager({ ...ctx, appVersion: 'tour' }).restore(bytes, 'REPLACE');   // as the page does it in a kitchen that is still empty
-        must(repo.recipeCount() === 18 && !s.missing && !s.unread, JSON.stringify(s)); await repo.shopWeek(ctx.week.value); return `${s.recipes} recipes, ${s.photos} pictures, ${s.originals} original`;
+        const s = await bringIn(); await repo.shopWeek(ctx.week.value); return `${s.recipes} recipes, ${s.photos} pictures, ${s.originals} original`;
       });
       await show('kitchen', Routes.HUB); await show('rolodex', Routes.COLLECTION); await show('recipe', Routes.DETAIL, { id: 'roast' }); await show('recipe-below', Routes.DETAIL, { id: 'roast' }, down(900)); await show('family', Routes.FAMILY, { id: 'roast' });
       await show('cook', Routes.COOK, { id: 'roast' }); await show('import', Routes.IMPORT); await show('review', Routes.REVIEW, { edit: 'roast' }); await show('planner', Routes.PLANNER); await show('groceries', Routes.GROCERY); await show('drawer', Routes.DRAWER);
@@ -62,10 +84,12 @@ export async function runTour({ ctx, nav }) {
     async large() {
       await check('The words follow the text size of the iPhone', () => { const n = Number(getComputedStyle(document.documentElement).getPropertyValue('--ts')); must(n > 1.35, `the text is only ${n} times as large`); return `${n.toFixed(2)} times`; });
       await show('large-kitchen', Routes.HUB); await show('large-rolodex', Routes.COLLECTION); await show('large-recipe', Routes.DETAIL, { id: 'roast' }); await show('large-cook', Routes.COOK, { id: 'roast' }); await show('large-import', Routes.IMPORT); await show('large-backup', Routes.BACKUP);
+      await nowAndThen(ctx); await show('large-tools', Routes.TOOLS); await wholeWords('in the largest letters');
       await next('dark', '!dark');
     },
     async dark() {
-      for (const [name, route, params] of [['kitchen', Routes.HUB], ['rolodex', Routes.COLLECTION], ['recipe', Routes.DETAIL, { id: 'roast' }], ['cook', Routes.COOK, { id: 'roast' }], ['import', Routes.IMPORT], ['planner', Routes.PLANNER], ['groceries', Routes.GROCERY], ['drawer', Routes.DRAWER]]) await show(`dark-${name}`, route, params);
+      for (const [name, route, params] of [['kitchen', Routes.HUB], ['rolodex', Routes.COLLECTION], ['recipe', Routes.DETAIL, { id: 'roast' }], ['cook', Routes.COOK, { id: 'roast' }], ['import', Routes.IMPORT], ['planner', Routes.PLANNER], ['groceries', Routes.GROCERY], ['drawer', Routes.DRAWER], ['tools', Routes.TOOLS]]) await show(`dark-${name}`, route, params);
+      await wholeWords('in the usual letters');
       await check('A PDF with two columns is read in the right order', async () => {
         const d = await ctx.importer.fromPdf(new Blob([twoColumnPdf()], { type: 'application/pdf' }), () => {}), i = d.recipe.ingredients.map((x) => x.text), t = d.recipe.directions.map((x) => x.text);
         must(d.recipe.title === 'Lemon Bars' && i.length === 5 && t.length === 3 && /oven/.test(t[0]), `${d.recipe.title} // ${i.join(' | ')} // ${t.join(' | ')}`); const p = await renderPdfPage(new Blob([twoColumnPdf()], { type: 'application/pdf' }), 0); must(p?.size > 5000, 'no picture of the page');
@@ -80,6 +104,11 @@ export async function runTour({ ctx, nav }) {
       await sleep(1500); await check('A recipe file opened from outside comes to the receiving page', () => { must(nav.current?.name === Routes.RECEIVE, `the app shows ${nav.current?.name}`); return document.querySelector('[data-testid="receive-summary"]')?.textContent; }, false); await ask('opened-file');
       browser.open(SITE).catch(() => {}); await sleep(5000); await ask('browser-bring-it-in'); await ask('!end');
     },
+    /** A phone of its own, the smallest that iOS still supports. The workflow starts the app here. */
+    async small() {
+      ctx.prefs.welcomeSeen = true; await bringIn(); await nowAndThen(ctx); await repo.shopWeek(ctx.week.value); await wholeWords('on the smallest iPhone'); await smallPages('small'); await next('small2', '!large');
+    },
+    async small2() { await wholeWords('on the smallest iPhone in the largest letters'); await smallPages('small-large'); await ask('!end'); },
   };
   await STAGES[(await read('stage.txt')).trim() || 'first']();
 }

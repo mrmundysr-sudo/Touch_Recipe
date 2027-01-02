@@ -63,7 +63,13 @@ const { chromium } = require('playwright'); const assert = require('assert');
     // help: an answer above closed when another question was opened, and the question slid away from under the finger
     await go('help'); for (const i of [8, 4]) { const line = q(`help:${i}`).locator('button'); await reach(line); await wait(700); const at = await top(line);   // not so soon after the other tap that it counts as its second one
       await tap(line); assert.equal(await line.getAttribute('aria-expanded'), 'true'); assert.ok(Math.abs(await top(line) - at) < 2, `question ${i} moved by ${await top(line) - at}`); }
-    assert.equal(await q('help:0').locator('button').getAttribute('aria-expanded'), 'true'); ok('a question that is tapped stays under the finger, and no other answer closes'); await c.close();
+    assert.equal(await q('help:0').locator('button').getAttribute('aria-expanded'), 'true'); ok('a question that is tapped stays under the finger, and no other answer closes');
+
+    // the slip in the kitchen and the bar on the import page: a long name ends after a whole word, none is cut off at the edge, and VoiceOver hears all of it
+    const LONG = 'Grandmother’s Strawberry-Rhubarb Crumble with Vanilla Sauce and Almonds', slip = (at) => page.evaluate((at) => { const e = document.querySelector(at), s = e.querySelector('strong'); return [s.textContent, e.getAttribute('aria-label'), s.scrollWidth <= s.clientWidth + 1]; }, at);
+    await page.evaluate(async (title) => { const { ctx } = window.__app, old = ctx.repo.recipes().find((r) => r.id === 'long'); await ctx.repo.saveRecipe({ ...old, id: 'longer', title }); ctx.importSession.draft = await ctx.importer.import({ type: 'text', text: `${title}\nServes 4\nIngredients\n2 cups flour\n1 egg\nDirections\n1. Mix it.\n2. Bake for 20 minutes.` }); }, LONG);
+    await go('cook', { id: 'longer' }); await go('hub'); await wait(300); const pot = await slip('[data-testid=counter-note]'); await go('import'); await wait(300); const bar2 = await slip('[data-testid=waiting-bar]');
+    for (const x of [pot, bar2]) assert.ok(/^Grandmother’s( Strawberry(-Rhubarb( Crumble( with( Vanilla( Sauce)?)?)?)?)?)?…$/.test(x[0]) && x[1].includes(LONG) && x[2], JSON.stringify(x)); assert.deepEqual(await spoiled(), []); ok('a long name on a slip of paper ends after a whole word'); await c.close();
   };
   await Promise.all([phone(320, 568, 1.2, 'enlarged display'), phone(375, 667, 1.7, 'largest letters'), phone(320, 568, 1.7, 'both')]);
   assert.deepEqual(errors, [], 'no console errors: ' + errors.join('\n')); await browser.close(); srv.close(); console.log('small e2e passed');

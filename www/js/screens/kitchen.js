@@ -2,7 +2,7 @@
 // left to buy on the grocery bag, a family photograph on the fridge, steam over the pot while something cooks, and a slip of paper on the counter.
 // All of it lies on the artwork in the artwork's own pixels (841 wide) and is simply absent when there is nothing to show.
 import { esc, h, mount } from '../ui/dom.js';
-import { facts, glyph } from '../ui/parts.js';
+import { excerpt, facts, glyph } from '../ui/parts.js';
 import { dayNo, dayOf, shortened } from '../engine/kitchen.js';
 
 /** Lays a flat box of [w] by [h] onto four corners of the picture: top left, top right, bottom right, bottom left. */
@@ -82,7 +82,7 @@ const spoken = (note, details) => `${note.lead}: ${note.title}. ${details.join('
 /** The slip on the counter: one thing worth knowing. Touching it goes there. Of several details, one that has no room is left out as a whole. */
 export function counterSlip(note, details, onOpen, onHide) {
   return [h('button', { type: 'button', class: 'waiting-main', 'data-testid': 'counter-note', 'aria-label': spoken(note, details), onclick: onOpen }, glyph(ICONS[note.kind], 25),
-    h('span', { class: 'words' }, h('span', { class: 'lead' }, h('small', { class: 'hand' }, note.lead), details.length ? h('small', { class: 'soft' + (details.length > 1 ? ' one-row' : '') }, side(details)) : null), h('strong', null, note.title)), onHide ? null : glyph('Chevron', 20, 'dim')),
+    h('span', { class: 'words' }, h('span', { class: 'lead' }, h('small', { class: 'hand' }, note.lead), details.length ? h('small', { class: 'soft' + (details.length > 1 ? ' one-row' : '') }, side(details)) : null), excerpt(note.title, '', { tag: 'strong' })), onHide ? null : glyph('Chevron', 20, 'dim')),
     onHide ? h('button', { type: 'button', class: 'waiting-away', 'aria-label': 'Put this note away', 'data-testid': 'counter-note-hide', onclick: onHide }, glyph('Close', 18)) : null];
 }
 /** The same slip with the time that is left now. */
