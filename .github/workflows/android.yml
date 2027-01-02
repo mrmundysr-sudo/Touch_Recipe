@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       look_at:
-        description: "Only draw pages: a pattern of test classes, for example *PagesInLargeLettersTest. Their pictures are printed into the log (tools/device/pictures.py reads them back). Nothing else runs."
+        description: "Only draw pages: patterns of test classes with blanks between them, for example *PagesInLargeLettersTest *ShopInLargeLettersTest. Their pictures are printed into the log (tools/device/pictures.py reads them back). Nothing else runs."
         type: string
         default: ''
 
@@ -60,7 +60,9 @@ jobs:
           echo "ROBOLECTRIC_DEPS_DIR=$PWD" >> "$GITHUB_ENV"
       - name: Unit + Robolectric UI tests (includes the real-page importer benchmark when the corpus was fetched)
         env: { LOOK_AT: "${{ inputs.look_at }}" }
-        run: ./gradlew :app:testDebugUnitTest --stacktrace ${LOOK_AT:+--tests "$LOOK_AT"}
+        run: |
+          set -f; only=(); for t in $LOOK_AT; do only+=(--tests "$t"); done
+          ./gradlew :app:testDebugUnitTest --stacktrace "${only[@]}"
       - name: Print the pages into the log
         if: always() && inputs.look_at
         run: |

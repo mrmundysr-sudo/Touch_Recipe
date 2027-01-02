@@ -170,8 +170,8 @@ fun CookbookScreen(c: AppContainer, nav: NavController, id: String) {
                     Row(Modifier.fillMaxWidth().ruled(p.line).heightIn(min = 62.dp).clickable(onClickLabel = "Moves it or takes it out", role = Role.Button) { sheet = BookSheet.InBook(ch.id, r.id) }.padding(vertical = 6.dp).testTag("book-row:${r.id}"), verticalAlignment = Alignment.CenterVertically) {
                         DishPicture(c, r, Modifier.size(50.dp).clip(RoundedCornerShape(9.dp)), 220)
                         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
-                            Text(r.named(), color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp)
-                            r.family?.fromLine()?.let { Handwritten(it, size = 19.sp, maxLines = 1) }
+                            Text(r.named(), Modifier.wholeWords(), color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp)
+                            r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true), size = 19.sp, maxLines = 1) }
                         }
                         Ink(Glyph.MoreVertical, p.soft, 20.dp)
                     }
@@ -242,7 +242,7 @@ fun OrderSheet(title: String, things: List<Pair<String, String>>, onDismiss: () 
     Column(Modifier.fillMaxWidth().testTag("order")) {
         things.forEachIndexed { i, (id, name) ->
             Row(Modifier.fillMaxWidth().ruled(p.line).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f).padding(end = 12.dp).semantics { contentDescription = "$name, place ${i + 1} of ${things.size}" }, color = p.ink, fontSize = 17.sp, lineHeight = 21.sp)
+                Text(name, Modifier.weight(1f).padding(end = 12.dp).semantics { contentDescription = "$name, place ${i + 1} of ${things.size}" }.wholeWords(), color = p.ink, fontSize = 17.sp, lineHeight = 21.sp)
                 SealButton(Glyph.Up, "Move $name up", { onOrder(BookMaker.moved(ids, i, i - 1)) }, Modifier.testTag("order-up:$i"), enabled = i > 0, size = 46.dp); Spacer(Modifier.width(6.dp))
                 SealButton(Glyph.Down, "Move $name down", { onOrder(BookMaker.moved(ids, i, i + 1)) }, Modifier.testTag("order-down:$i"), enabled = i < things.lastIndex, size = 46.dp)
             }

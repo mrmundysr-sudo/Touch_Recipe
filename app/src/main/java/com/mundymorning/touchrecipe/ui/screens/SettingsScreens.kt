@@ -214,7 +214,7 @@ fun AboutScreen(c: AppContainer, nav: NavController) {
         PaperGroup("Open-source notices", note = "Touch Recipe is built with the work of many generous people. Tap a line to read its license.", gap = 2.dp) {
             list.forEach { n ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Reads the license", role = Role.Button) { nav.navigate(Routes.notice(n.file)) }.padding(vertical = 7.dp).testTag("notice:${n.file}"), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(n.name, color = p.heading, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); listOf(n.use, n.license).filter { it.isNotBlank() }.forEach { Text(it, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp) } }
+                    Column(Modifier.weight(1f)) { Text(n.name, Modifier.wholeWords(), color = p.heading, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); listOf(n.use, n.license).filter { it.isNotBlank() }.forEach { Text(it, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp) } }
                     Ink(Glyph.Chevron, p.soft, 18.dp)
                 }
             }
@@ -312,7 +312,7 @@ fun HelpScreen(c: AppContainer, nav: NavController) {
                 Column(Modifier.fillMaxWidth().testTag("help:$i")) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (on) "Closes the answer" else "Opens the answer", role = Role.Button) { open = if (on) open - i else open + i }.semantics { stateDescription = if (on) "Open" else "Closed" }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(p.sage.copy(alpha = if (p.dark) 1f else 0.65f)), contentAlignment = Alignment.Center) { Ink(t.icon, p.heading, 22.dp) }
-                        Text(t.title, Modifier.weight(1f).padding(horizontal = 14.dp), color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                        Text(t.title, Modifier.weight(1f).padding(horizontal = 14.dp).wholeWords(), color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                         Ink(Glyph.ChevronDown, p.soft, 20.dp, Modifier.rotate(if (on) 180f else 0f))
                     }
                     if (still) { if (on) Answer(t.text) } else AnimatedVisibility(on) { Answer(t.text) }

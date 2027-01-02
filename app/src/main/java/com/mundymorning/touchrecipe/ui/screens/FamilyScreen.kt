@@ -203,7 +203,7 @@ private fun InviteRow(icon: ImageVector, title: String, note: String, modifier: 
     val p = paperNow
     Row(modifier.fillMaxWidth().dashed(p.rule).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = title, role = Role.Button, onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Ink(icon, p.accent, 26.dp); Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) { Text(title, color = p.heading, fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text(note, color = p.soft, fontSize = 15.sp, lineHeight = 20.sp) }
+        Column(Modifier.weight(1f)) { Text(title, Modifier.wholeWords(), color = p.heading, fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text(note, color = p.soft, fontSize = 15.sp, lineHeight = 20.sp) }
     }
 }
 

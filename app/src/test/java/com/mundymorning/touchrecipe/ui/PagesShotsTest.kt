@@ -12,6 +12,7 @@ import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.data.*
 import com.mundymorning.touchrecipe.shop.shoppingList
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,9 +52,15 @@ abstract class PagesBase(private val tag: String) {
     }
 
     private fun start(): AppContainer { val c = testContainer(ctx); c.fill(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); return c }
-    private fun shot(name: String) = rule.shot("${tag}_$name")
+    private val torn = mutableListOf<String>()
+    private fun shot(name: String) { rule.shot("${tag}_$name"); torn += rule.torn("${tag}_$name") }
+    @After fun wordsAreWhole() = nothingTorn(torn)
     private fun AppContainer.go(route: String, page: String) { rule.runOnUiThread { pendingRoute.value = route }; rule.assertPage(page) }
-    private fun list(tag: String, to: SemanticsMatcher) { rule.onNodeWithTag(tag).performScrollToNode(to); rule.waitForIdle() }
+    private fun list(tag: String, to: SemanticsMatcher) { rule.waitTag(tag); rule.onNodeWithTag(tag).performScrollToNode(to); rule.waitForIdle() }
+    /** Presses something, after moving the page to it as a person would: in large letters it may lie further down. */
+    private fun reach(tag: String) { rule.waitTag(tag); if (rule.onAllNodes(hasTestTag(tag) and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag(tag).performScrollTo(); rule.clickTag(tag) }
+    /** At very large text the recipes lie on plain paper, which has no cards to flip through. */
+    private val cards get() = rule.onAllNodesWithTag("shelf-view").fetchSemanticsNodes().isNotEmpty()
 
     @Test fun homePages() {
         val now = java.time.LocalDateTime.of(2026, 12, 17, 15, 40); val today = now.toLocalDate()
@@ -73,8 +80,8 @@ abstract class PagesBase(private val tag: String) {
 
     @Test fun recipePages() {
         start(); shot("hub")
-        rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-card:roast"); shot("collection")
-        rule.clickTag("recipe-card:roast"); rule.assertPage("Sunday Pot Roast"); shot("recipe_1")
+        rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-list"); shot("collection")
+        rule.openCard("roast"); rule.assertPage("Sunday Pot Roast"); shot("recipe_1")
         list("ingredient-list", hasTestTag("ingredient:i8")); shot("recipe_2")
         list("ingredient-list", hasTestTag("detail-notes")); shot("recipe_3")
         list("ingredient-list", hasTestTag("family-line")); rule.clickTag("family-line"); rule.waitTag("family-page"); shot("family_1")
@@ -91,7 +98,7 @@ abstract class PagesBase(private val tag: String) {
             c.repo.addMeals(listOf(MealEntry("$month", "c", slot = "BREAKFAST", id = "m1"), MealEntry("$month", "a", slot = "DINNER", id = "m2"), MealEntry("${month.plusDays(1)}", "e", slot = "DINNER", id = "m3")))
         }
         rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); shot("bare_home"); rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitText("9 recipes"); shot("bare_list")
-        rule.onNodeWithTag("recipe-list").performTouchInput { swipeUp() }; rule.waitForIdle(); shot("bare_list_2"); rule.clickTag("shelf-view"); rule.waitTag("rolodex-card"); shot("bare_card")
+        rule.onNodeWithTag("recipe-list").performTouchInput { swipeUp() }; rule.waitForIdle(); shot("bare_list_2"); if (cards) { rule.clickTag("shelf-view"); rule.waitTag("rolodex-card"); shot("bare_card") }
         c.go("detail/c", "Buttermilk Pancakes"); shot("bare_recipe"); rule.systemBack(); rule.systemBack(); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); shot("bare_plan")
     }
 
@@ -104,23 +111,27 @@ abstract class PagesBase(private val tag: String) {
 
     @Test fun sharingPages() {
         val c = start(); rule.tapArt("drawer"); rule.tapArt("print"); rule.assertPage("Print & Share"); shot("print")
-        rule.clickTag("send-recipes"); rule.waitTag("send-row:roast"); rule.clickTag("send-row:roast"); rule.clickTag("send-row:lasagna"); shot("send_1")
-        rule.clickTag("send-next"); rule.waitTag("send-from"); rule.onNodeWithTag("send-from").performTextInput("Mom"); rule.onNodeWithTag("send-words").performTextInput("Rose’s roast, the way she wrote it down. Make it for your crew!"); shot("send_2")
+        reach("send-recipes"); for (id in listOf("roast", "lasagna")) { list("send-list", hasTestTag("send-row:$id")); rule.clickTag("send-row:$id") }; shot("send_1")
+        rule.clickTag("send-next"); rule.waitTag("send-from"); rule.onNodeWithTag("send-from").performScrollTo().performTextInput("Mom"); rule.onNodeWithTag("send-words").performScrollTo().performTextInput("Rose’s roast, the way she wrote it down. Make it for your crew!"); shot("send_2")
         val f = runBlocking { c.sharing.build(listOf("roast", "lasagna", "soup"), note = ShareNote("Mom", "Rose’s roast, the way she wrote it down. Make it for your crew!")) }.file
         runBlocking { c.repo.deleteRecipe("roast"); c.repo.editRecipe("lasagna") { it.copy(notes = "I use ricotta.", servings = 8) } }
         rule.runOnUiThread { c.pendingRecipeFile.value = Uri.fromFile(f) }; rule.waitTag("receive-list"); shot("receive")
     }
 
     @Test fun shelfPages() {
-        val c = start(); rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-card:roast")
-        rule.clickTag("sort-filter"); shot("shelf_filter"); rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
+        val c = start(); rule.tapArt("rolodex"); rule.assertPage("Recipe Collection"); rule.waitTag("recipe-list")
+        rule.clickTag("sort-filter"); shot("shelf_filter"); rule.onNodeWithText("Done").performScrollTo().performClick(); rule.waitForIdle()
+        if (cards) flipping()
+        rule.tapArt("search"); rule.waitTag("search-field"); rule.onNodeWithTag("search-field").performTextInput("rose"); rule.waitForIdle(); shot("shelf_search")
+        rule.onNodeWithTag("search-field").performTextInput("zzz"); rule.waitForIdle(); shot("shelf_nothing"); assert(c.prefs.shelf == "LIST" || c.prefs.shelf == "CARDS")
+    }
+
+    private fun flipping() {
         rule.clickTag("shelf-view"); rule.waitTag("rolodex-card"); rule.clickTag("card-next"); rule.waitForIdle(); shot("shelf_card")
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag("rolodex-card").performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 60f)); repeat(6) { moveBy(androidx.compose.ui.geometry.Offset(0f, height * 0.055f)) } }
         repeat(6) { rule.mainClock.advanceTimeBy(32); org.robolectric.shadows.ShadowLooper.idleMainLooper() }; shot("shelf_turning")
         rule.onNodeWithTag("rolodex-card").performTouchInput { up() }; rule.mainClock.autoAdvance = true; rule.waitForIdle(); shot("shelf_turned")
-        rule.tapArt("search"); rule.waitTag("search-field"); rule.onNodeWithTag("search-field").performTextInput("rose"); rule.waitForIdle(); shot("shelf_search")
-        rule.onNodeWithTag("search-field").performTextInput("zzz"); rule.waitForIdle(); shot("shelf_nothing"); assert(c.prefs.shelf == "LIST" || c.prefs.shelf == "CARDS")
     }
 
     @Test fun kitchenPages() {
@@ -140,19 +151,19 @@ abstract class PagesBase(private val tag: String) {
         val c = testContainer(ctx, clock = clock); c.fill(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("drawer")
         fun open(id: String, page: String) { rule.tapArt(id); rule.assertPage(page) }; fun back() { rule.systemBack(); rule.assertPage("Kitchen Junk Drawer") }
         open("settings", "Settings"); shot("set_1"); down("Settings"); shot("set_2"); down("Settings"); shot("set_3"); down("Settings", 2); shot("set_4")
-        rule.clickTag("wipe"); shot("set_wipe"); rule.sheetBack(); rule.onNodeWithTag("open-privacy").performScrollTo().performClick(); rule.assertPage("Privacy policy"); rule.waitText("Your recipes are yours."); shot("privacy"); down("Privacy policy", 3); shot("privacy_end"); rule.systemBack(); rule.assertPage("Settings"); rule.onNodeWithTag("open-about").performScrollTo(); rule.clickTag("open-about"); rule.assertPage("About"); rule.waitTag("notice:jsoup-MIT.txt"); shot("about"); rule.onNodeWithTag("notice:google-libraries.txt").performScrollTo().performClick(); rule.assertPage("License"); rule.waitText("Google", substring = true); shot("license")
+        reach("wipe"); shot("set_wipe"); rule.sheetBack(); rule.onNodeWithTag("open-privacy").performScrollTo().performClick(); rule.assertPage("Privacy policy"); rule.waitText("Your recipes are yours."); shot("privacy"); down("Privacy policy", 3); shot("privacy_end"); rule.systemBack(); rule.assertPage("Settings"); rule.onNodeWithTag("open-about").performScrollTo(); rule.clickTag("open-about"); rule.assertPage("About"); rule.waitTag("notice:jsoup-MIT.txt"); shot("about"); rule.onNodeWithTag("notice:google-libraries.txt").performScrollTo().performClick(); rule.assertPage("License"); rule.waitText("Google", substring = true); shot("license")
         rule.systemBack(); rule.assertPage("About"); rule.systemBack(); rule.assertPage("Settings"); back()
         val file = File(ctx.cacheDir, "look.zip"); runBlocking { c.backup.save(Uri.fromFile(file)); c.repo.deleteRecipe("tacos"); c.backup.safety.make(SafetyReason.AFTER_UPDATE) }
         clock.now += 3 * 86_400_000L; runBlocking { c.repo.editRecipe("soup") { it.copy(notes = "More basil.") }; c.repo.editRecipe("salmon") { it.copy(notes = "Less sugar.") } }
         c.prefs.setAutoBackup(AutoBackupState("content://x/tree/y", "Family backups", listOf(AutoBackupFile("a", "b", clock.now - 3_600_000L))))
         open("backup", "Backup & Export"); rule.waitText("changed since", substring = true); shot("backup_1"); down("Backup & Export", 2); shot("backup_2")
-        rule.runOnUiThread { c.pendingBackup.value = Uri.fromFile(file) }; try { rule.waitTag("restore-merge") } catch (e: Throwable) { throw AssertionError("working: ${c.backupWork.value}, inside: ${rule.onAllNodesWithTag("restore-inside", true).fetchSemanticsNodes().size}, waiting: ${c.pendingBackup.value}", e) }; shot("backup_inside"); rule.clickTag("restore-go"); rule.waitText("Done.", substring = true); shot("backup_done"); back()
+        rule.runOnUiThread { c.pendingBackup.value = Uri.fromFile(file) }; try { rule.waitTag("restore-merge") } catch (e: Throwable) { throw AssertionError("working: ${c.backupWork.value}, inside: ${rule.onAllNodesWithTag("restore-inside", true).fetchSemanticsNodes().size}, waiting: ${c.pendingBackup.value}", e) }; shot("backup_inside"); reach("restore-go"); rule.waitText("Done.", substring = true); shot("backup_done"); back()
         open("categories", "Category Management"); rule.onNodeWithTag("custom-category-field").performTextInput("Sunday at Rose’s"); rule.onNodeWithTag("custom-category-field").performImeAction(); rule.waitText("Custom categories (1 of 50)"); shot("cat"); back()
         open("themes", "Themes"); shot("themes_1"); back()
         open("help", "Help"); rule.onNodeWithText("Never lose a recipe").performScrollTo().performClick(); rule.waitForIdle(); shot("help_1"); back()
-        open("tools", "Timer & Tools"); rule.onNodeWithTag("timer-name").performTextInput("Biscuits"); rule.onNodeWithText("15 min").performClick(); rule.waitForIdle(); rule.onNodeWithText("5 min").performScrollTo().performClick(); clock.now += 200_000; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        open("tools", "Timer & Tools"); rule.onNodeWithTag("timer-name").performTextInput("Biscuits"); rule.onNodeWithText("15 min").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("5 min").performScrollTo().performClick(); clock.now += 200_000; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
         rule.onNodeWithTag("utility:Timer & Tools").performTouchInput { swipeDown() }; rule.waitForIdle(); shot("tools_timers")
-        rule.onNodeWithText("Convert").performClick(); rule.waitTag("convert-result"); shot("tools_convert"); rule.clickTag("turn:INGREDIENT"); shot("tools_grams"); rule.onNodeWithText("Measures").performClick(); rule.waitForIdle(); shot("tools_measures"); back()
+        rule.onNodeWithText("Convert").performScrollTo().performClick(); rule.waitTag("convert-result"); shot("tools_convert"); reach("turn:INGREDIENT"); shot("tools_grams"); rule.onNodeWithText("Measures").performScrollTo().performClick(); rule.waitForIdle(); shot("tools_measures"); back()
         open("print", "Print & Share"); shot("print_1"); rule.onNodeWithTag("print-pick:roast").performScrollTo(); rule.waitForIdle(); shot("print_2"); rule.clickTag("print-pick:roast"); rule.assertPage("On paper"); rule.waitTag("page:0"); shot("print_3"); rule.systemBack(); rule.assertPage("Print & Share"); back()
     }
 

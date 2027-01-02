@@ -77,7 +77,7 @@ private fun Group(text: String) = Text(text, Modifier.padding(top = 6.dp).semant
 private fun Stepper(label: String, value: String, tag: String, onLess: () -> Unit, onMore: () -> Unit) {
     val p = paperNow
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f).padding(end = 8.dp), color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, Modifier.weight(1f).padding(end = 8.dp).wholeWords(), color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
         SealButton(Glyph.Minus, "Fewer", onLess, Modifier.testTag("$tag:less"))
         Text(value, Modifier.widthIn(min = 58.dp).padding(horizontal = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("$tag:value"), style = LiningFigures, color = p.heading, textAlign = TextAlign.Center, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         SealButton(Glyph.Plus, "More", onMore, Modifier.testTag("$tag:more"))
@@ -375,7 +375,7 @@ private fun AddDishesSheet(c: AppContainer, date: LocalDate, startSlot: MealSlot
                                 RecipeName(r.title, 17.sp, 21.sp, 3, Modifier.weight(1f, fill = false), FontWeight.SemiBold)
                                 if (r.favorite) { Spacer(Modifier.width(6.dp)); Ink(Glyph.HeartFull, p.accent, 15.dp, Modifier.semantics { contentDescription = "Favorite" }) }
                             }
-                            val meta = metaLine(r); if (meta.isNotEmpty()) Text(meta, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val meta = metaLine(r); if (meta.isNotEmpty()) Text(meta, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp, maxLines = if (largeText) 4 else 2, overflow = TextOverflow.Ellipsis)
                         }
                         PaperCheck(on)
                     }
@@ -432,7 +432,7 @@ private fun AutoFillSheet(c: AppContainer, week: LocalDate, days: List<LocalDate
                 DishPicture(c, s.recipe, Modifier.size(74.dp, 56.dp).clip(RoundedCornerShape(10.dp)), 240)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text("${Planner.dayLabel(s.date)} · ${s.slot.label}", color = paperNow.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(s.recipe.title.ifBlank { "Untitled recipe" }, color = paperNow.heading, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp)
+                    Text(s.recipe.title.ifBlank { "Untitled recipe" }, Modifier.wholeWords(), color = paperNow.heading, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp)
                 }
                 IconButtonBox("Leave ${Planner.dayLabel(s.date)} ${s.slot.label.lowercase()} empty", Glyph.Close, paperNow.soft, iconSize = 20.dp) { dropped = dropped + (s.date to s.slot) }
             }

@@ -292,13 +292,14 @@ private fun BrowserFrame(address: String, onAddress: (String) -> Unit, onGo: () 
 @Composable
 internal fun BrowserBar(whole: Boolean, reading: Boolean, selected: Int, canUndo: Boolean, canRedo: Boolean, boxOn: Boolean, onWhole: () -> Unit, onBox: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onDone: () -> Unit) {
     val p = paperNow
-    if (whole || reading) Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp).testTag("browser-whole"), verticalAlignment = Alignment.CenterVertically) {
-        ArtPiece("brand_sprig", Modifier.width(44.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
-            Text(if (reading) "Reading the recipe…" else "Recipe found", Modifier.wholeWords(), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp)
-            if (!reading) Text("Or swipe right along words to pick them.", color = p.soft, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        PaintedButton("Bring it in", onWhole, Modifier.testTag("browser-recipe"), enabled = !reading, minHeight = 50.dp, fontSize = 17.sp)
+    val words: @Composable (Modifier) -> Unit = { m -> Column(m) {
+        Text(if (reading) "Reading the recipe…" else "Recipe found", Modifier.wholeWords(), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp)
+        if (!reading) Text("Or swipe right along words to pick them.", color = p.soft, fontSize = 13.sp, lineHeight = 17.sp)
+    } }
+    val button: @Composable (Modifier) -> Unit = { m -> PaintedButton("Bring it in", onWhole, m.testTag("browser-recipe"), enabled = !reading, minHeight = 50.dp, fontSize = 17.sp) }
+    if ((whole || reading) && largeText) Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp).testTag("browser-whole"), verticalArrangement = Arrangement.spacedBy(7.dp)) { words(Modifier.fillMaxWidth()); button(Modifier.fillMaxWidth()) }
+    else if (whole || reading) Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp).testTag("browser-whole"), verticalAlignment = Alignment.CenterVertically) {
+        ArtPiece("brand_sprig", Modifier.width(44.dp)); words(Modifier.weight(1f).padding(horizontal = 11.dp)); button(Modifier)
     } else Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         ToolIcon(Ic.BOX, "Box tool", "browser-box", on = boxOn, onClick = onBox)
         ToolIcon(Ic.UNDO, "Undo", "browser-undo", canUndo, onClick = onUndo)

@@ -106,7 +106,7 @@ private fun TimerCard(t: NamedTimer, now: Long, onName: () -> Unit, onChange: (C
             if (!largeText) { BrassClock(if (t.totalMs == 0L) 0f else left.toFloat() / t.totalMs, Modifier.width(118.dp)); Spacer(Modifier.width(10.dp)) }
             Column(Modifier.weight(1f)) {
                 Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Changes the name", role = Role.Button, onClick = onName).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.name, Modifier.weight(1f, false), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, maxLines = 2)
+                    Text(t.name, Modifier.weight(1f, false).wholeWords(), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, maxLines = 2)
                     Ink(Glyph.Pencil, p.soft, 16.dp, Modifier.padding(start = 6.dp))
                 }
                 Text(if (done) "Time’s up!" else CookTimer.format(left), Modifier.wholeWords(true).semantics { contentDescription = if (done) "${t.name}: time’s up" else "${t.name}: ${CookTimer.format(left)} left" },

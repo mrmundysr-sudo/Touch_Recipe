@@ -178,8 +178,11 @@ fun ComposeContentTestRule.torn(page: String): List<String> = texts().filter { "
     (0 until l.lineCount - 1).map { l.getLineEnd(it) }.filter { it in 1 until t.length && t[it - 1].isLetterOrDigit() && t[it].isLetterOrDigit() }.map { "$page: ${t.substring(0, it).takeLast(20)}|${t.substring(it).take(20)}" }
 }
 
-/** Texts that do not fit into their place, so that a part of them is missing. */
-fun ComposeContentTestRule.cut(page: String): List<String> = texts().filter { it.hasVisualOverflow }.map { l -> "$page: ${l.layoutInput.text.text.take(60)}" }
+/** Texts that do not fit into their place, so that a part of them is missing, and those that were shortened with dots for that reason. */
+fun ComposeContentTestRule.cut(page: String): List<String> = texts().filter { l ->
+    val last = l.lineCount - 1; val t = l.layoutInput.text.text
+    last >= 0 && (l.multiParagraph.didExceedMaxLines || l.isLineEllipsized(last) || t.endsWith("…") || (0..last).any { l.getLineRight(it) - l.getLineLeft(it) > l.size.width + 2 })
+}.map { l -> "$page: ${l.layoutInput.text.text.take(60)}" }
 fun nothingTorn(found: List<String>) = org.junit.Assert.assertTrue("${found.distinct().size} words are torn apart:\n" + found.distinct().joinToString("\n"), found.isEmpty())
 
 /** Moves the clock by hand and lets pictures that are being read on other threads arrive in between. */

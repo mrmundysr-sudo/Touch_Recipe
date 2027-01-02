@@ -81,7 +81,7 @@ fun SheetAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier:
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(p.sage.copy(alpha = if (p.dark) 1f else 0.65f)), contentAlignment = Alignment.Center) { Ink(icon, tint, 22.dp) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = tint, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, Modifier.wholeWords(), color = tint, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
             if (note != null) Text(note, color = p.soft, fontSize = 14.sp, lineHeight = 18.sp)
         }
     }

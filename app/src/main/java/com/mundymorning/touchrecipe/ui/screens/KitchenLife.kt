@@ -243,7 +243,7 @@ fun PaperSlip(icon: androidx.compose.ui.graphics.vector.ImageVector, lead: Strin
             val below = largeText && details.size > 1   // a clock that runs is never left out
             Column(Modifier.weight(1f).padding(start = 13.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Handwritten(lead, size = 18.sp, maxLines = 1)
+                    Handwritten(lead, Modifier.wholeWords(line = true), size = 18.sp, maxLines = 1)
                     val beside = Modifier.weight(1f).padding(start = 9.dp, top = 2.dp)
                     if (details.any { it.isNotEmpty() } && !below) FactLine(details, beside, size = 13.sp, rows = 1)
                 }

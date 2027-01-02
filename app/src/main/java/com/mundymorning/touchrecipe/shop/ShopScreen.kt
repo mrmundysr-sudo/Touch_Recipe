@@ -438,7 +438,7 @@ private fun StoreHead(store: StoreBlock, modifier: Modifier, act: ShopActions) {
         Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
             RoundSign(Sign.SHOP, if (p.dark) p.green else Color(0xFF17392B), 40.dp)
             Column(Modifier.padding(start = 11.dp)) {
-                Text(store.name ?: "Any store", color = ink, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 25.sp)
+                Text(store.name ?: "Any store", Modifier.wholeWords(), color = ink, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 25.sp)
                 if (store.address != null) Text(store.address, color = ink.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 18.sp)
             }
         }
@@ -496,7 +496,7 @@ private fun ShopLine(r: ShopRow, look: AisleLook, last: Boolean, fresh: Boolean,
             Column(Modifier.weight(1f)) {
                 var lines by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
-                    r.name, Modifier.drawWithContent {
+                    r.name, Modifier.wholeWords().drawWithContent {
                         drawContent()
                         val l = lines ?: return@drawWithContent
                         // struck out with one pull of the pen, line after line
@@ -617,7 +617,7 @@ internal fun AisleOrder(aisles: List<String>, close: () -> Unit, move: (String, 
             val look = Aisles.look(name)
             Row(Modifier.fillMaxWidth().drawBehind { if (i > 0) drawLine(p.line, Offset(52.dp.toPx(), 0f), Offset(size.width, 0f), 1.dp.toPx()) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 AisleSign(look, 38.dp)
-                Text(look.title, Modifier.weight(1f).padding(horizontal = 12.dp).semantics { contentDescription = "${look.title}, place ${i + 1} of ${aisles.size}" }, color = p.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text(look.title, Modifier.weight(1f).padding(horizontal = 12.dp).semantics { contentDescription = "${look.title}, place ${i + 1} of ${aisles.size}" }.wholeWords(), color = p.ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
                 SealButton(Glyph.Up, "Move ${look.title} up", { move(name, -1) }, Modifier.testTag("aisle-up:$name"), enabled = i > 0, size = 46.dp)
                 Spacer(Modifier.width(6.dp))
                 SealButton(Glyph.Down, "Move ${look.title} down", { move(name, 1) }, Modifier.testTag("aisle-down:$name"), enabled = i < aisles.lastIndex, size = 46.dp)

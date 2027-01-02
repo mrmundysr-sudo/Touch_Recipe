@@ -154,7 +154,7 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
                         DishPicture(c, k.photo, k.title, k.recipe.categoryIds, k.recipeId, Modifier.size(64.dp).clip(RoundedCornerShape(9.dp)), 300)
                         Spacer(Modifier.width(13.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(k.title.ifBlank { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = p.heading)
+                            Text(k.title.ifBlank { "Untitled recipe" }, Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = p.heading)
                             Text("Deleted ${momentInside(k.at)}", color = p.soft, fontSize = 14.sp)
                         }
                     }

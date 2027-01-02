@@ -165,8 +165,8 @@ fun ActionCard(id: String, title: String, piece: String, color: Color, modifier:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!largeText) { val narrow = LocalConfiguration.current.screenWidthDp < 400; ArtPiece(piece, Modifier.width(if (piece == "dutch_oven") (if (narrow) 45.dp else 54.dp) else (if (narrow) 38.dp else 44.dp))); Spacer(Modifier.width(7.dp)) }
-        Column(Modifier.weight(1f)) {
-            Text(title, Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 15.sp, lineHeight = 18.sp)
+        Column(Modifier.weight(1f), horizontalAlignment = if (largeText) Alignment.CenterHorizontally else Alignment.Start) {
+            Text(title, Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 15.sp, lineHeight = 18.sp, textAlign = if (largeText) TextAlign.Center else null)
             if (note != null) Text(note, color = p.soft, fontSize = 12.sp, lineHeight = 15.sp)
         }
     }

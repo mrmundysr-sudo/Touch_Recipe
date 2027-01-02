@@ -60,7 +60,7 @@ fun ChoiceCard(title: String, detail: String, on: Boolean, onPick: () -> Unit, m
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) p.sage.copy(alpha = if (p.dark) 1f else 0.6f) else p.lifted).border(if (on) 2.dp else 1.dp, if (on) p.green else p.rule.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
         .selectable(on, role = Role.RadioButton, onClick = onPick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, Modifier.wholeWords(), color = p.heading, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(detail, color = p.soft, fontSize = 15.sp, lineHeight = 20.sp)
         }
         Box(Modifier.padding(start = 12.dp).size(26.dp).clip(CircleShape).background(if (on) p.green else p.card).border(1.5.dp, if (on) p.green else p.rule, CircleShape), contentAlignment = Alignment.Center) { if (on) Ink(Glyph.Check, p.onGreen, 16.dp) }
