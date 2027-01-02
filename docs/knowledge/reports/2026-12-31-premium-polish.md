@@ -165,13 +165,14 @@ Found at the very end by reading the code once more, while every test was green.
 
 ### Found by tapping at random
 
-Two programs tap, type, scroll and go back at random, one on the iPhone's pages and one in the Android app. Now and then they close the app in the middle of it, and afterwards they compare everything it holds (`tools/random.cjs`, `RandomTapsTest`). They led to these three.
+Two programs tap, type, scroll and go back at random, one on the iPhone's pages and one in the Android app. Now and then they close the app in the middle of it, and afterwards they compare everything it holds (`tools/random.cjs`, `RandomTapsTest`, `RandomGroceriesTest`). They led to the first three. The fourth was found by reading, while the Android one was prepared for a phone without any room.
 
 | No. | In 1.5.1 | Where | How it is known | Now |
 |---|---|---|---|---|
 | 91 | A line in Recipe Rescue that had been corrected opened with its old words when it was tapped once more. What was written then was built on those, and the first correction was gone | iPhone | run | It opens with the words that stand there, also behind its menu (`tools/e2e-rescue-edit.cjs`) |
 | 92 | When the phone closed the app in the middle of a line in Recipe Rescue, what had been typed there was gone | both | run (iPhone), code, test (Android) | It is stored as soon as the phone puts the app away. Whoever comes back finds the cursor where it was |
 | 93 | The app's own browser and "Pick the words" did not tell a screen reader that another page had opened, as all other pages do | Android | test | Both say their names |
+| 94 | On a phone without any room the app ended at the first tap that had to be stored: a heart, a planned meal, the next step in Cook Mode. Nothing caught it | Android | code, test | "That couldn’t be saved. The phone may be full.", and the app goes on. In Cook Mode it is said once. A memory, a family story, a note, a menu and edited lines stay in their sheet until they are stored, and a cookbook waits for room (`FullPhoneTest`) |
 
 ## Found in this branch's own work, and repaired
 
@@ -210,6 +211,7 @@ Kept here because each was a new fault that a test on the computer had not shown
 - Whoever discarded a recipe, began another one and then tapped "Undo" got the first one back. But on the iPhone the app also said that the phone may be full, which was not true, and on Android one of the two stood with the unfinished recipes as well. Neither lost a word of them. The reason: a page that is left wrote its words once more, although they were on the phone already. Found by a tool that taps, types and closes the app at random (`tools/random.cjs`), as soon as it also compared the words of an open editor.
 - On the iPhone a name on a recipe card could be divided with a hyphen ("Risot-to") although it had room in the next line. Only Apple's own text engine does that. Found on the smallest iPhone in the simulator, by asking it about torn words on every page.
 - Of two shopping lists that are brought back one after the other on a full iPhone, the first would have taken the barcodes of the second with it. Found by reading the repair of row 90 once more; no build that was handed over had it.
+- On Android "Add a memory" at the foot of a recipe stored the memory but left its sheet open. Whoever tapped "Save" again had it twice. Found by reading, while the sheets learned to wait for a full phone. The preview of December 30 has it.
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made
@@ -270,7 +272,7 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 ## Knowledge updates
 
 - Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-052 were added or closed during this pass.
-- Patterns P-008 to P-014, and P-004 brought up to date. Lessons L-009 to L-032. A row in the testing history.
+- Patterns P-008 to P-014, and P-004 brought up to date. Lessons L-009 to L-033. A row in the testing history.
 - `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
 
 ## Outstanding work and approvals

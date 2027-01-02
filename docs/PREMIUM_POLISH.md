@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 93 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 94 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -50,6 +50,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | Timers on Android were left to an inexact alarm, which [may ring late](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android14-release/apex/jobscheduler/service/java/com/android/server/alarm/AlarmManagerService.java) by up to three quarters of the time that was left, an hour at most. After a restart of the phone they stayed silent. With Cook Mode open the phone only buzzed | Within a tenth of a second on virtual phones with Android 13 and 16, in deep sleep and behind other apps. They survive a restart and have a kitchen bell |
 | On an iPhone set to dark, the name of a recipe and the step being cooked stood in dark brown on dark green, which nobody can read | Light letters on dark paper |
 @@LARGE@@| The servings chosen for cooking were forgotten on the way back | Kept |
+| Android: on a phone without any room the next step in Cook Mode, a heart or a planned meal ended the app | It says that this could not be saved, and the cooking goes on |
 | "5 1/3 cloves garlic" for 8 instead of 6 people | "5 cloves garlic" |
 | Many people tap everything twice. Then a timer stood still, a grocery was ticked and unticked again, and on the iPhone a recipe that was opened that way could get five stars | A quick second tap takes nothing back, and presses nothing that has only just come up |
 | 156 of 473 example groceries stood in the wrong aisle | None |
