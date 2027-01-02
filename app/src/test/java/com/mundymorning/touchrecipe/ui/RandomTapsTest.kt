@@ -94,15 +94,12 @@ class RandomTapsTest {
 
     // ---- what a finger can do ----
 
-    private fun SemanticsNode.said() = config.getOrNull(SemanticsProperties.TestTag) ?: config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } ?: config.getOrNull(SemanticsProperties.EditableText)?.let { "the field with “${it.text}”" } ?: "something"
-    private fun SemanticsNode.allSaid() = listOfNotNull(config.getOrNull(SemanticsProperties.TestTag), config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "), config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }, children.firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }).joinToString(" ")
-    private fun all(what: SemanticsMatcher) = rule.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false)
-    /** The uppermost window that has anything to press. */
-    private fun pressable(): List<SemanticsNode> = all(hasClickAction() or hasSetTextAction()).filter { SemanticsProperties.Disabled !in it.config && it.size.width > 1 && it.size.height > 1 }.let { l -> l.lastOrNull()?.root?.let { top -> l.filter { it.root === top } }.orEmpty() }.filterNot { NEVER.containsMatchIn(it.allSaid()) }
+    private fun all(what: SemanticsMatcher) = rule.every(what)
+    private fun pressable(): List<SemanticsNode> = rule.pressable().filterNot { NEVER.containsMatchIn(it.allSaid()) }
     private fun panes() = all(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).map { it.config[SemanticsProperties.PaneTitle] }
     private fun layered() = all(isRoot()).size > 1
 
-    private fun on(n: SemanticsNode, what: SemanticsNodeInteraction.() -> Unit) { rule.onNode(SemanticsMatcher("number ${n.id}") { it.id == n.id }).what() }
+    private fun on(n: SemanticsNode, what: SemanticsNodeInteraction.() -> Unit) { rule.that(n).what() }
     private fun press(words: String): Boolean { val n = pressable().firstOrNull { words in it.allSaid() } ?: return false; did += "press $words"; on(n) { performClick() }; settle(60); return true }
     private fun tap(among: (SemanticsNode) -> Boolean = { true }) {
         val l = pressable().filter(among); if (l.isEmpty()) return back()
@@ -124,7 +121,7 @@ class RandomTapsTest {
 
     /** What stands in the fields of the editor or of Recipe Rescue. */
     private fun written(): List<String> = if (layered() || all(hasTestTag("title-field") or hasTestTag("rescue-save")).isEmpty()) emptyList() else
-        all(hasSetTextAction()).mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text?.replace("\u200B", "")?.trim() }.filter { w -> w.count(Char::isLetter) >= 3 }
+        all(hasSetTextAction()).filterNot { it.config.getOrNull(SemanticsProperties.TestTag) in NUMBERS }.mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text?.replace("\u200B", "")?.trim() }.filter { w -> w.count(Char::isLetter) >= 3 }
     /** The letters alone: amounts may be written more nicely than they were typed. */
     private fun String.letters() = filter(Char::isLetter)
     /** Android closes the app, whatever it is doing: it is put away first, as on a real phone, and what the old pages do after that no longer counts. */
@@ -147,15 +144,16 @@ class RandomTapsTest {
     @Test fun everywhere() = round(1)
     @Test fun inTheEditor() = round(2, at = EDITOR)
     @Test fun inRecipeRescue() = round(3, at = RESCUE)
-    @Test fun everywhere11() = round(11); @Test fun everywhere12() = round(12)
-    @Test fun inTheEditor13() = round(13, at = EDITOR); @Test fun inTheEditor14() = round(14, at = EDITOR)
+    /** There is no room on the phone for anything that is to be written down: nothing may end the app, and no recipe may be another than before. */
+    @Test fun onAFullPhone() = round(4, full = true)
+    @Test fun onAFullPhone17() = round(17, full = true); @Test fun onAFullPhone18() = round(18, full = true)
     @Test fun inRecipeRescue15() = round(15, at = RESCUE); @Test fun inRecipeRescue16() = round(16, at = RESCUE)
 
-    private fun round(seed: Int, steps: Int = 300, at: String? = null) {
+    private fun round(seed: Int, steps: Int = 300, at: String? = null, full: Boolean = false) {
         this.seed = seed; this.at = at; r = Random(seed); val died = java.util.Collections.synchronizedList(ArrayList<Throwable>()); val usual = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, e -> died += e }        // on a phone the app would be gone
         try {
-            testContainer(ctx, db = db).apply { prefs.setMarkupReview(true); scope.cancel() }; rule.setContent { shown.value?.let { key(it) { TouchRecipeRoot(it) } } }; open(); fill(c); val first = runBlocking { c.repo.allRecipes() }; val ids = first.map { it.id }
+            testContainer(ctx, db = db).apply { prefs.setMarkupReview(true); scope.cancel() }; rule.setContent { shown.value?.let { key(it) { TouchRecipeRoot(it) } } }; open(); fill(c); val first = runBlocking { c.repo.allRecipes() }; val ids = first.map { it.id }; if (full) c.full(true)
             for (n in 1..steps) {
                 val k = r.nextInt(100); val began = System.currentTimeMillis()
                 try { when { k < 9 || (at != null && k < 30 && written().isEmpty()) -> go(ids); k < 17 -> back(); k < 23 -> scroll(); k < (if (at == null) 25 else 29) -> close(); else -> tap() }; rule.mainClock.advanceTimeBy(r.nextLong(20, 700)); settle(); look() }
@@ -163,7 +161,7 @@ class RandomTapsTest {
                 clock.now += if (r.nextInt(60) == 0) 900_000 else 700
                 died.firstOrNull()?.let { throw it }; if (System.currentTimeMillis() - began > 20_000) note("one step took ${System.currentTimeMillis() - began} ms")
             }
-            var changed = judge(first, "at the end"); repeat(3) { clock.now += 3L * 24 * 3600 * 1000; runBlocking { c.housekeeping.upkeep() } }; close(); changed = maxOf(changed, judge(first, "after the restart"))
+            var changed = judge(first, "at the end"); if (full) { if (changed > 0) note("$changed recipes have changed, although nothing could be written"); c.full(false) }; repeat(3) { clock.now += 3L * 24 * 3600 * 1000; runBlocking { c.housekeeping.upkeep() } }; close(); changed = maxOf(changed, judge(first, "after the restart"))
             println("RANDOM-TAPS round $seed: $steps steps, closed $closings times ($compared entries compared), ${holds().size} things held, $changed of ${first.size} recipes changed or deleted, ${c.drafts.count()} unfinished, $missed times nothing there; pages: " + pages.entries.sortedByDescending { it.value }.joinToString { "${it.key} ${it.value}" })
         } catch (e: Throwable) {
             val own = generateSequence(e) { it.cause }.last(); note("error: $own at " + own.stackTrace.filter { "touchrecipe" in it.className }.take(5).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" }); throw AssertionError(told(), e)
@@ -176,8 +174,9 @@ class RandomTapsTest {
         /** Whoever says so twice means it, and nothing could be compared afterwards. */
         val NEVER = Regex("wipe|for good|forever|delete everything|erase", RegexOption.IGNORE_CASE)
         val ENDS = Regex("save|done|-go\\b|delete|remove|bring|restore|version|undo|keep|discard|start over|use this", RegexOption.IGNORE_CASE)
+        /** These hold a number. "1 1/2 hours" becomes 90 there, and a word without a number changes nothing. */
+        val NUMBERS = setOf("rescue-servings", "rescue-prep", "rescue-cook", "rescue-total")
         const val EDITOR = "Edit details"; const val RESCUE = "detail-rescue"     // what opens them in the menu of a recipe
-        val WRONG = Regex("\\bnull\\b(?! and void)|\\bNaN\\b|Exception\\b|\\bkotlin\\.|Infinity")
         val TYPED = listOf("2 cups flour", "Grandma’s Kuchen", "1/2", "0", "-3", "99999", " ", "🍋 lemon", "https://example.com/soup", "Worcestershire sauce", "<b>x</b>", "1 1/2 hours", "12:30", "a".repeat(140), "1 egg\n2 cups milk")
     }
 }

@@ -7,9 +7,12 @@ import com.mundymorning.touchrecipe.core.rescue.Rescue
 import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.data.*
 import com.mundymorning.touchrecipe.ui.art.ArtLoader
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -79,8 +82,12 @@ class AppContainer(
     /** Stories and memories being typed in a sheet, kept until they are saved. */
     val unsaved = Unsaved(context)
     val housekeeping = Housekeeping(this)
+    /** Something could not be written down, because the phone is full. What was to be changed is as it was, and the page that is open says so. */
+    val notKept = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Minds the work that pages begin, so that a full phone does not end the app in the middle of cooking. Every other fault goes its usual way. */
+    val minder = CoroutineExceptionHandler { _, e -> if (BackupManager.notWritten(e)) notKept.tryEmit(Unit) else throw e }
     /** Work that must outlive the screen that started it (a backup, tidying up). */
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + minder)
     init { scope.launch(Dispatchers.IO) { importSession.keep() } }
     /** What the kitchen will show, read while the opening picture is up. The kitchen takes it once; after that it asks the database itself. */
     @Volatile internal var kitchen: com.mundymorning.touchrecipe.ui.screens.KitchenNow? = null

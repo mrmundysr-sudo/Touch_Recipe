@@ -154,7 +154,7 @@ fun OriginalPane(
     onEditSource: ((OriginalSource) -> Unit)? = null, onCover: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberScope()
     val snack = LocalSnack.current
     val lines = remember(source.text) { source.lines }
     val hasVisual = c.hasVisual(source)
@@ -328,7 +328,7 @@ fun OriginalPane(
 /** Says what the picked words of the original are, and sends them into the recipe. Sits in the page's own bar, in reach of the thumb. */
 @Composable
 fun TransferBar(source: OriginalSource, state: OriginalState, onTransfer: (String, String) -> String) {
-    val p = paperNow; val scope = rememberCoroutineScope(); val snack = LocalSnack.current; val lines = remember(source.text) { source.lines }
+    val p = paperNow; val scope = rememberScope(); val snack = LocalSnack.current; val lines = remember(source.text) { source.lines }
     var pending by remember { mutableStateOf<Pair<String, String>?>(null) }
     var more by remember { mutableStateOf(false) }
     fun put(target: String, text: String) { val msg = onTransfer(target, text); pending = null; state.picked = emptySet(); if (msg.isNotEmpty()) scope.launch { snack.say(msg) } }
@@ -373,7 +373,7 @@ fun OriginalScreen(c: AppContainer, nav: NavController, recipeId: String) {
     val tick by c.originals.changes.collectAsState(); val p = paperNow
     val o = remember(recipeId, tick) { c.originals.forRecipe(recipeId) }
     val name by remember(recipeId) { c.repo.nameOf(recipeId) }.collectAsState(initial = null)
-    var confirm by remember { mutableStateOf(false) }; val snack = LocalSnack.current; val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }; val snack = LocalSnack.current; val scope = rememberScope()
     PageFrame("Original", topBar = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SealButton(Glyph.Back, "Back", { nav.goBackOr(Routes.detail(recipeId)) }, Modifier.testTag("original-back"))

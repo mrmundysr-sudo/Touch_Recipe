@@ -34,6 +34,7 @@ import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.components.PaperSheet
 import com.mundymorning.touchrecipe.ui.components.SheetAction
+import com.mundymorning.touchrecipe.ui.components.rememberScope
 import com.mundymorning.touchrecipe.ui.components.toggleable
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -63,7 +64,7 @@ fun BrassClock(left: Float, modifier: Modifier = Modifier) {
 /** Covers Cook Mode so wet hands and a cloth can't press anything. Timers, voice control and the volume buttons keep working. */
 @Composable
 fun SplashLock(onOpen: () -> Unit) {
-    val p = paperNow; val fill = remember { Animatable(0f) }; val scope = rememberCoroutineScope()
+    val p = paperNow; val fill = remember { Animatable(0f) }; val scope = rememberScope()
     Box(Modifier.fillMaxSize().testTag("splash-lock").pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 22.dp).tornPaper(p.lifted, p.fiber, seed = 77, lift = 5.dp).padding(horizontal = 26.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(

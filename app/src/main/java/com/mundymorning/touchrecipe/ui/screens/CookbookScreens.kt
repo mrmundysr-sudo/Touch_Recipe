@@ -29,6 +29,7 @@ import com.mundymorning.touchrecipe.core.book.BookMaker
 import com.mundymorning.touchrecipe.core.model.Cookbook
 import com.mundymorning.touchrecipe.core.model.CookbookChapter
 import com.mundymorning.touchrecipe.core.model.Recipe
+import com.mundymorning.touchrecipe.data.BackupManager
 import com.mundymorning.touchrecipe.print.Leaf
 import com.mundymorning.touchrecipe.print.Sheet
 import com.mundymorning.touchrecipe.ui.Routes
@@ -38,6 +39,7 @@ import com.mundymorning.touchrecipe.ui.theme.DisplayFont
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -99,10 +101,11 @@ fun CookbooksScreen(c: AppContainer, nav: NavController) {
     }
 }
 
-/** Saves what is written in the order it was written, also when the page is left in the middle of it. */
+/** Saves what is written in the order it was written, also when the page is left in the middle of it. On a full phone it says so, and waits until there is room again. */
 private class BookPen(c: AppContainer, id: String, scope: CoroutineScope) {
     private val todo = Channel<(Cookbook) -> Cookbook>(Channel.UNLIMITED)
-    init { scope.launch { for (change in todo) c.repo.editCookbook(id, change) } }
+    init { scope.launch { for (change in todo) { var told = false; while (!kept(c, id, change)) { if (!told) { told = true; c.notKept.tryEmit(Unit) }; delay(2000) } } } }
+    private suspend fun kept(c: AppContainer, id: String, change: (Cookbook) -> Cookbook): Boolean = try { c.repo.editCookbook(id, change); true } catch (e: Exception) { if (!BackupManager.notWritten(e)) throw e; false }
     fun write(change: (Cookbook) -> Cookbook) { todo.trySend(change) }
     fun done() { todo.close() }
 }
@@ -255,7 +258,7 @@ fun OrderSheet(title: String, things: List<Pair<String, String>>, onDismiss: () 
 /** From a recipe: put it in a book. */
 @Composable
 fun PutInBookSheet(c: AppContainer, r: Recipe, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
-    val scope = rememberCoroutineScope(); val once = rememberOnce(); val books by remember { c.repo.cookbooks() }.collectAsState(null)
+    val scope = rememberScope(); val once = rememberOnce(); val books by remember { c.repo.cookbooks() }.collectAsState(null)
     val shelf = books.orEmpty()
     PaperSheet("Put it in a cookbook", onDismiss, r.named()) {
         shelf.forEach { b ->

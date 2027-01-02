@@ -78,7 +78,7 @@ fun metaLine(r: Recipe): String = listOfNotNull(
 @Composable
 fun CollectionScreen(c: AppContainer, nav: NavController, openSearch: Boolean, query: String = "") {
     val vm = vmOf { CollectionViewModel(c, query) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberScope()
     val all by vm.all.collectAsState(initial = null)
     val cats by vm.categories.collectAsState(initial = emptyList())
     val visible by vm.visible.collectAsState(initial = null)
@@ -190,7 +190,7 @@ internal fun count(n: Int, what: String, many: String = what + "s") = "$n ${if (
 /** The rows, and beside a long alphabetical list the letters to jump by. */
 @Composable
 private fun ShelfList(c: AppContainer, list: List<Recipe>, cats: List<Category>, sort: Sort, wide: Boolean, foot: Dp, modifier: Modifier, onOpen: (Recipe) -> Unit, onHeart: (Recipe) -> Unit, onCategories: (Recipe) -> Unit, end: @Composable () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberScope()
     val fade = Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent(); val h = 16.dp.toPx()
         drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - h, size.height), Offset(0f, size.height - h), androidx.compose.ui.geometry.Size(size.width, h), blendMode = BlendMode.DstIn)
@@ -314,7 +314,7 @@ private fun HeartButton(r: Recipe, onFavorite: () -> Unit, modifier: Modifier = 
 /** The cards themselves, set like the owner's own reference card, to flip through one by one. */
 @Composable
 private fun RolodexScope.CardShelf(c: AppContainer, list: List<Recipe>, front: String?, onFront: (String) -> Unit, onOpen: (Recipe) -> Unit, onHeart: (Recipe) -> Unit) {
-    val scope = rememberCoroutineScope(); val haptic = LocalHapticFeedback.current; val still = LocalReducedMotion.current; val p = paperNow
+    val scope = rememberScope(); val haptic = LocalHapticFeedback.current; val still = LocalReducedMotion.current; val p = paperNow
     val flip = remember(still) { Flip(scope, haptic, still, list.indexOfFirst { it.id == front }.coerceAtLeast(0)) }
     LaunchedEffect(list.map { it.id }) {   // another tab, another order, a recipe deleted: stay on the same card when it is still there
         flip.count = list.size; flip.index = list.indexOfFirst { it.id == front }.coerceAtLeast(0)

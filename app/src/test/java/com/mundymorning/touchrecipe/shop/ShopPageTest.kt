@@ -2,8 +2,10 @@ package com.mundymorning.touchrecipe.shop
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +34,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowToast
 import java.util.concurrent.TimeUnit
 
 /** Opens the real shopping list when a test asks for it, after the test has put something on it. */
@@ -106,6 +109,17 @@ class ShopPageTest : ShopBase() {
         views(sheet()).first { it.contentDescription == "One more" }.performClick()
         assertEquals("2 each", line("milk").quantities().display())
         choose("Delete"); assertTrue(line("milk").trashed)
+    }
+
+    /** Nothing can be written down on a full phone. The form stays open with the new name in it, and the list as it was. */
+    @Test fun aNewNameStaysInItsFormUntilItIsKept() {
+        fill(); open(); to("shop-row:milk"); tap("shop-row:milk"); choose("Rename…"); val form = ShadowDialog.getLatestDialog() as AlertDialog
+        val field = views(sheet()).filterIsInstance<EditText>().single(); field.setText("oat milk"); fun save() { form.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); settle() }
+        SQLiteDatabase.openDatabase(app.getDatabasePath("grocery.db").path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            fun full(yes: Boolean) = noRoom(yes, listOf("item", "receipt", "meta", "planner")) { db.execSQL(it) }
+            full(true); save(); assertTrue("still open", form.isShowing); assertEquals("oat milk", field.text.toString()); assertEquals("Couldn’t save the change. The phone may be full.", ShadowToast.getTextOfLatestToast()); assertEquals("milk", line("milk").label)
+            full(false); save(); assertFalse(form.isShowing); assertTrue(core.live().any { it.label == "oat milk" })
+        }
     }
 
     @Test fun severalLinesCanBePickedAndSharedWithoutThem() {

@@ -383,6 +383,8 @@ class FlowsTest {
     private fun openPlanner() { start(); rule.tapArt("calendar"); rule.assertPage("Meal Planner") }
     private fun planned() = runBlocking { val w = c.selectedWeek.value; c.repo.mealsFor(w, w.plusDays(6)) }
     private fun await(check: () -> Boolean) = rule.waitUntil(20000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); check() }
+    /** A sheet closes when its words are written down, a moment after the tap. */
+    private fun gone(tag: String) = await { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty() }
     private fun tap(tag: String, scroll: Boolean = false) { rule.waitTag(tag); val n = rule.onAllNodesWithTag(tag)[0]; if (scroll) n.performScrollTo(); n.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle() }
 
     @Test fun plannerHoldsSeveralDishesInEveryMealAndShopsForThem() {
@@ -432,10 +434,10 @@ class FlowsTest {
         tap("add:2:DINNER", scroll = true); tap("pick:r1"); tap("add-go"); await { planned().size == 1 }
         // a note on the day
         rule.onNodeWithContentDescription("${Planner.dayLabel(week)} options").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); tap("day-note")
-        rule.onNodeWithTag("note-field").performTextInput("Guests at six"); tap("note-save"); rule.waitText("Guests at six", substring = true)
+        rule.onNodeWithTag("note-field").performTextInput("Guests at six"); tap("note-save"); gone("note-field"); rule.waitText("Guests at six", substring = true)
         // save the week, go to the next one and use the menu there
         rule.onNodeWithContentDescription("Week options").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); tap("week-save", scroll = true)
-        rule.onNodeWithTag("menu-name").performTextInput("School week"); tap("menu-save")
+        rule.onNodeWithTag("menu-name").performTextInput("School week"); tap("menu-save"); gone("menu-name")
         await { runBlocking { c.repo.menus().first().size == 1 } }
         rule.onNodeWithContentDescription("Next week").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); await { c.selectedWeek.value == week.plusWeeks(1) && planned().isEmpty() }
         rule.onNodeWithContentDescription("Week options").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); tap("week-menus", scroll = true); await { rule.onAllNodesWithTag("menu:School week").fetchSemanticsNodes().isNotEmpty() }; tap("menu:School week")

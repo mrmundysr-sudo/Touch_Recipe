@@ -292,7 +292,9 @@ class BackupManager(
 
     companion object {
         private const val SHOPPING = Bundles.SHOPPING
-        fun outOfSpace(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it is android.database.sqlite.SQLiteFullException || it.message.orEmpty().let { m -> m.contains("ENOSPC") || m.contains("No space left", true) || m.contains("EDQUOT") } }
+        fun outOfSpace(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it is android.database.sqlite.SQLiteFullException || it.message.orEmpty().let { m -> m.contains("ENOSPC") || m.contains("No space left", true) || m.contains("disk is full", true) || m.contains("EDQUOT") } }
+        /** The phone writes nothing down any more, mostly because it is full. What was to be changed is as it was. */
+        fun notWritten(e: Throwable): Boolean = outOfSpace(e) || generateSequence(e) { it.cause }.any { it is android.database.sqlite.SQLiteDiskIOException || it is android.database.sqlite.SQLiteReadOnlyDatabaseException || it is android.database.sqlite.SQLiteCantOpenDatabaseException }
     }
 }
 

@@ -75,7 +75,7 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
     val p = paperNow
     var loaded by remember { mutableStateOf(false) }
     val recipe by produceState<Recipe?>(null, id) { c.repo.recipe(id).collect { value = it; loaded = true } }
-    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for Undo after something was removed
+    val scope = rememberScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for Undo after something was removed
     val snack = LocalSnack.current
     val tick by c.originals.changes.collectAsState()
     val original by produceState<RecipeOriginal?>(null, id, tick) { value = withContext(Dispatchers.IO) { c.originals.forRecipe(id) } }
@@ -86,7 +86,8 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
     var askPhoto by remember { mutableStateOf(false) }
     var askCard by remember { mutableStateOf(false) }
 
-    fun change(f: (FamilyStory) -> FamilyStory) = scope.launch { c.repo.editRecipe(id) { it.withStory(f) } }
+    suspend fun keep(f: (FamilyStory) -> FamilyStory) { c.repo.editRecipe(id) { it.withStory(f) } }
+    fun change(f: (FamilyStory) -> FamilyStory) = scope.launch { keep(f) }
     val photoPick = rememberPhotoPickers({ uri ->
         scope.launch {
             val name = withContext(Dispatchers.IO) { c.photos.saveFromUri(uri) }
@@ -163,15 +164,15 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
         }
     }
 
-    if (r != null && editing) StorySheet(c, id, r.family ?: FamilyStory(), { editing = false }) { s -> editing = false; change { it.copy(from = s.from.trim(), since = s.since.trim(), place = s.place.trim(), occasion = s.occasion.trim(), story = s.story.trim()) } }
+    if (r != null && editing) StorySheet(c, id, r.family ?: FamilyStory(), { editing = false }) { s -> keep { it.copy(from = s.from.trim(), since = s.since.trim(), place = s.place.trim(), occasion = s.occasion.trim(), story = s.story.trim()) }; editing = false }
     if (askPhoto) PhotoSheet("Add a family photo", { askPhoto = false }, photoPick, "The people, the kitchen, the table. You can write who is in it next.")
     if (askCard) PhotoSheet("Keep the handwritten card", { askCard = false }, cardPick, "Lay it flat in good light. The picture is stored exactly as you take it.")
-    if (newMemory) MemorySheet(c, null, { newMemory = false }) { m -> newMemory = false; change { it.copy(memories = it.memories + m) } }
+    if (newMemory) MemorySheet(c, null, { newMemory = false }) { m -> keep { it.copy(memories = it.memories + m) }; newMemory = false }
     memory?.let { m ->
         MemorySheet(c, m, { memory = null }, onDelete = {
             memory = null
             lasting.launch { c.repo.editRecipe(id) { it.withStory { f -> f.copy(memories = f.memories.filter { x -> x.id != m.id }) } }; snack.undoable("Memory removed") { c.repo.editRecipe(id) { it.withMemory(m) } } }
-        }) { n -> memory = null; change { it.copy(memories = it.memories.map { x -> if (x.id == n.id) n else x }) } }
+        }) { n -> keep { it.copy(memories = it.memories.map { x -> if (x.id == n.id) n else x }) }; memory = null }
     }
     val photos = r?.family?.photos.orEmpty()
     viewing?.let { name ->
@@ -263,7 +264,8 @@ private fun PhotoSheet(title: String, onDismiss: () -> Unit, pick: PhotoPickers,
 
 /** The questions someone would ask at the kitchen table. All of them can be left empty. */
 @Composable
-private fun StorySheet(c: AppContainer, id: String, now: FamilyStory, onDismiss: () -> Unit, onSave: (FamilyStory) -> Unit) {
+private fun StorySheet(c: AppContainer, id: String, now: FamilyStory, onDismiss: () -> Unit, onSave: suspend (FamilyStory) -> Unit) {
+    val saving = rememberSaving()
     val words = remember(now) { now.copy(photos = emptyList(), memories = emptyList()) }
     val s = rememberUnsaved(c.unsaved, "story:$id", words, FamilyStory.serializer())
     PaperSheet("Its story", onDismiss, if (s.continued) null else "Answer what you know, in your own words. Leave the rest empty.") {
@@ -275,19 +277,20 @@ private fun StorySheet(c: AppContainer, id: String, now: FamilyStory, onDismiss:
         PaperField(s.value.occasion, { s.value = s.value.copy(occasion = it) }, "When is it made?", Modifier.testTag("story-occasion"), "Every Christmas Eve")
         PaperField(s.value.place, { s.value = s.value.copy(place = it) }, "Where does it come from?", Modifier.testTag("story-place"), "Her kitchen in Galway", keyboard = Words)
         PaperField(s.value.story, { s.value = s.value.copy(story = it) }, "The story", Modifier.testTag("story-words"), "She never measured the flour. I stood beside her with a cup and a pencil, and this is what I caught…", 6, story = true)
+        NotKeptYet(saving)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PaintedButton("Cancel", { s.done(); onDismiss() }, Modifier.weight(1f), Tone.PAPER)
-            PaintedButton("Save", { s.done(); onSave(s.value) }, Modifier.weight(1.4f).testTag("story-save"))
+            PaintedButton("Save", { val words = s.value; saving { onSave(words); s.done() } }, Modifier.weight(1.4f).testTag("story-save"))
         }
     }
 }
 private val Words = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words)
 
-/** A few words and perhaps a photo about one time it was made. */
+/** A few words and perhaps a photo about one time it was made. [onSave] closes the sheet. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun MemorySheet(c: AppContainer, existing: Memory?, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: (Memory) -> Unit) {
-    val p = paperNow; val scope = rememberCoroutineScope(); val snack = LocalSnack.current
+fun MemorySheet(c: AppContainer, existing: Memory?, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null, onSave: suspend (Memory) -> Unit) {
+    val p = paperNow; val scope = rememberScope(); val saving = rememberSaving(); val snack = LocalSnack.current
     val today = remember { Instant.ofEpochMilli(c.clock()).atZone(ZoneId.systemDefault()).toLocalDate() }
     val s = rememberUnsaved(c.unsaved, "memory:${existing?.id ?: "new"}", existing ?: Memory(id = "", date = today.toString()), Memory.serializer())
     var picking by remember { mutableStateOf(false) }; var problem by remember { mutableStateOf<String?>(null) }
@@ -311,12 +314,13 @@ fun MemorySheet(c: AppContainer, existing: Memory?, onDismiss: () -> Unit, onDel
         }
         PaperField(m.by, { s.value = s.value.copy(by = it) }, "Who remembers it?", Modifier.testTag("memory-by"), "Your name", keyboard = Words)
         problem?.let { Text(it, color = p.error, fontSize = 15.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        NotKeptYet(saving)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (onDelete != null) PaintedButton("Remove", { s.done(); onDelete() }, Modifier.weight(1f).testTag("memory-delete"), Tone.PAPER)
             else PaintedButton("Cancel", { s.done(); onDismiss() }, Modifier.weight(1f), Tone.PAPER)
             PaintedButton("Save", {
                 if (s.value.text.isBlank() && s.value.photo == null) problem = "Write a few words or add a photo first."
-                else { s.done(); onSave(s.value.copy(id = s.value.id.ifBlank { newId() }, text = s.value.text.trim(), by = s.value.by.trim())) }
+                else { val m = s.value.copy(id = s.value.id.ifBlank { newId() }, text = s.value.text.trim(), by = s.value.by.trim()); saving { onSave(m); s.done() } }
             }, Modifier.weight(1.4f).testTag("memory-save"))
         }
     }

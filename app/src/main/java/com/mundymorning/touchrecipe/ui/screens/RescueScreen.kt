@@ -272,7 +272,7 @@ internal fun PinnedNote(modifier: Modifier = Modifier, content: @Composable Colu
 @Composable
 private fun EditorPane(c: AppContainer, vm: RescueViewModel, s: RescueState, modifier: Modifier) {
     val r = s.recipe
-    val scope = rememberCoroutineScope()
+    val scope = rememberScope()
     val snack = LocalSnack.current
     var rowMenu by remember { mutableStateOf<String?>(null) }
     var helpFor by remember { mutableStateOf<String?>(null) }
@@ -443,7 +443,7 @@ fun RescueScreen(c: AppContainer, nav: NavController, draftId: String) {
     val vm = vmOf("rescue-$draftId") { RescueViewModel(c, draftId) }
     val st by vm.state.collectAsState()
     val missing by vm.missing.collectAsState()
-    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for what is said when it closes
+    val scope = rememberScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for what is said when it closes
     val snack = LocalSnack.current
     val context = LocalContext.current
     val focus = LocalFocusManager.current

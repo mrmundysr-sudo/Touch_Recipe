@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun CategoryCatalogContent(c: AppContainer, selected: Set<String>?, onSelect: ((String, Boolean) -> Unit)?, modifier: Modifier = Modifier) {
-    val p = paperNow; val scope = rememberCoroutineScope()
+    val p = paperNow; val scope = rememberScope()
     val cats by remember { c.repo.categories() }.collectAsState(initial = emptyList())
     val customs = cats.filter { !it.builtIn }
     var name by remember { mutableStateOf("") }; var error by remember { mutableStateOf<String?>(null) }

@@ -74,7 +74,7 @@ internal fun setter(context: Context, c: AppContainer, sheet: Sheet, kitchen: St
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PagesScreen(c: AppContainer, nav: NavController, what: Paper, id: String, servings: Int?) {
-    val p = paperNow; val context = LocalContext.current; val snack = LocalSnack.current; val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()
+    val p = paperNow; val context = LocalContext.current; val snack = LocalSnack.current; val scope = rememberScope(); val lasting = rememberLastingScope()
     var sheet by remember { mutableStateOf(Sheet.named(c.prefs.paper).let { s -> if (s.small && what != Paper.RECIPE && what != Paper.GROCERIES) Sheet.usual() else s }) }
     var whole by rememberSaveable { mutableStateOf(true) }; var kitchen by rememberSaveable { mutableStateOf(c.prefs.senderName) }; var signing by remember { mutableStateOf(false) }
     val recipe by remember(id) { c.repo.recipe(id) }.collectAsState(null); val book by remember(id) { c.repo.cookbook(id) }.collectAsState(null); val measures by c.prefs.measures.collectAsState()

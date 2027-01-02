@@ -28,7 +28,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.compose.ui.graphics.toArgb
+import com.mundymorning.touchrecipe.data.BackupManager
 import com.mundymorning.touchrecipe.ui.art.PaperColors
 import com.mundymorning.touchrecipe.ui.components.withoutSecondTaps
 import androidx.core.view.ViewCompat
@@ -214,7 +216,10 @@ internal class Ui(val a:Activity) {
             if(neutral!=null)setNeutralButton(neutral){_,_->onNeutral()}
         }.setView(ScrollView(a).apply{addView(wrapper)}).setNegativeButton("Cancel",null).setPositiveButton(action,null).create()
         d.setCanceledOnTouchOutside(false)
-        d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{if(save(d))d.dismiss()}}
+        d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            // on a full phone the form stays open with what was typed
+            if(try{save(d)}catch(e:Exception){if(!BackupManager.notWritten(e))throw e;Toast.makeText(a,"Couldn’t save the change. The phone may be full.",Toast.LENGTH_LONG).show();false})d.dismiss()
+        }}
         dress(d).show()
         return d
     }

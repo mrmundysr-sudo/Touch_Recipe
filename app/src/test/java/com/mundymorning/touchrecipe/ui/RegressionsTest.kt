@@ -36,7 +36,7 @@ class RegressionsTest {
     @Test fun ingredientsEditedOnTheRecipePageAreKept() {
         c = testContainer(ctx); runBlocking { c.repo.saveRecipe(sampleRecipe()) }
         val vm = DetailViewModel(c, "r1"); settle()
-        vm.saveIngredients(listOf(EditRow("i1", "2 lb rigatoni"), EditRow("new", "1 onion"))); settle()
+        runBlocking { vm.saveIngredients(listOf(EditRow("i1", "2 lb rigatoni"), EditRow("new", "1 onion"))) }; settle()
         assertEquals(listOf("2 lb rigatoni", "1 onion"), runBlocking { c.repo.getRecipe("r1") }!!.ingredients.map { it.text })
     }
 
@@ -45,7 +45,7 @@ class RegressionsTest {
         c = testContainer(ctx); photo = c.photos.saveBytes(jpegBytes())!!
         runBlocking { c.repo.saveRecipe(sampleRecipe().let { r -> r.copy(directions = r.directions.mapIndexed { i, d -> if (i == 0) d.copy(image = photo) else d }) }) }
         val vm = DetailViewModel(c, "r1"); settle()
-        vm.saveDirections(listOf(EditRow("d1", "Boil the pasta."), EditRow("d2", "Warm the oil."))); settle()
+        runBlocking { vm.saveDirections(listOf(EditRow("d1", "Boil the pasta."), EditRow("d2", "Warm the oil."))) }; settle()
         val d = runBlocking { c.repo.getRecipe("r1") }!!.directions
         assertEquals("Boil the pasta.", d[0].text); assertEquals(photo, d[0].image)
     }

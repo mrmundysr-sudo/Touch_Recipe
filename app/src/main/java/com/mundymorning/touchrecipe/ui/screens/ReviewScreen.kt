@@ -218,7 +218,7 @@ fun ReviewScreen(c: AppContainer, nav: NavController, editId: String?) {
     val failed by vm.failed.collectAsState()
     val trouble by vm.trouble.collectAsState()
     val cats by remember { c.repo.categories() }.collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope(); val snack = LocalSnack.current; val p = paperNow
+    val scope = rememberScope(); val lasting = rememberLastingScope(); val snack = LocalSnack.current; val p = paperNow
     var asking by remember { mutableStateOf(false) }
     var catsOpen by remember { mutableStateOf(false) }
     var photoMenu by remember { mutableStateOf(false) }

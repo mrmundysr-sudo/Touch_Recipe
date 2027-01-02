@@ -95,7 +95,7 @@ fun BrowserScreen(c: AppContainer, nav: NavController) {
     val r = req
     val hadRequest = remember { c.browser.request.value != null }
     if (r == null) { if (!hadRequest) LaunchedEffect(Unit) { nav.goBackOr(Routes.IMPORT) }; return }
-    val context = LocalContext.current; val scope = rememberCoroutineScope(); val lasting = rememberLastingScope(); val snack = LocalSnack.current; val focus = LocalFocusManager.current
+    val context = LocalContext.current; val scope = rememberScope(); val lasting = rememberLastingScope(); val snack = LocalSnack.current; val focus = LocalFocusManager.current
     var leave by remember { mutableStateOf(false) }
     var losing by remember { mutableStateOf<(() -> Unit)?>(null) }   // what was asked for while words are picked that it would lose
     var checking by remember { mutableStateOf(false) }               // the website is making sure that a person is reading

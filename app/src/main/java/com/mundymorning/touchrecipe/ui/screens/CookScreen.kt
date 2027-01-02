@@ -49,6 +49,7 @@ import com.mundymorning.touchrecipe.core.timer.CookTimer
 import com.mundymorning.touchrecipe.core.units.Measures
 import com.mundymorning.touchrecipe.data.AndroidSpeechIn
 import com.mundymorning.touchrecipe.data.AndroidSpeechOut
+import com.mundymorning.touchrecipe.data.BackupManager
 import com.mundymorning.touchrecipe.data.KitchenBell
 import com.mundymorning.touchrecipe.data.Repository.CookSession
 import com.mundymorning.touchrecipe.data.TimerAlarm
@@ -99,7 +100,12 @@ class CookViewModel(private val c: AppContainer, val id: String, private val ask
         if (s.others.isNotEmpty()) s.others.filter { it.step in 0 until steps }.associate { it.step to CookTimer(it.totalMs, it.remainingMs, it.endAtMs) }
         else if (s.timer.configured && s.timerStep in 0 until steps) mapOf(s.timerStep to s.timer) else emptyMap()
 
-    private fun persist(u: CookUi) { viewModelScope.launch { c.repo.saveCookSession(CookSession(id, u.index, u.completed, u.timer, u.index, u.finished, u.servings, u.timers.map { (i, t) -> StepTimer(i, t.totalMs, t.remainingMs, t.endAtMs) })) } }
+    private var told = false
+    /** Where one is, for coming back after the phone closed the app. On a full phone that is not possible: it is said once, and the cooking goes on. */
+    private fun persist(u: CookUi) { viewModelScope.launch(c.minder) {
+        try { c.repo.saveCookSession(CookSession(id, u.index, u.completed, u.timer, u.index, u.finished, u.servings, u.timers.map { (i, t) -> StepTimer(i, t.totalMs, t.remainingMs, t.endAtMs) })); told = false }
+        catch (e: Exception) { if (!told || !BackupManager.notWritten(e)) { told = true; throw e } }
+    } }
     private fun update(f: (CookUi) -> CookUi) { val u = _ui.value ?: return; val n = f(u); if (n != u) { _ui.value = n; persist(n) } }
     private fun CookUi.with(step: Int, t: CookTimer) = copy(timers = timers + (step to t))
 
@@ -145,7 +151,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
     val volumeSteps by c.prefs.volumeSteps.collectAsState()
     val measures by c.prefs.measures.collectAsState()
     val snack = LocalSnack.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberScope()
     var editTimer by remember { mutableStateOf<Int?>(null) }
     var finishSheet by remember { mutableStateOf(false) }
     var memory by remember { mutableStateOf(false) }
@@ -419,7 +425,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
             PaintedButton("Finish", { finishSheet = false; leave() }, Modifier.weight(1f).testTag("cook-finish"))
         }
     }
-    if (memory) MemorySheet(c, null, { memory = false; finishSheet = true }) { m -> memory = false; c.scope.launch { c.repo.editRecipe(id) { it.withMemory(m) } }; leave() }
+    if (memory) MemorySheet(c, null, { memory = false; finishSheet = true }) { m -> c.repo.editRecipe(id) { it.withMemory(m) }; memory = false; leave() }
 }
 
 @Composable

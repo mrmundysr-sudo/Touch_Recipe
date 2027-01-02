@@ -130,7 +130,7 @@ internal fun ChooseRecipes(
 /** The parcel: what is inside, who it is from, a few words, and one button. */
 @Composable
 private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, book: Cookbook? = null, onChange: () -> Unit) {
-    val p = paperNow; val context = LocalContext.current; val scope = rememberCoroutineScope()
+    val p = paperNow; val context = LocalContext.current; val scope = rememberScope()
     var from by rememberSaveable { mutableStateOf(c.prefs.senderName) }
     var words by rememberSaveable { mutableStateOf("") }
     var story by rememberSaveable { mutableStateOf(true) }

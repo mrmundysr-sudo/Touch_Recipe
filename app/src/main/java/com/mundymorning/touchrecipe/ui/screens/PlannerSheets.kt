@@ -195,10 +195,11 @@ fun PlannerSheets(
         }
 
         is PlanSheet.Note -> {
-            var text by remember { mutableStateOf(notes.firstOrNull { it.date == sheet.date.toString() }?.text.orEmpty()) }
+            var text by remember { mutableStateOf(notes.firstOrNull { it.date == sheet.date.toString() }?.text.orEmpty()) }; val saving = rememberSaving()
             SheetColumn("Note for ${Planner.dayLabel(sheet.date)}", close) {
                 PaperField(text, { text = it.take(500) }, "What should the family remember?", example = "Thaw the chicken, guests at 6…", lines = 3, story = true, fieldTag = "note-field")
-                BigButton("Save the note", { act { c.repo.setNote(sheet.date, text) } }, Modifier.fillMaxWidth().testTag("note-save"), icon = Glyph.Check)
+                NotKeptYet(saving)
+                BigButton("Save the note", { saving { c.repo.setNote(sheet.date, text); close() } }, Modifier.fillMaxWidth().testTag("note-save"), icon = Glyph.Check)
             }
         }
 
@@ -246,10 +247,11 @@ fun PlannerSheets(
         }
 
         PlanSheet.SaveMenu -> {
-            var name by remember { mutableStateOf("") }
+            var name by remember { mutableStateOf("") }; val saving = rememberSaving()
             SheetColumn("Save this week as a menu", close, "Using a name you already have replaces that menu.") {
                 PaperField(name, { name = it.take(60) }, "Name of the menu", example = "Busy school week", fieldTag = "menu-name")
-                BigButton("Save menu", { act { if (c.repo.saveMenu(name, week)) snack.say("Menu saved.") } }, Modifier.fillMaxWidth().testTag("menu-save"), icon = Glyph.Check)
+                NotKeptYet(saving)
+                BigButton("Save menu", { saving { val kept = c.repo.saveMenu(name, week); close(); if (kept) scope.launch { snack.say("Menu saved.") } } }, Modifier.fillMaxWidth().testTag("menu-save"), icon = Glyph.Check)
             }
         }
 

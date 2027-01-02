@@ -44,6 +44,12 @@ fun testContainer(context: Context, fetcher: FakeFetcher = FakeFetcher(), ocr: F
     return c
 }
 
+/** A phone without any room: whatever is to be written into these tables is refused, in the words SQLite has for it. Reading goes on. */
+fun noRoom(yes: Boolean, tables: List<String>, run: (String) -> Unit) = tables.forEach { t -> listOf("INSERT", "UPDATE", "DELETE").forEach { what ->
+    run(if (yes) "CREATE TRIGGER IF NOT EXISTS full_${t}_$what BEFORE $what ON `$t` BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END" else "DROP TRIGGER IF EXISTS full_${t}_$what")
+} }
+fun AppContainer.full(yes: Boolean) { val d = db.openHelper.writableDatabase; noRoom(yes, listOf("recipes", "recipe_history", "cookbooks", "categories", "meals", "day_notes", "week_menus", "cook_state")) { d.execSQL(it) } }
+
 fun jpegBytes(color: Int = Color.rgb(200, 120, 60)): ByteArray {
     val bmp = Bitmap.createBitmap(120, 90, Bitmap.Config.ARGB_8888); bmp.eraseColor(color)
     return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
@@ -126,6 +132,17 @@ fun fileUri(context: Context, name: String, bytes: ByteArray): Uri {
     val f = File(context.cacheDir, name).apply { writeBytes(bytes) }
     return Uri.fromFile(f)
 }
+
+// ---- for the tests that tap at random ----
+
+/** Words that are the computer's own. */
+val WRONG = Regex("\\bnull\\b(?! and void)|\\bNaN\\b|Exception\\b|\\bkotlin\\.|Infinity")
+fun SemanticsNode.said() = config.getOrNull(SemanticsProperties.TestTag) ?: config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } ?: config.getOrNull(SemanticsProperties.EditableText)?.let { "the field with “${it.text}”" } ?: "something"
+fun SemanticsNode.allSaid() = listOfNotNull(config.getOrNull(SemanticsProperties.TestTag), config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "), config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }, children.firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }).joinToString(" ")
+fun ComposeContentTestRule.every(what: SemanticsMatcher): List<SemanticsNode> = onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false)
+fun ComposeContentTestRule.that(n: SemanticsNode): SemanticsNodeInteraction = onNode(SemanticsMatcher("number ${n.id}") { it.id == n.id })
+/** What a finger finds to press in the uppermost window that has anything. */
+fun ComposeContentTestRule.pressable(): List<SemanticsNode> = every(hasClickAction() or hasSetTextAction()).filter { SemanticsProperties.Disabled !in it.config && it.size.width > 1 && it.size.height > 1 }.let { l -> l.lastOrNull()?.root?.let { top -> l.filter { it.root === top } }.orEmpty() }
 
 fun ComposeContentTestRule.backChip() { onNodeWithTag("back-chip").performClick(); waitForIdle() }
 

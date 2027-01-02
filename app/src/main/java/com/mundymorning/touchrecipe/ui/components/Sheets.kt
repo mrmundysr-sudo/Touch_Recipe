@@ -114,12 +114,12 @@ private val linesSaver = listSaver<List<EditRow>, String>({ l -> l.flatMap { lis
 @Composable
 fun RowsEditorSheet(
     title: String, initial: List<EditRow>, hint: String, numbered: Boolean, allowHeaders: Boolean,
-    note: String? = null, onSave: (List<EditRow>) -> Unit, onDismiss: () -> Unit,
+    note: String? = null, /** Closes it. */ onSave: suspend (List<EditRow>) -> Unit, onDismiss: () -> Unit,
 ) {
     val start = remember { initial.ifEmpty { listOf(EditRow(newId(), "")) } }
     var rows by rememberSaveable(stateSaver = linesSaver) { mutableStateOf(start) }
     val snack = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val scope = rememberScope(); val saving = rememberSaving()
     var showErrors by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var added by remember { mutableStateOf<String?>(null) }
@@ -130,7 +130,7 @@ fun RowsEditorSheet(
     fun save() {
         val cleaned = rows.filter { it.text.isNotBlank() }
         if (cleaned.size != rows.size && !showErrors) { showErrors = true; scope.launch { snack.showSnackbar("Empty lines are marked. Save again to remove them.") } }
-        else onSave(cleaned)
+        else saving { onSave(cleaned) }
     }
     PaperSheet(title, { if (changed) asking = true else onDismiss() }, state, note, scroll = false) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.86f)) {
@@ -149,6 +149,7 @@ fun RowsEditorSheet(
                 PaintedButton(if (numbered) "Add step" else "Add line", { add(false) }, Modifier.weight(1f), Tone.SAGE, Glyph.Plus, fontSize = 16.sp, minHeight = 48.dp)
                 if (allowHeaders) PaintedButton("Add section", { add(true) }, Modifier.weight(1f), Tone.SAGE, Glyph.Plus, fontSize = 16.sp, minHeight = 48.dp)
             }
+            NotKeptYet(saving)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PaintedButton("Cancel", { if (changed) asking = true else onDismiss() }, Modifier.weight(1f), Tone.PAPER)
                 PaintedButton("Save", { save() }, Modifier.weight(1.4f))
@@ -157,7 +158,7 @@ fun RowsEditorSheet(
     }
     if (asking) AlertDialog(
         { asking = false }, title = { Text("Save your changes?") }, text = { Text("You changed the ${title.lowercase()} and haven’t saved yet.") },
-        confirmButton = { TextButton({ asking = false; onSave(rows.filter { it.text.isNotBlank() }) }) { Text("Save") } },
+        confirmButton = { TextButton({ asking = false; val now = rows.filter { it.text.isNotBlank() }; saving { onSave(now) } }) { Text("Save") } },
         dismissButton = { Row { TextButton({ asking = false; onDismiss() }) { Text("Discard") }; TextButton({ asking = false }) { Text("Keep editing") } } },
     )
 }

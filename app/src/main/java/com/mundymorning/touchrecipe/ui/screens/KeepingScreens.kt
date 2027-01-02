@@ -133,7 +133,7 @@ fun RecipeGlance(r: Recipe, c: AppContainer? = null) {
 /** Deleted recipes wait here until someone removes them on purpose. They never disappear by themselves. */
 @Composable
 fun DeletedScreen(c: AppContainer, nav: NavController) {
-    val p = paperNow; val scope = rememberCoroutineScope(); val snack = LocalSnack.current
+    val p = paperNow; val scope = rememberScope(); val snack = LocalSnack.current
     val list by remember { c.repo.deletedRecipes() }.collectAsState(initial = null)
     var open by remember { mutableStateOf<KeptVersion?>(null) }
     var forget by remember { mutableStateOf<List<KeptVersion>?>(null) }
@@ -179,7 +179,7 @@ fun DeletedScreen(c: AppContainer, nav: NavController) {
 fun UnfinishedScreen(c: AppContainer, nav: NavController) {
     val p = paperNow; val tick by c.drafts.changes.collectAsState(); val open by c.editor.open.collectAsState(); val waiting by c.importSession.draft.collectAsState()
     val drafts = remember(tick) { c.drafts.all() }
-    var deleting by remember { mutableStateOf<RescueDraft?>(null) }; val scope = rememberCoroutineScope(); val snack = LocalSnack.current
+    var deleting by remember { mutableStateOf<RescueDraft?>(null) }; val scope = rememberScope(); val snack = LocalSnack.current
     // an import that waits comes first on the page for new recipes, so it moves to this list before another one is opened there
     fun open(e: com.mundymorning.touchrecipe.data.OpenEdit) {
         val other = e.editId == null && waiting?.let { !e.isOf(it) } == true

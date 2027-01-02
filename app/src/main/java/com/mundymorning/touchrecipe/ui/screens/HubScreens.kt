@@ -122,7 +122,7 @@ private data class Stove(val session: Repository.CookSession?)
 /** Home: the kitchen, with what this family's own day adds to it. */
 @Composable
 fun HubScreen(c: AppContainer, nav: NavController) {
-    val scope = rememberCoroutineScope(); val context = LocalContext.current; val dark = paperNow.dark
+    val scope = rememberScope(); val context = LocalContext.current; val dark = paperNow.dark
     var showWelcome by remember { mutableStateOf(!c.prefs.welcomeSeen) }
     var choosing by remember { mutableStateOf(false) }
     var visit by remember { mutableIntStateOf(0) }

@@ -77,13 +77,13 @@ class DetailViewModel(private val c: AppContainer, val id: String) : ViewModel()
     } }
 
     fun step(delta: Int) { servings.value = ((servings.value ?: recipe.value?.servings ?: 4) + delta).coerceIn(1, 99) }
-    fun toggleIngredient(i: Ingredient) = viewModelScope.launch { c.repo.updateIngredients(id) { l -> l.map { if (it.id == i.id) it.copy(checked = !it.checked) else it } } }
+    fun toggleIngredient(i: Ingredient) = viewModelScope.launch(c.minder) { c.repo.updateIngredients(id) { l -> l.map { if (it.id == i.id) it.copy(checked = !it.checked) else it } } }
     // every change starts from what is stored, never from the copy on screen, so two quick changes can't undo each other
-    fun saveIngredients(rows: List<EditRow>) = viewModelScope.launch { c.repo.editRecipe(id) { it.withIngredientRows(rows) } }
-    fun saveDirections(rows: List<EditRow>) = viewModelScope.launch { c.repo.editRecipe(id) { it.withDirectionRows(rows) } }
-    fun setRating(n: Int) = viewModelScope.launch { recipe.value?.let { c.repo.setRating(it.id, n) } }
-    fun toggleFavorite() = viewModelScope.launch { recipe.value?.let { c.repo.setFavorite(it.id, !it.favorite) } }
-    fun setPhoto(name: String?) = viewModelScope.launch { c.repo.editRecipe(id) { it.copy(photo = name) } }
+    suspend fun saveIngredients(rows: List<EditRow>) { c.repo.editRecipe(id) { it.withIngredientRows(rows) } }
+    suspend fun saveDirections(rows: List<EditRow>) { c.repo.editRecipe(id) { it.withDirectionRows(rows) } }
+    fun setRating(n: Int) = viewModelScope.launch(c.minder) { recipe.value?.let { c.repo.setRating(it.id, n) } }
+    fun toggleFavorite() = viewModelScope.launch(c.minder) { recipe.value?.let { c.repo.setFavorite(it.id, !it.favorite) } }
+    fun setPhoto(name: String?) = viewModelScope.launch(c.minder) { c.repo.editRecipe(id) { it.copy(photo = name) } }
 }
 
 private typealias Durations = com.mundymorning.touchrecipe.core.importer.Durations
@@ -96,7 +96,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     val loaded by vm.loaded.collectAsState()
     val measures by c.prefs.measures.collectAsState()
     val cats by remember { c.repo.categories() }.collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for Undo after a delete
+    val scope = rememberScope(); val lasting = rememberLastingScope()   // the second also outlives the page, for Undo after a delete
     val context = LocalContext.current
     val snack = LocalSnack.current
     val p = paperNow
@@ -325,7 +325,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
             close()
             scope.launch { c.repo.addMeal(date, r, c.prefs.planServings.value.takeIf { it > 0 } ?: servings ?: r.servings, slot); snack.showSnackbar("Planned for ${Planner.dayLabel(date)} ${slot.label.lowercase()}, ${Planner.dateLabel(date)}.") }
         })
-        DetailSheet.MEMORY -> MemorySheet(c, null, close) { m -> scope.launch { c.repo.editRecipe(r.id) { it.withMemory(m) }; snack.say("Memory kept with this recipe.") } }
+        DetailSheet.MEMORY -> MemorySheet(c, null, close) { m -> c.repo.editRecipe(r.id) { it.withMemory(m) }; close(); lasting.launch { snack.say("Memory kept with this recipe.") } }
         null -> {}
     }
 }

@@ -32,9 +32,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mundymorning.touchrecipe.AppContainer
+import com.mundymorning.touchrecipe.ui.components.LocalMinder
 import com.mundymorning.touchrecipe.ui.components.MessageSlip
 import com.mundymorning.touchrecipe.ui.components.SecondTap
 import com.mundymorning.touchrecipe.ui.components.namedForTests
+import com.mundymorning.touchrecipe.ui.components.rememberScope
+import com.mundymorning.touchrecipe.ui.components.say
 import com.mundymorning.touchrecipe.data.MotionPref
 import com.mundymorning.touchrecipe.ui.art.GlowController
 import com.mundymorning.touchrecipe.ui.art.TourHost
@@ -46,6 +49,7 @@ import com.mundymorning.touchrecipe.ui.components.LocalSnack
 import com.mundymorning.touchrecipe.ui.art.largeText
 import com.mundymorning.touchrecipe.ui.screens.*
 import com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme
+import kotlinx.coroutines.flow.collectLatest
 
 object Routes {
     const val SPLASH = "splash"; const val HUB = "hub"
@@ -120,6 +124,8 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
         }
     }
 
+    LaunchedEffect(Unit) { c.notKept.collectLatest { snack.say("That couldn’t be saved. The phone may be full.") } }
+
     val route by c.pendingRoute.collectAsState()
     val here by nav.currentBackStackEntryAsState()
     // Waits for the opening screen to finish, so a link that started the app isn't lost.
@@ -137,7 +143,7 @@ fun TouchRecipeRoot(c: AppContainer, activity: Activity? = null) {
 
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
     TouchRecipeTheme(theme, reduced, glow) {
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, (baseDensity.fontScale * textSize.scale).coerceAtMost(2.2f)), LocalArt provides c.art, LocalGlowController provides remember { PrefsGlow(c) }, LocalSnack provides snack, LocalAppScope provides rememberCoroutineScope()) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, (baseDensity.fontScale * textSize.scale).coerceAtMost(2.2f)), LocalArt provides c.art, LocalGlowController provides remember { PrefsGlow(c) }, LocalSnack provides snack, LocalAppScope provides rememberScope(c.minder), LocalMinder provides c.minder) {
             Box(Modifier.fillMaxSize().namedForTests()) {
                 val enter: androidx.compose.animation.AnimatedContentTransitionScope<*>.() -> EnterTransition = { if (reduced) EnterTransition.None else fadeIn(tween(220)) }
                 val exit: androidx.compose.animation.AnimatedContentTransitionScope<*>.() -> ExitTransition = { if (reduced) ExitTransition.None else fadeOut(tween(160)) }

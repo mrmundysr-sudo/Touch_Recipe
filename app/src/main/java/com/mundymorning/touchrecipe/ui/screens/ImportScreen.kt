@@ -215,7 +215,7 @@ fun ImportScreen(c: AppContainer, nav: NavController) {
     val ui by vm.ui.collectAsState()
     val share by c.pendingShare.collectAsState()
     val copiedAt = rememberCopiedAddress(c)
-    val scope = rememberCoroutineScope(); val lasting = rememberLastingScope()
+    val scope = rememberScope(); val lasting = rememberLastingScope()
     val snack = LocalSnack.current
     var urlSheet by remember { mutableStateOf(false) }
     var toMend by remember { mutableStateOf("") }          // an address that led nowhere, to be looked at again

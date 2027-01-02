@@ -270,10 +270,7 @@ class ShoppingActivity : ComponentActivity() {
             val parsed=lines.mapNotNull(Parse::item)
             if(parsed.isEmpty() || parsed.size!=lines.size || parsed.size>250) {
                 input.error="Check the quantities and keep the batch under 251 lines.";false
-            } else {
-                mutate("Added ${parsed.size} items",show=true) { core.add(parsed,"$source ${DateFormat.getDateTimeInstance().format(Date())} · ${System.currentTimeMillis()%100000}") }
-                true
-            }
+            } else mutate("Added ${parsed.size} items",show=true) { core.add(parsed,"$source ${DateFormat.getDateTimeInstance().format(Date())} · ${System.currentTimeMillis()%100000}") }   // not written down: the list stays in the form
         }
     }
 
@@ -615,7 +612,7 @@ class ShoppingActivity : ComponentActivity() {
             },
             Ui.Item("Restock suggestions","Low pantry items",R.drawable.ic_cart){restock()},
             Ui.Item("Forget barcode matches",null,R.drawable.ic_scan){
-                ui.confirm("Forget learned barcodes?","Your grocery items and receipt prices will stay.","Forget"){mutate {core.clearCodeMappings();planner.clearBarcodes();true};say("Barcodes forgotten")}
+                ui.confirm("Forget learned barcodes?","Your grocery items and receipt prices will stay.","Forget"){if(mutate {core.clearCodeMappings();planner.clearBarcodes();true}) say("Barcodes forgotten")}
             },
             Ui.Item("Empty trash","Permanently removes ${removed.size} items",R.drawable.ic_trash,danger=true){
                 if(removed.isEmpty()) say("Trash is empty") else ui.confirm("Empty trash permanently?",

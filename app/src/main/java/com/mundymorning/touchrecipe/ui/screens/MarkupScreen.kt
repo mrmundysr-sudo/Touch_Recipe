@@ -237,7 +237,7 @@ private class Note(val text: String, val other: Boolean = false)
 private fun MarkupWorkspace(vm: MarkupViewModel, st: MarkupState.Ready, onLeave: () -> Unit, onAutomatic: () -> Unit, onDone: (Resolved) -> Boolean) {
     val density = LocalDensity.current; val paper = paperNow
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
+    val scope = rememberScope()
     var boxMode by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<MAction?>(null) }
     var trail by remember { mutableStateOf(listOf<Pt>()) }

@@ -24,24 +24,48 @@ import androidx.compose.ui.unit.sp
 import com.mundymorning.touchrecipe.core.timer.CookTimer
 import com.mundymorning.touchrecipe.ui.art.*
 import com.mundymorning.touchrecipe.ui.theme.Palette
+import com.mundymorning.touchrecipe.data.BackupManager
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Snackbar access for undo actions anywhere in the UI. */
 val LocalSnack = staticCompositionLocalOf<SnackbarHostState> { SnackbarHostState() }
 
+/** Minds the work that pages begin: on a full phone a heart, a planned meal or the next step in Cook Mode cannot be written down. The app goes on and says so. */
+val LocalMinder = staticCompositionLocalOf<CoroutineExceptionHandler?> { null }
+/** For what a tap begins on a page. Compose's own scope ends with the first thing that fails in it, and every later tap would do nothing. */
+@Composable fun rememberScope(minder: CoroutineExceptionHandler? = LocalMinder.current): CoroutineScope {
+    val own: CoroutineScope = rememberCoroutineScope()
+    return remember(own, minder) { if (minder == null) own else CoroutineScope(own.coroutineContext + SupervisorJob(own.coroutineContext[Job]) + minder) }
+}
+
 /** Lives as long as the app is on screen: for a message, and its Undo, about something done on a page the person has already left. */
-val LocalAppScope = staticCompositionLocalOf<kotlinx.coroutines.CoroutineScope?> { null }
-@Composable fun rememberLastingScope(): kotlinx.coroutines.CoroutineScope { val own = rememberCoroutineScope(); return LocalAppScope.current ?: own }
+val LocalAppScope = staticCompositionLocalOf<CoroutineScope?> { null }
+@Composable fun rememberLastingScope(): CoroutineScope { val own = rememberScope(); return LocalAppScope.current ?: own }
 
 /** Runs what a tap begins. Another tap while that is going on, or right after it, before the page shows what came of it, does nothing: many people tap twice. */
 class Once(private val scope: CoroutineScope) {
     private var running: Job? = null
     operator fun invoke(work: suspend () -> Unit) { if (running?.isActive != true) running = scope.launch { work(); delay(CookTimer.DOUBLE_TAP_MS) } }
 }
-@Composable fun rememberOnce(scope: CoroutineScope = rememberCoroutineScope()): Once = remember(scope) { Once(scope) }
+@Composable fun rememberOnce(scope: CoroutineScope = rememberScope()): Once = remember(scope) { Once(scope) }
+
+/** "Save" below words that were written in a sheet. The sheet closes when they are on the phone. On a full phone it stays open with them, and [NotKeptYet] says why. */
+class Saving(private val scope: CoroutineScope) {
+    private var running: Job? = null
+    var failed by mutableStateOf(false); private set
+    operator fun invoke(work: suspend () -> Unit) {
+        if (running?.isActive != true) running = scope.launch { failed = false; try { work(); delay(CookTimer.DOUBLE_TAP_MS) } catch (e: Exception) { if (!BackupManager.notWritten(e)) throw e; failed = true } }
+    }
+}
+@Composable fun rememberSaving(): Saving { val scope = rememberLastingScope(); return remember(scope) { Saving(scope) } }
+@Composable fun NotKeptYet(saving: Saving) {
+    if (saving.failed) Text("This couldn’t be saved. The phone may be full. What you wrote is still here.", Modifier.padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("not-kept-yet"), color = paperNow.error, fontSize = 15.sp, lineHeight = 21.sp)
+}
 
 /** Shows a message now: an older message never blocks a newer, more relevant one. A long one stays longer, so it can be read to its end.
  *  It goes when its coroutine does. Said on a page that is closing, or from an effect whose own key changes, it needs [rememberLastingScope]. */

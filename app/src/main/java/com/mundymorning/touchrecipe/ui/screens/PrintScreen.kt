@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun PrintShareScreen(c: AppContainer, nav: NavController) {
-    val p = paperNow; val context = LocalContext.current; val scope = rememberCoroutineScope()
+    val p = paperNow; val context = LocalContext.current; val scope = rememberScope()
     // null while they are being read
     val library by remember { c.repo.recipes() }.collectAsState(initial = null); val shelf by remember { c.repo.cookbooks() }.collectAsState(initial = null); val week by c.selectedWeek.collectAsState()
     val recipes = library.orEmpty(); val books = shelf.orEmpty()
