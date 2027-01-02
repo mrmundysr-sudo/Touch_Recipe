@@ -200,7 +200,7 @@ class BringingInTest {
 
     /** Somebody looks around in the app's browser, finds the recipe elsewhere and shares it: that is what opens, and the browser does not come back. */
     @Test fun theBrowserMakesRoomForWhatIsShared() {
-        kitchen(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.tapArt("browse"); rule.waitTag("browser-address")
+        kitchen(); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.tapArt("browse"); rule.waitTag("browser-address"); rule.assertPage("Website")
         share(rice); rule.waitTag("result-continue"); rule.waitForIdle(); assertNull(c.browser.request.value); rule.onAllNodesWithTag("browser-address", useUnmergedTree = true).assertCountEquals(0)
         rule.clickTag("result-continue"); rule.assertPage("Review and save"); rule.onNodeWithTag("title-field").assertTextContains("Fried Rice"); assertEquals(0, c.drafts.count())
     }

@@ -3,7 +3,7 @@
 // earlier version has the old ones, and no picture is missing. The same number does nearly the same each time (timing plays a part), so it is a tool for looking and not a test:
 //   python3 tools/device/kitchen.py kitchen.touchrecipe
 //   KITCHEN=kitchen.touchrecipe NODE_PATH=$(npm root -g) node tools/random.cjs 60 1 2 3     (a minute each, three at a time; what it did last stands below each finding)
-//   CLOSE=0.06 in front of it closes the app more often: six times in a hundred steps instead of one or two; AT=review stays on one page, here the editor, and types a lot
+//   CLOSE=0.06 in front of it closes the app more often: six times in a hundred steps instead of one or two; AT=review stays on one page, here the editor, and types a lot (AT=rescue: Recipe Rescue)
 // The same for Android is tools/device/random_taps.py.
 const { chromium } = require('playwright'); const fs = require('fs');
 const SECONDS = Number(process.argv[2] || 60), CLOSE = Number(process.env.CLOSE || 0.015), AT = process.env.AT, SEEDS = (process.argv.length > 3 ? process.argv.slice(3) : ['1', '2', '3']).map(Number), PHONES = [[393, 852, 1.2], [375, 667, 1.2], [320, 568, 1.7], [430, 932, 1.2]];
@@ -28,15 +28,18 @@ const numbers = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (
     const first = await page.evaluate(() => window.__app.ctx.repo.recipes().map((x) => ({ id: x.id, title: x.title, words: JSON.stringify([x.title, x.ingredients.map((i) => i.text), x.directions.map((d) => d.text)]) })));
 
     const go = async () => {                                     // a page straight away: half of the time one on which recipes are changed
-      const q = r(), to = AT ? AT : q < 0.25 ? 'detail' : q < 0.45 ? 'review' : q < 0.55 ? 'family' : pick(PAGES), id = pick(first).id; did.push(`go ${to} ${id}`);
-      await page.evaluate(([to, id]) => { const { ctx, nav } = window.__app; document.querySelector('.overlay-host')?.replaceChildren(); document.querySelectorAll('.viewer').forEach((v) => v.remove()); if (['detail', 'family'].includes(to) && !ctx.repo.recipe(id)) return nav.go('collection'); nav.go(to, to === 'review' && ctx.repo.recipe(id) ? { edit: id } : { id }); }, [to, id]);
+      const q = r(), to = AT ? AT : q < 0.25 ? 'detail' : q < 0.45 ? 'review' : q < 0.55 ? 'family' : q < 0.65 ? 'rescue' : pick(PAGES), id = pick(first).id; did.push(`go ${to} ${id}`);
+      await page.evaluate(async ([to, id]) => { const { ctx, nav } = window.__app, d = to === 'rescue' && (await ctx.drafts.list())[0]; if (to === 'rescue' && !d && !ctx.repo.recipe(id)) return nav.go('collection');
+        document.querySelector('.overlay-host')?.replaceChildren(); document.querySelectorAll('.viewer').forEach((v) => v.remove()); if (['detail', 'family'].includes(to) && !ctx.repo.recipe(id)) return nav.go('collection'); 
+        if (to === 'rescue') { const { newDraft } = await import('/js/engine/rescue.js'); return nav.go(to, { tab: 'recipe', draftId: (d || await ctx.drafts.add(newDraft({ id: `half${Date.now()}`, recipe: { ...ctx.repo.recipe(id), id: `new${Date.now()}` } }))).id }); }
+        nav.go(to, to === 'review' && ctx.repo.recipe(id) ? { edit: id } : { id }); }, [to, id]);
     };
     const tap = async () => {                                    // something in the uppermost layer; one time in five a button that ends something: save, done, delete, bring back
       const x = await page.evaluate(([a, b, c, d]) => {
         const top = [...document.querySelectorAll('.viewer, .overlay-host > *')].filter((e) => e.getClientRects().length && e.querySelector('button, input, textarea, [role=button]')).pop(), root = top ?? document.querySelector('.screen:last-child') ?? document.body;
-        const all = [...root.querySelectorAll('button, input, textarea, select, [role=button], [role=checkbox], [role=radio], [role=switch], [role=tab], [data-art]')].filter((e) => { const s = getComputedStyle(e); return e.getClientRects().length && s.visibility !== 'hidden' && s.pointerEvents !== 'none' && !e.disabled && e.type !== 'file'; }); if (!all.length) return null;
-        const ends = all.filter((e) => /save|done|-go$|delete|confirm|bring|restore|version/i.test(e.dataset.testid ?? '') && !/wipe/.test(e.dataset.testid)), fields = d ? all.filter((e) => e.tagName === 'TEXTAREA' || e.type === 'text') : [], from = fields.length && b > 0.4 ? fields : ends.length && b < (d ? 0.04 : 0.2) ? ends : all, e = from[Math.floor((from === ends ? c : a) * from.length)];
-        e.scrollIntoView({ block: 'center', inline: 'center' }); const at = e.getBoundingClientRect(); return { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2, name: (e.dataset.testid || e.dataset.art || e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 40), field: ['INPUT', 'TEXTAREA'].includes(e.tagName) && !['checkbox', 'radio', 'range'].includes(e.type) };
+        const all = [...root.querySelectorAll('button, input, textarea, select, [role=button], [role=checkbox], [role=radio], [role=switch], [role=tab], [data-art], [data-testid$=-body]')].filter((e) => { const s = getComputedStyle(e); return e.getClientRects().length && s.visibility !== 'hidden' && s.pointerEvents !== 'none' && !e.disabled && e.type !== 'file'; }); if (!all.length) return null;
+        const ends = all.filter((e) => /save|done|-go$|delete|confirm|bring|restore|version/i.test(e.dataset.testid ?? '') && !/wipe/.test(e.dataset.testid)), fields = d ? all.filter((e) => e.tagName === 'TEXTAREA' || e.type === 'text' || /-body$/.test(e.dataset.testid ?? '')) : [], from = fields.length && b > 0.4 ? fields : ends.length && b < (d ? 0.04 : 0.2) ? ends : all, e = from[Math.floor((from === ends ? c : a) * from.length)];
+        e.scrollIntoView({ block: 'center', inline: 'center' }); const at = e.getBoundingClientRect(); return { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2, name: (e.dataset.testid || e.dataset.art || e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 40), field: ['INPUT', 'TEXTAREA'].includes(e.tagName) || /-body$/.test(e.dataset.testid ?? '') && !['checkbox', 'radio', 'range'].includes(e.type) };
       }, [r(), r(), r(), !!AT]);
       if (!x) return go(); if (/wipe-go|Delete everything now/.test(x.name) && r() < 0.9) return;
       const at = [Math.min(W - 1, Math.max(1, x.x)), Math.min(H - 1, Math.max(1, x.y))], twice = r() < 0.12; did.push(`${twice ? 'two taps on' : 'tap'} ${x.name}`); await page.touchscreen.tap(...at); if (twice) { await page.waitForTimeout(90); await page.touchscreen.tap(...at); }
@@ -51,12 +54,14 @@ const numbers = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (
     const differ = (a, b, when) => { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = JSON.stringify(a[k]) ?? '', y = JSON.stringify(b[k]) ?? ''; if (x === y) continue; let i = 0; while (x[i] === y[i]) i++; note(`${when} ${k} is different: …${x.slice(Math.max(0, i - 40), i + 70)} → …${y.slice(Math.max(0, i - 40), i + 70)}`); } };
     const sees = () => page.evaluate(() => { const { repo, prefs, editor, importSession } = window.__app.ctx, e = editor.open; return { ...repo.snapshot(), timers: prefs.timers.map((t) => t.id).sort(), 'the open recipe': e && { for: e.editId, recipe: e.recipe, source: e.sourceText }, 'what was brought in': importSession.draft?.recipe ?? null }; });
     const unkept = () => page.evaluate(async () => {             // what stands in the editor and is nowhere on the phone
-      const { ctx, nav } = window.__app, edit = nav.current?.params?.edit ?? null, kept = JSON.stringify([ctx.editor.open, edit && ctx.repo.recipe(edit), ctx.importSession.draft?.recipe, await ctx.drafts.list({ all: true })]), words = [...document.querySelectorAll('.screen:last-child [data-testid=review] textarea')].map((e) => e.value.trim()).filter(Boolean);
+      const { ctx, nav } = window.__app, edit = nav.current?.params?.edit ?? null, kept = JSON.stringify([ctx.editor.open, edit && ctx.repo.recipe(edit), ctx.importSession.draft?.recipe, await ctx.drafts.list({ all: true })]), words = [...document.querySelectorAll('.screen:last-child [data-testid=review] textarea, .screen:last-child [data-testid=rescue] textarea')].map((e) => e.value.trim()).filter(Boolean);
       return { of: words.length, lost: words.filter((w) => !kept.includes(JSON.stringify(w).slice(1, -1))) };
     });
+    const written = async () => { await page.waitForTimeout(80); await page.evaluate(() => window.__app.ctx.editor.queue); };
     const closed = async () => {                                 // the phone closes the app, without a word and whatever it is doing
       closings++; did.push('the phone closes the app');
-      await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });   // it is put away first, as on a real phone
+      await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });   // it is put away first, as on a real phone, and has a moment to write
+      await written();
       const a = await sees(), words = await unkept(); for (const w of words.lost) note(`what stands in the editor is not kept: ${w.slice(0, 80)}`); compared += words.of; await page.waitForTimeout(60); await page.reload(); await there(); await page.waitForTimeout(300); const b = await sees();
       if (!a['the open recipe'] && b['the open recipe']) { const twice = await page.evaluate(async () => { const { ctx } = window.__app, e = ctx.editor.open; return (await ctx.drafts.list()).some((d) => d.recipe.id === e.recipe.id); }); if (twice) b['the open recipe'] = null; }   // closed between two writes: it is there twice then, and never lost
       differ(a, b, 'after the phone closed the app');
@@ -75,6 +80,7 @@ const numbers = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (
       for (const f of first) { const now = repo.recipe(f.id), kept = gone.filter((d) => d.recipeId === f.id); if (now && words(now) === f.words) continue; changed++; if (!now && !kept.length) lost.push(`“${f.title}” is gone`); else if (![...(await repo.versions(f.id)), ...kept].some((v) => words(v.recipe) === f.words)) lost.push(`the words of “${f.title}” have changed, and no earlier version has the old ones`); }
       return { lost, changed, all: { ...all, deleted: gone.map((d) => d.recipeId).sort(), unfinished: (await ctx.drafts.list({ all: true })).map((d) => `${d.id} ${JSON.stringify(d.recipe)}`).sort(), timers: prefs.timers.map((t) => t.id).sort() } };
     }, first);
+    await page.waitForTimeout(500); await written();             // the last words were typed a moment ago, and are written down half a second later
     const forGood = did.some((d) => /wipe-go|for good|forget/i.test(d)), now = await holds(); if (!forGood) now.lost.forEach(note);
     await page.evaluate(async () => { const { Housekeeping } = await import('/js/data/housekeeping.js'); let t = Date.now(); const h = new Housekeeping(window.__app.ctx, () => t); for (let i = 0; i < 3; i++) { t += 3 * 86400000; await h.upkeep('random'); } });
     await page.waitForTimeout(700); await page.reload(); await there(); await page.waitForTimeout(600); const then = await holds(); if (!forGood) then.lost.forEach((x) => note(`after the restart: ${x}`));

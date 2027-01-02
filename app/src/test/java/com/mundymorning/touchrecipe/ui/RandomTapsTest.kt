@@ -49,6 +49,7 @@ class RandomTapsTest {
     private lateinit var c: AppContainer
     private lateinit var r: Random
     private var seed = 0
+    private var at: String? = null
     private val did = ArrayList<String>(); private val found = LinkedHashMap<String, String>(); private val pages = LinkedHashMap<String, Int>()
     private var closings = 0; private var compared = 0; private var missed = 0
 
@@ -102,10 +103,11 @@ class RandomTapsTest {
     private fun layered() = all(isRoot()).size > 1
 
     private fun on(n: SemanticsNode, what: SemanticsNodeInteraction.() -> Unit) { rule.onNode(SemanticsMatcher("number ${n.id}") { it.id == n.id }).what() }
+    private fun press(words: String): Boolean { val n = pressable().firstOrNull { words in it.allSaid() } ?: return false; did += "press $words"; on(n) { performClick() }; settle(60); return true }
     private fun tap(among: (SemanticsNode) -> Boolean = { true }) {
         val l = pressable().filter(among); if (l.isEmpty()) return back()
         val fields = l.filter { SemanticsActions.SetText in it.config }; val ends = l.filter { ENDS.containsMatchIn(it.allSaid()) }; val k = r.nextInt(100)
-        val n = when { fields.isNotEmpty() && k < 30 -> fields.random(r); ends.isNotEmpty() && k in 30 until 50 -> ends.random(r); else -> l.random(r) }; val twice = r.nextInt(100) < 12
+        val n = when { fields.isNotEmpty() && k < (if (at == null) 30 else 50) -> fields.random(r); ends.isNotEmpty() && k > (if (at == null) 79 else 93) -> ends.random(r); else -> l.random(r) }; val twice = r.nextInt(100) < 12
         did += (if (twice) "two taps on " else "tap ") + n.said().take(44); runCatching { on(n) { performScrollTo() } }
         on(n) { performTouchInput { if (twice) { click(); advanceEventTime(90); click() } else click() } }
         if (SemanticsActions.SetText in n.config) { val words = if (r.nextInt(3) > 0) "word${did.size}x$seed" else TYPED.random(r); did += "type “${words.take(24)}”"; if (r.nextInt(4) == 0) on(n) { performTextReplacement(words) } else on(n) { performTextInput(words) }; if (r.nextInt(5) == 0) on(n) { performImeAction() } }
@@ -115,19 +117,21 @@ class RandomTapsTest {
     private fun scroll() { val l = all(hasScrollAction()); if (l.isEmpty()) return; did += "scroll"; on(l.random(r)) { performTouchInput { if (r.nextInt(3) == 0) swipeDown() else swipeUp() } } }
     /** Straight to a page, as a reminder or the grocery list does; often on to the editor, where most can be lost. */
     private fun go(ids: List<String>) {
-        val to = listOf("detail/${ids.random(r)}", "detail/${ids.random(r)}", "detail/${ids.random(r)}", "detail/${ids.random(r)}", "cook/${ids.random(r)}", "planner", "import", "collection", "tools").random(r); did += "go $to"
-        rule.runOnUiThread { c.pendingRoute.value = to }; settle(60)
-        if (to.startsWith("detail") && r.nextInt(3) > 0) tap { EDITS.containsMatchIn(it.allSaid()) }
+        val id = ids.random(r); val to = if (at != null) "detail/$id" else listOf("detail/$id", "detail/$id", "detail/$id", "detail/$id", "cook/$id", "planner", "import", "collection", "tools").random(r); did += "go $to"
+        rule.runOnUiThread { c.pendingRoute.value = to }; settle(60); val on = at ?: listOf(EDITOR, RESCUE, "").random(r)
+        if (to.startsWith("detail") && on.isNotEmpty() && press("detail-more")) press(on)
     }
 
     /** What stands in the fields of the editor or of Recipe Rescue. */
     private fun written(): List<String> = if (layered() || all(hasTestTag("title-field") or hasTestTag("rescue-save")).isEmpty()) emptyList() else
         all(hasSetTextAction()).mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text?.replace("\u200B", "")?.trim() }.filter { w -> w.count(Char::isLetter) >= 3 }
+    /** The letters alone: amounts may be written more nicely than they were typed. */
+    private fun String.letters() = filter(Char::isLetter)
     /** Android closes the app, whatever it is doing: it is put away first, as on a real phone, and what the old pages do after that no longer counts. */
     private fun close() {
         did += "Android closes the app"; closings++; val files = ctx.filesDir; val aside = File(files.parentFile, "aside"); val words = written(); compared += words.size
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); Thread.sleep(150); ShadowLooper.idleMainLooper()
-        val before = holds(); before.toString().let { held -> words.filterNot { it in held }.forEach { note("what is being written is not kept: ${it.take(90)}") } }; aside.deleteRecursively(); files.copyRecursively(aside, overwrite = true); c.scope.cancel()
+        val before = holds(); before.toString().letters().let { held -> words.filterNot { it.letters() in held }.forEach { note("what is being written is not kept: ${it.take(90)}") } }; aside.deleteRecursively(); files.copyRecursively(aside, overwrite = true); c.scope.cancel()
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.runOnUiThread { shown.value = null }; settle(60); files.listFiles()?.forEach { it.deleteRecursively() }; aside.copyRecursively(files, overwrite = true)
         open(); differ(before, holds(), "after Android closed the app")
     }
@@ -140,20 +144,21 @@ class RandomTapsTest {
         all(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).flatMap { n -> n.config[SemanticsProperties.Text].map { it.text } }.firstOrNull { WRONG.containsMatchIn(it) }?.let { note("words on ${now.lastOrNull()}: ${it.take(120)}") }
     }
 
-    @Test fun round1() = round(1)
-    @Test fun round2() = round(2)
-    @Test fun round3() = round(3)
-    @Test fun round4() = round(4)
-    @Test fun round5() = round(5)
+    @Test fun everywhere() = round(1)
+    @Test fun inTheEditor() = round(2, at = EDITOR)
+    @Test fun inRecipeRescue() = round(3, at = RESCUE)
+    @Test fun everywhere11() = round(11); @Test fun everywhere12() = round(12)
+    @Test fun inTheEditor13() = round(13, at = EDITOR); @Test fun inTheEditor14() = round(14, at = EDITOR)
+    @Test fun inRecipeRescue15() = round(15, at = RESCUE); @Test fun inRecipeRescue16() = round(16, at = RESCUE)
 
-    private fun round(seed: Int, steps: Int = 300) {
-        this.seed = seed; r = Random(seed); val died = java.util.Collections.synchronizedList(ArrayList<Throwable>()); val usual = Thread.getDefaultUncaughtExceptionHandler()
+    private fun round(seed: Int, steps: Int = 300, at: String? = null) {
+        this.seed = seed; this.at = at; r = Random(seed); val died = java.util.Collections.synchronizedList(ArrayList<Throwable>()); val usual = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, e -> died += e }        // on a phone the app would be gone
         try {
             testContainer(ctx, db = db).apply { prefs.setMarkupReview(true); scope.cancel() }; rule.setContent { shown.value?.let { key(it) { TouchRecipeRoot(it) } } }; open(); fill(c); val first = runBlocking { c.repo.allRecipes() }; val ids = first.map { it.id }
             for (n in 1..steps) {
                 val k = r.nextInt(100); val began = System.currentTimeMillis()
-                try { when { k < 9 -> go(ids); k < 17 -> back(); k < 23 -> scroll(); k < 25 -> close(); else -> tap() }; rule.mainClock.advanceTimeBy(r.nextLong(20, 700)); settle(); look() }
+                try { when { k < 9 || (at != null && k < 30 && written().isEmpty()) -> go(ids); k < 17 -> back(); k < 23 -> scroll(); k < (if (at == null) 25 else 29) -> close(); else -> tap() }; rule.mainClock.advanceTimeBy(r.nextLong(20, 700)); settle(); look() }
                 catch (e: AssertionError) { missed++; if (missed > steps / 3) throw AssertionError("too many things were gone before the finger came: ${did.takeLast(6)}", e) }
                 clock.now += if (r.nextInt(60) == 0) 900_000 else 700
                 died.firstOrNull()?.let { throw it }; if (System.currentTimeMillis() - began > 20_000) note("one step took ${System.currentTimeMillis() - began} ms")
@@ -171,7 +176,7 @@ class RandomTapsTest {
         /** Whoever says so twice means it, and nothing could be compared afterwards. */
         val NEVER = Regex("wipe|for good|forever|delete everything|erase", RegexOption.IGNORE_CASE)
         val ENDS = Regex("save|done|-go\\b|delete|remove|bring|restore|version|undo|keep|discard|start over|use this", RegexOption.IGNORE_CASE)
-        val EDITS = Regex("art:edit|edit-|detail-rescue|family|add-memory|detail-versions|detail-variation|detail-more", RegexOption.IGNORE_CASE)
+        const val EDITOR = "Edit details"; const val RESCUE = "detail-rescue"     // what opens them in the menu of a recipe
         val WRONG = Regex("\\bnull\\b(?! and void)|\\bNaN\\b|Exception\\b|\\bkotlin\\.|Infinity")
         val TYPED = listOf("2 cups flour", "Grandma’s Kuchen", "1/2", "0", "-3", "99999", " ", "🍋 lemon", "https://example.com/soup", "Worcestershire sauce", "<b>x</b>", "1 1/2 hours", "12:30", "a".repeat(140), "1 egg\n2 cups milk")
     }

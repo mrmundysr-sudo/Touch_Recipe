@@ -257,6 +257,7 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 | One of 797 Android tests failed on the same commit ([53275104401](https://github.com/mrmundysr-sudo/Touch_Recipe/actions/runs/53275104401)): "Settings: Name tags on e\|verything" | The test was new and right: at Android's largest text a word in Settings was broken in the middle | Repaired, and all page tours now run at that text size as well |
 | The longest trial used 1,181 of its 1,200 seconds | Too many steps for one slow virtual phone | It and the trial on the tablet are two trials each, and the limit is 1,500 seconds |
 | Amounts were right in every test and wrong on phones | Android reads `\G` in text patterns differently | `matchAt` everywhere, a test that forbids the old way, and engine tests on phones |
+| Near the end one browser check failed, once: a sideways swipe over the words of a website was said to have moved the page | The check itself. It flicked the page just before, and on a busy computer the flick was still rolling | It waits now until the page rests. In a copy that waited less, the old check failed every time and the new one passed |
 
 ## Knowledge updates
 

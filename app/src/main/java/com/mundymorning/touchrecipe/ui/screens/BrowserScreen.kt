@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -268,7 +269,7 @@ internal fun CheckingBar(byItself: Boolean) {
 private fun BrowserFrame(address: String, onAddress: (String) -> Unit, onGo: () -> Unit, onClose: () -> Unit, loading: Boolean, toast: String?, bar: @Composable () -> Unit, page: @Composable () -> Unit) {
     val p = paperNow; val base = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density, base.fontScale.coerceAtMost(1.35f))) {
-        Column(Modifier.fillMaxSize().paper(p.page).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding()) {
+        Column(Modifier.fillMaxSize().paper(p.page).semantics { paneTitle = "Website" }.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, top = 5.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 SealButton(Glyph.Close, "Close the browser", onClose, Modifier.testTag("browser-close"), size = 46.dp)
                 Row(Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(p.lifted).border(1.dp, p.rule.copy(alpha = 0.7f), RoundedCornerShape(23.dp)).padding(start = 15.dp), verticalAlignment = Alignment.CenterVertically) {

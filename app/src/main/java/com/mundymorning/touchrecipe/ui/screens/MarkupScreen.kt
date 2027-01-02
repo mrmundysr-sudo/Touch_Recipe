@@ -211,7 +211,7 @@ fun MarkupScreen(c: AppContainer, nav: NavController) {
     LaunchedEffect(share) { if (share != null && c.markup.request.value === d) { c.importSession.draft.value = vm.asItIs(); c.markup.request.value = null; nav.popBackStack() } }
     // the tools keep one size however large the phone's text setting is: this is a drawing surface, not a page of reading
     CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density, 1f)) {
-        Box(Modifier.fillMaxSize().paper(paperNow.page).statusBarsPadding().navigationBarsPadding()) {
+        Box(Modifier.fillMaxSize().paper(paperNow.page).semantics { paneTitle = "Pick the words" }.statusBarsPadding().navigationBarsPadding()) {
             when (st) {
                 is MarkupState.Loading -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(color = paperNow.accent); Spacer(Modifier.height(14.dp)); Text(st.message, color = paperNow.ink, fontSize = 19.sp) }
                 is MarkupState.Failed -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {

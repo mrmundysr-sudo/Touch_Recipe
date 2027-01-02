@@ -156,7 +156,7 @@ class FlowsTest {
         rule.tapArt("new_recipe"); rule.tapArt("text")
         rule.onNodeWithTag("text-field").performTextInput("Tomato Soup\nIngredients\n2 cups stock\n3 tomatoes\nDirections\n1. Simmer everything for 20 minutes.\n2. Blend until smooth.")
         rule.onNodeWithTag("text-import").performClick()
-        rule.waitTag("markup-pages"); rule.onNodeWithTag("markup-box").assertExists(); rule.onNodeWithTag("markup-undo").assertExists(); rule.onNodeWithTag("markup-more").assertExists()
+        rule.waitTag("markup-pages"); rule.assertPage("Pick the words"); rule.onNodeWithTag("markup-box").assertExists(); rule.onNodeWithTag("markup-undo").assertExists(); rule.onNodeWithTag("markup-more").assertExists()
         rule.onNodeWithTag("markup-box").performClick()   // the box tool turns on and off
         rule.onNodeWithTag("markup-box").performClick()
         rule.onNodeWithTag("markup-more").performClick(); rule.waitTag("markup-make"); rule.onNodeWithTag("markup-make").performClick()
@@ -176,7 +176,7 @@ class FlowsTest {
         rule.waitTag("result-continue")
     }
 
-    @Test fun browseOpensTheLinkSheetAndNoBarShowsWithoutADraft() { start(false); rule.tapArt("new_recipe"); rule.onAllNodesWithTag("waiting-bar", useUnmergedTree = true).assertCountEquals(0); rule.tapArt("browse"); rule.waitTag("browser-address") }   // the in-app browser, ready to pick the recipe's words on a page
+    @Test fun browseOpensTheLinkSheetAndNoBarShowsWithoutADraft() { start(false); rule.tapArt("new_recipe"); rule.onAllNodesWithTag("waiting-bar", useUnmergedTree = true).assertCountEquals(0); rule.tapArt("browse"); rule.waitTag("browser-address"); rule.assertPage("Website") }   // the in-app browser, ready to pick the recipe's words on a page
 
     @Test fun androidShareStartsImportWithoutSaving() {
         fetcher.pages["https://example.com/carbonara"] = FetchOutcome.Page(LD_PAGE, "https://example.com/carbonara")
