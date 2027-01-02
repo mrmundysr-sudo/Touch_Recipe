@@ -88,6 +88,12 @@ fun ComposeContentTestRule.tapArt(id: String) {
     node.performClick(); waitForIdle()
 }
 
+/** What lies on the screen: the page, and the sheets and dialogs on top of it, which are windows of their own. */
+private fun windows(): List<android.view.View> {
+    val global = Class.forName("android.view.WindowManagerGlobal"); val all = global.getMethod("getInstance").invoke(null)
+    @Suppress("UNCHECKED_CAST") return (global.getDeclaredField("mViews").apply { isAccessible = true }.get(all) as List<android.view.View>).toList()
+}
+
 /** Saves a PNG of the current screen under build/screens so layouts can be reviewed. Words that are broken in the middle or cut off on it are written down beside it. */
 fun AndroidComposeTestRule<*, ComponentActivity>.shot(name: String) {
     val dir = File("build/screens").apply { mkdirs() }
@@ -102,9 +108,7 @@ fun AndroidComposeTestRule<*, ComponentActivity>.shot(name: String) {
     val page = activity.window.decorView
     val bmp = Bitmap.createBitmap(page.width.coerceAtLeast(1), page.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bmp)
-    // sheets and dialogs are windows of their own, on top of the page
-    val global = Class.forName("android.view.WindowManagerGlobal"); val all = global.getMethod("getInstance").invoke(null)
-    @Suppress("UNCHECKED_CAST") val views = (global.getDeclaredField("mViews").apply { isAccessible = true }.get(all) as List<android.view.View>).toList()
+    val views = windows()
     for (v in if (page in views) listOf(page) + (views - page) else listOf(page)) {
         if (!v.isShown && v !== page) continue
         val lp = v.layoutParams as? android.view.WindowManager.LayoutParams
@@ -166,23 +170,30 @@ fun ComposeContentTestRule.untold(page: String): List<String> {
 }
 fun nothingUntold(found: List<String>) = org.junit.Assert.assertTrue("a screen reader is not told of ${found.size} things that can be pressed:\n" + found.joinToString("\n"), found.isEmpty())
 
-/** Every text on the screen, as it is set. */
-private fun ComposeContentTestRule.texts(): List<androidx.compose.ui.text.TextLayoutResult> =
+/** A text as it stands on the screen: its words, where its lines end, and whether a part of it is missing. */
+private class SetText(val words: String, val ends: List<Int>, val cut: Boolean)
+
+/** Every text on the screen: those of Compose, and those of the grocery list's sheets, which are made of Android's own views. */
+private fun ComposeContentTestRule.texts(): List<SetText> =
     onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false).flatMap { n ->
         ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { found -> runOnIdle { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(found) } }
+    }.map { l ->
+        val words = l.layoutInput.text.text; val last = l.lineCount - 1
+        SetText(words, (0 until last).map { l.getLineEnd(it) }, last >= 0 && (l.multiParagraph.didExceedMaxLines || l.isLineEllipsized(last) || words.endsWith("…") || (0..last).any { l.getLineRight(it) - l.getLineLeft(it) > l.size.width + 2 }))
+    } + runOnIdle {
+        fun inside(v: android.view.View): List<android.view.View> = listOf(v) + if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { inside(v.getChildAt(it)) } else emptyList()
+        windows().flatMap(::inside).filterIsInstance<android.widget.TextView>().filter { it.isShown }.mapNotNull { v ->
+            v.layout?.let { l -> SetText(l.text.toString(), (0 until l.lineCount - 1).map { l.getLineEnd(it) }, (0 until l.lineCount).any { l.getEllipsisCount(it) > 0 }) }
+        }
     }
 
 /** Words that are broken in the middle because the place they stand in is too narrow for them. Web addresses may be broken anywhere. */
-fun ComposeContentTestRule.torn(page: String): List<String> = texts().filter { "://" !in it.layoutInput.text.text }.flatMap { l ->
-    val t = l.layoutInput.text.text
-    (0 until l.lineCount - 1).map { l.getLineEnd(it) }.filter { it in 1 until t.length && t[it - 1].isLetterOrDigit() && t[it].isLetterOrDigit() }.map { "$page: ${t.substring(0, it).takeLast(20)}|${t.substring(it).take(20)}" }
+fun ComposeContentTestRule.torn(page: String): List<String> = texts().filter { "://" !in it.words }.flatMap { x ->
+    x.ends.filter { it in 1 until x.words.length && x.words[it - 1].isLetterOrDigit() && x.words[it].isLetterOrDigit() }.map { "$page: ${x.words.substring(0, it).takeLast(20)}|${x.words.substring(it).take(20)}" }
 }
 
 /** Texts that do not fit into their place, so that a part of them is missing, and those that were shortened with dots for that reason. */
-fun ComposeContentTestRule.cut(page: String): List<String> = texts().filter { l ->
-    val last = l.lineCount - 1; val t = l.layoutInput.text.text
-    last >= 0 && (l.multiParagraph.didExceedMaxLines || l.isLineEllipsized(last) || t.endsWith("…") || (0..last).any { l.getLineRight(it) - l.getLineLeft(it) > l.size.width + 2 })
-}.map { l -> "$page: ${l.layoutInput.text.text.take(60)}" }
+fun ComposeContentTestRule.cut(page: String): List<String> = texts().filter { it.cut }.map { "$page: ${it.words.take(60)}" }
 fun nothingTorn(found: List<String>) = org.junit.Assert.assertTrue("${found.distinct().size} words are torn apart:\n" + found.distinct().joinToString("\n"), found.isEmpty())
 
 /** Moves the clock by hand and lets pictures that are being read on other threads arrive in between. */
