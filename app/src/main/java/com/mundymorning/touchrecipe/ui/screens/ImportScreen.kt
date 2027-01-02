@@ -473,7 +473,7 @@ private fun ColumnScope.Found(c: AppContainer, d: ImportDraft, onContinue: () ->
     Row(Modifier.fillMaxWidth().tornPaper(p.lifted, p.fiber, seed = 9), verticalAlignment = Alignment.CenterVertically) {
         (c.importSession.photoFile ?: d.suggestedPhoto)?.let { f -> PhotoImage(c.photos, f, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp).size(84.dp).clip(RoundedCornerShape(8.dp)), maxEdge = 400) }
         Column(Modifier.weight(1f).padding(14.dp)) {
-            RecipeName(r.title, 20.sp, 25.sp, 3)
+            RecipeName(r.title, 20.sp, 25.sp, if (largeText) 6 else 3)
             FactLine(facts, Modifier.padding(top = 3.dp))
         }
     }

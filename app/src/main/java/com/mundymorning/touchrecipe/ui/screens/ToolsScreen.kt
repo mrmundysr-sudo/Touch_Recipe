@@ -113,12 +113,16 @@ private fun TimerCard(t: NamedTimer, now: Long, onName: () -> Unit, onChange: (C
                     color = if (done) p.accent else p.ink, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 46.sp, style = TextStyle(fontFamily = BodyFont, fontFeatureSettings = "tnum, lnum"))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        @Composable fun RowScope.words() {
             PaintedButton(if (timer.running) "Pause" else if (done) "Again" else "Start", { SecondTap.moved(); onChange(timer.pressed(clock())) }, Modifier.weight(1f), Tone.GREEN, if (timer.running) Glyph.Pause else Glyph.Play, fontSize = 16.sp, minHeight = 48.dp)
             PaintedButton("+1 min", { onChange(timer.plus(60_000L, clock())) }, Modifier.weight(1f), Tone.PAPER, description = "One minute more for ${t.name}", fontSize = 16.sp, minHeight = 48.dp)
+        }
+        @Composable fun seals() {
             if (!done && left != t.totalMs) SealButton(Glyph.Repeat, "Start ${t.name} over", { onChange(timer.reset().let { if (timer.running) it.start(clock()) else it }) })
             SealButton(Glyph.Close, "Remove ${t.name}", onRemove, tint = p.soft)
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { words(); if (!largeText) seals() }
+        if (largeText) Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(9.dp)) { seals() }   // the words need the whole line
     }
 }
 
@@ -181,7 +185,7 @@ private fun Table(rows: List<Pair<String, String>>) {
     rows.forEachIndexed { i, (a, b) ->
         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line.copy(alpha = 0.7f)))
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(a, Modifier.weight(0.9f), color = p.heading, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Text(b, Modifier.weight(1.1f), color = p.ink, fontSize = 16.sp, lineHeight = 21.sp)
+            Text(a, Modifier.weight(if (largeText) 1.1f else 0.9f).wholeWords(), color = p.heading, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Text(b, Modifier.weight(if (largeText) 0.9f else 1.1f).wholeWords(), color = p.ink, fontSize = 16.sp, lineHeight = 21.sp)
         }
     }
 }

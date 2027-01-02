@@ -273,7 +273,7 @@ fun CookChooser(c: AppContainer, recipes: List<Recipe>, tonight: Set<String>, on
                     Box(Modifier.size(62.dp).clip(RoundedCornerShape(10.dp))) { DishPicture(c, r, Modifier.fillMaxSize(), 220) }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         if (r.id in tonight) Handwritten("Tonight", size = 18.sp)
-                        RecipeName(r.title, 18.sp, 22.sp, 3, Modifier.wholeWords())
+                        RecipeName(r.title, 18.sp, 22.sp, if (largeText) 6 else 3)
                         FactLine(listOfNotNull(minutesLabel(r.effectiveTotal), count(r.directions.count { !it.header }, "step")), size = 14.sp)
                     }
                     Ink(Glyph.Chevron, p.soft, 20.dp)

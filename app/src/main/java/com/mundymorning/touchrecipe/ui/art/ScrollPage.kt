@@ -150,7 +150,7 @@ fun PaintedButton(
         Tone.MAIN -> p.button to p.onButton; Tone.GREEN -> p.green to p.onGreen; Tone.PAPER -> p.lifted to p.heading; Tone.SAGE -> p.sage to p.heading; Tone.APRICOT -> p.apricot to p.heading
     }
     ButtonFace(
-        icon != null, label.isNotEmpty(), trailing != null,
+        icon != null, label.isNotEmpty(), trailing != null, maxLines == 1,
         modifier.asWideAsItsWords().pressed(source).tour().heightIn(min = minHeight).graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .painted(fill, seed = label.length * 7 + tone.ordinal, lift = if (tone == Tone.MAIN || tone == Tone.GREEN) 1.5.dp else 1.dp, strength = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.55f else 0.4f, pool = if (tone == Tone.MAIN || tone == Tone.GREEN) 0.075f else 0.022f)
             .then(if (tone == Tone.PAPER) Modifier.border(1.2.dp, p.rule, TornShape(label.length * 7 + tone.ordinal, 1.1.dp, 14.dp)) else Modifier)
@@ -165,14 +165,14 @@ fun PaintedButton(
     }
 }
 
-/** A button's picture, words and arrow, in the middle. The picture stays away where the words would have to go on two lines because of it. */
+/** A button's picture, words and arrow, in the middle. The picture stays away where the words would have to go on two lines because of it, or be drawn smaller than they must. */
 @Composable
-private fun ButtonFace(picture: Boolean, words: Boolean, arrow: Boolean, modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { all, c ->
+private fun ButtonFace(picture: Boolean, words: Boolean, arrow: Boolean, oneLine: Boolean, modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { all, c ->
     val gap = 9.dp.roundToPx(); val free = c.copy(minWidth = 0, minHeight = 0); val label = if (words) all[if (picture) 1 else 0] else null
     // widths are asked for, not read off what was measured: a row that wants to know the height beforehand gets no real widths
     val before = if (picture) all.first().maxIntrinsicWidth(Constraints.Infinity) + gap else 0; val beside = if (arrow) all.last().maxIntrinsicWidth(Constraints.Infinity) + gap else 0
-    val one = label?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
-    val shown = if (picture && (label == null || !c.hasBoundedWidth || one + before + beside <= c.maxWidth || one + beside > c.maxWidth)) all.first().measure(free) else null
+    val one = label?.maxIntrinsicWidth(Constraints.Infinity) ?: 0; val longest = if (oneLine) one else label?.minIntrinsicWidth(Constraints.Infinity) ?: 0; val room = c.maxWidth - beside
+    val shown = if (picture && (label == null || !c.hasBoundedWidth || one + before <= room || (one > room && longest + before <= room))) all.first().measure(free) else null
     val last = if (arrow) all.last().measure(free) else null
     val said = label?.measure(if (c.hasBoundedWidth) free.copy(maxWidth = (c.maxWidth - beside - (if (shown != null) before else 0)).coerceAtLeast(0)) else free)
     val row = listOfNotNull(shown, said, last); val wide = row.sumOf { it.width } + gap * (row.size - 1).coerceAtLeast(0); val high = row.maxOfOrNull { it.height } ?: 0
@@ -365,7 +365,7 @@ private fun asWideAsWords(words: () -> androidx.compose.ui.text.MultiParagraph, 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = high(width)
 }
 
-/** A recipe's name: in even lines when it fits, and as many whole words of it as there is room for when it does not. */
+/** A recipe's name: in even lines when it fits, and as many whole words of it as there is room for when it does not. A word wider than its place is drawn smaller. */
 @Composable
 fun RecipeName(name: String, size: TextUnit, lineHeight: TextUnit, maxLines: Int, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Bold) =
-    Excerpt(name.ifBlank { "Untitled recipe" }, maxLines, TextStyle(color = paperNow.heading, fontFamily = DisplayFont, fontWeight = weight, fontSize = size, lineHeight = lineHeight, lineBreak = EvenLines), modifier)
+    Excerpt(name.ifBlank { "Untitled recipe" }, maxLines, TextStyle(color = paperNow.heading, fontFamily = DisplayFont, fontWeight = weight, fontSize = size, lineHeight = lineHeight, lineBreak = EvenLines), modifier.wholeWords())

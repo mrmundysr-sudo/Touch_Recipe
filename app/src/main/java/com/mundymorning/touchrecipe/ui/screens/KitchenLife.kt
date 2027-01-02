@@ -248,7 +248,7 @@ fun PaperSlip(icon: androidx.compose.ui.graphics.vector.ImageVector, lead: Strin
                     if (details.any { it.isNotEmpty() } && !below) FactLine(details, beside, size = 13.sp, rows = 1)
                 }
                 if (below) FactLine(details, size = 13.sp, rows = 1)
-                RecipeName(title, 17.5.sp, 21.sp, 2, Modifier.wholeWords())
+                RecipeName(title, 17.5.sp, 21.sp, if (largeText) 3 else 2)
             }
             if (onHide == null) Ink(Glyph.Chevron, p.soft, 20.dp)
         }

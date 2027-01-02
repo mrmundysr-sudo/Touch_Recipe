@@ -314,7 +314,7 @@ private fun ReceivedRow(c: AppContainer, a: Arrival, row: RecipeShare.Row, choic
                 if (picture != null) FileImage(picture, Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)), 300, scale = androidx.compose.ui.layout.ContentScale.Crop) else DishPicture(c, null, title, r.categoryIds, r.id, Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)), 300)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    RecipeName(title, 18.sp, 22.sp, 3)
+                    RecipeName(title, 18.sp, 22.sp, if (largeText) 6 else 3)
                     r.family?.fromLine()?.let { Handwritten(it, Modifier.wholeWords(line = true), size = 20.sp, maxLines = 2) }
                     Text(when (row.state) {
                         State.NEW -> "New to you" + if (a.hasCard(r.id)) ", with the original card" else ""

@@ -422,7 +422,7 @@ private fun DishRow(c: AppContainer, e: MealEntry, recipes: Map<String, Recipe>,
                 if (e.cooked) Box(Modifier.align(Alignment.Center).size(34.dp).clip(CircleShape).background(p.green), contentAlignment = Alignment.Center) { Ink(Glyph.Check, p.onGreen, 22.dp) }
             } else Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Ink(if (e.cooked) Glyph.Check else Glyph.Quill, if (e.cooked) p.heading else p.rule, 20.dp) }
             Column(Modifier.weight(1f).padding(start = if (r != null) 10.dp else 6.dp, end = if (main) 25.dp else 34.dp)) {
-                if (r != null) RecipeName(title, if (main) 17.sp else 16.sp, if (main) 20.sp else 19.sp, if (largeText) 8 else 4, Modifier.wholeWords(), FontWeight.SemiBold)
+                if (r != null) RecipeName(title, if (main) 17.sp else 16.sp, if (main) 20.sp else 19.sp, if (largeText) 8 else 4, weight = FontWeight.SemiBold)
                 else Handwritten(title, Modifier.padding(top = 2.dp), 23.sp, p.heading, maxLines = 4)
                 FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (e.cooked) Bit(null, "Cooked"); if (e.leftover) Bit(null, "Leftovers"); if (course != null) Bit(null, course)
