@@ -596,7 +596,9 @@ open class SafekeepingTest {
 
     /** A card that was kept as a picture and typed by hand has no text of its own. Its photo goes too when it is taken away, and so does a scan on a phone without room, where that is wanted most. */
     @Test fun aStoredOriginalIsReallyRemoved() = blocking {
-        val c = newPhone(); fun page(tone: Int) = c.originals.saveBytes(jpegBytes(tone), "jpg")!!; val card = page(0xFF202020.toInt())
+        val c = newPhone()
+        fun page(tone: Int) = c.originals.saveBytes(jpegBytes(tone), "jpg")!!
+        val card = page(0xFF202020.toInt())
         assertTrue(c.originals.link("card", OriginalSource(SourceKind.IMAGE, files = listOf(card)), emptyList())); assertTrue(c.originals.removeFiles("card", c.drafts)); assertFalse(c.originals.exists(card)); assertNull(c.originals.forRecipe("card"))
         val files = listOf(page(0xFF303030.toInt()), page(0xFF404040.toInt())); val asked = HelpNote(target = "recipe", text = "How hot?")
         assertTrue(c.originals.link("scan", OriginalSource(SourceKind.IMAGE, files = files.take(1), cleaned = files.drop(1), text = "2 onions"), listOf(asked)))
