@@ -111,9 +111,10 @@ class Walk(Phone):
         return "\n".join(said)
 
     def pick_file(self, name):
-        """Android's own file picker: opens Downloads if needed and taps the file, until the picker has gone. It lists files a moment before it takes a tap. Every third try is made the way a screen reader does it."""
-        tapped = 0
-        for _ in range(20):
+        """Android's own file picker: opens Downloads if needed and taps the file, until the picker has gone. It lists files a moment before it takes a tap. Every third try is made the way a screen reader does it.
+        A folder that is chosen again is read again from the start, so a slow phone is given time to list what is in it."""
+        tapped, chosen, drawer, end = 0, None, False, time.time() + 120 * SLOW
+        while time.time() < end:
             time.sleep(0.8 * SLOW); nodes = self.nodes()
             hit = [n for n in self.find(name, nodes) or self.find("~" + name.rsplit(".", 1)[0], nodes) if "documentsui" in n.get("package", "")]
             if hit and tapped < 6:
@@ -122,10 +123,10 @@ class Walk(Phone):
                 return
             roots = self.find("Show roots", nodes)
             down = self.find("Downloads", nodes) or self.find("Download", nodes)
-            if down and not self.find("~Recent", nodes[:0]) and any(n.get("resource-id", "").endswith("title") for n in down):
-                l, t, r, b = down[-1].box; self.at((l + r) / 2, (t + b) / 2); continue
-            if roots:
-                l, t, r, b = roots[0].box; self.at((l + r) / 2, (t + b) / 2); continue
+            if down and (drawer or chosen is None) and any(n.get("resource-id", "").endswith("title") for n in down):
+                l, t, r, b = down[-1].box; self.at((l + r) / 2, (t + b) / 2); chosen, drawer = time.time(), False; continue
+            if roots and (chosen is None or time.time() - chosen > 30 * SLOW):
+                l, t, r, b = roots[0].box; self.at((l + r) / 2, (t + b) / 2); drawer = True; continue
         self.shot("missing"); raise AssertionError(f"{name} could not be picked ({tapped} taps); there is: " + "; ".join(f"{n.words[:50]} [{n.get('package', '')[-14:]}]" for n in self.nodes() if n.words)[:900])
 
 
