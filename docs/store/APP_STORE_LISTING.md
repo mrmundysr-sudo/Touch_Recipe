@@ -50,4 +50,4 @@ YOURS ALONE
 **Privacy policy:** in the app under Settings, and as a page in `docs/store/privacy-policy.html`, which needs a web address of the owner's.
 
 ## What the texts leave out on purpose
-The typeset pages and the family cookbook are made on Android for now; volume buttons, the splash lock and several timers at once are Android only. The description promises none of these for the iPhone.
+The typeset pages and the family cookbook are made on Android for now; volume buttons, the splash lock and several timers at once in Cook Mode are Android only. The description promises none of these for the iPhone.
