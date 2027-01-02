@@ -162,8 +162,16 @@ Found at the very end by reading the code once more, while every test was green.
 | 88 | An unfinished recipe that came back in a backup after it had become a recipe was saved over that one, whose heart and five stars were gone | both | run (iPhone), code, test (Android) | It is saved beside the finished one |
 | 89 | On a phone without any room "Repair with Recipe Rescue" answered "This unfinished recipe is no longer here. It may have been saved or deleted." | Android | code | It says what is the matter: "Recipe Rescue can’t be opened right now. The phone may be full." |
 | 90 | Bringing back the shopping list from a file deleted the pictures of the coupons that were there before the new ones were stored. On a phone without any room the barcodes were gone afterwards, and the app said "The quota has been exceeded." On Android the list had been replaced by then, while the app said that nothing had been changed, and a damaged file was answered with "No value for item" | both | run (iPhone), code, test (Android) | The new pictures come first. When they do not fit, nothing is changed, and the app says so in plain words. On Android the list and its coupons change together or not at all |
+
+### Found by tapping at random
+
+Two programs tap, type, scroll and go back at random, one on the iPhone's pages and one in the Android app. Now and then they close the app in the middle of it, and afterwards they compare everything it holds (`tools/random.cjs`, `RandomTapsTest`). They led to these three.
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
 | 91 | A line in Recipe Rescue that had been corrected opened with its old words when it was tapped once more. What was written then was built on those, and the first correction was gone | iPhone | run | It opens with the words that stand there, also behind its menu (`tools/e2e-rescue-edit.cjs`) |
 | 92 | When the phone closed the app in the middle of a line in Recipe Rescue, what had been typed there was gone | both | run (iPhone), code, test (Android) | It is stored as soon as the phone puts the app away. Whoever comes back finds the cursor where it was |
+| 93 | The app's own browser and "Pick the words" did not tell a screen reader that another page had opened, as all other pages do | Android | test | Both say their names |
 
 ## Found in this branch's own work, and repaired
 
