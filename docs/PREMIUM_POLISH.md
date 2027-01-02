@@ -183,7 +183,7 @@ Still to do before Mother's Day 2027: a cover sheet with a spine as wide as the 
 
 ## Known limits
 
-- iPhone: in Cook Mode one timer at a time (under Timer & Tools several run side by side); a recipe prints as plain text, without photos or typesetting; cookbooks that arrive are kept but not made there; no grams-or-cups view. Recipe Rescue, the planner and the grocery pages keep their earlier layout in the new colors.
+- iPhone: in Cook Mode one timer at a time (under Timer & Tools several run side by side), no lock against splashes and no steps by volume button; a recipe prints as plain text, without photos or typesetting; cookbooks that arrive are kept but not made there; no grams-or-cups view; no daily backup into a folder. Recipe Rescue, the planner and the grocery pages keep their earlier layout in the new colors.
 - iPhone: what was scanned or pasted is kept once "Make my recipe" was tapped. If iOS closes the app before that, it has to be scanned again. Android keeps it from the first moment.
 - iPhone: once 1.6.0 has opened the library, an older build cannot open it until it is updated again. Nothing is lost by that.
 - The paintings are 841 dots wide. On large tablets they look a little soft.
