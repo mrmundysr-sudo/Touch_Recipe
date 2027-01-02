@@ -243,12 +243,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.brassRule(color: Co
 /**
  * Words are never broken in the middle and never cut off with dots: when even one word is wider than the room there is, the text is
  * drawn a little smaller instead. [line] keeps the whole text on one line the same way.
- * Nothing that people write gets too small to read: [least] is the smallest share of the phone's ordinary size. A word without end, such as a web address
- * as a name, stays large and goes on in the next line; a [line] is drawn that small and then has to end earlier ([Excerpt] ends it after a whole word).
+ * Nothing that people write gets too small to read that way. A word without end, such as a web address as a name, stays large and goes on in the next line.
+ * A [line] of theirs is not drawn smaller than [least], a share of its size: then it goes on in the next line too, or ends after a whole word ([Excerpt]).
  */
-fun Modifier.wholeWords(line: Boolean = false, least: Float = if (line) 0f else 0.55f): Modifier = layout { m, c ->
+fun Modifier.wholeWords(line: Boolean = false, least: Float = 0f): Modifier = layout { m, c ->
     val need = if (line) m.maxIntrinsicWidth(Constraints.Infinity) else m.minIntrinsicWidth(Constraints.Infinity)
-    val fits = if (!c.hasBoundedWidth || need <= c.maxWidth || c.maxWidth == 0) 1f else c.maxWidth.toFloat() / need; val end = least / fontScale.coerceAtLeast(1f)
+    val fits = if (!c.hasBoundedWidth || need <= c.maxWidth || c.maxWidth == 0) 1f else c.maxWidth.toFloat() / need; val end = if (line) least else 0.55f / fontScale.coerceAtLeast(1f)
     if (fits == 1f || (fits < end && !line)) { val r = m.measure(c); layout(r.width, r.height) { r.place(0, 0) } }
     else {
         val s = maxOf(fits, end)

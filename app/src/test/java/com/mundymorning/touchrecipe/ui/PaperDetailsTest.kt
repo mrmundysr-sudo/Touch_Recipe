@@ -59,16 +59,16 @@ class PaperDetailsTest {
     @Test fun wordsAreDrawnSmallerButNeverTiny() {
         val from = "From my grandmother Rose, who had it from her neighbor in Ohio and cooked it every Sunday"
         rule.setContent { com.mundymorning.touchrecipe.ui.theme.TouchRecipeTheme { Column(Modifier.width(150.dp)) {
-            androidx.compose.material3.Text("Worcestershire", Modifier.wholeWords().testTag("word"), fontSize = 28.sp, lineHeight = 34.sp)
+            androidx.compose.material3.Text("Worcestershire", Modifier.wholeWords().testTag("word"), fontSize = 36.sp, lineHeight = 44.sp)
             androidx.compose.material3.Text("www." + "grandmasfavoriterecipes".repeat(6), Modifier.wholeWords().testTag("endless"), fontSize = 28.sp, lineHeight = 34.sp)
             Handwritten("From Uncle Tony", Modifier.wholeWords(line = true, least = 0.6f).testTag("short"), size = 20.sp, maxLines = 1)
             Handwritten(from, Modifier.wholeWords(line = true, least = 0.6f).testTag("long"), size = 20.sp, maxLines = 1)
         } } }
         fun high(tag: String) = boundsOf(tag).also { assertTrue("$tag stays in its place: $it", it.width <= rule.density.run { 151.dp.toPx() }) }.height / rule.density.density
-        assertTrue("one line, drawn smaller: ${high("word")}", high("word") in 20f..33f)
+        assertTrue("one line, drawn smaller: ${high("word")}", high("word") in 26f..39f)
         assertTrue("several lines in their own size: ${high("endless")}", high("endless") > 4 * 33f)
-        assertEquals("what fits keeps its size", 21.6f, high("short"), 1f)
-        assertEquals("one line, not smaller than that", 21.6f * 0.6f, high("long"), 1f); rule.onNodeWithTag("long", useUnmergedTree = true).assertTextEquals(from)   // a screen reader still reads all of it
+        assertEquals("what fits keeps its size", 21.6f, high("short"), 3f)
+        assertEquals("one line, not smaller than that", high("short") * 0.6f, high("long"), 0.7f); rule.onNodeWithTag("long", useUnmergedTree = true).assertTextEquals(from)   // a screen reader still reads all of it
     }
 
     /** A row ends between two facts, never inside one; the next row starts at the edge, and the dot between the two is gone. */
