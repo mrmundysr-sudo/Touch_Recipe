@@ -161,7 +161,7 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
                 item(key = "title") { Page {
                     // the whole title is always shown; a long one simply takes more lines
                     val size = if (r.title.length > 60 || largeText) 24.sp else if (r.title.length > 32) 28.sp else 32.sp
-                    Text(r.title.ifBlank { "Untitled recipe" }, Modifier.onSizeChanged { titleHeight = it.height }.semantics { heading() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.12f, color = p.heading, lineBreak = EvenLines))
+                    Text(r.title.ifBlank { "Untitled recipe" }, Modifier.onSizeChanged { titleHeight = it.height }.wholeWords().semantics { heading() }, style = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.12f, color = p.heading, lineBreak = EvenLines))
                     family?.byLineOnPage?.takeIf { it.isNotEmpty() }?.let { line ->
                         Handwritten(line, Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Opens the family page", role = Role.Button) { nav.navigate(Routes.family(r.id)) }.padding(vertical = 5.dp).testTag("family-line"), 25.sp)
                     }

@@ -82,7 +82,7 @@ export async function boot({ backend = new IdbBackend(), storage = globalThis.lo
   const host = h('div', { id: 'host', style: 'position:absolute;inset:0' });
   root.append(host);
   initOverlays(root); initSnack(root); leaveOutSecondTaps();
-  watchSaving(root, { repo, sendCopy: () => import('./screens/backup.js').then((m) => m.sendBackup(ctx)).catch((e) => console.error(e)) });
+  watchSaving(root, { repo, say, sendCopy: () => import('./screens/backup.js').then((m) => m.sendBackup(ctx)).catch((e) => console.error(e)) });
   // one-time amount clean-up (decimals -> fractions), after a backup, with Undo
   try { const [{ runAmountTidy }, { undoable }] = await Promise.all([import('./data/tidyrun.js'), import('./ui/widgets.js')]); setTimeout(() => runAmountTidy(ctx, { say, undoable }).catch((e) => console.error(e)), 1500); } catch (e) { console.error(e); }
   await registerLateRoutes();

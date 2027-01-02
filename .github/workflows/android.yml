@@ -35,6 +35,25 @@ jobs:
           git checkout -q FETCH_HEAD && git log -1 --format='corpus commit %H %ci'
           echo "TR_CORPUS_DIR=$RUNNER_TEMP/recipe-scrapers/tests/test_data" >> "$GITHUB_ENV"
         continue-on-error: true
+      # The tests run inside four copies of Android (8.0, 9, 14 and 15), 551 MB together. Maven Central turns computers away that fetch too much (429), and GitHub's share
+      # their addresses with everybody. So the copies are kept from run to run, and come from Google's mirror of Maven Central when they are not there.
+      - name: Android for the tests, kept from an earlier run
+        uses: actions/cache@v4
+        with: { path: ~/robolectric, key: robolectric-4.14.1-android-8-9-14-15 }
+      - name: Android for the tests, fetched when it is not there
+        run: |
+          set -euo pipefail; mkdir -p ~/robolectric; cd ~/robolectric
+          while read -r version sum; do
+            jar=android-all-instrumented-$version.jar
+            [ -s "$jar" ] || curl -sSfL --retry 5 --retry-all-errors -o "$jar" "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented/$version/$jar"
+            echo "$sum  $jar" | sha512sum -c -
+          done <<'END'
+          8.0.0_r4-robolectric-r1-i7 c55e2053f3ae35d617ce02b0ecd311c1f72fcd671eaff873fb203e106b2dc444b870677b71be546a062045fc0a473926bb1668bd43f9051176826aab3f732aab
+          9-robolectric-4913185-2-i7 24687b9ea919eb20f5e27e47274f2aa711e98eb332d4769d34044a3b4952a71393831d0a3f61ba726dc8fe220673a76138c11a0716f304999e5b029146fe88eb
+          14-robolectric-10818077-i7 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+          15-robolectric-12650502-i7 87bdd0341838f5f630e1ff412ab29cb2f06e0f8cb7751f14679d11b4ee6084873001f8f6a8581ae6e139fa7c9a654b632412827430f984ebecc3c2588674f7e7
+          END
+          echo "ROBOLECTRIC_DEPS_DIR=$PWD" >> "$GITHUB_ENV"
       - name: Unit + Robolectric UI tests (includes the real-page importer benchmark when the corpus was fetched)
         run: ./gradlew :app:testDebugUnitTest --stacktrace
       - name: Show the importer benchmark line

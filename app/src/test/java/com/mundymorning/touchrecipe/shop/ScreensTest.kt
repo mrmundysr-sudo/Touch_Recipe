@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,22 +72,27 @@ class ScreensTest {
         val saved=java.io.ByteArrayOutputStream().also{Backup.write(app,5000,it)}.toString("UTF-8")
         val before=core.state
         core.trash(core.state.lines.keys);wallet.delete(coupon);PlannerSession.open(app).deleteStore("s1")
+        val mine=Coupon(title="Bread 50 off");wallet.image(mine).writeBytes(byteArrayOf(4));wallet.save(mine)
 
-        for(damaged in listOf("not json","{}",saved.replace("parts","nope"),saved.dropLast(40))) {
-            assertTrue(runCatching{Backup.restore(app,damaged)}.isFailure)
+        for((file,why) in listOf("not json" to "isn’t a shopping-list backup","{}" to "isn’t a shopping-list backup",saved.dropLast(40) to "isn’t a shopping-list backup",
+            saved.replace("parts","nope") to "backup is damaged",saved.replace("\"meta\"","\"mete\"") to "backup is damaged")) {
+            val said=runCatching{Backup.restore(app,file)}.exceptionOrNull()?.message.orEmpty()
+            assertTrue(said,why in said)
         }
         // a picture that can't be stored, as on a full phone: then nothing at all is changed, and that is what the page says
         wallet.image(coupon).apply{mkdirs();java.io.File(this,"x").writeText("x")}
         assertTrue(runCatching{Backup.restore(app,saved)}.isFailure);wallet.image(coupon).deleteRecursively()
         GrocerySession.close()
-        assertTrue(GrocerySession.open(app).live().isEmpty());assertTrue(wallet.read().isEmpty())
+        assertTrue(GrocerySession.open(app).live().isEmpty());assertEquals("Bread 50 off",wallet.read().single().title)
+        assertEquals(1L,wallet.image(mine).length());assertFalse(wallet.image(coupon).exists())
+        assertTrue("free space" in inWords(android.database.sqlite.SQLiteFullException("database or disk is full (code 13)"),""))
 
         assertEquals(5000L,Backup.restore(app,saved));GrocerySession.close()
         assertEquals(before.lines.keys,GrocerySession.open(app).state.lines.keys)
         assertEquals(before.dates,GrocerySession.open(app).state.dates)
         assertEquals("Corner Market",PlannerSession.open(app).stores().single().name)
         assertEquals("Coffee 1 off",wallet.read().single().title)
-        assertEquals(3L,wallet.image(coupon).length())
+        assertEquals(3L,wallet.image(coupon).length());assertFalse(wallet.image(mine).exists())
     }
 
     @Test fun sharedTextIsReviewedThenAdded() {

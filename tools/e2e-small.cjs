@@ -17,6 +17,14 @@ const { chromium } = require('playwright'); const assert = require('assert');
     const reach = async (l) => { await l.evaluate((e) => e.scrollIntoView({ block: 'center' })); await wait(150); };
     /** Taps what lies at that place, whatever it is. */
     const tap = async (l) => { await reach(l); const b = await l.boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await wait(); };
+    /** Words torn apart in the middle, cut off at the edge or standing on another word. Only the line that stays at the top of a recipe may end in three dots. */
+    const spoiled = () => page.evaluate(() => {
+      const out = [], spots = [], all = [...document.querySelectorAll('button, h1, h2, .t, .fact b')].filter((e) => e.getClientRects().length && !e.closest('.floating .pp-head, .leave'));
+      for (const e of all) { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let t;
+        while ((t = w.nextNode())) for (const m of t.data.matchAll(/[\p{L}\p{N}’']+/gu)) { const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length); const at = [...g.getClientRects()].filter((r) => r.width > 0); if (new Set(at.map((r) => Math.round(r.top))).size > 1) out.push(`${m[0]} is torn`); if (e.matches('.fact b')) spots.push([e, at[0], m[0]]); }
+        if (getComputedStyle(e).overflowX === 'hidden' && e.scrollWidth > e.clientWidth + 2) out.push(`${e.textContent.trim().slice(0, 24)} is cut off`); }
+      for (const [a, x, s] of spots) for (const [b, y, u] of spots) if (a !== b && x.left < y.left && x.right > y.left + 1 && Math.abs(x.top - y.top) < 4) out.push(`${s} stands on ${u}`);
+      return out; });
     /** Words that are wider than what they stand on. */
     const cutOff = () => page.evaluate(() => [...document.querySelectorAll('.chip')].filter((e) => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
 
@@ -32,6 +40,10 @@ const { chromium } = require('playwright'); const assert = require('assert');
     // a long name takes a second row
     await go('categories'); assert.deepEqual(await cutOff(), []); await go('detail', { id: 's1' }); await page.evaluate(async () => { (await import('/js/screens/categoryparts.js')).addCategorySheet(window.__app.ctx, new Set(), () => {}); }); await wait(500); assert.deepEqual(await cutOff(), []); ok('no category’s name is cut off');
     await page.evaluate(() => document.querySelector('.overlay-host')?.replaceChildren());
+
+    // a long name on every page that shows it: whole words, each in its own place
+    await page.evaluate(async () => { const { Recipe, Ingredient, Direction } = await import('/js/engine/models.js'); await window.__app.ctx.repo.saveRecipe(Recipe({ id: 'long', title: 'Grandmother’s Strawberry-Rhubarb Crumble', servings: 6, prepMinutes: 25, cookMinutes: 75, favorite: true, ingredients: [Ingredient({ text: '4 cups strawberries' })], directions: [Direction({ text: 'Bake for 45 minutes.' })] })); });
+    for (const [to, params] of [['collection'], ['detail', { id: 'long' }], ['review', { edit: 'long' }], ['cook', { id: 'long' }], ['categories'], ['planner'], ['grocery'], ['backup']]) { await go(to, params); assert.deepEqual(await spoiled(), [], `${to}: whole words`); } ok('a long name, its times and the buttons beside them: whole words, each in its own place');
 
     // help: an answer above closed when another question was opened, and the question slid away from under the finger
     await go('help'); for (const i of [8, 4]) { const line = q(`help:${i}`).locator('button'); await reach(line); await wait(700); const at = await top(line);   // not so soon after the other tap that it counts as its second one

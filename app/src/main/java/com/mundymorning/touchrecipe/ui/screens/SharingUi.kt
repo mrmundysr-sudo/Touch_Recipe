@@ -169,7 +169,7 @@ private fun Parcel(c: AppContainer, recipes: List<Recipe>, onBack: () -> Unit, b
                 if (pictured.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
                     pictured.forEachIndexed { i, r -> PhotoPrint(c.photos, r.photo, Modifier.weight(1f, fill = false).widthIn(max = if (pictured.size == 1) 230.dp else 130.dp), listOf(-3f, 1.6f, -1.2f)[i], description = "Photo of ${r.title}", ratio = if (pictured.size == 1) 4f / 3f else 1f) }
                 }
-                if (book != null) Text(book.title.ifBlank { "Our Family Cookbook" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, color = p.heading)
+                if (book != null) Text(book.title.ifBlank { "Our Family Cookbook" }, Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, color = p.heading)
                 recipes.take(if (book != null) 0 else 4).forEach { r -> Text(r.title.trim().ifEmpty { "Untitled recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, color = p.heading) }
                 if (book != null) Text(count(recipes.size, "recipe") + ", with its cover, chapters and dedication", color = p.soft, fontSize = 16.sp)
                 else if (recipes.size > 4) Text("and ${recipes.size - 4} more", color = p.soft, fontSize = 16.sp)

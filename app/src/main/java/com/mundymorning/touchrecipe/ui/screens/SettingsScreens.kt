@@ -206,7 +206,7 @@ fun AboutScreen(c: AppContainer, nav: NavController) {
     UtilityPage("About", { nav.goBackOr(Routes.SETTINGS) }) {
         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             ArtPiece("brand_sprig", Modifier.width(86.dp))
-            Text("Touch Recipe", color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp)
+            Text("Touch Recipe", Modifier.wholeWords(), color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp)
             Handwritten("for the recipes that make a family", size = 23.sp, align = TextAlign.Center)
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nMundy Morning Studios", Modifier.padding(top = 6.dp), color = p.soft, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
         }
@@ -242,7 +242,7 @@ fun PrivacyScreen(nav: NavController) {
                 Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Ink(privacyIcons[s.icon] ?: Glyph.Info, p.accent, 24.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(s.title, Modifier.semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 24.sp)
+                        Text(s.title, Modifier.wholeWords().semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 24.sp)
                         s.text.forEach { Words(it) }
                     }
                 }

@@ -13,7 +13,7 @@ internal class PlannerDialogs(val a:Activity,val core:GroceryCore,val repo:Plann
         if(items.isEmpty()){note("Nothing saved yet.");return}
         ui.sheet(title,items=items.mapIndexed{i,label->Ui.Item(label){safe{pick(i)}}})
     }
-    fun safe(doIt:()->Unit){try{doIt()}catch(e:Exception){note(e.message ?: "Couldn’t save this change.")}}
+    fun safe(doIt:()->Unit){try{doIt()}catch(e:Exception){note(inWords(e,"Couldn’t save this change."))}}
     fun form(title:String,items:List<Triple<String,String?,Int>>,action:String,instructions:String?=null,save:(List<String?>)->Unit){
         val box=ui.column()
         val fs=items.map{(label,value,type)->
@@ -22,7 +22,7 @@ internal class PlannerDialogs(val a:Activity,val core:GroceryCore,val repo:Plann
         }
         ui.form(title,box,action,instructions){
             try{save(fs.map{it.text.toString().trim().ifBlank{null}});true}
-            catch(e:Exception){note(e.message ?: "Couldn’t save this change.");false}
+            catch(e:Exception){note(inWords(e,"Couldn’t save this change."));false}
         }
     }
     fun storeLabel(s:ShopStore)=listOfNotNull(s.name,s.address).joinToString(" · ")

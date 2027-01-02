@@ -172,7 +172,7 @@ Still to do before Mother's Day 2027: a cover sheet with a spine as wide as the 
 ## Not verified
 
 - **No physical phone or tablet.** Not the S26 Ultra, not an iPhone. How fast it feels, heat, battery and the look on its screen have to be judged there.
-- **A real camera and real handwriting.** Text recognition was tried with typed cards, scanned pages and a drawn handwriting typeface, which it read with mistakes ("7 cup sugar"). Expect to correct handwritten cards.
+- **A real camera and real handwriting.** The way to the camera app and back was tried on virtual phones, where the camera shows a test picture. Text recognition was tried with typed cards, scanned pages and a drawn handwriting typeface, which it read with mistakes ("7 cup sugar"). Expect to correct handwritten cards.
 - **Sound.** The bell was timed, never heard. On an iPhone the silent switch and music playing at the same time are untested.
 - **Voice.** Commands were tested as words, not with a voice in a noisy kitchen.
 - **Paper.** Printed pages were checked as PDF files, not on a printer.

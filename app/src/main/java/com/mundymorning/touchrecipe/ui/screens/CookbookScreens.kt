@@ -72,7 +72,7 @@ fun CookbooksScreen(c: AppContainer, nav: NavController) {
             val sample = remember(library) { BookMaker.draft(library, BookMaker.titleFor(BookMaker.From.ALL, c.prefs.senderName)) }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp).testTag("book-empty"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 rememberFront(c, sample)?.let { PagePicture(it, "The cover of a cookbook called ${sample.title}", Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth(0.6f).widthIn(max = 280.dp).rotate(-1.6f)) }
-                Text("You already have a cookbook", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, color = p.heading, textAlign = TextAlign.Center)
+                Text("You already have a cookbook", Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, color = p.heading, textAlign = TextAlign.Center)
                 Text("${count(library.size, "recipe")}, a cover, chapters and a dedication. Print it at home, save it as a PDF, or send the whole book to the family.", color = p.soft, fontSize = 17.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
                 PaintedButton("Start a cookbook", { starting = true }, Modifier.padding(top = 6.dp, bottom = 24.dp).testTag("book-start"), icon = Glyph.Book)
             }

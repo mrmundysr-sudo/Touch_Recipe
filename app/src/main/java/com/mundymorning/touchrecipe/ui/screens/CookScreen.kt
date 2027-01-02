@@ -317,7 +317,7 @@ fun CookScreen(c: AppContainer, nav: NavController, id: String, askedServings: I
             state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "recipe-head") {
                 Column(Modifier.padding(top = 10.dp)) {
-                    Text(u.recipe.title.ifBlank { "Recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = paperNow.heading, modifier = Modifier.semantics { heading() })
+                    Text(u.recipe.title.ifBlank { "Recipe" }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = paperNow.heading, modifier = Modifier.wholeWords().semantics { heading() })
                     val facts = listOfNotNull(u.recipe.prepMinutes?.let { "Prep ${minutesLabel(it)}" }, u.recipe.cookMinutes?.let { "Cook ${minutesLabel(it)}" }, u.recipe.effectiveTotal?.let { "Total ${minutesLabel(it)}" }, (u.servings ?: u.recipe.servings)?.let { "Serves $it" })
                     if (facts.isNotEmpty()) FactLine(facts, weight = FontWeight.SemiBold)
                 }

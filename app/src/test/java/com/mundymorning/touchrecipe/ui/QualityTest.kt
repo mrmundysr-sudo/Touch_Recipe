@@ -97,9 +97,17 @@ abstract class ResponsiveBase {
         rule.tapArt("back"); rule.onNodeWithText("Discard").performClick(); rule.waitTag("message"); rule.shot("${tag}_message"); rule.onNodeWithTag("message").performTouchInput { swipeUp() }; rule.waitForIdle(); rule.onAllNodesWithTag("message").assertCountEquals(0)
         rule.tapArt("back"); rule.tapArt("calendar"); rule.assertPage("Meal Planner"); rule.waitTag("dish:0:DINNER:0"); rule.shot("${tag}_planner"); inBounds()
         rule.onNodeWithTag("add:1:DINNER").performScrollTo(); rule.shot("${tag}_planner_days"); rule.onNodeWithTag("view-month").performScrollTo().performClick(); rule.waitTag("month-grid"); rule.shot("${tag}_planner_month")
-        rule.backChip(); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds(); nothingUntold(untold)
+        rule.backChip(); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer"); rule.shot("${tag}_drawer"); inBounds(); nothingUntold(untold); nothingTorn(torn)
     }
-    private val untold = ArrayList<String>()
+    private val untold = ArrayList<String>(); private val torn = ArrayList<String>()
+    private val behindTheDrawer = linkedMapOf("settings" to "Settings", "categories" to "Category Management", "backup" to "Backup & Export", "themes" to "Themes", "help" to "Help", "tools" to "Timer & Tools", "print" to "Print & Share")
+
+    /** The seven pages behind the drawer, as they open. */
+    protected fun drawerPages(tag: String) {
+        val c = testContainer(ctx); rule.setContent { TouchRecipeRoot(c) }; rule.assertPage("Kitchen Hub"); rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer")
+        for ((id, title) in behindTheDrawer) { rule.tapArt(id); rule.assertPage(title); rule.shot("${tag}_$id"); inBounds(); rule.systemBack(); rule.assertPage("Kitchen Junk Drawer") }
+        nothingUntold(untold); nothingTorn(torn)
+    }
 
     /** Every painted object answers a finger put on the middle of it, whatever the shape of the screen. */
     protected fun touchEverything() {
@@ -115,17 +123,18 @@ abstract class ResponsiveBase {
                 val h = if (node.top > root.top && node.bottom < root.bottom) node.height / hit.h else null
                 val y = if (h != null) node.top + (box.cy - hit.y) * h else node.center.y
                 rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(androidx.compose.ui.geometry.Offset(x, y)) }
-                rule.assertPage(title); back(); rule.assertPage(here)
+                rule.assertPage(title); torn += rule.torn(title); back(); rule.assertPage(here)
             }
         }
         check("hub", linkedMapOf("calendar" to "Meal Planner", "new_recipe" to "Import Recipe", "search" to "Recipe Collection", "rolodex" to "Recipe Collection", "drawer" to "Kitchen Junk Drawer"), { rule.systemBack() }, "Kitchen Hub")
         rule.tapArt("drawer"); rule.assertPage("Kitchen Junk Drawer")
-        check("drawer", linkedMapOf("settings" to "Settings", "categories" to "Category Management", "backup" to "Backup & Export", "themes" to "Themes", "help" to "Help", "tools" to "Timer & Tools", "print" to "Print & Share"), { rule.systemBack() }, "Kitchen Junk Drawer")
+        check("drawer", behindTheDrawer, { rule.systemBack() }, "Kitchen Junk Drawer"); nothingTorn(torn)
     }
 
-    /** No illustrated control may be pushed off-screen. */
+    /** No illustrated control may be pushed off-screen, and no word broken in the middle. */
     private fun inBounds() {
-        untold += rule.untold(rule.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).fetchSemanticsNodes().joinToString { it.config[androidx.compose.ui.semantics.SemanticsProperties.PaneTitle].take(40) })
+        val page = rule.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).fetchSemanticsNodes().joinToString { it.config[androidx.compose.ui.semantics.SemanticsProperties.PaneTitle].take(40) }
+        untold += rule.untold(page); torn += rule.torn(page)
         val root = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
         rule.onAllNodes(SemanticsMatcher("art target") { true }, useUnmergedTree = true).fetchSemanticsNodes().filter { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("art:") == true }.forEach { n ->
             val b = n.boundsInRoot
@@ -150,4 +159,4 @@ class LargePhoneTest : ResponsiveBase() { @Test fun touches() = touchEverything(
 class DarkModeTest : ResponsiveBase() { @Test fun tour() = tour("dark") }
 
 @RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi", fontScale = 2.0f)
-class LargeFontTest : ResponsiveBase() { @Test fun tour() = tour("font200") }
+class LargeFontTest : ResponsiveBase() { @Test fun tour() = tour("font200"); @Test fun drawer() = drawerPages("font200") }

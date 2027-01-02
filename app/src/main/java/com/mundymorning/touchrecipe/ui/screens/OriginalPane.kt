@@ -133,7 +133,7 @@ private fun FloatingSlip(modifier: Modifier = Modifier, content: @Composable Row
 /** A heading with its choices beside it. Without room for both it stands above them ([above]) or steps aside: next to the recipe the picture needs the height, and the choices speak for themselves. */
 @Composable
 private fun HeadBeside(title: String, above: Boolean, choices: @Composable RowScope.() -> Unit) = Layout({
-    Text(title, Modifier.semantics { heading() }, style = paneHead)
+    Text(title, Modifier.wholeWords().semantics { heading() }, style = paneHead)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = choices)
 }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) { (head, row), room ->
     val loose = room.copy(minWidth = 0, minHeight = 0); val r = row.measure(loose); val left = room.maxWidth - r.width - 8.dp.roundToPx(); val beside = head.maxIntrinsicWidth(Constraints.Infinity) <= left

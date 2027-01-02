@@ -165,6 +165,20 @@ fun ComposeContentTestRule.untold(page: String): List<String> {
 }
 fun nothingUntold(found: List<String>) = org.junit.Assert.assertTrue("a screen reader is not told of ${found.size} things that can be pressed:\n" + found.joinToString("\n"), found.isEmpty())
 
+/** Words that are broken in the middle because the place they stand in is too narrow for them. Web addresses may be broken anywhere. */
+fun ComposeContentTestRule.torn(page: String): List<String> {
+    waitForIdle()
+    return onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().flatMap { n ->
+        val found = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        runOnIdle { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(found) }
+        found.filter { "://" !in it.layoutInput.text.text }.flatMap { l ->
+            val t = l.layoutInput.text.text
+            (0 until l.lineCount - 1).map { l.getLineEnd(it) }.filter { it in 1 until t.length && t[it - 1].isLetterOrDigit() && t[it].isLetterOrDigit() }.map { "$page: ${t.substring(0, it).takeLast(20)}|${t.substring(it).take(20)}" }
+        }
+    }
+}
+fun nothingTorn(found: List<String>) = org.junit.Assert.assertTrue("${found.distinct().size} words are torn apart:\n" + found.distinct().joinToString("\n"), found.isEmpty())
+
 /** Moves the clock by hand and lets pictures that are being read on other threads arrive in between. */
 fun ComposeContentTestRule.tick(ms: Long) {
     val until = System.currentTimeMillis() + 3000

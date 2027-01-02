@@ -2,14 +2,14 @@
 
 > Handoff guide only. Verify live GitHub state before acting.
 
-## Work waiting for the owner — 2027-01-01: `claude-premium-polish`
+## Work waiting for the owner — 2027-01-02: `claude-premium-polish`
 - Started from `main` @ `d0f9d5a` on 2026-12-30 with the owner's free hand for a polish pass (DEC-029). **Not merged, nothing released, no pull request.** `main` has not moved since, so a merge would be a fast-forward.
 - Carries version 1.6.0 of both apps. The last commit that changes code is `@@CODE@@`; what comes after it changes documents only.
 - Runs on that commit: @@RUNS@@
 - What changed and why: [PREMIUM_POLISH.md](PREMIUM_POLISH.md). Decisions to look through: DEC-029 in [DECISIONS.md](DECISIONS.md). Evidence: [work report](knowledge/reports/2026-12-31-premium-polish.md).
 - Trying it on an Android phone beside the regular app: [ANDROID_TEST_BUILD.md](ANDROID_TEST_BUILD.md). There is no iPhone test build of it; TestFlight needs the owner's go-ahead.
 - `delivery/premium-preview-20261230` @ `54d30b9` built the preview of December 30 from `ddf9c65` of this branch (shown as 1.5.1, build 120) into a draft release only the owner sees. It holds nothing that is missing here except its own workflow file.
-- Open pull requests on 2027-01-01: none.
+- Open pull requests on 2027-01-02: none.
 
 ## Published state — 2026-12-28
 - Android 1.5.0 meal reminders and iOS parity: approved release candidate `d3a8cd88ca5bf8faf8fbdf444ce83c16042b7da6` is fully merged into `main` (fast-forward). Android CI 52330261753 passed on the exact candidate; prior iOS simulator check 52326429269 passed at `664cb21` and the remaining changes are parity documentation/utility copy. The two fully merged branches `claude/recipe-grocery-unified` and `claude/ios-live-page-selection` were deleted after verifying their full ancestry; no commit history or tags were removed.

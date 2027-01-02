@@ -15,7 +15,7 @@
 
 ## Putting it on a phone
 
-1. Get the file onto the phone, from the chat, by Quick Share or by cable, and tap it. Until January 8 it also lies on GitHub, at the bottom of [this page](@@WALKURL@@), for whoever is signed in there. It comes as a ZIP file, which has to be opened first.
+1. Get the file onto the phone, from the chat, by Quick Share or by cable, and tap it. Until January 9 it also lies on GitHub, at the bottom of [this page](@@WALKURL@@), for whoever is signed in there. It comes as a ZIP file, which has to be opened first.
 2. Android asks whether this source may install apps. Allow it for the app you opened the file with.
 3. Android may add that it does not know this app. That is normal for a file that does not come from the Play Store.
 4. The new icon says **Recipe Preview**.
@@ -75,7 +75,8 @@ A script used the app the way a person does: it looked at the screen, tapped, ty
 | Recipe | Servings from 6 to 8, with the amounts read; the heart; the family story and a new memory; the handwritten card behind a recipe; the same card straightened in Recipe Rescue; deleting a recipe and bringing it back |
 | Cooking | Step by step with a timer; leaving the app, having it closed by Android and coming back to the same step; the next steps while that timer goes on, each with as much room on the page as before; finishing |
 | Planning and groceries | The week's dinners, a dessert for another day, shopping for the week; every amount on the list compared with the recipes; ticking off and undo |
-| Bringing in | A recipe shared from another app; one by its web address; words picked from a page in the app's browser; one typed by hand and interrupted |
+| Bringing in | A recipe shared from another app; one by its web address; words picked from a page in the app's browser; one typed by hand and interrupted. A second recipe shared while the words of the first were still being picked, and both were there afterwards. The app closed by Android over pasted words and over lines being edited, and all of it was still there |
+| Camera | A card and its back photographed with the phone's own camera app, which shows a test picture there. Android closed the app while the camera was open, and the photo arrived all the same. Both sides were kept with the recipe, and were gone when they were taken away |
 | Scanning | A photographed typed card read and saved; a PDF with two columns; a PDF that is only a picture of a page; of each five lines and the name compared word for word, with the PDFs the times and the servings too; a text with two recipes, of which the second is taken with one tap |
 | Websites | Eight well-known recipe sites by their address |
 | Keeping safe | A backup through Android's own file picker; a folder for the daily backup |

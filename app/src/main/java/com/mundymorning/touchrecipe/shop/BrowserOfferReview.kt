@@ -88,7 +88,7 @@ internal object BrowserOfferReview {
                 if(rawQty.isNotEmpty() && (qty==null || qty<=BigDecimal.ZERO || qty>BigDecimal("100000"))){quantity.error="Enter a positive quantity.";return@setOnClickListener}
                 runCatching { save(BrowserOfferDraft(key,title,text(brand,160).ifBlank{null},text(variant,160).ifBlank{null},text(pkg,160).ifBlank{null},cents,unit?:OfferBasis.TOTAL,qty,url,System.currentTimeMillis(),text(conditions,500).ifBlank{null},aisle.selectedItem as String)) }
                     .onSuccess { dialog.dismiss() }
-                    .onFailure { name.error=it.message ?: "Could not save this product." }
+                    .onFailure { name.error=inWords(it,"Could not save this product.") }
             }
         }
         dialog.setCanceledOnTouchOutside(false)

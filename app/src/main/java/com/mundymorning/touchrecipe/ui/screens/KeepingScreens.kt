@@ -72,7 +72,7 @@ fun EmptyPage(title: String, text: String, modifier: Modifier = Modifier, art: S
     val p = paperNow
     Column(modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ArtPiece(art, Modifier.width(artWidth))
-        Text(title, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = p.heading, textAlign = TextAlign.Center)
+        Text(title, Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = p.heading, textAlign = TextAlign.Center)
         Text(text, color = p.soft, fontSize = 17.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
         if (action != null) PaintedButton(action, onAction, Modifier.padding(top = 6.dp), icon = icon)
     }

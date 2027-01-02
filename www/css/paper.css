@@ -8,7 +8,7 @@
 [hidden] { display: none !important; }
 
 /* On paper the older names mean this theme's paper, ink and green, so every page can be read in every theme. */
-.pp, .sp, .plain, .sheet, .dialog, .menu, .start-page, .not-saved {
+.pp, .sp, .plain, .sheet, .dialog, .menu, .start-page, .not-saved, .not-saved-tab {
   --ink: var(--p-ink); --forest: var(--p-green-ink); --cream: var(--p-on-green-ink); --tomato: var(--p-accent); --brass: var(--p-rule); --wood: var(--p-rule);
   --bg: var(--p-page); --on-bg: var(--p-ink); --surface: var(--p-card); --on-surface: var(--p-ink); --surface-var: var(--p-sage); --on-surface-var: var(--p-soft); --primary: var(--p-green-ink); --on-primary: var(--p-on-green-ink); --outline: var(--p-line); --error: var(--p-error);
 }
@@ -169,13 +169,17 @@ html[data-reduced='1'] .paint:active, html[data-reduced='1'] .big-btn:active, ht
 .btn { min-height: 54px; padding: 9px 18px; border: 1px solid transparent; border-image: var(--paint-paper) 20 fill / 20px / 5px stretch; background: none; color: var(--p-heading); font-weight: 600; font-size: calc(17px * var(--ts)); } .btn.primary, .btn.main { border-image-source: var(--paint-main); color: var(--p-onButton); }
 .not-saved { position: fixed; z-index: 60; left: 12px; right: 12px; bottom: calc(14px + var(--safe-b)); max-width: 560px; margin: 0 auto; padding: 14px 16px; border: 1px solid transparent; border-image: var(--sheet-apricot) 20 fill / 20px / 7px round; color: var(--p-ink); font-size: calc(16px * var(--ts)); line-height: 1.4; }
 .not-saved-row { display: flex; gap: 11px; margin-top: 10px; } .not-saved-row > * { flex: 1 1 0; }
+.not-saved > p { padding-right: 30px; } .not-saved > .waiting-away { position: absolute; right: 5px; top: 5px; margin: 0; border-left: 0; }
+/* put aside it is a tab at the edge, the one place where no page has anything that stays where it is */
+.not-saved-tab { position: fixed; z-index: 60; right: 0; top: 50%; transform: translateY(-50%); display: block; padding: 8px 0 8px 9px; border: 0; background: none; color: var(--p-ink); }
+.not-saved-tab > span { display: block; writing-mode: vertical-rl; padding: 13px 3px 13px 4px; border: 1px solid transparent; border-image: var(--sheet-apricot) 20 fill / 12px / 5px 0 5px 5px round; font-size: calc(14px * var(--ts)); font-weight: 600; line-height: 1.25; white-space: nowrap; }
 
 /* ---------- the Rolodex: a shelf of cards ---------- */
 .shelf { display: flex; flex-direction: column; overflow: hidden; color: var(--p-ink); font-size: calc(16px * var(--ts)); }
 .shelf .field { min-height: 48px; } .shelf .scroll-y { padding: 3px 2px 0; } .shelf-end { display: flex; justify-content: center; min-height: 10px; }
 .rcard { background: var(--p-lifted); border-color: color-mix(in srgb, var(--p-rule) 45%, transparent); color: var(--p-ink); box-shadow: 0 1px 4px rgba(58, 42, 20, .14); -webkit-touch-callout: none; }
 .rcard .info { display: flex; flex-direction: column; justify-content: center; padding: 9px 0 9px 13px; }
-.rcard .t { color: var(--p-heading); line-height: 1.18; } .rcard .from { font-size: calc(19px * var(--ts)); margin-top: 2px; }
+.rcard .t { color: var(--p-heading); line-height: 1.18; overflow-wrap: break-word; } .rcard .from { font-size: calc(19px * var(--ts)); margin-top: 2px; }
 .rcard .m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 13px; margin-top: 5px; opacity: 1; color: var(--p-soft); } .rcard .m > span { display: inline-flex; align-items: center; gap: 5px; }
 .rcard .fav { display: flex; align-items: center; justify-content: center; color: var(--p-accent); }
 .still { position: relative; display: flex; align-items: flex-end; justify-content: flex-end; overflow: hidden; background: #F6DDB8; }   /* most of the paintings run off the page at the right, so they stand in that corner */
@@ -361,7 +365,9 @@ h1, h2, h3, .hand, .pp-title, .dialog-title, .sheet-title, .action-words, .switc
 .step-needs li { position: relative; padding: 3px 0 3px 15px; } .step-needs li::before { content: ''; position: absolute; left: 1px; top: calc(3px + .62em); width: 6px; height: 6px; border-radius: 50%; background: var(--p-accent); } .step-needs small { color: var(--p-soft); font-size: calc(14px * var(--ts)); }
 /* on a short phone every line belongs to the step */
 @media (max-height: 700px) { .cook-top .paint { white-space: nowrap; } .cook-headwrap { padding-top: 0; } .sp-head { padding: 4px 10px; } .sp-title { -webkit-line-clamp: 1; font-size: calc(21px * min(var(--ts), 1.25)); } }
-@media (max-width: 350px) { .cook-nav .paint .glyph { display: none; } }
+@media (max-width: 350px) { .cook-nav .paint .glyph, .pp-bar .paint .glyph { display: none; }   /* an iPhone SE, or a larger one with "Larger Text" as its display: words before pictures, and none torn apart or on top of another */
+  .pp-title { font-size: min(calc(25px * var(--ts)), 7.8vw); } .fact b { white-space: normal; text-wrap: balance; }
+  .rcard .photo, .rcard .still { width: 82px; } .rcard .info { padding-left: 11px; } .rcard .fav { width: 46px; } .rcard .t { font-size: calc(17px * var(--ts)); -webkit-line-clamp: 3; hyphens: auto; -webkit-hyphens: auto; } }
 html[data-big='1'] .cook-nav .paint { padding: 6px 8px; gap: 6px; } html[data-big='1'] .step-needs { margin-left: 0; }
 /* the planner's row of buttons on a narrow phone with large letters: closer together, so the last one stays on the page */
 @media (max-width: 400px) { html[data-big='1'] .plan-views { gap: 5px; } html[data-big='1'] .plan-views .chip { padding-left: 9px; padding-right: 9px; } html[data-big='1'] .plan-views .text-btn { padding-left: 4px; padding-right: 4px; } html[data-big='1'] .plan-views .plan-icon { width: 38px; margin-left: -4px; } }

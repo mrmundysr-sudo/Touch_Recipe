@@ -129,7 +129,7 @@ fun Modifier.ruled(color: Color, start: Dp = 0.dp): Modifier = drawBehind { draw
 @Composable
 fun IngredientRow(ing: Ingredient, shown: String, onToggle: () -> Unit, modifier: Modifier = Modifier, tag: String = "ingredient:${ing.id}", fontSize: TextUnit = 17.sp) {
     val p = paperNow
-    if (ing.header) Text(shown, modifier.padding(top = 14.dp, bottom = 4.dp).semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 19.sp, lineHeight = 24.sp)
+    if (ing.header) Text(shown, modifier.padding(top = 14.dp, bottom = 4.dp).wholeWords().semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 19.sp, lineHeight = 24.sp)
     else Row(
         modifier.fillMaxWidth().ruled(p.line, 40.dp).heightIn(min = 50.dp).toggleable(ing.checked, role = Role.Checkbox, onValueChange = { onToggle() }).padding(vertical = 6.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,7 +143,7 @@ fun IngredientRow(ing: Ingredient, shown: String, onToggle: () -> Unit, modifier
 @Composable
 fun StepRow(d: Direction, number: Int, store: PhotoStore, modifier: Modifier = Modifier, measures: MeasureSystem = MeasureSystem.AS_WRITTEN) {
     val p = paperNow
-    if (d.header) Text(d.text, modifier.padding(top = 14.dp, bottom = 4.dp).semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 19.sp, lineHeight = 24.sp)
+    if (d.header) Text(d.text, modifier.padding(top = 14.dp, bottom = 4.dp).wholeWords().semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, color = p.heading, fontSize = 19.sp, lineHeight = 24.sp)
     else Row(modifier.fillMaxWidth().padding(vertical = 9.dp).semantics(mergeDescendants = true) {}.testTag("direction:${d.id}"), verticalAlignment = Alignment.Top) {
         NumberSeal(number, Modifier.padding(top = 1.dp))
         Spacer(Modifier.width(13.dp))

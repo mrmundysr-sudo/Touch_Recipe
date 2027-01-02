@@ -59,7 +59,7 @@ class CouponActivity:ComponentActivity() {
         actions.forEachIndexed{i,(s,a)->line.addView(button(s,a),ui.lp(0,-2,1f,left=if(i==0)0 else 8,top=4,bottom=4))}
         root.addView(line)
     }
-    private fun guard(action:()->Unit) { try{action()}catch(e:Exception){ ui.info("Couldn’t finish",e.message ?: "Please try again.") } }
+    private fun guard(action:()->Unit) { try{action()}catch(e:Exception){ ui.info("Couldn’t finish",inWords(e,"Please try again.")) } }
     override fun onCreate(b:Bundle?) {
         super.onCreate(b);window.withoutSecondTaps();ShopLook.onBack(this){if(camera!=null){camera?.unbindAll();camera=null;guard{show()}}else finish()};db=CouponStore(this);startupBrightness=window.attributes.screenBrightness
         filter=b?.getInt("filter") ?: 0;position=b?.getInt("position") ?: 0

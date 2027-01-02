@@ -650,19 +650,19 @@ class ShoppingActivity : ComponentActivity() {
         try {
             requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { Backup.write(this,prefs.getLong("budget_cents",0L),it) }
             say("Backup saved")
-        } catch(e:Exception) { ui.info("Backup failed",if(BackupManager.outOfSpace(e)) "There isn’t enough free space for this file." else e.message ?: "The file couldn’t be written.") }
+        } catch(e:Exception) { ui.info("Backup failed",if(BackupManager.outOfSpace(e)) "There isn’t enough free space for this file." else "The file couldn’t be written.") }
     }
     private fun readBackup(uri:android.net.Uri) {
         ui.confirm("Replace everything with this backup?","Your current list, history, prices and coupons will be replaced.","Restore") {
             try {
-                val json=requireNotNull(contentResolver.openInputStream(uri)).use(Backup::readBounded)
+                val json=requireNotNull(contentResolver.openInputStream(uri)){"The file couldn’t be read."}.use(Backup::readBounded)
                 val budget=Backup.restore(this,json)
                 prefs.edit().putLong("budget_cents",budget).apply()
                 GrocerySession.close();PlannerSession.reset()
                 selected.clear()
                 recreate()
                 Toast.makeText(this,"Backup restored",Toast.LENGTH_SHORT).show()
-            } catch(e:Exception) { ui.info("Restore failed",(if(BackupManager.outOfSpace(e)) "There isn’t enough free space on this phone." else e.message ?: "The file couldn’t be read.")+" Your current data wasn’t changed.") }
+            } catch(e:Exception) { ui.info("Restore failed",(when { BackupManager.outOfSpace(e)->"There isn’t enough free space on this phone.";e is IllegalArgumentException->e.message;else->"The file couldn’t be read." })+" Your current data wasn’t changed.") }
         }
     }
 

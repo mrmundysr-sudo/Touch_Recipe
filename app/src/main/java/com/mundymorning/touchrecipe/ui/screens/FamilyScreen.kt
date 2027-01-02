@@ -117,13 +117,13 @@ fun FamilyScreen(c: AppContainer, nav: NavController, id: String) {
                 Column(Modifier.fillMaxWidth().padding(end = if (largeText) 0.dp else 96.dp)) {
                     Text("The story of", color = p.soft, fontFamily = StoryFont, fontSize = 17.sp)
                     val size = if (r.title.length > 40 || largeText) 25.sp else 30.sp
-                    Text(r.title.ifBlank { "this recipe" }, Modifier.semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.13f, color = p.heading)
+                    Text(r.title.ifBlank { "this recipe" }, Modifier.wholeWords().semantics { heading() }, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.13f, color = p.heading)
                 }
             }
             if (f.isEmpty && card == null) item(key = "invite") {
                 Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ArtPiece("kitchen_cat", Modifier.width(230.dp))
-                    Text("Every recipe came from someone.", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, color = p.heading, textAlign = TextAlign.Center)
+                    Text("Every recipe came from someone.", Modifier.wholeWords(), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, color = p.heading, textAlign = TextAlign.Center)
                     Text("Write down who taught it to you and when it’s made, while someone still remembers. Everything is optional, and it stays on this phone until you choose to share it.", color = p.ink, fontFamily = StoryFont, fontSize = 17.sp, lineHeight = 25.sp, textAlign = TextAlign.Center)
                     PaintedButton("Write its story", { editing = true }, Modifier.fillMaxWidth().testTag("story-write"), icon = Glyph.Quill)
                     PaintedButton("Add a family photo", { askPhoto = true }, Modifier.fillMaxWidth().testTag("story-photo"), Tone.PAPER, Glyph.Picture)

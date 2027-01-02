@@ -54,5 +54,5 @@ export function read(text) {
       list: { lines, dates: numMap(meta.dates), learnedAisles: meta.aisles ?? {}, aisleRank: numMap(meta.rank), codes: meta.codes ?? {}, receipts, pantry: numMap(meta.pantry) },
       planner, budgetCents: num(root.budgetCents), coupons,
     };
-  } catch { throw new Error('That shopping-list backup is damaged. Nothing was changed.'); }
+  } catch { throw new Error('That shopping-list backup is damaged.'); }
 }

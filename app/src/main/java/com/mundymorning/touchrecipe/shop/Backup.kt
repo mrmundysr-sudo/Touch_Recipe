@@ -2,9 +2,12 @@ package com.mundymorning.touchrecipe.shop
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import android.util.Base64
+import com.mundymorning.touchrecipe.data.BackupManager
 import com.mundymorning.touchrecipe.data.SafeFiles
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.util.UUID
 
@@ -48,51 +51,56 @@ internal object Backup {
     }
 
     /**
-     * Replaces the current data with a backup. The database swap is one transaction that is
-     * only committed if the restored rows load, so a damaged file leaves existing data alone.
-     * Returns the saved budget. The caller must reopen GrocerySession afterwards.
+     * Replaces the current data with a backup: all of it, or nothing. What needs room comes first, the pictures and the list of the coupons.
+     * Then the database is swapped in one transaction that only counts when the restored rows load. Putting the coupons in place and letting go of
+     * the old pictures needs no room any more. Returns the saved budget. The caller must reopen GrocerySession afterwards.
      */
     fun restore(context:Context,json:String):Long {
         val root=runCatching{JSONObject(json)}.getOrNull()
         require(root!=null && root.optString("format")==FORMAT && root.optInt("version")==1){"This isn’t a shopping-list backup file."}
-        val coupons=root.getJSONArray("coupons")
         val wallet=CouponStore(context)
-        val images=(0 until coupons.length()).map { i ->
-            val o=coupons.getJSONObject(i)
-            val coupon=wallet.parse(o)
-            require(runCatching{UUID.fromString(coupon.id).toString()==coupon.id}.getOrDefault(false)){"The backup has a damaged coupon."}
-            coupon to Base64.decode(o.optString("image"),Base64.DEFAULT)
-        }
-        // The pictures first: they are what a full phone has no room for, and then nothing else has been touched. What is here now goes last.
         val added=mutableListOf<java.io.File>()
         try {
+            val coupons=root.getJSONArray("coupons")
+            val images=(0 until coupons.length()).map { i ->
+                val o=coupons.getJSONObject(i)
+                val coupon=wallet.parse(o)
+                require(runCatching{UUID.fromString(coupon.id).toString()==coupon.id}.getOrDefault(false)){"a damaged coupon"}
+                coupon to Base64.decode(o.optString("image"),Base64.DEFAULT)
+            }
             for((coupon,bytes) in images) {
                 val f=wallet.image(coupon)
                 if(bytes.isEmpty()||f.length()==bytes.size.toLong())continue
                 if(!f.exists())added+=f
                 SafeFiles.write(f,bytes)
             }
-            GroceryStore(context.applicationContext).whileOpen { helper ->
-                val db=helper.writableDatabase
-                db.beginTransaction()
-                try {
-                    for((table,columns) in tables) {
-                        db.delete(table,null,null)
-                        val rows=root.getJSONArray(table)
-                        for(i in 0 until rows.length()) {
-                            val o=rows.getJSONObject(i)
-                            check(db.insert(table,null,ContentValues().apply { columns.forEach { put(it,o.getString(it)) } })!=-1L)
-                        }
-                    }
-                    helper.load()
-                    db.setTransactionSuccessful()
-                } finally { db.endTransaction() }
-            }
-        } catch(e:Exception) { added.forEach{it.delete()};throw e }
-        val old=runCatching{wallet.read()}.getOrDefault(emptyList())
-        wallet.replace(images.map{it.first})
-        val kept=images.mapTo(hashSetOf()){it.first.id}
-        old.filterNot{it.id in kept}.forEach { runCatching{wallet.image(it).delete()} }
+            val old=runCatching{wallet.read()}.getOrDefault(emptyList())
+            wallet.replace(images.map{it.first}) { GroceryStore(context.applicationContext).whileOpen { swap(it,root) } }
+            val kept=images.mapTo(hashSetOf()){it.first.id}
+            old.filterNot{it.id in kept}.forEach { runCatching{wallet.image(it).delete()} }
+        } catch(e:Exception) {
+            added.forEach{it.delete()}
+            throw if(e is JSONException||e is IllegalArgumentException||e is SQLiteConstraintException) IllegalArgumentException("That shopping-list backup is damaged.",e) else e
+        }
         return root.optLong("budgetCents",0L)
     }
+    private fun swap(helper:GroceryStore,root:JSONObject) {
+        val db=helper.writableDatabase
+        db.beginTransaction()
+        try {
+            for((table,columns) in tables) {
+                db.delete(table,null,null)
+                val rows=root.getJSONArray(table)
+                for(i in 0 until rows.length()) {
+                    val o=rows.getJSONObject(i)
+                    db.insertOrThrow(table,null,ContentValues().apply { columns.forEach { put(it,o.getString(it)) } })
+                }
+            }
+            helper.load()
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
 }
+
+/** What a page says when something did not work. What the system says about a full phone would mean nothing to anybody. */
+internal fun inWords(e:Throwable,otherwise:String):String=if(BackupManager.outOfSpace(e)) "There isn’t enough free space on this phone for that." else e.message ?: otherwise

@@ -29,16 +29,17 @@ internal class CouponStore(context:Context) {
     fun json(c:Coupon):JSONObject=JSONObject().put("id",c.id).put("title",c.title).put("terms",c.terms)
         .put("store",c.store).put("item",c.item).put("expires",c.expires).put("link",c.link)
         .put("paper",c.paper).put("activated",c.activated).put("used",c.used)
-    fun replace(all:List<Coupon>)=write(all)
+    /** All of them at once. What needs room is done before [work]; they only take their place when [work] has come to its end. */
+    fun replace(all:List<Coupon>,work:()->Unit)=write(all,work)
     fun save(c:Coupon) {
         val all=read()
         write(if (all.any { it.id==c.id }) all.map { if(it.id==c.id)c else it } else all+c)
     }
     fun delete(c:Coupon) { write(read().filterNot { it.id==c.id }); image(c).delete() }
-    private fun write(c:List<Coupon>) {
+    private fun write(c:List<Coupon>,work:()->Unit={}) {
         val a=JSONArray(c.map(::json))
         val out=index.startWrite()
-        try {out.write(a.toString().toByteArray(Charsets.UTF_8));index.finishWrite(out)}
+        try {out.write(a.toString().toByteArray(Charsets.UTF_8));work();index.finishWrite(out)}
         catch(e:Exception){index.failWrite(out);throw e}
     }
 }

@@ -1,6 +1,7 @@
 // Opens the library when the app starts. The one rule: the app never goes on with an empty library when there is, or may be, one that could not be
 // read. Either the recipes are there, or they are brought back from the copy on this phone, or the person is told what happened and what they can do.
 import { h, mount } from '../ui/dom.js';
+import { glyph } from '../ui/parts.js';
 import { FileMaker } from './files.js';
 import { BackupManager } from './backup.js';
 
@@ -53,15 +54,18 @@ async function saveSecond(second) {
   await new BackupManager({ repo, photos, prefs }).writeTo((b) => f.write(b)); await f.close(); return f.share('Save your recipes');
 }
 
-/** A slip that stays on the screen for as long as the last change is not stored. */
-export function watchSaving(root, { repo, sendCopy }) {
+/** A slip that stays on the screen for as long as the last change is not stored. Put aside it is a small tab, and everything that was under it can be reached. */
+export function watchSaving(root, { repo, sendCopy, say = () => {} }) {
   let el = null;
+  const put = (x) => { el?.remove(); el = x; if (x) root.append(x); };
+  const tab = () => h('button', { type: 'button', class: 'not-saved-tab', 'data-testid': 'not-saved-tab', 'aria-label': 'Your last change is not saved. Read more', onclick: () => put(slip()) }, h('span', null, 'Not saved yet'));
+  const slip = () => h('div', { class: 'not-saved', role: 'alert', 'data-testid': 'not-saved' },
+    h('p', null, repo.trouble?.full ? 'Your last change is not saved: this phone is out of space. Free some space and it is saved by itself, as long as the app stays open.' : 'Your last change is not saved yet. The app keeps trying. Please leave it open for a moment.'),
+    h('button', { type: 'button', class: 'waiting-away', 'aria-label': 'Put this note aside', 'data-testid': 'save-aside', onclick: () => { put(tab()); el.focus({ preventScroll: true }); } }, glyph('Close', 20)),
+    h('div', { class: 'not-saved-row' }, button('Try again', () => repo.saveNow(), 'save-again'), button('Send a copy', sendCopy, 'save-copy', false)));
   const draw = () => {
-    const t = repo.trouble; if (!t || t.tries < 2) { el?.remove(); el = null; return; }
-    if (el) return;
-    const line = h('p', null, t.full ? 'Your last change is not saved: this phone is out of space. Free some space and it is saved by itself, as long as the app stays open.' : 'Your last change is not saved yet. The app keeps trying. Please leave it open for a moment.');
-    el = h('div', { class: 'not-saved', role: 'alert', 'data-testid': 'not-saved' }, line, h('div', { class: 'not-saved-row' }, button('Try again', () => repo.saveNow(), 'save-again'), button('Send a copy', sendCopy, 'save-copy', false)));
-    root.append(el);
+    const t = repo.trouble; if (t && t.tries > 1) { if (!el) put(slip()); return; }
+    if (el) { put(null); if (!t) say('Everything is saved now.'); }
   };
   repo.subscribe(draw); draw();
 }

@@ -178,7 +178,7 @@ private fun Status(all: Int?, changed: Int, last: LastBackup, now: Long, work: B
         Row(Modifier.onceKnown(all != null), verticalAlignment = Alignment.CenterVertically) {
             Seal(if (good) Glyph.Shield else Glyph.Warn, good); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, Modifier.semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 26.sp)
+                Text(title, Modifier.wholeWords().semantics { heading() }, color = p.heading, fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 26.sp)
                 Text(text, color = p.soft, fontSize = 16.sp, lineHeight = 21.sp)
             }
         }
