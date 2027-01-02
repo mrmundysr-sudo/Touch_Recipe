@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 80 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 88 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -36,7 +36,9 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | Android: an edit of the ingredients on the recipe page could be written over by the old list a moment later | Fixed |
 | iPhone: at every start the app deleted each picture that was not a saved recipe's cover, such as the photo already chosen for an unfinished recipe | Fixed |
 | iPhone: words typed in Recipe Rescue while the draft was just being stored were missing from it afterwards, although the page still showed them | Kept |
-| iPhone: "saved" was said before it was true, and a dropped connection to the database was not opened again | Counts as saved once it is written |
+| Android: shared from another app while the words of the recipe before it were still being picked, a new recipe and the earlier one got into each other's way, and one of the two was lost | The newest opens, and the other one waits under Unfinished recipes |
+| Android: phones short of memory close the app while its camera is open. Then the photo was lost, and the pages taken before it | They are still there |
+| iPhone: "saved" was said before it was true, and a dropped connection to the database was not opened again. On a phone without any room, a recipe finished in Recipe Rescue was gone after a restart, and the unfinished one with it | Counts as saved once it is written. Until then the app says so, and nothing is let go |
 | iPhone: everything lived only in the web view's storage, which [WebKit may clear](https://webkit.org/?p=14403) when space runs short | A second copy as ordinary files brings everything back by itself |
 
 **What went wrong while cooking and shopping**
@@ -182,6 +184,7 @@ Still to do before Mother's Day 2027: a cover sheet with a spine as wide as the 
 ## Known limits
 
 - iPhone: one timer at a time, no printed pages and no making of cookbooks (cookbooks that arrive are kept), no grams-or-cups view. Recipe Rescue, the planner and the grocery pages keep their earlier layout in the new colors.
+- iPhone: what was scanned or pasted is kept once "Make my recipe" was tapped. If iOS closes the app before that, it has to be scanned again. Android keeps it from the first moment.
 - iPhone: once 1.6.0 has opened the library, an older build cannot open it until it is updated again. Nothing is lost by that.
 - The paintings are 841 dots wide. On large tablets they look a little soft.
 - The recipe and Cook Mode can show a picture with a step, but nothing adds one yet: no import brings it and there is no button.

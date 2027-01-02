@@ -78,3 +78,5 @@ export class ImportSession extends Kept {
 }
 /** Said when [receive] had no room. */
 export const NO_ROOM = 'The recipe you brought in before still waits and couldn’t be put aside, so this one was not taken. The phone may be full. Nothing was lost.';
+/** A recipe that was saved on a phone without room. What it was made from is kept until it is stored. */
+export const NOT_YET = 'It’s in your collection, but not stored on this phone yet. The phone may be full. Please leave the app open.';

@@ -142,6 +142,12 @@ export class Repository {
   }
   /** Waits until everything is stored. False when that did not work; it is tried again by itself. */
   async flush() { while (this._writing || (this._dirty && !this.trouble)) await this._write(); return !this._dirty; }
+  /** Does [f] once everything is stored: now, or as soon as a save that failed has worked. What a recipe was made from is let go of only then. -> whether it is stored now. */
+  async whenStored(f) {
+    const then = async () => { try { await f(); } catch (e) { console.error('It is stored, but what it was made from is still there', e); } };   // kept twice, never lost
+    if (await this.flush()) { await then(); return true; }
+    const un = this.subscribe(() => { if (!this.trouble) { un(); then(); } }); return false;
+  }
   /** "Try again" of the message about a change that is not stored. */
   async saveNow() { await this._write(); return this.flush(); }
 

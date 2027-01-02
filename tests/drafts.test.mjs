@@ -26,7 +26,7 @@ test('drafts: discard removes its original files', async () => {
 });
 test('drafts: turning a draft into a recipe keeps the original with the recipe', async () => {
   const s = mk(); const f = await s.saveFile(new Blob(['page']), 'jpg');
-  const d = await s.save(draft('A', { ...R.emptySource(), kind: 'IMAGE', files: [f], text: 'line' })); await s.markDone(d.id, 'recipe-1');
+  const d = await s.save(draft('A', { ...R.emptySource(), kind: 'IMAGE', files: [f], text: 'line' })); await s.link('recipe-1', d.source, d.helpNotes); await s.drop(d.id);
   assert.equal(await s.count(), 0); const o = await s.forRecipe('recipe-1'); assert.equal(o.source.kind, 'IMAGE'); assert.ok(await s.file(f));
   await s.unlink('recipe-1'); assert.equal(await s.forRecipe('recipe-1'), null); assert.equal(await s.file(f), null);
 });

@@ -160,18 +160,22 @@ class RescueViewModel(private val c: AppContainer, private val draftId: String) 
         }
     }
 
+    private var saving = false
     /** Saves the finished recipe. A new import becomes a new recipe; a repair goes onto the recipe it was opened from, as that is now. */
     fun saveRecipe(onFailed: () -> Unit, onDone: (String) -> Unit) {
         val d = state.value?.draft ?: return
+        if (saving) return; saving = true   // tapped twice: it is being saved already
         viewModelScope.launch {
-            val r = Rescue.cleaned(d.recipe).let { it.copy(id = d.recipeId ?: it.id, rawSource = d.source.text.take(60_000).ifBlank { null }, sourceUrl = it.sourceUrl ?: d.source.url) }
+            // a backup can bring an unfinished recipe back that has long become one: then it is saved beside that one, not over it
+            val id = d.recipeId ?: d.recipe.id.let { if (c.repo.getRecipe(it) != null) newId() else it }
+            val r = Rescue.cleaned(d.recipe).let { it.copy(id = id, rawSource = d.source.text.take(60_000).ifBlank { null }, sourceUrl = it.sourceUrl ?: d.source.url) }
             // The original and any open questions stay with the recipe, and are put there first: until both are safe the unfinished recipe stays as it is.
             val before = withContext(Dispatchers.IO) { c.originals.forRecipe(r.id) }; val (source, notes) = Rescue.originalOf(d, before)
             val saved = runCatching {
                 withContext(Dispatchers.IO) { check(c.originals.link(r.id, source, notes)) }
                 d.recipeId?.let { id -> c.repo.editRecipe(id) { now -> Rescue.onto(now, r, d.fromEditor) } } ?: c.repo.saveRecipe(r)
             }.getOrNull()
-            if (saved == null) { onFailed(); return@launch }
+            if (saved == null) { saving = false; onFailed(); return@launch }
             closed = true; pending.value = null
             c.drafts.delete(d.id); letGo(before?.source, source)
             onDone(saved.id)

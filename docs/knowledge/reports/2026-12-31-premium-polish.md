@@ -146,6 +146,21 @@ Found last, by asking every one of about 1,150 controls of the iPhone app whethe
 | 79 | On the painted heads of the planner and of the grocery list, the week and the totals could only be touched on 22 to 27 points of height | iPhone | measured | 42 to 54 points. Nothing looks different: the pictures before and after are the same, dot for dot |
 | 80 | A coupon said its last day as "2031-01-01" on Android and without its year on the iPhone, and one that was over still said "Expires" | both | code, pictures | It is written out: "Expires January 1, 2031", "Expires today", "Expired December 31, 2026" |
 
+### Begun, and then something comes in between
+
+Found at the very end by reading the code once more, while every test was green. It takes something in between: another app, a phone short of memory, a phone without room.
+
+| No. | In 1.5.1 | Where | How it is known | Now |
+|---|---|---|---|---|
+| 81 | A recipe that had been brought in and not looked over yet was gone when the next one was brought in | both | code, test | It moves to the unfinished recipes, and the app says so |
+| 82 | When another app shared a recipe while the words of the one before it were still being picked, the page of the earlier one came back on top, and one of the two was lost. The same with a page that was open in the app's own browser | Android | code, test | The newest opens. What was picked so far waits with the unfinished recipes |
+| 83 | Phones short of memory close an app while its camera is open, or while somebody looks something up in the browser. Then the photo just taken was lost, and so were the pages taken before it, the words in the sheet for pasting and the lines being edited. What a scan had read was kept nowhere until "Make my recipe" | Android | code, test | All of it is still there. On the iPhone a scan has to be read again when iOS closes the app before "Make my recipe" (K-052) |
+| 84 | Work in Recipe Rescue can lie for weeks. Finishing it put the whole old copy over the recipe, so a heart, stars or ticks that had come meanwhile were undone | Android | code, test | Only what that page can change is changed |
+| 85 | A card that was straightened once more, or a dish photo that was cut out once more, lost its former copy at once. Whoever then left without saving had a recipe that named a picture which no longer existed | Android | code, test | The former copy goes only when the recipe does not show it any more. Where 1.5.1 has left such a gap, the photo is shown as it was taken |
+| 86 | What is said while a page closes, "Saved to your collection" for example, was gone after a moment | Android | test | It stays for four seconds, and a long message for ten |
+| 87 | On a phone without any room a recipe that was finished in Recipe Rescue was called saved. After a restart it was gone, and so was the unfinished one it had been made from | iPhone | run | The unfinished one goes only when the recipe is stored. Until then the app says that it is not, and tries again by itself |
+| 88 | An unfinished recipe that came back in a backup after it had become a recipe was saved over that one, whose heart and five stars were gone | both | run (iPhone), code, test (Android) | It is saved beside the finished one |
+
 ## Found in this branch's own work, and repaired
 
 Kept here because each was a new fault that a test on the computer had not shown.
@@ -171,6 +186,9 @@ Kept here because each was a new fault that a test on the computer had not shown
 - On the help page a question that was tapped slid away from under the finger in both apps, because the answer above it closed at the same time. Now a question opens and closes its own answer only.
 - On Android, a recipe that is sure opens on its review page at once. On the way there its result, or the slip "Just brought in", could show for a moment. Found because a trial took that moment for the page it was waiting for.
 - On the iPhone every pale painted button had a gray smudge at its right side, and beside long headings half a leaf or a dot of the golden line was left over. Both found by looking at every page at its full size; the line is now drawn whole or not at all.
+- On Android, a change to a saved recipe that had been put aside in the editor was deleted when it was only looked at in Recipe Rescue. The rule behind it, that a mere look leaves nothing behind (row 75), asked whether the time of the last change had moved, and not whether the collection has every word. Found by reading; no build that was handed over had it (lesson L-027).
+- On Android two messages of this branch took themselves back before they could be read, because what had called for them was over at once (lesson L-028).
+- On the iPhone, whoever had changed only the groups of a recipe and went back was not asked, and the change was gone.
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made
@@ -225,8 +243,8 @@ Nothing has come back from the owner yet. Please add what you find with the fami
 
 ## Knowledge updates
 
-- Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-051 were added or closed during this pass.
-- Patterns P-008 to P-013, and P-004 brought up to date. Lessons L-009 to L-026. A row in the testing history.
+- Known issues: K-001, K-012, K-021 and K-041 updated; K-034 to K-052 were added or closed during this pass.
+- Patterns P-008 to P-013, and P-004 brought up to date. Lessons L-009 to L-028. A row in the testing history.
 - `ANDROID_TEST_BUILD.md` is new. `PREMIUM_POLISH.md`, `DECISIONS.md` (DEC-029), `ARCHITECTURE.md`, `BACKUP_FORMAT.md`, `TESTING.md`, `IOS.md`, `ART_WIRING.md`, `BRANCH_STATUS.md` and `NEXT_UPDATE_TODO.md` are up to date.
 
 ## Outstanding work and approvals

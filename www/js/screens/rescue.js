@@ -7,6 +7,7 @@ import { tidyAmounts } from '../engine/quantity.js';
 import { bigButton, textButton, sheet, dialog, confirmDialog, say, undoable, chip, iconBtn, photoImg } from '../ui/widgets.js';
 import * as R from '../engine/rescue.js';
 import { Recipe, newId } from '../engine/models.js';
+import { NOT_YET } from '../data/atwork.js';
 import { pickFile } from '../ui/shared.js';
 import { cropSheet } from './crop.js';
 import { glyph, painted } from '../ui/parts.js';
@@ -123,17 +124,21 @@ export function rescueScreen(params, ctx, nav) {
   }
 
   // ---------- creating the recipe ----------
+  let creating = false;
   async function create() {
     const probs = R.problems(recipe());
     if (probs.length) { dialog({ title: 'Not ready yet', text: probs.join('\n'), confirm: 'OK', noCancel: true }); return; }
     const open = R.openQuestions(st.draft);
     const go = async () => {
-      const r = R.cleaned(recipe());
-      const saved = await ctx.repo.saveRecipe(Recipe({ ...r, sourceUrl: r.sourceUrl ?? st.draft.source.url ?? null, sourceName: r.sourceName ?? (st.draft.source.url ? hostOf(st.draft.source.url) : null) }));
-      clearTimeout(saveTimer); saveTimer = null;
-      await drafts.markDone(st.draft.id, saved.id);
-      alive = false;
-      nav.goPopUpTo(Routes.DETAIL, { id: saved.id }, Routes.HUB); say('Saved to your collection');
+      if (creating) return; creating = true; await flush();   // tapped twice: it is being saved already
+      const d = st.draft; let r = R.cleaned(d.recipe); r = Recipe({ ...r, sourceUrl: r.sourceUrl ?? d.source.url ?? null, sourceName: r.sourceName ?? (d.source.url ? hostOf(d.source.url) : null) });
+      if (ctx.repo.recipe(r.id)) r = { ...r, id: newId() };   // a backup can bring an unfinished recipe back that has long become one: both stay
+      try {
+        if (!R.sourceIsEmpty(d.source)) await drafts.link(r.id, d.source, d.helpNotes || []);   // its original first: should the phone stop in between, the unfinished recipe still has both
+        r = await ctx.repo.saveRecipe(r);
+      } catch (e) { console.error(e); creating = false; say('It couldn’t be saved. The phone may be full. Your work is still here.', { ms: 7000 }); return; }
+      const stored = await ctx.repo.whenStored(() => drafts.drop(d.id)); alive = false;
+      nav.goPopUpTo(Routes.DETAIL, { id: r.id }, Routes.HUB); if (stored) say('Saved to your collection'); else say(NOT_YET, { ms: 7000 });
     };
     if (open) dialog({ title: 'Questions still open', text: `${open} question${open === 1 ? '' : 's'} for the family ${open === 1 ? 'is' : 'are'} still open. Save the recipe anyway? The questions stay with the original.`, confirm: 'Save anyway', cancel: 'Not yet', onConfirm: go }); else go();
   }

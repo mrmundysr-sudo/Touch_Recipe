@@ -12,6 +12,7 @@ import { pickFile, live } from '../ui/shared.js';
 import { photoPrint, emptyPage } from './recipeparts.js';
 import { addCategorySheet } from './categoryparts.js';
 import { Recipe, Severity, Confidence, newId } from '../engine/models.js';
+import { NOT_YET } from '../data/atwork.js';
 import { sameContent } from '../engine/history.js';
 import { formOf, intoRecipe, problems, hasWords } from '../engine/editrows.js';
 import { emptySource, newDraft, openName, sourceIsEmpty } from '../engine/rescue.js';
@@ -66,8 +67,11 @@ export function reviewScreen(params, ctx, nav) {
       }
     } catch (e) { console.error(e); closed = false; flush(); say('It couldn’t be saved. The phone may be full. What you wrote is still here.', { ms: 7000 }); return; }
     // the page lets go of its words once the recipe is really stored
-    const done = () => { editor.clear(); if (!editId) session.clear(); }; if (await repo.flush()) done(); else { const un = repo.subscribe(() => { if (!repo.trouble) { un(); done(); } }); }
-    nav.goPopUpTo(Routes.DETAIL, { id: r.id }, Routes.HUB); say(editId ? 'Saved' : 'Saved to your collection');
+    const brought = editId ? null : session.draft, stored = await repo.whenStored(async () => {
+      if (editor.find(editId)?.recipe.id === base.id) await editor.clear();   // another recipe may be written there by now
+      if (brought && session.draft === brought) await session.clear();
+    });
+    nav.goPopUpTo(Routes.DETAIL, { id: r.id }, Routes.HUB); if (stored) say(editId ? 'Saved' : 'Saved to your collection'); else say(NOT_YET, { ms: 7000 });
   }
   function trySave() {
     if (closed) return; const bad = problems(form); if (bad.length) { showErrors = true; draw(); page.body.scrollTo({ top: 0, behavior: 'smooth' }); say(bad[0]); return; }

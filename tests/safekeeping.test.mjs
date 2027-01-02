@@ -66,6 +66,14 @@ test('a save that fails is never forgotten: it is said, tried again, and nothing
   const again = await new Repository(backend, now).init(); assert.deepEqual(again.recipes().map((r) => r.title).sort(), ['Better', 'Bread']); assert.equal((await again.versions('a'))[0].recipe.title, 'Soup');
 });
 
+test('what a recipe was made from is let go once the recipe is stored, at once or when there is room again', async () => {
+  const backend = new MemoryBackend(), save = backend.save.bind(backend); let broken = false, gone = []; backend.save = async (...a) => { if (broken) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); return save(...a); };
+  const repo = await new Repository(backend, now).init(); await repo.saveRecipe(rec('a', 'Soup')); assert.equal(await repo.whenStored(() => gone.push('a')), true); assert.deepEqual(gone, ['a']);
+  broken = true; await repo.saveRecipe(rec('b', 'Bread')); assert.equal(await repo.whenStored(() => gone.push('b')), false); assert.equal(await repo.saveNow(), false); await repo.saveRecipe(rec('c', 'Cake')); assert.equal(await repo.flush(), false); assert.deepEqual(gone, ['a'], 'nothing is let go as long as it is not stored');
+  broken = false; assert.equal(await repo.saveNow(), true); await null; assert.deepEqual(gone, ['a', 'b']); await repo.saveRecipe(rec('d', 'Dip')); await repo.flush(); assert.deepEqual(gone, ['a', 'b'], 'and only once');
+  assert.equal(await repo.whenStored(async () => { throw new Error('it cannot be removed'); }), true, 'the recipe is stored all the same');
+});
+
 test('a library that cannot be read is never replaced by an empty one', async () => {
   const backend = new MemoryBackend({ recipes: { a: rec('a', 'Soup') } }); backend.load = async () => { throw new Error('damaged'); }; let saved = 0; backend.save = async () => { saved++; };
   await assert.rejects(new Repository(backend, now).init()); await new Promise((r) => setTimeout(r, 20)); assert.equal(saved, 0);

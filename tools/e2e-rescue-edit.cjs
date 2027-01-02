@@ -100,5 +100,24 @@ const assert = require('assert');
   await page.evaluate(() => { delete window.__app.ctx.drafts.backend.putDraft; }); await page.waitForTimeout(400); await tid('back-chip').click(); await page.waitForFunction(() => window.__app.nav.current.name !== 'rescue'); assert.equal(await ask.count(), 0);
   assert.ok((await page.evaluate(async () => (await window.__app.ctx.drafts.list())[0].recipe.directions[1].text)).startsWith('Third. ')); ok('on a full phone leaving asks; once there is room again the change is kept');
   assert.deepEqual(errors, [], 'no console errors: ' + errors.join('\n'));
+
+  // the recipe is made. On a phone without room the unfinished one stays until the recipe is really stored
+  const shelf = () => page.evaluate(async () => { const { drafts, repo } = window.__app.ctx; return { waits: (await drafts.list()).length, recipes: repo.recipes().map((r) => [r.title, !!r.favorite, r.rating ?? null]), originals: (await drafts.allLinked()).length }; });
+  const open = async () => { await page.waitForTimeout(700); await page.evaluate(async () => { const { ctx, nav } = window.__app; nav.go('rescue', { draftId: (await ctx.drafts.list())[0].id }); }); await tid('rescue-create').waitFor(); await page.waitForTimeout(700); };
+  const slipSays = async (words) => { await page.locator('.snack', { hasText: words }).waitFor({ timeout: 6000 }); await page.waitForTimeout(250); };
+  const before = await shelf(); assert.equal(before.waits, 1); await open();
+  await page.evaluate(() => { window.__app.ctx.drafts.backend.putDraft = async () => { throw new DOMException('No room', 'QuotaExceededError'); }; });
+  await tid('rescue-create').click(); await slipSays('It couldn’t be saved'); assert.equal(await where(), 'rescue'); assert.deepEqual(await shelf(), before); ok('without room for its original nothing is saved, and the work is still there');
+  await page.evaluate(() => { const { drafts, repo } = window.__app.ctx; delete drafts.backend.putDraft; repo.backend.save = async () => { throw new DOMException('No room', 'QuotaExceededError'); }; }); await page.waitForTimeout(700);
+  await tid('rescue-create').click(); await slipSays('not stored on this phone yet'); await page.waitForFunction(() => window.__app.nav.current.name === 'detail'); assert.equal((await shelf()).waits, 1, 'the unfinished recipe is still there'); ok('a recipe that could not be stored yet is not called saved, and the unfinished one stays');
+  await tid('not-saved').waitFor({ timeout: 6000 }); await page.evaluate(() => { delete window.__app.ctx.repo.backend.save; }); await tid('save-again').click(); await tid('not-saved').waitFor({ state: 'detached' }); await page.waitForTimeout(300);
+  const made = await shelf(); assert.deepEqual([made.waits, made.recipes.length, made.originals], [0, before.recipes.length + 1, before.originals + 1]); ok('with room again it is stored, and only then the unfinished one goes');
+  assert.ok(errors.length && errors.every((e) => /No room|save failed/.test(e)), 'only the faults made on purpose: ' + errors.join('\n')); errors.length = 0;
+  // a backup brings the unfinished one back although it has become a recipe, which has a heart and five stars now: both stay
+  await page.evaluate(async () => { const { drafts, repo } = window.__app.ctx, id = window.__app.nav.current.params.id, o = await drafts.forRecipe(id); await repo.editRecipe(id, (r) => ({ ...r, favorite: true, rating: 5 }));
+    await drafts.save({ id: 'again', recipe: { ...repo.recipe(id), favorite: false, rating: null, title: 'Pancakes, unfinished' }, recipeId: null, source: o.source, findings: [], helpNotes: [], imageCandidates: [], undo: [], redo: [] }); });
+  await open(); await tid('rescue-create').click(); await slipSays('Saved to your collection'); const two2 = await shelf();
+  assert.equal(two2.waits, 0); assert.equal(two2.recipes.length, made.recipes.length + 1); assert.deepEqual(two2.recipes.filter((r) => r[1]).map((r) => r.slice(1)), [[true, 5]]); assert.ok(two2.recipes.some((r) => r[0] === 'Pancakes, unfinished' && !r[1])); ok('an unfinished recipe that comes back in a backup is saved beside the finished one, not over it');
+  assert.deepEqual(errors, [], 'no console errors: ' + errors.join('\n'));
   await browser.close(); srv.close(); console.log('rescue edit e2e passed');
 })().catch((e) => { console.error('FAILED', e); process.exit(1); });

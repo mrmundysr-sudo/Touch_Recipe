@@ -2,7 +2,7 @@
 // A draft stays until the user turns it into a recipe or discards it; the original files it was made from are kept with it
 // and, once a recipe is saved from the draft, with that recipe (until the user removes them).
 import { newId } from '../engine/models.js';
-import { emptySource, allFiles, sourceIsEmpty } from '../engine/rescue.js';
+import { emptySource, allFiles } from '../engine/rescue.js';
 import { isPlainId } from './files.js';
 
 /** What is being worked on at this moment lies beside the unfinished recipes under these names (data/atwork.js). */
@@ -22,6 +22,7 @@ export class DraftStore {
   async get(id) { return this.backend.getDraft(id); }
   /** As it is, with its own name and times. */
   async put(d) { await this.backend.putDraft(d.id, d); this._changed(); }
+  /** It goes from the list, and its files stay: a recipe has them now. */
   async drop(id) { await this.backend.deleteDraft(id); this._changed(); }
   /** Under its own name, or a new one when something else has that already. */
   async add(d) { const now = this.clock(), x = { ...d, createdAt: d.createdAt || now, updatedAt: d.updatedAt || now }; if (await this.backend.getDraft(d.id)) x.id = newId(); await this.put(x); return x; }
@@ -72,13 +73,6 @@ export class DraftStore {
   /** Disk used by kept originals, in bytes. */
   async bytesUsed() { let n = 0; for (const name of await this.backend.originalNames()) n += (await this.backend.getOriginal(name))?.size || 0; return n; }
   async bytesOf(source) { let n = 0; for (const name of allFiles(source || emptySource())) n += (await this.backend.getOriginal(name))?.size || 0; return n; }
-  /** The draft became a recipe: it leaves the unfinished list; its files stay with the recipe. */
-  async markDone(id, recipeId) {
-    const d = await this.backend.getDraft(id); if (!d) return null;
-    await this.backend.deleteDraft(id);
-    if (recipeId && !sourceIsEmpty(d.source)) await this.link(recipeId, d.source, d.helpNotes || []); else this._changed();
-    return d;
-  }
 
   // ---- kept original files (page pictures, PDFs, cleaned copies, the dish photo)
   async saveFile(blob, ext = 'bin') { const name = `${newId()}.${ext}`; await this.backend.putOriginal(name, blob); return name; }

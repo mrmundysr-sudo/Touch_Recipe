@@ -594,6 +594,17 @@ open class SafekeepingTest {
         c.originals.file(third).delete(); val now = c.originals.forRecipe("r1")!!.source; assertEquals(listOf(""), now.cleaned); assertEquals(photo, now.best(0)); assertEquals(listOf(photo), c.originals.allLinked().single().source.allFiles)
     }
 
+    /** A backup that was made while a recipe was unfinished brings that back later, although it has become a recipe meanwhile. Saved once more, it stands beside the finished one, with its heart and stars. */
+    @Test fun anUnfinishedRecipeThatComesBackInABackupDoesNotReplaceTheFinishedOne() = pumped {
+        val c = newPhone(); val zip = File(ctx.cacheDir, "begun.zip")
+        c.drafts.save(RescueDraft(id = "d1", recipe = sampleRecipe("r1", "Soup"), source = OriginalSource(SourceKind.TEXT, text = "2 onions"), createdAt = 1, updatedAt = 1)); c.backup.save(Uri.fromFile(zip))
+        suspend fun finish(): String { val id = kotlinx.coroutines.CompletableDeferred<String>(); onMain { val vm = RescueViewModel(c, "d1"); repeat(2) { vm.saveRecipe({ id.completeExceptionally(AssertionError("not saved")) }) { id.complete(it) } } }; return id.await() }
+        assertEquals("r1", finish()); assertEquals(0, c.drafts.count()); assertEquals("tapped twice, it is there once", 1, c.repo.recipeCount()); c.repo.editRecipe("r1") { it.copy(favorite = true, rating = 5) }
+        c.backup.restore(Uri.fromFile(zip), RestoreMode.MERGE); assertEquals("the unfinished one is back", 1, c.drafts.count()); val second = finish()
+        assertNotEquals("r1", second); assertEquals(2, c.repo.recipeCount()); assertTrue(c.repo.getRecipe("r1")!!.let { it.favorite && it.rating == 5 }); assertFalse(c.repo.getRecipe(second)!!.favorite)
+        assertEquals(listOf("2 onions", "2 onions"), listOf("r1", second).map { c.originals.forRecipe(it)!!.source.text }); assertEquals(0, c.drafts.count())
+    }
+
     @Test fun cookingRemembersServingsAndEveryTimer() = blocking {
         val c = testContainer(ctx); c.repo.saveRecipe(sampleRecipe())
         c.repo.saveCookSession(Repository.CookSession("r1", 1, setOf(0), CookTimer(600_000, 500_000, 123L), 1, false, servings = 10, others = listOf(StepTimer(0, 60_000, 30_000, 99L))))

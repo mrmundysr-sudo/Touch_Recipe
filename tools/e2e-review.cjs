@@ -58,5 +58,16 @@ const { chromium } = require('playwright'); const assert = require('assert');
   await page.evaluate(async () => { const { parse } = await import('/js/engine/textparser.js'), { ctx, nav } = window.__app; ctx.importSession.draft = parse('Salted Butter Cookies\nIngredients\n2 cups flour\n12 teaspoon fine sea salt\nDirections\nMix everything and bake for 10 minutes.', 'OCR'); nav.go('review'); });
   await q('warn:ingredients').waitFor(); assert.equal(await ing(1).inputValue(), '12 teaspoon fine sea salt'); assert.equal(await q('warn:directions').count(), 0); await wait(500); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-lost-line.png` });
   await q('warn:ingredients').click(); await page.locator('.dialog-text').waitFor(); await wait(300); assert.equal(await page.locator('.dialog-text').innerText(), '“12 teaspoon fine sea salt” may mean ½ teaspoon. Compare with the original.'); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-lost-line-said.png` }); ok('an amount that lost the line of its fraction is marked, and nothing is changed by itself');
-  assert.deepEqual(errors, []); console.log('review e2e passed'); await browser.close(); srv.close();
+  assert.deepEqual(errors, []);
+
+  // a recipe is saved on a phone without room: it is not called saved, what was written stays until it is stored, and then only that goes, not what was begun after it
+  await q('dialog-confirm').click(); await wait(300);
+  await page.evaluate(() => { const { repo } = window.__app.ctx; repo.backend.save = async () => { throw new DOMException('No room', 'QuotaExceededError'); }; }); await wait(600);
+  const title = await q('title-field').inputValue(); await q('save-recipe').click(); await page.locator('.snack', { hasText: 'not stored on this phone yet' }).waitFor({ timeout: 6000 }); assert.equal(await route(), 'detail');
+  assert.equal(await page.evaluate(() => window.__app.ctx.editor.open?.recipe.title), title); ok('a recipe that is not stored yet is not called saved, and what was written stays');
+  await page.evaluate(async () => { const { ctx } = window.__app, { newId } = await import('/js/engine/models.js'); await ctx.editor.clear(); await ctx.editor.save({ editId: null, recipe: { ...ctx.repo.recipes()[0], id: newId(), title: 'Begun after it' }, sourceText: '', source: ctx.importSession.draft.source, imageCandidates: [], helpNotes: [] }); delete ctx.repo.backend.save; });
+  await page.waitForFunction(() => !window.__app.ctx.repo.trouble, null, { timeout: 8000 }); await wait(300);   // it tries again by itself
+  assert.deepEqual(await page.evaluate(() => { const { editor, importSession, repo } = window.__app.ctx; return [editor.open?.recipe.title, !!importSession.draft, repo.trouble]; }), ['Begun after it', false, null]); assert.ok(await page.evaluate((t) => window.__app.ctx.repo.recipes().some((r) => r.title === t), title)); ok('with room again it is stored, and what was begun meanwhile is still there');
+  assert.ok(errors.length && errors.every((e) => /No room|save failed/.test(e)), 'only the faults made on purpose: ' + errors.join('\n'));
+  console.log('review e2e passed'); await browser.close(); srv.close();
 })().catch((e) => { console.error(e); process.exit(1); });
