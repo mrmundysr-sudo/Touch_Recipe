@@ -117,7 +117,7 @@ jobs:
           import glob, re, html
           total = failed = 0; words = set()
           for p in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
-              x = open(p, encoding='utf8', errors='replace').read(); words.update(re.findall(r'^(?:TORN-WORD|CUT-WORDS) .*$', x, re.M))
+              x = open(p, encoding='utf8', errors='replace').read(); words.update(re.findall(r'^(?:TORN-WORD|CUT-WORDS|RANDOM-TAPS) .*$', x, re.M))
               m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', x)
               if m: total += int(m.group(1)); failed += int(m.group(3)) + int(m.group(4))
               for c in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<(?:failure|error) message="([^"]*)"', x):

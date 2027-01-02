@@ -55,10 +55,11 @@ def tap_around(p, events, seed):
 
 
 def still_there(p, state):
-    now = library(p); told = "the words cannot be read in this build"
+    now = library(p); told = "what it holds cannot be read in this build"
     if now:
         gone = lost(state["before"], now); deleted = sum(kind == "DELETED" for _, kind, _ in now[1])
-        told = f"{len(now[0])} recipes, {deleted} under Recently deleted, {len(now[1]) - deleted} earlier versions"; state["before"] = now; assert not gone, "; ".join(gone) + f" ({told})"
+        told = f"{len(now[0])} recipes, {sum(state['before'][0].get(i) != w for i, w in now[0].items())} of them changed or new, {deleted} under Recently deleted, {len(now[1]) - deleted} earlier versions"; state["before"] = now
+        assert not gone, "; ".join(gone) + f" ({told})"; told = "nothing is lost: " + told
     p.start(); p.wait("#art:rolodex", "#welcome-done", seconds=60); return told
 
 
@@ -66,7 +67,7 @@ def main():
     package, shots, events, *seeds = sys.argv[1:]; p = Phone(package, shots, package.rsplit(".", 1)[-1] + "-"); state = dict(before=library(p)); p.start()
     for seed in seeds:
         p.step(f"Random taps, swipes and keys, round {seed}", lambda: tap_around(p, events, seed))
-        p.step(f"After round {seed} the app starts, and every recipe is there", lambda: still_there(p, state))
+        p.step(f"After round {seed} the app starts again", lambda: still_there(p, state))
     return 0 if all(ok for _, ok, _ in p.steps) else 1
 
 

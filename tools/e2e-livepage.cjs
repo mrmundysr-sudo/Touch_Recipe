@@ -103,15 +103,15 @@ const ok = (c, m) => { if (c) console.log('  ok  ', m); else { failed++; console
   // highlights stay on their words after scrolling
   const align = await page.evaluate(() => { const L = window.__trLive; const id = [...L.state.cats.keys()][0]; const w = L.words.find((x) => x.id === id); const layer = document.querySelector('[data-tr-live]'); const d = layer.firstElementChild.getBoundingClientRect(); return { dy: Math.abs(d.top - (w.y - scrollY)), ok: !!layer.firstElementChild }; });
   ok(align.ok && align.dy < 40, 'the colour overlay scrolls with the page');
-  await page.evaluate(() => window.scrollTo(0, 0));
+  const rest = async () => { for (let y = -1, now; ; y = now) { now = await L(() => scrollY); if (now === y) return y; await page.waitForTimeout(150); } };   // a flick rolls on for a while, longer on a busy computer
+  await rest(); await page.evaluate(() => window.scrollTo(0, 0));
   // a finger swipe sideways marks words (touch-action pan-y lets it through)
   const t = await rectOf('Prep', 0), tm = await rectOf('minutes', 0);
-  const before = await L(() => window.__trLive.state.cats.size);
+  const before = await L(() => window.__trLive.state.cats.size), yBefore = await rest();
   await touch(seq(t.x + 2, t.y + t.h / 2, tm.x + tm.w, t.y + t.h / 2, 14));
   await page.waitForTimeout(100);
   ok((await L(() => window.__trLive.state.cats.size)) > before, 'a sideways finger swipe selects words');
-  const yBefore = await L(() => scrollY);
-  ok(yBefore === 0, 'and did not scroll the page');
+  ok((await rest()) === yBefore, 'and did not scroll the page');
 
   console.log('result');
   const res = await L(() => window.__trLive.result());

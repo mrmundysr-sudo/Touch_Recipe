@@ -20,7 +20,7 @@ Everything new that you may want to accept or turn down is listed point by point
 
 ## What was wrong in 1.5.1
 
-Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 90 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
+Found by reading the code, by running the untouched 1.5.1 next to this version, and by tests that fail on it. This is a selection. All 92 points, each with how it is known, are in the [work report](knowledge/reports/2026-12-31-premium-polish.md#what-was-wrong-in-151).
 
 **What could have cost a family its recipes**
 
@@ -36,6 +36,7 @@ Found by reading the code, by running the untouched 1.5.1 next to this version, 
 | Android: an edit of the ingredients on the recipe page could be written over by the old list a moment later | Fixed |
 | iPhone: at every start the app deleted each picture that was not a saved recipe's cover, such as the photo already chosen for an unfinished recipe | Fixed |
 | iPhone: words typed in Recipe Rescue while the draft was just being stored were missing from it afterwards, although the page still showed them | Kept |
+| iPhone: a line in Recipe Rescue that had been corrected opened with its old words when it was tapped once more, and the first correction was gone | It opens with the words that stand there |
 | Android: shared from another app while the words of the recipe before it were still being picked, a new recipe and the earlier one got into each other's way, and one of the two was lost | The newest opens, and the other one waits under Unfinished recipes |
 | Android: phones short of memory close the app while its camera is open. Then the photo was lost, and the pages taken before it | They are still there |
 | iPhone: "saved" was said before it was true, and a dropped connection to the database was not opened again. On a phone without any room, a recipe finished in Recipe Rescue was gone after a restart, and the unfinished one with it | Counts as saved once it is written. Until then the app says so, and nothing is let go |
