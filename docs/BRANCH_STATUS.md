@@ -3,6 +3,7 @@
 > Handoff guide only. Verify live GitHub state before acting.
 
 ## Work waiting for the owner — 2027-01-02: `claude-premium-polish`
+- **Paused on 2027-01-02, not finished.** What is left and how to go on: [HANDOFF.md](HANDOFF.md). The places marked `@@` are filled after the final test round.
 - Started from `main` @ `d0f9d5a` on 2026-12-30 with the owner's free hand for a polish pass (DEC-029). **Not merged, nothing released, no pull request.** `main` has not moved since, so a merge would be a fast-forward.
 - Carries version 1.6.0 of both apps. The last commit that changes code is `@@CODE@@`; what comes after it changes documents only.
 - Runs on that commit: @@RUNS@@
