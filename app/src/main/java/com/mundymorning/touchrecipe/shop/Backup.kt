@@ -3,6 +3,7 @@ package com.mundymorning.touchrecipe.shop
 import android.content.ContentValues
 import android.content.Context
 import android.util.Base64
+import com.mundymorning.touchrecipe.data.SafeFiles
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -62,24 +63,33 @@ internal object Backup {
             require(runCatching{UUID.fromString(coupon.id).toString()==coupon.id}.getOrDefault(false)){"The backup has a damaged coupon."}
             coupon to Base64.decode(o.optString("image"),Base64.DEFAULT)
         }
-        GroceryStore(context.applicationContext).whileOpen { helper ->
-            val db=helper.writableDatabase
-            db.beginTransaction()
-            try {
-                for((table,columns) in tables) {
-                    db.delete(table,null,null)
-                    val rows=root.getJSONArray(table)
-                    for(i in 0 until rows.length()) {
-                        val o=rows.getJSONObject(i)
-                        check(db.insert(table,null,ContentValues().apply { columns.forEach { put(it,o.getString(it)) } })!=-1L)
+        // The pictures first: they are what a full phone has no room for, and then nothing else has been touched. What is here now goes last.
+        val added=mutableListOf<java.io.File>()
+        try {
+            for((coupon,bytes) in images) {
+                val f=wallet.image(coupon)
+                if(bytes.isEmpty()||f.length()==bytes.size.toLong())continue
+                if(!f.exists())added+=f
+                SafeFiles.write(f,bytes)
+            }
+            GroceryStore(context.applicationContext).whileOpen { helper ->
+                val db=helper.writableDatabase
+                db.beginTransaction()
+                try {
+                    for((table,columns) in tables) {
+                        db.delete(table,null,null)
+                        val rows=root.getJSONArray(table)
+                        for(i in 0 until rows.length()) {
+                            val o=rows.getJSONObject(i)
+                            check(db.insert(table,null,ContentValues().apply { columns.forEach { put(it,o.getString(it)) } })!=-1L)
+                        }
                     }
-                }
-                helper.load()
-                db.setTransactionSuccessful()
-            } finally { db.endTransaction() }
-        }
+                    helper.load()
+                    db.setTransactionSuccessful()
+                } finally { db.endTransaction() }
+            }
+        } catch(e:Exception) { added.forEach{it.delete()};throw e }
         val old=runCatching{wallet.read()}.getOrDefault(emptyList())
-        images.forEach { (coupon,bytes) -> if(bytes.isNotEmpty()) wallet.image(coupon).writeBytes(bytes) }
         wallet.replace(images.map{it.first})
         val kept=images.mapTo(hashSetOf()){it.first.id}
         old.filterNot{it.id in kept}.forEach { runCatching{wallet.image(it).delete()} }

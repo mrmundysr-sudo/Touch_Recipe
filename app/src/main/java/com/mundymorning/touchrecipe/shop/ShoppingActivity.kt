@@ -26,6 +26,7 @@ import com.mundymorning.touchrecipe.MainActivity
 import com.mundymorning.touchrecipe.R
 import com.mundymorning.touchrecipe.TouchRecipeApplication
 import com.mundymorning.touchrecipe.core.planner.Planner
+import com.mundymorning.touchrecipe.data.BackupManager
 import com.mundymorning.touchrecipe.data.MotionPref
 import com.mundymorning.touchrecipe.ui.screens.AWAKE_MS
 import com.mundymorning.touchrecipe.ui.art.LocalArt
@@ -649,7 +650,7 @@ class ShoppingActivity : ComponentActivity() {
         try {
             requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { Backup.write(this,prefs.getLong("budget_cents",0L),it) }
             say("Backup saved")
-        } catch(e:Exception) { ui.info("Backup failed",e.message ?: "The file couldn’t be written.") }
+        } catch(e:Exception) { ui.info("Backup failed",if(BackupManager.outOfSpace(e)) "There isn’t enough free space for this file." else e.message ?: "The file couldn’t be written.") }
     }
     private fun readBackup(uri:android.net.Uri) {
         ui.confirm("Replace everything with this backup?","Your current list, history, prices and coupons will be replaced.","Restore") {
@@ -661,7 +662,7 @@ class ShoppingActivity : ComponentActivity() {
                 selected.clear()
                 recreate()
                 Toast.makeText(this,"Backup restored",Toast.LENGTH_SHORT).show()
-            } catch(e:Exception) { ui.info("Restore failed",(e.message ?: "The file couldn’t be read.")+" Your current data wasn’t changed.") }
+            } catch(e:Exception) { ui.info("Restore failed",(if(BackupManager.outOfSpace(e)) "There isn’t enough free space on this phone." else e.message ?: "The file couldn’t be read.")+" Your current data wasn’t changed.") }
         }
     }
 

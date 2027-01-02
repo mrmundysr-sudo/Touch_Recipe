@@ -75,8 +75,11 @@ class ScreensTest {
         for(damaged in listOf("not json","{}",saved.replace("parts","nope"),saved.dropLast(40))) {
             assertTrue(runCatching{Backup.restore(app,damaged)}.isFailure)
         }
+        // a picture that can't be stored, as on a full phone: then nothing at all is changed, and that is what the page says
+        wallet.image(coupon).apply{mkdirs();java.io.File(this,"x").writeText("x")}
+        assertTrue(runCatching{Backup.restore(app,saved)}.isFailure);wallet.image(coupon).deleteRecursively()
         GrocerySession.close()
-        assertTrue(GrocerySession.open(app).live().isEmpty())
+        assertTrue(GrocerySession.open(app).live().isEmpty());assertTrue(wallet.read().isEmpty())
 
         assertEquals(5000L,Backup.restore(app,saved));GrocerySession.close()
         assertEquals(before.lines.keys,GrocerySession.open(app).state.lines.keys)

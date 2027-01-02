@@ -14,6 +14,7 @@ import * as R from '../engine/shop/rules.js';
 import * as Shop from '../engine/shop/backup.js';
 import * as Planner from '../engine/planner.js';
 import { BackupManager, saveFile, fromB64 } from '../data/backup.js';
+import { outOfSpace } from '../data/files.js';
 import { keepAwake } from '../data/notify.js';
 import { createVoice } from '../data/speech.js';
 import { VoiceEntries } from '../engine/shop/voice.js';
@@ -479,10 +480,13 @@ export function groceryScreen(params, ctx, nav) {
     let back;
     try { back = Shop.read(await file.text()); } catch (e) { info('Restore failed', `${e.message} Your current data wasn’t changed.`); return; }
     confirmDialog('Replace everything with this backup?', 'Your current list, history, prices and coupons will be replaced.', 'Restore', () => safely(async () => {
-      await ctx.backend.clearCoupons();
-      for (const c of back.coupons) if (c.image) await ctx.backend.putCoupon(c.id, new Blob([fromB64(c.image)]));
+      // the pictures first: they are what a full phone has no room for, and then nothing else has been touched. What is here now goes last
+      const { backend } = ctx, mine = ctx.repo.shop.coupons, now = new Set(back.coupons.map((c) => c.id)), put = [];
+      try { for (const c of back.coupons) if (c.image && !(await backend.getCoupon(c.id))) { await backend.putCoupon(c.id, new Blob([fromB64(c.image)])); put.push(c.id); } }
+      catch (e) { console.warn('The pictures of the coupons could not be stored', e); for (const id of put) await backend.deleteCoupon(id).catch(() => {}); info('Restore failed', `${outOfSpace(e) ? 'There isn’t enough free space on this iPhone.' : 'The pictures of the coupons couldn’t be stored.'} Your current data wasn’t changed.`); return; }
       Object.assign(ctx.repo.shop, { list: back.list, planner: back.planner, budgetCents: back.budgetCents, coupons: back.coupons.map(({ image, ...c }) => c), shopped: {}, skipped: {} });
       selected.clear(); ctx.repo.touchShop(); say('Backup restored');
+      await ctx.repo.whenStored(async () => { for (const c of mine) if (!now.has(c.id)) await backend.deleteCoupon(c.id); });
     }), true);
   }
   const scan = (receipt) => import('./shop/scan.js').then((m) => m.openScan(ctx, db, { receipt }));

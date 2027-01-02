@@ -1,6 +1,7 @@
 // Small building blocks shared by the shopping screens: an action list, a form and a note, all as bottom sheets.
 import { h, mount } from '../../ui/dom.js';
 import { sheet, bigButton, dialog, say } from '../../ui/widgets.js';
+import { outOfSpace } from '../../data/files.js';
 
 /** items: [{label, sub?, run, danger?, testid?}] */
 export function actions(title, items, { note = null, extra = null } = {}) {
@@ -16,7 +17,7 @@ export function choose(title, labels, pick, note = null) {
   return actions(title, labels.map((label, i) => ({ label, run: () => pick(i) })), { note });
 }
 export async function safely(fn) {
-  try { await fn(); } catch (e) { console.error(e); say(e?.message || 'Couldn’t save this change.'); }
+  try { await fn(); } catch (e) { console.error(e); say(outOfSpace(e) ? 'There isn’t enough free space on this iPhone for that.' : e?.message || 'Couldn’t save this change.'); }
 }
 /**
  * fields: [{ name, label, value?, type?, inputmode?, options?: [[value,label]], multiline?, placeholder? }].

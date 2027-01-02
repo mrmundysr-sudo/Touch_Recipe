@@ -161,6 +161,7 @@ Found at the very end by reading the code once more, while every test was green.
 | 87 | On a phone without any room a recipe that was finished in Recipe Rescue was called saved. After a restart it was gone, and so was the unfinished one it had been made from | iPhone | run | The unfinished one goes only when the recipe is stored. Until then the app says that it is not, and tries again by itself |
 | 88 | An unfinished recipe that came back in a backup after it had become a recipe was saved over that one, whose heart and five stars were gone | both | run (iPhone), code, test (Android) | It is saved beside the finished one |
 | 89 | On a phone without any room "Repair with Recipe Rescue" answered "This unfinished recipe is no longer here. It may have been saved or deleted." | Android | code | It says what is the matter: "Recipe Rescue can’t be opened right now. The phone may be full." |
+| 90 | Bringing back the shopping list from a file deleted the pictures of the coupons that were there before the new ones were stored. On a phone without any room the barcodes were gone afterwards, and the app said "The quota has been exceeded." On Android the list had been replaced by then, while the app said that nothing had been changed | both | run (iPhone), code, test (Android) | The new pictures come first. When they do not fit, nothing is changed, and the app says so in plain words |
 
 ## Found in this branch's own work, and repaired
 

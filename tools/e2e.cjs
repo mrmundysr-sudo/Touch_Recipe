@@ -94,6 +94,16 @@ const assert = require('assert');
   await page.locator('.sheet input[name=title]').fill('$1 off eggs'); await tid('form-save').click(); await wait(500);
   assert.ok((await page.locator('.coupon-card h2').innerText()).includes('$1 off')); ok('coupon added');
   await tid('coupon-used').click(); await wait(); assert.ok((await tid('coupon-empty').count()) === 1); ok('coupon marked used leaves Active');
+  // the list and its coupons from a file: on a full phone nothing is changed, least of all the barcodes that are here; with room the file takes their place
+  const shop = () => page.evaluate(async () => { const { ctx } = window.__app, { shop } = ctx.repo; return { lines: Object.keys(shop.list.lines).length, coupons: await Promise.all(shop.coupons.map(async (c) => [c.title, !!(await ctx.backend.getCoupon(c.id))])), pictures: window.__shopPictures ? (await Promise.all(window.__shopPictures.map((id) => ctx.backend.getCoupon(id)))).map(Boolean) : null }; });
+  await page.evaluate(() => window.__app.nav.go('grocery', {}, { root: true })); await wait(600);
+  const menu = async (label) => { await wait(600); await tid('shop-more').click(); await wait(600); await page.locator('.sheet button', { hasText: label }).click(); };
+  const [listFile] = await Promise.all([page.waitForEvent('download'), menu('Back up to a file')]), saved = JSON.parse(require('fs').readFileSync(await listFile.path(), 'utf8')), was = await shop(); assert.deepEqual(was.coupons, [['$1 off eggs', true]]);
+  const [mine] = saved.coupons, other = { ...saved, coupons: [{ ...mine, id: '3b241101-e2bb-4255-8caf-4136c566a962', title: 'Flour 50¢' }] }; await page.evaluate((ids) => { window.__shopPictures = ids; }, [mine.id, other.coupons[0].id]);
+  const bring = async () => { const [c] = await Promise.all([page.waitForEvent('filechooser'), menu('Restore from a backup')]); await c.setFiles({ name: 'list.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(other)) }); await wait(700); await tid('dialog-confirm').click(); await wait(700); };
+  await page.evaluate(() => { const b = window.__app.ctx.backend; window.__put = b.putCoupon; b.putCoupon = async () => { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); }; }); await bring();
+  assert.match(await page.locator('.dialog').innerText(), /isn’t enough free space on this iPhone\. Your current data wasn’t changed/); await tid('dialog-confirm').click(); assert.deepEqual(await shop(), { ...was, pictures: [true, false] }); ok('a shopping list from a file changes nothing when the phone is full');
+  await page.evaluate(() => { window.__app.ctx.backend.putCoupon = window.__put; }); await bring(); await wait(600); assert.deepEqual(await shop(), { lines: was.lines, coupons: [['Flour 50¢', true]], pictures: [false, true] }); ok('with room it takes the place of the one that was there');
 
   // Import text -> review -> save
   await page.evaluate(() => window.__app.nav.go('import', {}, { root: true })); await page.waitForTimeout(600);
