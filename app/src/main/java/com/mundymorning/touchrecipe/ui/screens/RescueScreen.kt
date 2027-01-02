@@ -86,10 +86,6 @@ fun draftFromImport(c: AppContainer): RescueDraft? {
     c.importSession.clear(); return draft
 }
 
-/** A page that would not import by link can still be opened here and read from the screen the user is looking at. */
-fun draftForPage(c: AppContainer, url: String): RescueDraft =
-    RescueDraft(recipe = Recipe(sourceUrl = url), source = OriginalSource(SourceKind.WEB, url, capturedAt = c.clock()), createdAt = c.clock(), updatedAt = c.clock()).also { c.drafts.save(it) }
-
 class RescueViewModel(private val c: AppContainer, private val draftId: String) : ViewModel() {
     val state = MutableStateFlow<RescueState?>(null)
     val missing = MutableStateFlow(false)

@@ -67,8 +67,14 @@ export class DraftStore {
   }
   /** Removes the kept original of a recipe (and its files) when the user asks, or when the recipe is deleted. */
   async unlink(recipeId) { const o = await this.forRecipe(recipeId); if (!o) return; await this.backend.deleteDraft('link:' + recipeId); await this.deleteSourceFiles(o.source); this._changed(); }
-  /** The files are removed; the text, the address and the questions stay. */
-  async removeFiles(recipeId) { const o = await this.forRecipe(recipeId); if (!o) return; await this.link(recipeId, { ...o.source, files: [], cleaned: [], dishPhoto: null }, o.helpNotes || []); await this.deleteSourceFiles(o.source); }
+  /** The files are removed; the text, the address and the questions stay. On a phone without room, where this is wanted most, the note about it cannot be written
+   *  first. Then the files go first and make room for it, and the old note, with the text in it, stays until the new one is there. */
+  async removeFiles(recipeId) {
+    const o = await this.forRecipe(recipeId); if (!o) return; let noted = true;
+    const note = () => this.link(recipeId, { ...o.source, files: [], cleaned: [], dishPhoto: null }, o.helpNotes || []);
+    try { await note(); } catch (e) { noted = false; console.warn('No room to note that the files go, so they go first', e); }
+    await this.deleteSourceFiles(o.source, 'link:' + recipeId); if (!noted) await note();
+  }
   async allLinked() { const out = []; for (const id of await this.backend.draftIds()) if (String(id).startsWith('link:')) { const d = await this.backend.getDraft(id); if (d) out.push(d); } return out; }
   /** Disk used by kept originals, in bytes. */
   async bytesUsed() { let n = 0; for (const name of await this.backend.originalNames()) n += (await this.backend.getOriginal(name))?.size || 0; return n; }
@@ -84,10 +90,10 @@ export class DraftStore {
   }
   async deleteFile(name) { if (!name) return; await this.backend.deleteOriginal(name); const u = this.urls.get(name); if (u) { URL.revokeObjectURL(u); this.urls.delete(name); } }
   forgetUrls() { for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); }
-  /** Only those that nothing here refers to any more. */
-  async deleteSourceFiles(source) {
+  /** Only those that nothing here refers to any more. `but`: what lets go of them and may still name them. */
+  async deleteSourceFiles(source, but = null) {
     const gone = new Set(allFiles(source || emptySource())); if (!gone.size) return;
-    for (const id of await this.backend.draftIds()) for (const f of allFiles((await this.backend.getDraft(id))?.source || emptySource())) gone.delete(f);
+    for (const id of await this.backend.draftIds()) if (id !== but) for (const f of allFiles((await this.backend.getDraft(id))?.source || emptySource())) gone.delete(f);
     for (const f of gone) await this.deleteFile(f);
   }
 }

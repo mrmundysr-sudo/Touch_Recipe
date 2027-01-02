@@ -594,6 +594,18 @@ open class SafekeepingTest {
         c.originals.file(third).delete(); val now = c.originals.forRecipe("r1")!!.source; assertEquals(listOf(""), now.cleaned); assertEquals(photo, now.best(0)); assertEquals(listOf(photo), c.originals.allLinked().single().source.allFiles)
     }
 
+    /** A card that was kept as a picture and typed by hand has no text of its own. Its photo goes too when it is taken away, and so does a scan on a phone without room, where that is wanted most. */
+    @Test fun aStoredOriginalIsReallyRemoved() = blocking {
+        val c = newPhone(); fun page(tone: Int) = c.originals.saveBytes(jpegBytes(tone), "jpg")!!; val card = page(0xFF202020.toInt())
+        assertTrue(c.originals.link("card", OriginalSource(SourceKind.IMAGE, files = listOf(card)), emptyList())); assertTrue(c.originals.removeFiles("card", c.drafts)); assertFalse(c.originals.exists(card)); assertNull(c.originals.forRecipe("card"))
+        val files = listOf(page(0xFF303030.toInt()), page(0xFF404040.toInt())); val asked = HelpNote(target = "recipe", text = "How hot?")
+        assertTrue(c.originals.link("scan", OriginalSource(SourceKind.IMAGE, files = files.take(1), cleaned = files.drop(1), text = "2 onions"), listOf(asked)))
+        val inTheWay = File(ctx.filesDir, "originals/recipes/scan.json.part").apply { mkdirs(); File(this, "x").writeText("x") }   // nothing new can be written
+        try { assertFalse(c.originals.removeFiles("scan", c.drafts)) } finally { inTheWay.deleteRecursively() }
+        assertTrue("the files make room first", files.none { c.originals.exists(it) }); assertEquals("and the old note stays until there is a new one", "2 onions", c.originals.forRecipe("scan")!!.source.text)
+        assertTrue(c.originals.removeFiles("scan", c.drafts)); val rest = c.originals.forRecipe("scan")!!; assertEquals("2 onions", rest.source.text); assertEquals(emptyList<String>(), rest.source.allFiles); assertEquals(listOf(asked), rest.helpNotes)
+    }
+
     /** A backup that was made while a recipe was unfinished brings that back later, although it has become a recipe meanwhile. Saved once more, it stands beside the finished one, with its heart and stars. */
     @Test fun anUnfinishedRecipeThatComesBackInABackupDoesNotReplaceTheFinishedOne() = pumped {
         val c = newPhone(); val zip = File(ctx.cacheDir, "begun.zip")

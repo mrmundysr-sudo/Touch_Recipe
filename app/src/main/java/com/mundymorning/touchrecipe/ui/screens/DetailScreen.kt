@@ -46,6 +46,8 @@ import com.mundymorning.touchrecipe.AppContainer
 import com.mundymorning.touchrecipe.core.model.*
 import com.mundymorning.touchrecipe.core.planner.Planner
 import com.mundymorning.touchrecipe.core.quantity.Quantities
+import com.mundymorning.touchrecipe.core.rescue.Rescue
+import com.mundymorning.touchrecipe.core.rescue.RescueDraft
 import com.mundymorning.touchrecipe.ui.Routes
 import com.mundymorning.touchrecipe.core.units.MeasureSystem
 import com.mundymorning.touchrecipe.ui.art.*
@@ -126,8 +128,8 @@ fun DetailScreen(c: AppContainer, nav: NavController, id: String) {
     fun openRescue() {
         // one unfinished repair per recipe: reopen it rather than start a second copy
         val existing = c.drafts.all().firstOrNull { it.recipeId == r.id }; val now = c.clock()
-        val draft = existing ?: com.mundymorning.touchrecipe.core.rescue.RescueDraft(recipe = r, recipeId = r.id, helpNotes = original?.helpNotes.orEmpty(),
-            source = com.mundymorning.touchrecipe.core.rescue.Rescue.sourceOf(r, original, now), createdAt = now, updatedAt = now).also { c.drafts.save(it) }
+        val draft = existing ?: RescueDraft(recipe = r, recipeId = r.id, helpNotes = original?.helpNotes.orEmpty(),
+            source = Rescue.sourceOf(r, original, now), createdAt = now, updatedAt = now).also { if (!c.drafts.save(it)) { scope.launch { snack.say("Recipe Rescue can’t be opened right now. The phone may be full.") }; return } }
         nav.navigate(Routes.rescue(draft.id))
     }
     val bodyStyle = TextStyle(fontFamily = BodyFont, fontSize = 17.sp, lineHeight = 25.sp, color = p.ink)

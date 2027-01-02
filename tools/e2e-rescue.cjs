@@ -61,6 +61,14 @@ const assert = require('assert');
   assert.equal(await page.evaluate(() => window.__app.ctx.drafts.count()), 0);
   await page.evaluate(() => window.__app.nav.go('original', { id: window.__app.nav.current.params.id })); await page.waitForTimeout(700);
   const words = await tid('original').innerText(); assert.ok(words.includes('2 cups flour') && words.includes('Cook on a hot pan until golden.')); ok('original viewer shows the kept text');
+  // the stored copy of a card that is only a picture is really removed when that is asked for, and the one of a scan keeps its text
+  const keep = (id, text) => page.evaluate(async ([id, text]) => { const { ctx, nav } = window.__app, c = document.createElement('canvas'); c.width = 600; c.height = 400; c.getContext('2d').fillRect(0, 0, 600, 400);
+    const file = await ctx.drafts.saveFile(await new Promise((r) => c.toBlob(r, 'image/jpeg')), 'jpg'), recipe = await ctx.repo.saveRecipe({ ...ctx.repo.recipes()[0], id, title: id }); await ctx.drafts.link(recipe.id, { kind: 'IMAGE', url: null, files: [file], cleaned: [], text, dishPhoto: null }, []); nav.go('original', { id }); return file; }, [id, text]);
+  for (const [id, text, left] of [['card', '', 'No original here'], ['scan', '2 cups flour', '2 cups flour']]) {
+    const file = await keep(id, text); await tid('original-image').last().waitFor(); await page.waitForTimeout(500); await tid('original-remove').last().click(); await page.locator('.dialog button', { hasText: 'Remove' }).click(); await page.locator('.snack', { hasText: 'The stored copy is removed' }).waitFor(); await page.waitForTimeout(400);
+    assert.ok((await tid('original').last().innerText()).includes(left)); assert.equal(await page.evaluate((n) => window.__app.ctx.drafts.file(n), file) ?? null, null); assert.equal(await tid('original-remove').count(), 0);
+  }
+  ok('the stored copy of an original is really removed, and its text stays');
   await page.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/original.png' : '/dev/null' }).catch(() => {});
 
   // the page for cutting out a photo, on the smallest iPhone. The picture was as wide as the page there, so the two lower corners lay below the edge, where no finger could take them

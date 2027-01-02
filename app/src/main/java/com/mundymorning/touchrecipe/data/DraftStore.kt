@@ -101,8 +101,21 @@ class OriginalStore(context: Context) {
         changes.value++
     }
 
-    fun deleteUnreferenced(names: List<String>, drafts: DraftStore?) {
-        val used = allLinked().flatMap { it.source.allFiles }.toSet() + drafts?.all().orEmpty().flatMap { it.source.allFiles }
+    /**
+     * "Remove the stored copy": the pictures and the PDF go for good; the text, the address and the questions stay. Files that something unfinished still needs are left alone.
+     * On a phone without room, where this is wanted most, the note about it cannot be written first. Then the files go first and make room for it, and the old note, with the
+     * text in it, stays until the new one is there. False when not even that worked.
+     */
+    fun removeFiles(recipeId: String, drafts: DraftStore? = null): Boolean {
+        val o = forRecipe(recipeId) ?: return true; val rest = o.source.copy(files = emptyList(), cleaned = emptyList(), dishPhoto = null)
+        fun note() = if (rest.isEmpty && o.helpNotes.isEmpty()) { forgetLink(recipeId); true } else link(recipeId, rest, o.helpNotes)   // of a card that was only a picture nothing is left to keep
+        val noted = note(); deleteUnreferenced(o.source.allFiles, drafts, but = recipeId); changes.value++
+        return noted || note()
+    }
+
+    /** `but`: the recipe that lets go of them, whose own note may still name them. */
+    fun deleteUnreferenced(names: List<String>, drafts: DraftStore?, but: String? = null) {
+        val used = allLinked().filter { it.recipeId != but }.flatMap { it.source.allFiles }.toSet() + drafts?.all().orEmpty().flatMap { it.source.allFiles }
         names.filter { it !in used }.forEach { file(it).delete() }
     }
 

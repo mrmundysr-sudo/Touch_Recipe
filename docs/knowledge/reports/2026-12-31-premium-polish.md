@@ -160,6 +160,7 @@ Found at the very end by reading the code once more, while every test was green.
 | 86 | What is said while a page closes, "Saved to your collection" for example, was gone after a moment | Android | test | It stays for four seconds, and a long message for ten |
 | 87 | On a phone without any room a recipe that was finished in Recipe Rescue was called saved. After a restart it was gone, and so was the unfinished one it had been made from | iPhone | run | The unfinished one goes only when the recipe is stored. Until then the app says that it is not, and tries again by itself |
 | 88 | An unfinished recipe that came back in a backup after it had become a recipe was saved over that one, whose heart and five stars were gone | both | run (iPhone), code, test (Android) | It is saved beside the finished one |
+| 89 | On a phone without any room "Repair with Recipe Rescue" answered "This unfinished recipe is no longer here. It may have been saved or deleted." | Android | code | It says what is the matter: "Recipe Rescue can’t be opened right now. The phone may be full." |
 
 ## Found in this branch's own work, and repaired
 
@@ -189,6 +190,8 @@ Kept here because each was a new fault that a test on the computer had not shown
 - On Android, a change to a saved recipe that had been put aside in the editor was deleted when it was only looked at in Recipe Rescue. The rule behind it, that a mere look leaves nothing behind (row 75), asked whether the time of the last change had moved, and not whether the collection has every word. Found by reading; no build that was handed over had it (lesson L-027).
 - On Android two messages of this branch took themselves back before they could be read, because what had called for them was over at once (lesson L-028).
 - On the iPhone, whoever had changed only the groups of a recipe and went back was not asked, and the change was gone.
+- On Android "Remove the stored copy" did nothing for a handwritten card that is kept only as a picture. On a full phone neither app could remove a stored copy, although that is how room is made. Found by looking at every place that deletes (lesson L-027). The preview of December 30 has both on Android.
+- "Delete this copy" stands right below "Go back to this copy", and deleted the safety copy at once. Now both apps ask first. The preview of December 30 has this on Android.
 - On an empty phone both apps said to tap "Send everything" on the other phone. The version people have now calls that button "Back up everything", so both names are said.
 
 ## Changes made

@@ -54,7 +54,7 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
     val turn by c.backup.safety.changes.collectAsState()
     val copies by produceState(emptyList<SafetyCopy>(), turn) { value = withContext(Dispatchers.IO) { c.backup.safety.all() } }
     var opened by remember { mutableStateOf<OpenedBackup?>(null) }; var bare by remember { mutableStateOf(false) }   // a phone with nothing on it yet has nothing to decide
-    var copy by remember { mutableStateOf<SafetyCopy?>(null) }
+    var copy by remember { mutableStateOf<SafetyCopy?>(null) }; var going by remember { mutableStateOf<SafetyCopy?>(null) }
     val busy = work.doing != null; val today = remember { LocalDate.now() }
     val here = remember { booleanArrayOf(true) }
     fun open(uri: Uri) = c.busyWith(lasting, "Checking the backup") { val b = c.backup.open(uri); bare = !c.backup.hasAnything(); if (here[0]) opened = b else b.close(); null }
@@ -124,8 +124,12 @@ fun BackupScreen(c: AppContainer, nav: NavController) {
         PaperSheet(s.reason.label, { copy = null }, "${momentText(s.at)} · ${count(s.recipes, "recipe")}") {
             Words("Going back to it makes your recipes, plans and lists what they were then. What you have now is kept as another copy, so you can change your mind.")
             PaintedButton("Go back to this copy", { copy = null; c.busyWith(lasting, "Bringing everything back") { said(c.backup.restore(c.backup.safety.uri(s), RestoreMode.REPLACE)) } }, Modifier.fillMaxWidth().testTag("safety-restore"), Tone.GREEN, Glyph.Undo, enabled = !busy)
-            InkLink("Delete this copy", { copy = null; lasting.launch(Dispatchers.IO) { c.backup.safety.delete(s) } }, Modifier.testTag("safety-delete"), Glyph.Trash, p.error)
+            InkLink("Delete this copy", { copy = null; going = s }, Modifier.testTag("safety-delete"), Glyph.Trash, p.error)
         }
+    }
+    going?.let { s ->
+        ConfirmDialog("Delete this copy?", "From ${momentInside(s.at)}, with ${count(s.recipes, "recipe")}. Your recipes stay as they are now, but you can’t go back to this copy any more.", "Delete", destructive = true,
+            onDismiss = { going = null }, onConfirm = { going = null; lasting.launch(Dispatchers.IO) { c.backup.safety.delete(s) } })
     }
 }
 

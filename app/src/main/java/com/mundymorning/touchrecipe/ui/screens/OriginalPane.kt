@@ -373,7 +373,7 @@ fun OriginalScreen(c: AppContainer, nav: NavController, recipeId: String) {
     val tick by c.originals.changes.collectAsState(); val p = paperNow
     val o = remember(recipeId, tick) { c.originals.forRecipe(recipeId) }
     val name by remember(recipeId) { c.repo.nameOf(recipeId) }.collectAsState(initial = null)
-    var confirm by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }; val snack = LocalSnack.current; val scope = rememberCoroutineScope()
     PageFrame("Original", topBar = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SealButton(Glyph.Back, "Back", { nav.goBackOr(Routes.detail(recipeId)) }, Modifier.testTag("original-back"))
@@ -385,5 +385,5 @@ fun OriginalScreen(c: AppContainer, nav: NavController, recipeId: String) {
         else OriginalPane(c, o.source, o.helpNotes, rememberOriginalState(c, o.source), Modifier.fillMaxSize().padding(top = 4.dp, bottom = 14.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.rule.copy(alpha = 0.6f), RoundedCornerShape(12.dp)))
     }
     if (confirm && o != null) ConfirmDialog("Remove the stored original?", "The copy kept on this phone (${sizeText(c.originals.bytesOf(o.source.allFiles))}) is deleted for good. The recipe itself, its text and its web address are kept.", "Remove", destructive = true,
-        onDismiss = { confirm = false }, onConfirm = { confirm = false; c.originals.link(recipeId, o.source.copy(files = emptyList(), cleaned = emptyList(), dishPhoto = null), o.helpNotes); c.originals.deleteUnreferenced(o.source.allFiles, c.drafts) })
+        onDismiss = { confirm = false }, onConfirm = { confirm = false; val gone = c.originals.removeFiles(recipeId, c.drafts); scope.launch { snack.say(if (gone) "The stored copy is removed" else "It couldn’t be removed right now. Please try again.") } })
 }

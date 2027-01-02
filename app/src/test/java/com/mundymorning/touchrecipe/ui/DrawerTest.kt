@@ -144,6 +144,14 @@ class DrawerTest {
         assertEquals("what was replaced the second time is kept as well", 2, c.backup.safety.all().size)
     }
 
+    /** Its button is right below "Go back to this copy", and whoever is here has often lost something already. */
+    @Test fun aSafetyCopyIsOnlyDeletedWhenThatIsMeant() {
+        start(); runBlocking { c.backup.safety.make(SafetyReason.AFTER_UPDATE) }; go("backup", "Backup & Export")
+        fun ask() { rule.waitTag("safety-copy"); rule.onNodeWithTag("safety-copy").performScrollTo().performClick(); rule.waitForIdle(); rule.clickTag("safety-delete"); rule.waitText("Delete this copy?"); rule.tick(1000) }
+        ask(); rule.onNodeWithText("Cancel").performClick(); rule.waitForIdle(); rule.tick(1000); assertEquals(1, c.backup.safety.all().size)
+        ask(); rule.onNodeWithText("Delete").performClick(); rule.waitUntil(20000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); c.backup.safety.all().isEmpty() }
+    }
+
     @Test fun aBackupOpenedWhileSomethingIsBeingSavedWaitsItsTurn() {
         start(); val file = File(ctx.cacheDir, "mine.zip"); runBlocking { c.backup.save(Uri.fromFile(file)) }; go("backup", "Backup & Export")
         c.backupWork.value = com.mundymorning.touchrecipe.BackupWork("Saving your backup"); rule.runOnUiThread { c.pendingBackup.value = Uri.fromFile(file) }; rule.waitForIdle()

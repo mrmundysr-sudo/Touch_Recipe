@@ -611,6 +611,17 @@ class FlowsTest {
         rule.onNodeWithTag("orig-zoom").performTouchInput { doubleClick(center) }; rule.waitForIdle(); says("Enlarged")
     }
 
+    /** A card that is only a picture, with its words typed beside it, leaves nothing behind when its stored copy is removed. */
+    @Test fun aCardWithoutTextCanBeRemoved() {
+        start()
+        val page = c.originals.saveBytes(jpegBytes(), "jpg")!!
+        assertTrue(c.originals.link("r1", com.mundymorning.touchrecipe.core.model.OriginalSource(SourceKind.IMAGE, files = listOf(page)), emptyList()))
+        rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
+        rule.onNodeWithTag("ingredient-list").performScrollToNode(hasTestTag("view-original")); rule.clickTag("view-original"); rule.assertPage("Original"); rule.waitTag("orig-image")
+        rule.clickTag("original-remove"); rule.waitText("Remove the stored original?"); rule.onNodeWithText("Remove").performClick()
+        rule.waitText("No original here"); rule.waitText("The stored copy is removed"); assertFalse(c.originals.exists(page)); assertNull(c.originals.forRecipe("r1"))
+    }
+
     @Test fun whoOnlyLooksAtARecipeInRecipeRescueLeavesNothingUnfinished() {
         start(); rule.tapArt("rolodex"); rule.waitTag("recipe-card:r1"); rule.clickTag("recipe-card:r1"); rule.assertPage("Spaghetti al Pomodoro")
         fun repair() { rule.clickTag("detail-more"); rule.clickTag("detail-rescue"); rule.assertPage("Recipe Rescue"); rule.waitTag("rescue-select"); assertEquals(1, c.drafts.count()) }

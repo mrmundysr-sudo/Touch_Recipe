@@ -401,14 +401,28 @@ def bringing_in(w, a):
 def camera(w, a):
     """A handwritten card with its back, photographed with the camera app of the virtual phone. That shows a test picture and no card; what is tried is the way there and back,
     and that the first photo arrives although Android closes the app while the camera is open, as it does on phones short of memory."""
+    asks = ("While using the app", "WHILE USING THE APP", "Allow", "ALLOW", "No thanks", "NO THANKS", "Don’t allow", "Next", "NEXT", "Got it", "GOT IT")
+    shutter = ("#com.android.camera2:id/shutter_button", "Shutter"); tick = ("#com.android.camera2:id/done_button", "Done")
+
+    def used_before():
+        """A camera app that is opened for the very first time asks its own questions, and the one of Android 9 then goes on as an ordinary camera and hands no picture back. The camera of a real phone has been used before."""
+        sh("am start -W -a android.media.action.STILL_IMAGE_CAMERA"); end = time.time() + 90 * SLOW; calm = 0
+        while calm < 2:
+            assert time.time() < end, "the camera app did not open; there is: " + "; ".join(n.words[:40] for n in w.nodes() if n.words)[:400]
+            seen = w.sees(*asks, *shutter); calm = calm + 1 if seen in shutter else 0
+            if seen in asks:
+                w.tap(seen)
+            time.sleep(1.5 * SLOW)
+        sh("input keyevent 3"); sh("am force-stop com.android.camera2")
+
     def photo(away=False):
-        """The camera app asks a few things when it is opened for the first time; then the shutter, and the tick under the picture."""
+        """What Android asks the first time; then the shutter, and the tick under the picture."""
         end = time.time() + 120 * SLOW; done = False
         while time.time() < end:
-            seen = w.sees("#com.android.camera2:id/done_button", "Done", "While using the app", "WHILE USING THE APP", "Allow", "ALLOW", "No thanks", "NO THANKS", "Don’t allow", "Next", "NEXT", "Got it", "GOT IT", "#com.android.camera2:id/shutter_button", "Shutter")
-            if seen in ("#com.android.camera2:id/done_button", "Done"):
+            seen = w.sees(*tick, *asks, *shutter)
+            if seen in tick:
                 w.shot("camera-taken"); w.tap(seen); return
-            if seen in ("#com.android.camera2:id/shutter_button", "Shutter"):
+            if seen in shutter:
                 if not done:
                     time.sleep(2 * SLOW); w.shot("camera-open")
                     if away:
@@ -423,11 +437,12 @@ def camera(w, a):
     def card():
         if "No activity found" in sh("cmd package resolve-activity --brief -a android.media.action.IMAGE_CAPTURE"):
             return "this virtual phone has no camera app"
-        w.hub("new_recipe", "#art:scan"); w.tap("#art:scan"); w.wait("#scan-hand"); w.tap("#scan-hand"); time.sleep(0.6 * SLOW); w.tap("#scan-camera"); photo(away=True)
-        w.wait("Got the card", seconds=60); w.shot("camera-first"); w.tap("#camera-add"); photo(); w.wait("2 pages taken", seconds=60); w.shot("camera-both"); w.tap("#camera-read")
+        used_before(); w.hub("new_recipe", "#art:scan"); w.tap("#art:scan"); w.wait("#scan-hand"); w.tap("#scan-hand"); time.sleep(0.6 * SLOW); w.tap("#scan-camera"); photo(away=True)
+        w.wait("Got the card", seconds=60); w.shot("camera-first"); w.tap("Add the back"); photo(); w.wait("2 pages taken", seconds=60); w.shot("camera-both"); w.tap("Start typing")
         w.wait("#title-field", seconds=60); w.shot("camera-typing"); w.reach("#title-field"); w.tap("#title-field"); w.write("Roses Biscuits"); w.hide_keyboard(); w.reach("#ing-rows:row:0"); w.tap("#ing-rows:row:0"); w.write("2 cups flour"); w.hide_keyboard()
         w.tap("#art:save"); w.wait("#ingredient-list", seconds=40); w.reach("#view-original", tries=34); w.tap("#view-original"); w.wait("#original-back"); time.sleep(1.5 * SLOW); w.shot("camera-original"); page = " ".join(n.words for n in w.nodes()); assert "1 of 2" in page, page[:500]
-        return "both sides of the card are kept with the recipe, and the first photo arrived although the app was closed while the camera was open"
+        w.tap("#original-remove"); w.wait("Remove the stored original?"); w.tap("Remove"); w.wait("No original here"); w.shot("camera-removed")          # a card without text of its own: nothing of it may stay behind
+        return "both sides of the card are kept with the recipe, and the first photo arrived although the app was closed while the camera was open; removed again when asked to"
     w.step("A handwritten card and its back, with the phone's camera", card)
 
 

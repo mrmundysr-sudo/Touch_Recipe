@@ -6,6 +6,5 @@
 # its Close button have to be in sight, and a screen reader has to know of them.
 # "camera" takes two photos with the camera app that comes with Android's own test images, while Android closes the app; it shows a test picture.
 # Any change to this file starts a round, even one word in a comment; a round that is still running is stopped.
-[{"do": "walk", "api": 36, "areas": "first_start bringing_in"},
- {"do": "walk", "api": 36, "areas": "first_start camera recipe"},
+[{"do": "walk", "api": 36, "areas": "first_start camera"},
  {"do": "walk", "api": 28, "areas": "first_start camera"}]

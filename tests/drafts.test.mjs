@@ -30,6 +30,15 @@ test('drafts: turning a draft into a recipe keeps the original with the recipe',
   assert.equal(await s.count(), 0); const o = await s.forRecipe('recipe-1'); assert.equal(o.source.kind, 'IMAGE'); assert.ok(await s.file(f));
   await s.unlink('recipe-1'); assert.equal(await s.forRecipe('recipe-1'), null); assert.equal(await s.file(f), null);
 });
+test('drafts: the stored copy of an original is really removed, also on a phone without room; its text and questions stay', async () => {
+  const s = mk(), f = await s.saveFile(new Blob(['page']), 'jpg'), c = await s.saveFile(new Blob(['card']), 'jpg'), asked = [{ id: 'q', text: 'How hot?', resolved: false }];
+  await s.link('card', { ...R.emptySource(), kind: 'IMAGE', files: [c] }, []); await s.removeFiles('card'); assert.equal(await s.file(c), null);
+  await s.link('scan', { ...R.emptySource(), kind: 'IMAGE', files: [f], text: '2 onions' }, asked); const put = s.backend.putDraft.bind(s.backend);
+  let full = true; s.backend.putDraft = async (...a) => { if (full || await s.file(f)) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); return put(...a); };
+  await assert.rejects(s.removeFiles('scan')); assert.equal(await s.file(f), null); assert.equal((await s.forRecipe('scan')).source.text, '2 onions', 'the old note stays until there is a new one'); full = false;
+  const again = await s.saveFile(new Blob(['page']), 'jpg'); await put('link:scan', { ...(await s.forRecipe('scan')), source: { ...(await s.forRecipe('scan')).source, files: [again] } }); s.backend.putDraft = async (...a) => { if (await s.file(again)) throw new Error('full'); return put(...a); };
+  await s.removeFiles('scan'); assert.equal(await s.file(again), null); const o = await s.forRecipe('scan'); assert.equal(await s.file(f), null); assert.deepEqual([o.source.text, o.source.files, o.helpNotes], ['2 onions', [], asked]);
+});
 test('drafts: links never show up as unfinished recipes', async () => {
   const s = mk(); await s.link('r9', { ...R.emptySource(), kind: 'TEXT', text: 'hello' }, []); assert.equal(await s.count(), 0); assert.equal((await s.allLinked()).length, 1);
 });

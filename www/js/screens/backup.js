@@ -2,7 +2,7 @@
 import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { PaperPage, painted, inkLink, heading, handwritten, sheetOf, numberSeal, glyph, actionRow, count, facts, upper } from '../ui/parts.js';
-import { sheet, say } from '../ui/widgets.js';
+import { sheet, say, confirmDialog } from '../ui/widgets.js';
 import { pickFile } from '../ui/shared.js';
 import { BackupManager, BackupException, notRead } from '../data/backup.js';
 import { saveFile, outOfSpace } from '../data/files.js';
@@ -71,7 +71,7 @@ export function backupScreen(params, ctx, nav) {
     sheet({ label: SAFETY[s.reason], content: (close) => h('div', null, h('h2', { class: 'sheet-title' }, SAFETY[s.reason]), h('p', { class: 'sheet-note' }, `${upper(momentText(s.at))} · ${count(s.recipes, 'recipe')}`),
       words('Going back to it makes your recipes, plans and lists what they were then. What you have now is kept as another copy, so you can change your mind.'),
       h('div', { class: 'stack' }, painted('Go back to this copy', () => { close(false); busyWith('Bringing everything back', async () => { const r = await ctx.copies.restore(s.id); if (!r) throw new BackupException('This copy is no longer there.'); return `Done. ${count(r.recipes, 'recipe')} as they were then.`; }); }, { tone: 'green', icon: 'Undo', testid: 'safety-restore' })),
-      inkLink('Delete this copy', async () => { close(false); await ctx.backend.deleteCopy(s.id); refresh(); }, { icon: 'Trash', testid: 'safety-delete' })) });
+      inkLink('Delete this copy', () => { close(false); confirmDialog('Delete this copy?', `From ${momentText(s.at)}, with ${count(s.recipes, 'recipe')}. Your recipes stay as they are now, but you can’t go back to this copy any more.`, 'Delete', async () => { await ctx.backend.deleteCopy(s.id); refresh(); }, true); }, { icon: 'Trash', testid: 'safety-delete' })) });
   }
 
   const progress = () => (work.doing ? h('div', { 'data-testid': 'backup-working', 'aria-live': 'polite' }, h('strong', null, `${work.doing}…`), h('div', { class: 'working-track', style: 'margin:9px 0' }, h('i', { class: work.part == null ? 'unsure' : null, style: work.part == null ? null : `width:${Math.round(work.part * 100)}%` })), words('Please keep the app open until it is done.', 'soft small'))
