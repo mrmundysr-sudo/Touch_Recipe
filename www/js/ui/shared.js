@@ -82,6 +82,9 @@ export function dayPickerSheet(title, onPick, slots = ['BREAKFAST', 'LUNCH', 'DI
   } });
 }
 
+/** Does [f] when the phone puts the app away, for it may be closed before a timer has run. -> stops that. */
+export function whenPutAway(f) { const away = () => { if (document.hidden) f(); }; document.addEventListener('visibilitychange', away); return () => document.removeEventListener('visibilitychange', away); }
+
 /** Re-renders `fn` when the repository or prefs change, but never while the user is typing in `root` (it re-runs on blur). */
 export function live(ctx, root, fn) {
   let pending = false;

@@ -194,7 +194,8 @@ internal val paneHead: TextStyle @Composable get() = TextStyle(fontFamily = Disp
 
 /** A text field that hands its text over when it is left or when Done is pressed: one edit, one undo step.
  *  With [onSplit] an Enter key splits the line at the cursor; with [onJoin] Backspace at the very start joins the line onto the one above.
- *  (A hidden marker character sits in front of the text so a soft keyboard's Backspace at the start can be told apart from any other edit.) */
+ *  (A hidden marker character sits in front of the text so a soft keyboard's Backspace at the start can be told apart from any other edit.)
+ *  It does so, too, when Android puts the app away, for it may be closed there; the cursor then stays where it is. */
 @Composable
 private fun CommitField(
     value: String, onCommit: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", style: TextStyle = fieldText,
@@ -202,12 +203,16 @@ private fun CommitField(
     onSplit: ((String, String) -> Unit)? = null, onJoin: ((String) -> Unit)? = null,
 ) {
     val mark = if (onJoin != null) "\u200B" else ""
-    var tfv by remember(value) { mutableStateOf(TextFieldValue(mark + value, TextRange((mark + value).length))) }
+    val last = remember { arrayOfNulls<TextFieldValue>(1) }
+    var tfv by remember(value) { mutableStateOf(last[0]?.takeIf { it.text == mark + value }?.copy(composition = null) ?: TextFieldValue(mark + value, TextRange((mark + value).length))) }
+    SideEffect { last[0] = tfv }
     val text = tfv.text.removePrefix(mark)
     var focused by remember { mutableStateOf(false) }
     val commit by rememberUpdatedState(onCommit)
     val split by rememberUpdatedState(onSplit)
     val join by rememberUpdatedState(onJoin)
+    val putAway by rememberUpdatedState(fun() { if (focused && text.isNotBlank() && text != value) commit(text) }); val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) { val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) putAway() }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     val shape = RoundedCornerShape(10.dp); val p = paperNow
     BasicTextField(
         tfv,

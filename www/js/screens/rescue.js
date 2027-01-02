@@ -8,7 +8,7 @@ import { bigButton, textButton, sheet, dialog, confirmDialog, say, undoable, chi
 import * as R from '../engine/rescue.js';
 import { Recipe, newId } from '../engine/models.js';
 import { NOT_YET } from '../data/atwork.js';
-import { pickFile } from '../ui/shared.js';
+import { pickFile, whenPutAway } from '../ui/shared.js';
 import { cropSheet } from './crop.js';
 import { glyph, painted } from '../ui/parts.js';
 
@@ -23,7 +23,7 @@ export function askText({ title, hint = '', initial = '', multiline = false, ok 
 
 export function rescueScreen(params, ctx, nav) {
   const drafts = ctx.drafts;
-  let st = null, tab = 'recipe', alive = true, saveTimer = null, told = false, originalLines = [], urls = {};
+  let st = null, tab = 'recipe', alive = true, saveTimer = null, beingWritten = () => {}, told = false, originalLines = [], urls = {};
   const page = ScrollPage({ title: 'Recipe Rescue', testid: 'rescue', slot: 'page_15', onBack: () => leave() });
   const undoBtn = iconBtn('Undo', glyph('Undo', 22), () => apply(R.undo(st)), ''); const redoBtn = iconBtn('Redo', h('span', { style: 'transform:scaleX(-1);display:inline-flex' }, glyph('Undo', 22)), () => apply(R.redo(st)), '');
   undoBtn.dataset.testid = 'rescue-undo'; redoBtn.dataset.testid = 'rescue-redo';
@@ -173,14 +173,17 @@ export function rescueScreen(params, ctx, nav) {
       let done = false;
       const clean = () => ta.value.replace(/\s*\n\s*/g, ' ').trim();
       const close = (text) => { editing = false; textEl.classList.remove('editing'); body.textContent = text || '(empty)'; ta.replaceWith(body); };
+      /** The row is updated in place and not redrawn, so a tap on a button elsewhere that caused this still lands. From then on it knows its new words: the next tap begins with them. */
+      const change = (t) => {
+        st = kind === 'ing' ? R.editIngredient(st, item.id, t) : R.editStep(st, item.id, t); schedule(); undoBtn.disabled = !R.canUndo(st); redoBtn.disabled = !R.canRedo(st);
+        item = (kind === 'ing' ? recipe().ingredients : recipe().directions).find((x) => x.id === item.id) ?? item;
+      };
       const finish = () => {
         if (done) return; done = true; const t = tidyAmounts(clean());   // typing 1/2 or 1.75 becomes ½ / 1¾ when the line is left
         if (!t) { apply(R.remove(st, item.id)); undoable('Line deleted', () => apply(R.undo(st))); return; }   // an emptied or never-filled line goes away
-        if (t === item.text) { close(item.text); return; }
-        // the row is updated in place (not redrawn) so a tap on a button elsewhere that caused this still lands
-        st = kind === 'ing' ? R.editIngredient(st, item.id, t) : R.editStep(st, item.id, t); schedule();
-        undoBtn.disabled = !R.canUndo(st); redoBtn.disabled = !R.canRedo(st); close(t);
+        if (t !== item.text) change(t); close(item.text);
       };
+      beingWritten = () => { const t = clean(); if (!done && t && t !== item.text) change(t); };   // the phone puts the app away in the middle of the line: it is kept, and the cursor stays where it is
       ta.addEventListener('input', fit);
       ta.addEventListener('blur', finish);
       ta.addEventListener('keydown', (e) => {
@@ -294,6 +297,7 @@ export function rescueScreen(params, ctx, nav) {
     if (params.tab) tab = params.tab;
     render();
   })();
-  page.destroy = () => { alive = false; if (saveTimer) flush(); };
+  const stay = whenPutAway(() => { beingWritten(); if (saveTimer) flush(); });
+  page.destroy = () => { alive = false; stay(); if (saveTimer) flush(); };
   return { el: page.el, destroy: () => page.destroy() };
 }

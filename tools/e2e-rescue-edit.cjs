@@ -40,6 +40,18 @@ const assert = require('assert');
   assert.equal(await tid('rescue-undo').isEnabled(), true); ok('the edit can be undone');
   await tid('rescue-undo').click(); await page.waitForTimeout(200); assert.equal((await steps())[0], firstBefore); ok('undo restores the text');
 
+  // the same line changed twice: the second time it begins with the words that stand there, in the line itself and behind its menu
+  const again = async (words) => { await page.waitForTimeout(600); await tid('dir-body').first().click(); await page.waitForTimeout(150); const was = await tid('dir-edit').inputValue(); await tid('dir-edit').fill(words(was)); await tid('rescue-add').focus(); await page.waitForTimeout(150); return was; };
+  await again((w) => w + ' Sift it first.'); assert.equal(await again((w) => w + ' Then rest it.'), firstBefore + ' Sift it first.'); assert.equal((await steps())[0], firstBefore + ' Sift it first. Then rest it.');
+  await page.locator('[data-testid=dir-line] [data-testid=line-menu]').first().click(); await page.getByRole('button', { name: 'Edit text…' }).click(); await page.waitForTimeout(300); assert.equal(await page.locator('.sheet-col textarea').inputValue(), firstBefore + ' Sift it first. Then rest it.');
+  await page.getByRole('button', { name: 'Cancel' }).last().click(); await page.waitForTimeout(300); await tid('rescue-undo').click(); await page.waitForTimeout(150); assert.equal((await steps())[0], firstBefore + ' Sift it first.'); await tid('rescue-undo').click(); await page.waitForTimeout(150); assert.equal((await steps())[0], firstBefore); ok('a line that is changed twice keeps both changes, each with its own Undo');
+
+  // the phone puts the app away in the middle of a line, and may close it there: what stands in it is stored, and writing goes on at the same place
+  const putAway = (gone) => page.evaluate((gone) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => gone }); document.dispatchEvent(new Event('visibilitychange')); }, gone), stored = () => page.evaluate(async () => (await window.__app.ctx.drafts.list())[0].recipe.directions[0].text);
+  await page.waitForTimeout(600); await tid('dir-body').first().click(); await page.waitForTimeout(150); await tid('dir-edit').fill('Mix the flour with the sugar'); await page.keyboard.press('ArrowLeft'); await putAway(true); await page.waitForTimeout(80); assert.equal(await stored(), 'Mix the flour with the sugar');
+  await putAway(false); assert.equal(await tid('dir-edit').evaluate((t) => document.activeElement === t && t.selectionStart), 'Mix the flour with the suga'.length); await page.keyboard.type('!'); await tid('rescue-add').focus(); await page.waitForTimeout(150); assert.equal((await steps())[0], 'Mix the flour with the suga!r');
+  await tid('rescue-undo').click(); await tid('rescue-undo').click(); await page.waitForTimeout(200); assert.equal((await steps())[0], firstBefore); ok('put away in the middle of a line, its words are kept and the cursor stays');
+
   // Enter splits at the cursor
   const b2 = await tid('dir-body').first().boundingBox();
   await page.mouse.click(b2.x + b2.width * 0.5, b2.y + 8); await page.waitForTimeout(200);

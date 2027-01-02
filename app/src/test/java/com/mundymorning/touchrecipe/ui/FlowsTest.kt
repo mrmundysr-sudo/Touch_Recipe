@@ -571,6 +571,19 @@ class FlowsTest {
         rule.onNodeWithTag("ingredient-list").performScrollToNode(hasTestTag("view-original")); rule.onNodeWithTag("view-original").assertExists()
     }
 
+    /** Many compare a line with another app, and Android may close this one meanwhile. What stands in the line by then is kept, and the cursor is where it was. */
+    @Test fun aLineBeingWrittenInRecipeRescueIsKeptWhenTheAppIsPutAway() {
+        start(false); c.importSession.draft.value = runBlocking { c.importer.import(com.mundymorning.touchrecipe.data.ImportInput.Text(messy)) }; val d = com.mundymorning.touchrecipe.ui.screens.draftFromImport(c)!!
+        rule.tapArt("new_recipe"); rule.assertPage("Import Recipe"); rule.waitTag("waiting-bar"); rule.onNodeWithTag("waiting-bar", useUnmergedTree = true).performClick()
+        rule.waitTag("unfinished:${d.id}"); rule.onNodeWithTag("unfinished:${d.id}", useUnmergedTree = true).performClick(); rule.assertPage("Recipe Rescue")
+        fun line(words: String) = rule.onNode(hasSetTextAction() and hasText(words, substring = true))
+        fun stored() = com.mundymorning.touchrecipe.data.DraftStore(ctx).get(d.id)!!.recipe.ingredients[0].text
+        line("2 cups flour").performTextReplacement("2 cups of rye flour"); rule.waitForIdle(); line("rye flour").performSemanticsAction(SemanticsActions.SetSelection) { it(7, 7, false) }; rule.waitForIdle(); assertEquals("2 cups flour", stored())
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); assertEquals("2 cups of rye flour", stored())
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.waitForIdle(); line("rye flour").assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, androidx.compose.ui.text.TextRange(7)))
+        rule.clickTag("rescue-undo"); rule.waitUntil(20000) { c.drafts.get(d.id)?.recipe?.ingredients?.get(0)?.text == "2 cups flour" }; line("2 cups flour").assertExists()
+    }
+
     @Test fun rescueStartFreshKeepsChosenFieldsAndQuestionsSurviveSaving() {
         start(false)
         c.importSession.draft.value = runBlocking { c.importer.import(com.mundymorning.touchrecipe.data.ImportInput.Text(messy)) }

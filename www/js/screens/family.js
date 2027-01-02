@@ -4,7 +4,7 @@ import { h, mount } from '../ui/dom.js';
 import { Routes } from '../ui/nav.js';
 import { PaperPage, painted, inkLink, heading, handwritten, artPiece, glyph, seal, whileBusy, field } from '../ui/parts.js';
 import { sheet, say, undoable, chip } from '../ui/widgets.js';
-import { pickFile, live } from '../ui/shared.js';
+import { pickFile, live, whenPutAway } from '../ui/shared.js';
 import { photoPrint, memoryRow, originalPrint, emptyPage, byHand } from './recipeparts.js';
 import { FamilyStory, FamilyPhoto, Memory, familyIsEmpty } from '../engine/models.js';
 import { byLine, dayText, memoriesByDate, withStory, withMemory } from '../engine/heritage.js';
@@ -55,13 +55,13 @@ function photoViewer(ctx, photos, first, { onCaption, onRemove }) {
   let at = Math.max(0, photos.findIndex((p) => p.file === first)), words = photos[at].caption, timer = null;
   const wrap = h('div', { class: 'viewer pp-light', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Family photo', 'data-testid': 'photo-viewer' });
   const keep = () => { clearTimeout(timer); const p = photos[at]; if (p && words.trim() !== p.caption) { p.caption = words.trim(); onCaption(p.file, p.caption); } };
-  const close = () => { keep(); wrap.remove(); };
+  const stay = whenPutAway(() => keep()), close = () => { keep(); stay(); wrap.remove(); };
   const go = (d) => { keep(); at = Math.min(photos.length - 1, Math.max(0, at + d)); words = photos[at].caption; draw(); };
   let sx = null;
   function draw() { const p = photos[at], img = h('div', { class: 'viewer-photo' });
     ctx.photos.url(p.file).then((u) => { if (u) img.append(h('img', { src: u, alt: p.caption || 'Family photo', draggable: 'false' })); });
     img.addEventListener('touchstart', (e) => { sx = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true }); img.addEventListener('touchend', (e) => { if (sx == null) return; const d = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(d) > 60 && photos.length > 1) go(d < 0 ? 1 : -1); });
-    mount(wrap, h('div', { class: 'viewer-head' }, seal('Back', 'Close the photo', close, { testid: 'viewer-close' }), h('span', null, photos.length > 1 ? `${at + 1} of ${photos.length}` : ''), photos.length > 1 ? seal('ChevronLeft', 'The photo before', () => go(-1)) : null, photos.length > 1 ? seal('Chevron', 'The next photo', () => go(1)) : null, seal('Trash', 'Remove this photo', () => { wrap.remove(); onRemove(p); }, { testid: 'viewer-remove' })),
+    mount(wrap, h('div', { class: 'viewer-head' }, seal('Back', 'Close the photo', close, { testid: 'viewer-close' }), h('span', null, photos.length > 1 ? `${at + 1} of ${photos.length}` : ''), photos.length > 1 ? seal('ChevronLeft', 'The photo before', () => go(-1)) : null, photos.length > 1 ? seal('Chevron', 'The next photo', () => go(1)) : null, seal('Trash', 'Remove this photo', () => { stay(); wrap.remove(); onRemove(p); }, { testid: 'viewer-remove' })),
       img, h('div', { class: 'torn viewer-words' }, field('Who is this, and when?', words, (x) => { words = x; clearTimeout(timer); timer = setTimeout(keep, 700); }, { testid: 'photo-caption', lines: 2, hint: 'Rose and Billy, Galway, 1962' }), onFridge(p.file))); }
   /** The photograph a family wants to see in its kitchen every day. */
   function onFridge(file) { const { prefs } = ctx, up = prefs.fridgePhoto && prefs.fridgePinned === file, link = inkLink(up ? 'On the fridge. Take it down' : 'Put it on the fridge', () => { prefs.fridgePinned = up ? '' : file; if (!up) prefs.setFridgePhoto(true); link.replaceWith(onFridge(file)); }, { icon: up ? 'Check' : 'Pin', testid: 'photo-fridge' }); return link; }
